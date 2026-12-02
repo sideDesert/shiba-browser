@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shiba-backend
+  namespace: shiba-backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: shiba-backend
+  template:
+    metadata:
+      labels:
+        app: shiba-backend
+    spec:
+      containers:
+        - name: backend
+          image: shiba-backend:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: shiba-config
+            - secretRef:
+                name: shiba-secrets
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080

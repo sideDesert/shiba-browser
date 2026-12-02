@@ -1,0 +1,292 @@
+package repository_test
+
+import (
+	"context"
+	"testing"
+
+	"shiba/internal/models"
+	"shiba/internal/repository"
+	"shiba/internal/testutil"
+)
+
+func TestFriendshipRepository_CreateFriendRequest(t *testing.T) {
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	testutil.CleanupDB(t, pool)
+
+	repo := repository.NewFriendshipRepository(pool)
+	user1 := testutil.CreateTestUser(t, pool, "Alice")
+	user2 := testutil.CreateTestUser(t, pool, "Bob")
+
+	t.Run("creates friend request successfully", func(t *testing.T) {
+		req, err := repo.CreateFriendRequest(context.Background(), user1.ID, user2.ID)
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+
+		if req.FromUserID != user1.ID {
+			t.Errorf("expected from_user_id %s, got %s", user1.ID, req.FromUserID)
+		}
+		if req.ToUserID != user2.ID {
+			t.Errorf("expected to_user_id %s, got %s", user2.ID, req.ToUserID)
+		}
+		if req.Status != models.FriendRequestPending {
+			t.Errorf("expected status pending, got %s", req.Status)
+		}
+	})
+
+	t.Run("cannot send request to self", func(t *testing.T) {
+		_, err := repo.CreateFriendRequest(context.Background(), user1.ID, user1.ID)
+		if err != repository.ErrCannotFriendSelf {
+			t.Errorf("expected ErrCannotFriendSelf, got %v", err)
+		}
+	})
+
+	t.Run("cannot send duplicate request", func(t *testing.T) {
+		testutil.CleanupDB(t, pool)
+		user1 := testutil.CreateTestUser(t, pool, "Alice")
+		user2 := testutil.CreateTestUser(t, pool, "Bob")
+
+		_, err := repo.CreateFriendRequest(context.Background(), user1.ID, user2.ID)
+		if err != nil {
+			t.Fatalf("first request should succeed: %v", err)
+		}
+
+		_, err = repo.CreateFriendRequest(context.Background(), user1.ID, user2.ID)
+		if err != repository.ErrRequestAlreadyExists {
+			t.Errorf("expected ErrRequestAlreadyExists, got %v", err)
+		}
+	})
+}
+
+func TestFriendshipRepository_AcceptFriendRequest(t *testing.T) {
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	testutil.CleanupDB(t, pool)
+
+	repo := repository.NewFriendshipRepository(pool)
+	user1 := testutil.CreateTestUser(t, pool, "Alice")
+	user2 := testutil.CreateTestUser(t, pool, "Bob")
+
+	t.Run("accepts friend request and creates bidirectional friendship", func(t *testing.T) {
+		req, err := repo.CreateFriendRequest(context.Background(), user1.ID, user2.ID)
+		if err != nil {
+			t.Fatalf("failed to create request: %v", err)
+		}
+
+		err = repo.AcceptFriendRequest(context.Background(), req.ID, user2.ID)
+		if err != nil {
+			t.Fatalf("failed to accept request: %v", err)
+		}
+
+		// Check bidirectional friendship
+		areFriends1, err := repo.AreFriends(context.Background(), user1.ID, user2.ID)
+		if err != nil {
+			t.Fatalf("failed to check friendship: %v", err)
+		}
+		if !areFriends1 {
+			t.Error("expected user1 and user2 to be friends")
+		}
+
+		areFriends2, err := repo.AreFriends(context.Background(), user2.ID, user1.ID)
+		if err != nil {
+			t.Fatalf("failed to check friendship: %v", err)
+		}
+		if !areFriends2 {
+			t.Error("expected user2 and user1 to be friends (reverse)")
+		}
+	})
+
+	t.Run("only recipient can accept", func(t *testing.T) {
+		testutil.CleanupDB(t, pool)
+		user1 := testutil.CreateTestUser(t, pool, "Alice")
+		user2 := testutil.CreateTestUser(t, pool, "Bob")
+		user3 := testutil.CreateTestUser(t, pool, "Charlie")
+
+		req, err := repo.CreateFriendRequest(context.Background(), user1.ID, user2.ID)
+		if err != nil {
+			t.Fatalf("failed to create request: %v", err)
+		}
+
+		// User3 tries to accept user2's request
+		err = repo.AcceptFriendRequest(context.Background(), req.ID, user3.ID)
+		if err != repository.ErrFriendRequestNotFound {
+			t.Errorf("expected ErrFriendRequestNotFound, got %v", err)
+		}
+
+		// Sender tries to accept their own request
+		err = repo.AcceptFriendRequest(context.Background(), req.ID, user1.ID)
+		if err != repository.ErrFriendRequestNotFound {
+			t.Errorf("expected ErrFriendRequestNotFound, got %v", err)
+		}
+	})
+}
+
+func TestFriendshipRepository_RejectFriendRequest(t *testing.T) {
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	testutil.CleanupDB(t, pool)
+
+	repo := repository.NewFriendshipRepository(pool)
+	user1 := testutil.CreateTestUser(t, pool, "Alice")
+	user2 := testutil.CreateTestUser(t, pool, "Bob")
+
+	t.Run("rejects friend request successfully", func(t *testing.T) {
+		req, err := repo.CreateFriendRequest(context.Background(), user1.ID, user2.ID)
+		if err != nil {
+			t.Fatalf("failed to create request: %v", err)
+		}
+
+		err = repo.RejectFriendRequest(context.Background(), req.ID, user2.ID)
+		if err != nil {
+			t.Fatalf("failed to reject request: %v", err)
+		}
+
+		// Verify they're not friends
+		areFriends, err := repo.AreFriends(context.Background(), user1.ID, user2.ID)
+		if err != nil {
+			t.Fatalf("failed to check friendship: %v", err)
+		}
+		if areFriends {
+			t.Error("expected users not to be friends after rejection")
+		}
+	})
+}
+
+func TestFriendshipRepository_GetFriends(t *testing.T) {
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	testutil.CleanupDB(t, pool)
+
+	repo := repository.NewFriendshipRepository(pool)
+	user1 := testutil.CreateTestUser(t, pool, "Alice")
+	user2 := testutil.CreateTestUser(t, pool, "Bob")
+	user3 := testutil.CreateTestUser(t, pool, "Charlie")
+
+	// Create friendships
+	req1, _ := repo.CreateFriendRequest(context.Background(), user1.ID, user2.ID)
+	repo.AcceptFriendRequest(context.Background(), req1.ID, user2.ID)
+
+	req2, _ := repo.CreateFriendRequest(context.Background(), user3.ID, user1.ID)
+	repo.AcceptFriendRequest(context.Background(), req2.ID, user1.ID)
+
+	t.Run("returns all friends with user info", func(t *testing.T) {
+		friends, err := repo.GetFriends(context.Background(), user1.ID)
+		if err != nil {
+			t.Fatalf("failed to get friends: %v", err)
+		}
+
+		if len(friends) != 2 {
+			t.Errorf("expected 2 friends, got %d", len(friends))
+		}
+
+		// Verify friend data is populated
+		for _, f := range friends {
+			if f.Friend == nil {
+				t.Error("expected friend user to be populated")
+			}
+			if f.Friend.DisplayName == "" {
+				t.Error("expected friend display name to be populated")
+			}
+		}
+	})
+}
+
+func TestFriendshipRepository_RemoveFriend(t *testing.T) {
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	testutil.CleanupDB(t, pool)
+
+	repo := repository.NewFriendshipRepository(pool)
+	user1 := testutil.CreateTestUser(t, pool, "Alice")
+	user2 := testutil.CreateTestUser(t, pool, "Bob")
+
+	// Create friendship
+	req, _ := repo.CreateFriendRequest(context.Background(), user1.ID, user2.ID)
+	repo.AcceptFriendRequest(context.Background(), req.ID, user2.ID)
+
+	t.Run("removes friendship bidirectionally", func(t *testing.T) {
+		err := repo.RemoveFriend(context.Background(), user1.ID, user2.ID)
+		if err != nil {
+			t.Fatalf("failed to remove friend: %v", err)
+		}
+
+		// Check both directions are removed
+		areFriends1, _ := repo.AreFriends(context.Background(), user1.ID, user2.ID)
+		areFriends2, _ := repo.AreFriends(context.Background(), user2.ID, user1.ID)
+
+		if areFriends1 || areFriends2 {
+			t.Error("expected friendship to be removed in both directions")
+		}
+	})
+
+	t.Run("returns error for non-existent friendship", func(t *testing.T) {
+		user3 := testutil.CreateTestUser(t, pool, "Charlie")
+		err := repo.RemoveFriend(context.Background(), user1.ID, user3.ID)
+		if err != repository.ErrFriendshipNotFound {
+			t.Errorf("expected ErrFriendshipNotFound, got %v", err)
+		}
+	})
+}
+
+func TestFriendshipRepository_GetPendingRequests(t *testing.T) {
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	testutil.CleanupDB(t, pool)
+
+	repo := repository.NewFriendshipRepository(pool)
+	user1 := testutil.CreateTestUser(t, pool, "Alice")
+	user2 := testutil.CreateTestUser(t, pool, "Bob")
+	user3 := testutil.CreateTestUser(t, pool, "Charlie")
+
+	// Create pending requests to user1
+	repo.CreateFriendRequest(context.Background(), user2.ID, user1.ID)
+	repo.CreateFriendRequest(context.Background(), user3.ID, user1.ID)
+
+	t.Run("returns pending requests with sender info", func(t *testing.T) {
+		requests, err := repo.GetPendingRequestsForUser(context.Background(), user1.ID)
+		if err != nil {
+			t.Fatalf("failed to get pending requests: %v", err)
+		}
+
+		if len(requests) != 2 {
+			t.Errorf("expected 2 pending requests, got %d", len(requests))
+		}
+
+		for _, req := range requests {
+			if req.FromUser == nil {
+				t.Error("expected from_user to be populated")
+			}
+			if req.Status != models.FriendRequestPending {
+				t.Errorf("expected pending status, got %s", req.Status)
+			}
+		}
+	})
+}
+
+func TestFriendshipRepository_CannotRequestIfAlreadyFriends(t *testing.T) {
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	testutil.CleanupDB(t, pool)
+
+	repo := repository.NewFriendshipRepository(pool)
+	user1 := testutil.CreateTestUser(t, pool, "Alice")
+	user2 := testutil.CreateTestUser(t, pool, "Bob")
+
+	// Create and accept friendship
+	req, _ := repo.CreateFriendRequest(context.Background(), user1.ID, user2.ID)
+	repo.AcceptFriendRequest(context.Background(), req.ID, user2.ID)
+
+	t.Run("cannot send request if already friends", func(t *testing.T) {
+		_, err := repo.CreateFriendRequest(context.Background(), user1.ID, user2.ID)
+		if err != repository.ErrAlreadyFriends {
+			t.Errorf("expected ErrAlreadyFriends, got %v", err)
+		}
+
+		// Try reverse direction too
+		_, err = repo.CreateFriendRequest(context.Background(), user2.ID, user1.ID)
+		if err != repository.ErrAlreadyFriends {
+			t.Errorf("expected ErrAlreadyFriends, got %v", err)
+		}
+	})
+}

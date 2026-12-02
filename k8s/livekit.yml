@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: livekit
+  namespace: shiba-backend
+spec:
+  clusterIP: None
+  selector:
+    app: livekit
+  ports:
+    - name: signaling
+      port: 7880
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: livekit
+  namespace: shiba-backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: livekit
+  template:
+    metadata:
+      labels:
+        app: livekit
+    spec:
+      containers:
+        - name: livekit
+          image: livekit/livekit-server
+          args:
+            [
+              "--bind",
+              "0.0.0.0",
+              "--keys",
+              "$(LIVEKIT_API_KEY): $(LIVEKIT_API_SECRET)",
+            ]
+          envFrom:
+            - secretRef:
+                name: shiba-secrets
+          ports:
+            - name: signaling
+              containerPort: 7880

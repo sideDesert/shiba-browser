@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shiba-config
+  namespace: shiba-backend
+data:
+  PORT: "8080"
+  ENV: "development"
+  JWT_EXPIRY_HOURS: "24"
+  JWT_REFRESH_EXPIRY_DAYS: "7"
+  GOOGLE_REDIRECT_URL: "http://localhost:5173/auth/google/callback"
+  LIVEKIT_URL: "ws://livekit:7880"
+  BROWSER_IMAGE: "browser-stream"
+  NATS_URL: "nats://nats:4222"
+  GOOGLE_CLIENT_ID: "63293291098-eb95frc9munveo17sd57mlu603bnmmea.apps.googleusercontent.com"

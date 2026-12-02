@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shiba-backend
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shiba-browser

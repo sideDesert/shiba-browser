@@ -1,0 +1,56 @@
+version: "3"
+
+tasks:
+  up:
+    desc: create a kind cluster named shiba
+    cmds:
+      - |
+        clusters=$(kind get clusters) || exit 1
+        if ! echo "$clusters" | grep -Fxq shiba; then
+          kind create cluster --name shiba
+        fi
+  deploy:
+    desc: Build and deploy the Shiba Backend to kind
+    cmds:
+      - docker build -t shiba-backend:dev .
+      - kind load docker-image shiba-backend:dev --name shiba
+      - kubectl --context kind-shiba apply -f k8s/namespaces.yml
+      - kubectl --context kind-shiba apply -f k8s/configmap.yml
+      - task: secrets
+      - kubectl --context kind-shiba apply -f k8s/postgres.yml
+      - kubectl --context kind-shiba apply -f k8s/nats.yml
+      - task: migrate
+      - kubectl --context kind-shiba apply -f k8s/livekit.yml
+      - kubectl --context kind-shiba apply -f k8s/backend-deployment.yml
+  migrate:
+    desc: Run database migrations in kind
+    cmds:
+      - |
+        set -o pipefail
+        kubectl --context kind-shiba -n shiba-backend create configmap shiba-migrations \
+          --from-file=migrations/ --dry-run=client -o yaml |
+          kubectl --context kind-shiba -n shiba-backend apply -f -
+      - kubectl --context kind-shiba -n shiba-backend delete job shiba-migrate --ignore-not-found=true
+      - kubectl --context kind-shiba apply -f k8s/migrate-job.yml
+      - kubectl --context kind-shiba -n shiba-backend wait --for=condition=complete job/shiba-migrate --timeout=180s
+  secrets:
+    desc: Apply backend secrets to kind
+    cmds:
+      - |
+        kubectl --context kind-shiba -n shiba-backend create secret generic shiba-secrets \
+          --from-env-file=.env.secrets --dry-run=client -o yaml |
+          kubectl --context kind-shiba -n shiba-backend apply -f -
+  status:
+    desc: show kubernetes status
+    cmds:
+      - kubectl --context kind-shiba get nodes
+      - kubectl --context kind-shiba get namespaces
+      - kubectl --context kind-shiba get pods -A
+  port-forward:
+    desc: portforward to backend temporarily
+    cmds:
+      - kubectl --context kind-shiba -n shiba-backend port-forward deployment/shiba-backend 8080:8080
+  down:
+    desc: delete the shiba kind cluster
+    cmds:
+      - kind delete cluster --name shiba
