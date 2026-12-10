@@ -15,21 +15,21 @@
   .desk-window-title .window-move {
     --titlebar-radius: max(0px, calc(var(--room-radius) - var(--window-border)));
     position: absolute; inset: 0; display: grid; align-items: center; text-align: center; padding: 0 68px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit;
-    color: inherit; background: transparent; border: 0; opacity: 1; touch-action: none; cursor: move;
+    color: inherit; background: transparent; border: 0; opacity: 1; touch-action: none; cursor: default;
     border-radius: var(--titlebar-radius) var(--titlebar-radius) 0 0;
   }
   .window-move:focus-visible { outline: 1px solid color-mix(in srgb, var(--text) 54%, var(--secondary)); outline-offset: -2px; }
   .window-titlebar-actions { position: relative; z-index: 1; display: flex; gap: 4px; margin-inline-start: auto; }
   .desk-lights { display: flex; align-items: center; position: relative; z-index: 1; }
   .desk-lights button {
-    display: grid; place-items: center; position: relative; color: #321d25; width: 22px; height: 26px;
+    display: grid; place-items: center; position: relative; width: 22px; height: 26px;
     min-height: 0; padding: 0; background: transparent; border: 0; box-shadow: none; cursor: pointer;
   }
   .desk-lights button::before { content: ''; width: 12px; height: 12px; border-radius: 50%; border: 1px solid #38232e40; grid-area: 1/1; }
   .desk-lights button:first-child::before { background: #ec8175; }
   .desk-lights button:nth-child(2)::before { background: #e6bb65; }
   .desk-lights button:nth-child(3)::before { background: #7faf86; }
-  .desk-lights svg { grid-area: 1/1; position: relative; width: 8px; height: 8px; opacity: 0; pointer-events: none; }
+  .desk-lights svg { grid-area: 1/1; position: relative; width: 8px; height: 8px; color: #321d25; opacity: 0; pointer-events: none; }
   .desk-lights button:focus-visible { outline: none; }
   .desk-lights button:focus-visible::before { outline: 2px solid var(--text); outline-offset: 2px; }
   .desk-lights button:focus-visible svg { opacity: 1; }

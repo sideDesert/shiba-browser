@@ -1,0 +1,6 @@
+.git
+.env*
+.output/
+.tanstack/
+dist/
+node_modules/

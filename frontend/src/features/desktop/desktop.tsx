@@ -11,7 +11,7 @@ import { useWindows } from './windows'
 import { FriendsApp } from '../friends/friends-app'
 import { LiveRooms } from '../rooms/live-rooms'
 import type { LiveRoom } from '../rooms/live-api'
-import { ScreeningIntent, type ScreeningAction } from '../rooms/screening-intent'
+import { CinemaTitlebar, ScreeningIntent, type ScreeningAction } from '../rooms/screening-intent'
 import { ChatInbox, type Conversation } from '../rooms/chat/chat-inbox'
 import { LiveCinema } from '../cinema/live-cinema'
 import { Workspace } from './workspace'
@@ -20,6 +20,7 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
   const navigate = useNavigate()
   const windows = useWindows(Boolean(roomId))
   const [showDirectory, setShowDirectory] = useState(!roomId)
+  const [titlebar, setTitlebar] = useState<HTMLSpanElement | null>(null)
   const [intent, setIntent] = useState<{ roomId: string; action: ScreeningAction }>()
   const [conversation, setConversation] = useState<Conversation>()
   const [contactsOpen, setContactsOpen] = useState(false)
@@ -61,9 +62,10 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
   return <Workspace windows={{ ...windows, close }} 
     cinemaTitle={screening ? screening.name : undefined}
     cinemaActions={!directoryVisible && <>
-      <IconTooltipButton className="cinema-title-action" aria-label="Back to Cinema" tooltipSide="bottom"
+      <span className="contents" ref={setTitlebar} />
+      <IconTooltipButton data-variant="ghost" className="shiba-button shiba-icon-button" aria-label="Back to Cinema" tooltipSide="bottom"
         onClick={() => setShowDirectory(true)}><AltArrowLeftIcon size={15} aria-hidden="true" /></IconTooltipButton>
-      {screening && <IconTooltipButton className="cinema-title-action" aria-label="Invite" tooltipSide="bottom"
+      {screening && <IconTooltipButton data-variant="ghost" className="shiba-button shiba-icon-button" aria-label="Invite" tooltipSide="bottom"
         onClick={() => setInviteOpen(true)}><CopyIcon size={14} aria-hidden="true" /></IconTooltipButton>}
     </>}
     renderApp={id => {
@@ -72,8 +74,10 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
           returnToScreening={roomId ? () => setShowDirectory(false) : undefined}
           onScreening={openScreening} openRooms={() => windows.open('rooms')} />
         {roomId && <div className="h-full" hidden={directoryVisible}>
+          <CinemaTitlebar value={titlebar}>
           <ScreeningIntent value={intent && { ...intent,
             consume: () => setIntent(pending => pending === intent ? undefined : pending) }}><Outlet /></ScreeningIntent>
+          </CinemaTitlebar>
         </div>}
         {room && <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
           <DialogContent className="cinema-dialog">
@@ -81,7 +85,7 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
             <DialogDescription>Share this code with someone you want to watch with.</DialogDescription>
             <Input aria-label="Screening invite code" value={room.inviteCode} readOnly />
             <div className="cinema-dialog-actions">
-              <DialogClose className="cinema-button">Done</DialogClose>
+              <DialogClose className="shiba-button">Done</DialogClose>
               <CopyCodeButton key={room.inviteCode} value={room.inviteCode} />
             </div>
           </DialogContent>
@@ -95,7 +99,7 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
           <DialogContent className="cinema-dialog">
             <DialogTitle>Contacts</DialogTitle>
             <FriendsApp />
-            <div className="cinema-dialog-actions"><DialogClose className="cinema-button">Done</DialogClose></div>
+            <div className="cinema-dialog-actions"><DialogClose className="shiba-button">Done</DialogClose></div>
           </DialogContent>
         </Dialog>
       </>

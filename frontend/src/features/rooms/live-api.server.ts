@@ -1,5 +1,5 @@
 import { isRoomId, tokenCharacters } from '../../lib/identifiers'
-import { authorizedBackend, requestBackend } from '../auth/server/identity.server'
+import { authorizedBackend, isSameOrigin, requestBackend } from '../auth/server/identity.server'
 import { z } from 'zod'
 import { addFriendsSchema, callSchema, messageSchema, roomSchema, type LiveMessage, type LiveRoom } from './room-contracts'
 import { roomEventStream } from './live-api-events.server'
@@ -101,7 +101,7 @@ export async function roomForMember(id: string): Promise<LiveRoom | null> {
 }
 
 async function input(request: Request) {
-  if (request.headers.get('origin') !== new URL(request.url).origin) {
+  if (!isSameOrigin(request)) {
     throw new RoomFailure(403, 'forbidden', 'A same-origin request is required.')
   }
   if ((request.headers.get('content-type') ?? '').split(';')[0] !== 'application/json') {
@@ -207,12 +207,12 @@ async function dispatch(request: Request) {
     const url = process.env.SHIBA_PUBLIC_LIVEKIT_URL || result.livekit_url
     return json({ callId: result.call.id, token: result.token, url })
   }
-  if (action === 'start-browser' && values) {
+  if ((action === 'start-browser' || action === 'stop-browser') && values) {
     const callId = values.callId
     if (typeof callId !== 'string' || !isRoomId(callId)) throw invalid('Select a valid call.')
     const { call } = await backend(room + '/call', activeCall)
     if (call.id !== callId) throw invalid('This call is no longer active.')
-    const { response } = await authorized('/api/calls/' + callId + '/browser/start', posted())
+    const { response } = await authorized('/api/calls/' + callId + '/browser/' + (action === 'start-browser' ? 'start' : 'stop'), posted())
     if (response.body) await response.body.cancel()
     return new Response(null, { status: 204, headers: cacheHeaders })
   }

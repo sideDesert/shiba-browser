@@ -1,7 +1,7 @@
 import { HomeIcon } from '@solar-icons/react/linear'
 import { createRootRoute, HeadContent, Link, Scripts } from '@tanstack/react-router'
 import { AppTheme, themeBootstrap } from '../shared/theme/theme'
-import stylesheet from '../styles.css?url'
+import '../styles.css'
 
 export const Route = createRootRoute({
   head: () => ({
@@ -11,7 +11,6 @@ export const Route = createRootRoute({
       { title: 'Shiba' },
     ],
     links: [
-      { rel: 'stylesheet', href: stylesheet },
       { rel: 'icon', type: 'image/webp', href: '/assets/brand/shiba-mark.webp' },
     ],
   }),

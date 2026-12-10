@@ -5,9 +5,6 @@ import { RefreshIcon } from "@solar-icons/react/linear";
 import { friendsApi } from "./friends-api";
 import type { Contacts, Person } from "./friends-schema";
 
-const control =
-  "inline-flex min-h-8 items-center justify-center rounded-[var(--room-radius)] border border-[var(--rim)] bg-[var(--raised)] px-2 text-xs text-[var(--text)] disabled:opacity-50";
-
 function PersonRow({
   person,
   children,
@@ -128,7 +125,7 @@ export function FriendsApp() {
         <h2 className="text-xl font-[650] tracking-[-.045em]">Friends</h2>
         <div className="flex gap-1">
           <Button
-            className={control}
+            className="shiba-button shiba-icon-button" data-variant="ghost"
             aria-label="Refresh friends"
             title="Refresh friends"
             onClick={() => refresh((n) => n + 1)}
@@ -136,7 +133,7 @@ export function FriendsApp() {
             <RefreshIcon size={15} aria-hidden="true" />
           </Button>
           <Button
-            className={control}
+            className="shiba-button"
             aria-expanded={adding}
             onClick={() => {
               setAdding(!adding);
@@ -151,7 +148,7 @@ export function FriendsApp() {
       {adding && (
         <div className="mt-2">
           <Input
-            className={control + " w-full min-w-0"}
+            className="w-full min-w-0 min-h-8 rounded-[var(--room-radius)] border border-[var(--rim)] bg-[var(--raised)] px-2 text-xs text-[var(--text)]"
             autoFocus
             aria-label="Find a friend"
             placeholder="Search name or email…"
@@ -176,7 +173,7 @@ export function FriendsApp() {
                         </small>
                       ) : (
                         <Button
-                          className={control}
+                          className="shiba-button"
                           disabled={!!working}
                           aria-label={"Send friend request to " + person.name}
                           onClick={() => act("invite", person.id, person.name)}
@@ -196,7 +193,7 @@ export function FriendsApp() {
       {loadError && (
         <p role="alert">
           {loadError}{" "}
-          <Button className={control} onClick={() => refresh((n) => n + 1)}>
+          <Button className="shiba-button" onClick={() => refresh((n) => n + 1)}>
             Retry
           </Button>
         </p>
@@ -211,7 +208,7 @@ export function FriendsApp() {
                 {directory.received.map(({ id, person }) => (
                   <PersonRow key={id} person={person}>
                     <Button
-                      className={control}
+                      className="shiba-button"
                       disabled={!!working}
                       aria-label={"Accept request from " + person.name}
                       onClick={() => act("accept", id, person.name)}

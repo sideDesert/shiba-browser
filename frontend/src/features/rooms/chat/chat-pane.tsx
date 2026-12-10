@@ -73,12 +73,7 @@ export function ChatPane({ chat, compact, ownUserId }: { chat: RoomChat; compact
 
   return (
     <section className="room-chat-pane flex flex-col min-w-0 min-h-0 h-full overflow-hidden [background:var(--workbench)]
-        [color:var(--text)] text-[13px] [&_button:focus-visible]:[outline:2px_solid_var(--text)]
-        [&_button:focus-visible]:[outline-offset:2px] [&_.room-chat-jump]:inline-flex
-        [&_.room-chat-jump]:items-center [&_.room-chat-jump]:gap-1 [&_.room-chat-jump]:p-[4px_8px]
-        [&_.room-chat-jump]:[border:1px_solid_var(--rim)] [&_.room-chat-jump]:rounded-[var(--room-radius)]
-        [&_.room-chat-jump]:[background:var(--workbench)] [&_.room-chat-jump]:[color:var(--text)]
-        [&_.room-chat-jump]:[font:inherit] [&_.room-chat-jump]:text-[12px] [&_.room-chat-jump]:cursor-pointer" aria-labelledby={compact ? undefined : title}>
+        [color:var(--text)] text-[13px]" aria-labelledby={compact ? undefined : title}>
       {!compact && <header className="room-chat-header flex items-center justify-between [flex:none] gap-2 p-[10px_13px]
         [border-bottom:1px_solid_var(--rim)] [&_h2]:flex [&_h2]:items-center [&_h2]:gap-[7px] [&_h2]:m-0
         [&_h2]:text-[13px] [&_h2]:font-[650] [&_svg]:[color:var(--muted)]">
@@ -120,19 +115,15 @@ export function ChatPane({ chat, compact, ownUserId }: { chat: RoomChat; compact
           )}
         </div>
         {scroll.unseen && (
-          <Button type="button" className="room-chat-jump absolute bottom-[2px] [inset-inline-end:10px]" onClick={() => follow.scrollToBottom()}>
+          <Button type="button" className="shiba-button absolute bottom-[2px] [inset-inline-end:10px]" onClick={() => follow.scrollToBottom()}>
             <ArrowDownIcon size={14} aria-hidden="true" />Latest messages
           </Button>
         )}
       </div>
       {chat.loadError && (
-        <div className="room-chat-error [&_button]:inline-flex [&_button]:items-center [&_button]:gap-1 [&_button]:p-[4px_8px]
-        [&_button]:[border:1px_solid_var(--rim)] [&_button]:rounded-[var(--room-radius)]
-        [&_button]:[background:var(--workbench)] [&_button]:[color:var(--text)] [&_button]:[font:inherit]
-        [&_button]:text-[12px] [&_button]:cursor-pointer m-0 p-[5px_10px] [color:var(--text)] text-[12px]
-        [overflow-wrap:anywhere] flex items-center gap-2" role="status">
+        <div className="room-chat-error m-0 p-[5px_10px] [color:var(--text)] text-xs wrap-anywhere flex items-center gap-2" role="status">
           <span>{chat.loadError}</span>
-          <Button type="button" onClick={chat.retry}>Retry</Button>
+          <Button type="button" className="shiba-button" onClick={chat.retry}>Retry</Button>
         </div>
       )}
       <form className="room-chat-footer [flex:none] m-0 p-[8px_10px_10px]" onSubmit={event => { event.preventDefault(); void submit() }}>
@@ -145,16 +136,7 @@ export function ChatPane({ chat, compact, ownUserId }: { chat: RoomChat; compact
         [&_textarea]:[background:transparent] [&_textarea]:[box-shadow:none] [&_textarea]:[outline:none]
         [&_textarea]:[color:var(--text)] [&_textarea]:p-[5px_4px] [&_textarea]:[resize:none]
         [&_textarea]:[font:inherit] [&_textarea]:leading-[18px] [&_textarea::placeholder]:[color:var(--muted)]
-        [&_.room-chat-send]:[flex:none] [&_.room-chat-send]:grid [&_.room-chat-send]:place-items-center
-        [&_.room-chat-send]:w-7 [&_.room-chat-send]:min-w-[28px] [&_.room-chat-send]:h-7 [&_.room-chat-send]:p-0
-        [&_.room-chat-send]:[border:0] [&_.room-chat-send]:rounded-inset
-        [&_.room-chat-send]:[color:#281c2a] [&_.room-chat-send]:[background:var(--accent)]
-        [&_.room-chat-send]:cursor-pointer [&_.room-chat-send:disabled]:opacity-100
-        [&_.room-chat-send:disabled]:[background:color-mix(in_srgb,_var(--workbench)_78%,_var(--muted))]
-        [&_.room-chat-send:disabled]:[color:var(--muted)] [&_.room-chat-send:disabled]:cursor-default
-        [&_.room-chat-send:enabled:active]:[transform:translateY(1px)]
-        [@media(pointer:coarse)]:[&_textarea]:text-[16px] [@media(pointer:coarse)]:[&_.room-chat-send]:w-9
-        [@media(pointer:coarse)]:[&_.room-chat-send]:h-9">
+        [@media(pointer:coarse)]:[&_textarea]:text-[16px]">
           <Textarea
             ref={composer}
             autoResize
@@ -172,7 +154,7 @@ export function ChatPane({ chat, compact, ownUserId }: { chat: RoomChat; compact
               if (canSend && event.currentTarget.form) event.currentTarget.form.requestSubmit()
             }}
           />
-          <Button type="submit" className="room-chat-send" disabled={!canSend} aria-label="Send message" title="Send message">
+          <Button type="submit" className="shiba-button shiba-icon-button room-chat-send rounded-inset [@media(pointer:coarse)]:[--button-size:36px]" data-variant="primary" disabled={!canSend} aria-label="Send message" title="Send message">
             <ArrowUpIcon size={17} aria-hidden="true" />
           </Button>
         </div>

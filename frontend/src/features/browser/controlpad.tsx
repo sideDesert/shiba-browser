@@ -17,7 +17,7 @@ export function ControlPad({
       ref={ref}
       tabIndex={inputEnabled ? 0 : undefined}
       role={inputEnabled ? "group" : undefined}
-      aria-label={inputEnabled ? "Shared browser controls. Escape releases keyboard focus." : undefined}
+      aria-label={inputEnabled ? "Shared browser controls. Escape goes to the shared browser. Shift+Escape releases keyboard focus." : undefined}
       className="relative focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--text) [&>video]:absolute [&>video]:inset-0 [&>video]:size-full [&>video]:object-contain"
       style={
         aspectRatio

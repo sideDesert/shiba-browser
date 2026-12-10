@@ -22,7 +22,7 @@ export function Taskbar({ windows }: DesktopBarProps) {
     visibleBeforeHide.current = []
   }
 
-  return <footer className="flex h-9 min-w-0 items-center gap-2 border-t border-[var(--rim)] bg-[var(--bar-fill)] px-2 text-[var(--text)]">
+  return <footer className="flex h-9 min-w-0 [--button-size:28px] items-center gap-2 border-t border-[var(--rim)] bg-[var(--bar-fill)] px-2 text-[var(--text)]">
     <nav aria-label="Running windows" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1 py-0.5">
       {appIds.map(id => {
         const item = running.find(win => win.id === id)
@@ -47,7 +47,7 @@ export function Taskbar({ windows }: DesktopBarProps) {
       })}
     </nav>
     <Button type="button" onClick={toggleDesktop} aria-label={toggleLabel} title={toggleLabel}
-      className="flex h-7 shrink-0 items-center gap-1.5 border-0 bg-transparent px-2 text-xs text-[var(--text)] shadow-none hover:bg-[var(--chrome)]">
+      className="shiba-button" data-variant="ghost">
       <MonitorIcon size={14} aria-hidden="true" /><span className="max-sm:hidden">{toggleLabel}</span>
     </Button>
   </footer>

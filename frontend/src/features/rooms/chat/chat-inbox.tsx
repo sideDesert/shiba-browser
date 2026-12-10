@@ -47,13 +47,13 @@ function InboxThread({ conversation, userId, onBack, onScreening }: {
 
   return <section className="chat-inbox-thread" aria-label={name + (room ? ' group chat' : ' conversation')}>
     <header className="chat-inbox-header">
-      <IconTooltipButton className="cinema-title-action chat-inbox-back" aria-label="Back to conversations"
+      <IconTooltipButton data-variant="ghost" className="shiba-button shiba-icon-button chat-inbox-back" aria-label="Back to conversations"
         tooltipSide="bottom" onClick={onBack}><AltArrowLeftIcon size={16} aria-hidden="true" /></IconTooltipButton>
       <ConversationAvatar name={name} portrait={conversation.kind === 'direct' ? conversation.person.portrait : undefined} />
       <div className="min-w-0 flex-1"><h2 className="truncate text-sm">{name}</h2>
         <p className="truncate text-xs text-[var(--muted)]">{room ? 'Group chat' : 'Direct message'}</p>
       </div>
-      {room && (live || room.role === 'master') && <Button className="cinema-button" onClick={() => onScreening(room.id, live ? 'join' : 'start')}>
+      {room && (live || room.role === 'master') && <Button className="shiba-button" onClick={() => onScreening(room.id, live ? 'join' : 'start')}>
         <ClapperboardIcon size={15} aria-hidden="true" />{live ? 'Join screening' : 'Start screening'}
       </Button>}
     </header>
@@ -104,7 +104,7 @@ export function ChatInbox({ selected, select, openContacts, contactsOpen, onScre
             <SegmentedControlItem value="direct">Direct</SegmentedControlItem>
             <SegmentedControlItem value="group">Groups</SegmentedControlItem>
           </SegmentedControl>
-          <Button className="cinema-button" onClick={openContacts}>Contacts</Button>
+          <Button className="shiba-button" onClick={openContacts}>Contacts</Button>
         </div>
       </div>
       <div className="chat-inbox-entries">
@@ -119,7 +119,7 @@ export function ChatInbox({ selected, select, openContacts, contactsOpen, onScre
           </Button>
         })}
         {error ? <div className="chat-inbox-empty"><p role="alert">Some conversations couldn’t load.</p>
-          <Button className="cinema-button" onClick={() => { setError(false); setAttempt(attempt + 1) }}>Retry</Button>
+          <Button className="shiba-button" onClick={() => { setError(false); setAttempt(attempt + 1) }}>Retry</Button>
         </div> : !shown.length && <p className="chat-inbox-empty" role="status">
           {!rooms || !friends ? 'Loading conversations…' : term ? 'No matching conversations.' : 'No conversations here yet.'}
         </p>}

@@ -1,0 +1,59 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: shiba-backend
+  namespace: shiba-backend
+spec:
+  selector:
+    app: shiba-backend
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shiba-frontend
+  namespace: shiba-backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: shiba-frontend
+  template:
+    metadata:
+      labels:
+        app: shiba-frontend
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ghcr-pull
+      containers:
+        - name: frontend
+          image: ghcr.io/sidedesert/shiba-frontend:civo-demo-1
+          env:
+            - name: SHIBA_API_URL
+              value: http://shiba-backend:8080
+            - name: SHIBA_PUBLIC_ORIGIN
+              value: https://shibabrowser.xyz
+          ports:
+            - name: http
+              containerPort: 3000
+          readinessProbe:
+            httpGet:
+              path: /login
+              port: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shiba-frontend
+  namespace: shiba-backend
+spec:
+  selector:
+    app: shiba-frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

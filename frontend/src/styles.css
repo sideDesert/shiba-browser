@@ -34,7 +34,39 @@
   --ink: light-dark(#382c49, #ffd8b4);
 }
 
-.shiba-toolbar :is(.shiba-search, .shiba-segments[data-slot], .cinema-button[data-slot], .app-concept-button[data-slot]) {
+.shiba-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  block-size: var(--button-size, 32px);
+  padding-inline: 9px;
+  border: 1px solid var(--rim);
+  border-radius: var(--inset-radius, var(--room-radius));
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: none;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.shiba-button[data-variant='primary'] { border-color: transparent; background: var(--accent); color: var(--color-stone-950); }
+.shiba-button[data-variant='ghost'] { border-color: transparent; background: transparent; color: var(--button-color, var(--text)); }
+.shiba-button[data-variant='ghost'][data-tone='danger'] { color: var(--button-danger-color, light-dark(var(--color-red-700), var(--color-red-200))); }
+.shiba-button.shiba-icon-button { inline-size: var(--button-size, 28px); block-size: var(--button-size, 28px); padding: 0; }
+.shiba-button:is(:disabled, [data-disabled], [aria-disabled='true']) { opacity: .55; cursor: default; }
+.shiba-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+@media (hover: hover) {
+  .shiba-button:where(:not(:disabled, [data-disabled], [aria-disabled='true'])):hover { background: var(--chrome); }
+  .shiba-button[data-variant='primary']:where(:not(:disabled, [data-disabled], [aria-disabled='true'])):hover { background: color-mix(in srgb, var(--accent) 85%, white); }
+  .shiba-button[data-variant='ghost']:where(:not(:disabled, [data-disabled], [aria-disabled='true'])):hover { background: #493641; color: var(--color-stone-100); }
+  .shiba-button[data-variant='ghost'][data-tone='danger']:where(:not(:disabled, [data-disabled], [aria-disabled='true'])):hover { color: var(--color-red-200); }
+}
+
+.shiba-toolbar :is(.shiba-search, .shiba-segments[data-slot], .shiba-button) {
   box-sizing: border-box;
   height: var(--toolbar-control-height);
   min-height: var(--toolbar-control-height);
@@ -49,7 +81,8 @@
 }
 
 @utility rounded-inset {
-  border-radius: max(0px, calc(var(--surface-radius, var(--room-radius)) - var(--surface-border, 0px) - var(--surface-padding, 0px)));
+  --inset-radius: max(0px, calc(var(--surface-radius, var(--room-radius)) - var(--surface-border, 0px) - var(--surface-padding, 0px)));
+  border-radius: var(--inset-radius);
 }
 
 @layer base {

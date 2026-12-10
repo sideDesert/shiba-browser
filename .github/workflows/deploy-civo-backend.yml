@@ -1,0 +1,23 @@
+name: Deploy Shiba backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - cmd/**
+      - internal/**
+      - pkg/**
+      - Dockerfile
+      - .dockerignore
+      - go.mod
+      - go.sum
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/deploy-civo.yml
+    with:
+      component: backend

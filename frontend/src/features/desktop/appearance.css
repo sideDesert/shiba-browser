@@ -70,10 +70,6 @@
 .settings-profile [data-slot='input'] { min-height: var(--toolbar-control-height); background: var(--raised); color: var(--text); }
 .settings-profile-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .settings-account > form[action] { padding-block-start: 10px; border-block-start: 1px solid var(--rim); }
-.settings-account :is(.settings-sign-out, .settings-save)[data-slot='button'] {
-  min-height: 32px; height: auto; padding: 5px 8px; border: 1px solid var(--rim); background: var(--chrome); color: var(--text);
-}
-.settings-account .settings-save[data-slot='button']:enabled { background: var(--settings-selected); }
 @container settings (width < 440px) {
   .settings-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .settings-sidebar { flex-direction: row; flex-wrap: wrap; border-inline-end: 0; border-block-end: 1px solid var(--rim); }

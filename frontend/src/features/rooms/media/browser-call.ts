@@ -17,6 +17,7 @@ type Snapshot = {
   camera: boolean;
   microphone: boolean;
   browserStarted: boolean;
+  browserBusy: boolean;
   browserOnline: boolean;
   browserInputIdentity?: string;
   publisher: string;
@@ -36,6 +37,7 @@ const initial: Snapshot = {
   camera: false,
   microphone: false,
   browserStarted: false,
+  browserBusy: false,
   browserOnline: false,
   browserInputIdentity: undefined,
 };
@@ -43,6 +45,9 @@ const initial: Snapshot = {
 function message(error: unknown, fallback: string) {
   return error instanceof LiveApiError ? error.message : fallback;
 }
+
+const clipboardTopic = "shiba.clipboard";
+const maxClipboardPacketBytes = 15 * 1024;
 
 export class BrowserCall {
   private listeners = new Set<() => void>();
@@ -52,6 +57,11 @@ export class BrowserCall {
   private joined = false;
   private callId?: string;
   private inputEncoder = new TextEncoder();
+  private clipboardCopy?: {
+    id: string;
+    sender: string;
+    finish: (text?: string, error?: string) => void;
+  };
 
   constructor(
     readonly roomId: string | null,
@@ -106,6 +116,7 @@ export class BrowserCall {
   }
 
   private async release() {
+    if (this.clipboardCopy) this.clipboardCopy.finish();
     const room = this.room;
     const joined = this.joined;
     this.room = undefined;
@@ -183,7 +194,7 @@ export class BrowserCall {
         const cameras = [
           me,
           ...participants.filter(
-            (person) => !person.identity.startsWith("browser-"),
+            (person) => !person.identity.startsWith("browser-") && !person.identity.startsWith("input-browser-"),
           ),
         ]
           .map((person) => {
@@ -236,6 +247,18 @@ export class BrowserCall {
         .on(events.ParticipantConnected, sync)
         .on(events.ParticipantDisconnected, sync)
         .on(events.AudioPlaybackStatusChanged, sync)
+        .on(events.DataReceived, (payload, participant, _kind, topic) => {
+          const copy = this.clipboardCopy;
+          if (this.room !== room || !copy || topic !== clipboardTopic ||
+            !participant || participant.identity !== copy.sender || this.snapshot.browserInputIdentity !== copy.sender ||
+            payload.byteLength > maxClipboardPacketBytes) return;
+          try {
+            const reply = JSON.parse(new TextDecoder().decode(payload));
+            if (!reply || reply.id !== copy.id) return;
+            if (typeof reply.text === "string") copy.finish(reply.text);
+            else if (typeof reply.error === "string") copy.finish(undefined, reply.error);
+          } catch {}
+        })
         .on(events.Reconnecting, () => this.update({ phase: "reconnecting" }))
         .on(events.Reconnected, () => {
           this.update({ phase: "connected" });
@@ -286,13 +309,20 @@ export class BrowserCall {
     )
       return;
 
-    const payload = this.inputEncoder.encode(
-      JSON.stringify(input),
-    );
+    if (input.type === "clipboard_copy") {
+      this.copyBrowserText(room, snapshot.browserInputIdentity);
+      return;
+    }
+
+    const payload = this.inputEncoder.encode(JSON.stringify(input));
+    if (input.type === "clipboard_paste" && payload.byteLength > maxClipboardPacketBytes) {
+      this.update({ error: "This text is too large to paste into the shared browser (15 KiB per transfer)." });
+      return;
+    }
     const error = "Could not send input to the shared browser.";
     void room.localParticipant
       .publishData(payload, {
-        reliable: input.type !== "mouse_move_normalized",
+        reliable: true,
         destinationIdentities: [snapshot.browserInputIdentity],
       })
       .then(
@@ -311,6 +341,50 @@ export class BrowserCall {
       );
   };
 
+  private copyBrowserText(room: Room, sender: string) {
+    if (!navigator.clipboard || !navigator.clipboard.write || typeof ClipboardItem !== "function") {
+      this.update({ error: "Clipboard copy requires a browser that supports clipboard access on HTTPS or localhost." });
+      return;
+    }
+
+    if (this.clipboardCopy) this.clipboardCopy.finish();
+    if (this.snapshot.error) this.update({ error: "" });
+    const id = crypto.randomUUID();
+    let settled = false;
+    let receivedText = false;
+    const contents = new Promise<Blob>((resolve, reject) => {
+      const timeout = window.setTimeout(() => finish(undefined, "The shared browser did not respond to copy."), 2500);
+      const finish = (text?: string, error?: string) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeout);
+        receivedText = text !== undefined;
+        if (text !== undefined) resolve(new Blob([text], { type: "text/plain" }));
+        else reject(new Error(error ?? ""));
+        if (error) this.update({ error });
+      };
+      this.clipboardCopy = { id, sender, finish };
+    });
+    void contents.catch(() => {});
+    void navigator.clipboard.write([new ClipboardItem({ "text/plain": contents })])
+      .catch(() => {
+        const copy = this.clipboardCopy;
+        if (this.room !== room || !copy || copy.id !== id || (settled && !receivedText)) return;
+        copy.finish();
+        this.update({ error: "Could not write to your clipboard. Check your browser permissions." });
+      })
+      .finally(() => {
+        if (this.clipboardCopy && this.clipboardCopy.id === id) this.clipboardCopy = undefined;
+      });
+    void room.localParticipant.publishData(
+      this.inputEncoder.encode(JSON.stringify({ type: "clipboard_copy", data: { id } })),
+      { reliable: true, destinationIdentities: [sender] },
+    ).catch(() => {
+      if (this.clipboardCopy && this.clipboardCopy.id === id)
+        this.clipboardCopy.finish(undefined, "Could not send copy to the shared browser.");
+    });
+  }
+
   startBrowser = async () => {
     const { room, roomId, callId } = this;
     if (
@@ -319,11 +393,11 @@ export class BrowserCall {
       !callId ||
       !this.canStartBrowser ||
       this.snapshot.phase !== "connected" ||
-      this.snapshot.browserOnline ||
+      this.snapshot.browserOnline || this.snapshot.browserBusy ||
       this.snapshot.browserStarted
     )
       return;
-    this.update({ error: "", browserStarted: true });
+    this.update({ error: "", browserStarted: true, browserBusy: true });
     try {
       await liveApi.startBrowser(roomId, callId);
     } catch (error) {
@@ -332,6 +406,23 @@ export class BrowserCall {
         this.update({ browserStarted: true });
       else
         this.update({ browserStarted: false, error: message(error, "Could not start the browser.") });
+    } finally {
+      if (this.room === room) this.update({ browserBusy: false });
+    }
+  };
+
+  stopBrowser = async () => {
+    const { room, roomId, callId, snapshot } = this;
+    if (!room || !roomId || !callId || !this.canStartBrowser || snapshot.phase !== "connected" ||
+      snapshot.browserBusy || !(snapshot.browserOnline || snapshot.browserStarted)) return;
+    this.update({ browserBusy: true, error: "" });
+    try {
+      await liveApi.stopBrowser(roomId, callId);
+      if (this.room === room) this.update({ browserStarted: false });
+    } catch (error) {
+      if (this.room === room) this.update({ error: message(error, "Could not stop the browser.") });
+    } finally {
+      if (this.room === room) this.update({ browserBusy: false });
     }
   };
 

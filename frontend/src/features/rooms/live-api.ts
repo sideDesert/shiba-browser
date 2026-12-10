@@ -29,6 +29,7 @@ export const liveApi = {
   joinCall: (roomId: string) => api.post(endpoint('join-call', roomId), {}, callSchema),
   startCall: (roomId: string) => api.post(endpoint('start-call', roomId), {}, callSchema),
   startBrowser: (roomId: string, callId: string) => api.post(endpoint('start-browser', roomId), { callId }, z.void()),
+  stopBrowser: (roomId: string, callId: string) => api.post(endpoint('stop-browser', roomId), { callId }, z.void()),
   leaveCall: (roomId: string) => api.post(endpoint('leave-call', roomId), {}, z.void()),
   subscribe(roomId: string, onChange: (change: RoomChange) => void, onConnection: (connected: boolean) => void) {
     const events = new EventSource(endpoint('events', roomId))

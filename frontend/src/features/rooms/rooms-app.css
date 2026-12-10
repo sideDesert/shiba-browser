@@ -24,7 +24,8 @@
 .rooms-app-card small { color: var(--muted); font-size: var(--text-xs); }
 .rooms-app-card[data-featured] small { color: var(--color-stone-100); }
 .rooms-app-card svg { margin-inline-end: 8px; }
-.rooms-app-empty { grid-column: 1 / -1; padding: 20px 2px; color: var(--muted); }
+.rooms-app-grid:has(.rooms-app-empty) { align-content: center; }
+.rooms-app-empty { grid-column: 1 / -1; padding: 20px 2px; color: var(--muted); text-align: center; }
 .rooms-app-detail { height: 100%; overflow: auto; overscroll-behavior: contain; }
 .rooms-app-banner {
   display: grid; place-content: center; gap: 5px; padding: 16px; min-height: 132px;

@@ -47,7 +47,7 @@ export function AddRoomFriends({ roomId, members, onAdded }: {
           <ConversationAvatar name={friend.name} portrait={friend.portrait} />{friend.name}
         </label>)}
       </fieldset>
-      <Button className="cinema-button" type="submit" disabled={!selected.length || busy}>{busy ? 'Adding…' : 'Add selected'}</Button>
+      <Button className="shiba-button" type="submit" disabled={!selected.length || busy}>{busy ? 'Adding…' : 'Add selected'}</Button>
     </> : <p>No friends available to add.</p>}
     {status && <p role="status">{status}</p>}
   </form>

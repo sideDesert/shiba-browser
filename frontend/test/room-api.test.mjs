@@ -34,6 +34,27 @@ test('live room operations require a session and same-origin writes', async t =>
   assert.equal((await browser('send', { body: { content: ' ' } })).status, 400)
 })
 
+test('room writes behind TLS termination accept only the configured public origin', async t => {
+  const previousOrigin = process.env.SHIBA_PUBLIC_ORIGIN
+  process.env.SHIBA_PUBLIC_ORIGIN = origin
+  t.after(() => {
+    if (previousOrigin === undefined) delete process.env.SHIBA_PUBLIC_ORIGIN
+    else process.env.SHIBA_PUBLIC_ORIGIN = previousOrigin
+  })
+  backend(t, (path, options) => {
+    assert.equal(path, '/api/chatrooms')
+    assert.equal(options.method, 'POST')
+    return Response.json(rawRoom, { status: 201 })
+  })
+  const createRoom = site => server.fetch(new Request('http://shiba-frontend:3000/api/rooms?action=create', {
+    method: 'POST',
+    headers: { Cookie: 'shiba_access=' + access, 'Content-Type': 'application/json', Origin: site },
+    body: JSON.stringify({ name: 'Film Club' }),
+  }))
+  assert.equal((await createRoom(origin)).status, 201)
+  assert.equal((await createRoom('http://shiba-frontend:3000')).status, 403)
+})
+
 test('room and chat responses expose only public room fields and sort history chronologically', async t => {
   backend(t, (path, options) => {
     assert.equal(options.headers.Authorization, 'Bearer ' + access)
@@ -109,6 +130,22 @@ test('call admission renews the session and only returns the SFU credentials', a
   const admission = await browser('join-call', { body: {}, cookie: 'shiba_refresh=old' })
   assert.equal(admission.headers.getSetCookie().length, 2)
   assert.deepEqual(await admission.json(), { callId: 'call-1', token: 'scoped-room-ticket', url: configuredUrl })
+})
+
+test('stopping the browser targets the current call and leaves the call running', async t => {
+  const callId = '2df7470b-c94a-4ed4-8093-d679140c72dc'
+  let stops = 0
+  backend(t, (path, options) => {
+    if (path === roomPath + '/call') return Response.json({ call: { id: callId } })
+    assert.equal(path, '/api/calls/' + callId + '/browser/stop')
+    assert.equal(options.method, 'POST')
+    assert.equal(options.headers.Authorization, 'Bearer ' + access)
+    stops++
+    return Response.json({ message: 'browser stopped' })
+  })
+  assert.equal((await browser('stop-browser', { body: { callId: room } })).status, 400)
+  assert.equal((await browser('stop-browser', { body: { callId } })).status, 204)
+  assert.equal(stops, 1)
 })
 
 test('only a missing active call counts as an idle room', async t => {

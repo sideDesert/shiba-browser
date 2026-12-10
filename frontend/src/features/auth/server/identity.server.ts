@@ -5,6 +5,10 @@ import { deleteCookie, getCookie, getRequestUrl, setCookie } from '@tanstack/rea
 const accessCookie = 'shiba_access'
 const refreshCookie = 'shiba_refresh'
 
+export function isSameOrigin(request: Request) {
+  return request.headers.get('origin') === (process.env.SHIBA_PUBLIC_ORIGIN || new URL(request.url).origin)
+}
+
 export function cookieOptions(path = '/') {
   return { path, httpOnly: true, sameSite: 'lax' as const, secure: getRequestUrl().protocol === 'https:' }
 }

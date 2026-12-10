@@ -26,9 +26,7 @@
 .room-concept {
   --concept-gap: calc(2 * var(--spacing));
   --concept-radius: var(--radius-lg);
-  --concept-ease: cubic-bezier(0.23, 1, 0.32, 1);
   --concept-control: color-mix(in srgb, var(--workbench) 82%, var(--secondary));
-  --concept-hover: color-mix(in srgb, var(--workbench) 68%, var(--secondary));
   --concept-media-ink: var(--color-stone-50);
   --concept-media-surface: color-mix(in srgb, var(--color-stone-950) 92%, transparent);
   --concept-media-hover: color-mix(in srgb, var(--color-stone-950) 74%, var(--secondary));
@@ -77,44 +75,7 @@
   gap: 3px;
 }
 
-.room-concept .concept-button,
-.room-concept .concept-icon {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--room-radius);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  line-height: 1;
-  text-decoration: none;
-  cursor: pointer;
-  transition: transform 140ms var(--concept-ease), background-color 100ms ease;
-}
-
-.room-concept .concept-button {
-  height: 36px;
-  padding-inline: 10px;
-  font-size: 13px;
-}
-
-.room-concept .concept-icon {
-  width: 34px;
-  height: 34px;
-}
-
-.room-concept .concept-window-actions button {
-  height: 28px;
-  font-size: var(--text-xs);
-}
-
-.room-concept .concept-window-actions .concept-icon {
-  width: 31px;
-}
+.room-concept .concept-window-actions { --button-size: 28px; }
 
 .room-concept button:focus-visible,
 .room-concept input:focus-visible,
@@ -122,26 +83,6 @@
 .concept-video-grid:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-}
-
-.room-concept button:is(:disabled, [aria-disabled='true']) {
-  opacity: 0.36;
-  cursor: default;
-}
-
-.room-concept button:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-.room-concept .concept-primary {
-  color: var(--color-stone-950);
-  background: var(--accent);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .room-concept :is(.concept-button, .concept-icon):hover:not(:disabled, .concept-primary) {
-    background: var(--concept-hover);
-  }
 }
 
 .room-concept-layout[data-slot='resizable'] {
@@ -212,19 +153,13 @@
   gap: 6px;
 }
 
-.room-concept .concept-floating > .concept-icon {
-  position: relative;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  color: var(--concept-media-ink);
-  background: var(--concept-media-surface);
-  box-shadow: var(--shadow-md);
+.room-concept .concept-floating,
+.room-concept-tile:not([data-minimized]) .room-concept-tile-actions {
+  --button-color: var(--concept-media-ink);
+  --button-danger-color: var(--color-red-200);
 }
 
-.room-concept .concept-floating > .concept-leave {
-  color: var(--color-red-200);
-}
+.concept-chat-trigger { position: relative; }
 
 .concept-chat-trigger > i {
   position: absolute;
@@ -241,13 +176,6 @@
 
 .room-concept .concept-floating > button[aria-expanded='true'] {
   background: var(--concept-media-hover);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .room-concept .concept-floating > .concept-icon:hover,
-  .room-concept .room-concept-tile:not([data-minimized]) .room-concept-tile-actions button:hover:not(:disabled) {
-    background: var(--concept-media-hover);
-  }
 }
 
 .room-concept-divider[data-slot='resizable-handle'] {
@@ -425,13 +353,12 @@
   background: var(--concept-media-surface);
 }
 
-.room-concept .room-concept-tile-actions .concept-icon {
-  width: 29px;
-  height: var(--tile-action-height);
+.room-concept .room-concept-tile-actions .shiba-icon-button {
+  --button-size: var(--tile-action-height);
   border-radius: max(0px, calc(var(--radius-sm) - var(--actions-padding)));
 }
 
-.room-concept-tile-actions > .concept-icon:last-of-type {
+.room-concept-tile-actions > .shiba-icon-button:last-of-type {
   --action-end-radius-x: max(0px, calc(var(--actions-end-radius-x) - var(--actions-padding)));
   --action-end-radius-y: max(0px, calc(var(--actions-end-radius-y) - var(--actions-padding)));
   border-start-end-radius: var(--action-end-radius-x) var(--action-end-radius-y);
@@ -445,7 +372,7 @@
   background: var(--concept-control);
 }
 
-.room-concept-tile[data-minimized] .room-concept-tile-actions > .concept-icon:last-of-type {
+.room-concept-tile[data-minimized] .room-concept-tile-actions > .shiba-icon-button:last-of-type {
   border-end-end-radius: var(--action-end-radius-x) var(--action-end-radius-y);
 }
 
@@ -454,9 +381,6 @@
     --tile-action-height: 26px;
   }
 
-  .room-concept .room-concept-tile-actions .concept-icon {
-    width: 22px;
-  }
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -518,7 +442,7 @@
 
 @media (max-width: 460px) {
   .room-concept .concept-window-actions .concept-share {
-    width: 31px;
+    width: var(--button-size);
     padding: 0;
   }
 
@@ -529,7 +453,7 @@
 
 @media (max-width: 350px) {
   .room-concept .concept-window-actions .concept-invite {
-    width: 31px;
+    width: var(--button-size);
     padding: 0;
   }
 
@@ -542,15 +466,5 @@
   .room-concept[data-direction] .concept-video-grid {
     --concept-tile-height: clamp(88px, 42cqi, 146px);
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .room-concept button {
-    transition: none;
-  }
-
-  .room-concept button:active:not(:disabled) {
-    transform: none;
   }
 }

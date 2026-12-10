@@ -31,7 +31,7 @@ export function Conversation({ entries, activeId, select, messages, send, kind, 
   const selected = entries.find(entry => entry.id === activeId) ?? entries[0]
   return <div className="preview-app-conversation">
     <nav aria-label={kind === 'room' ? 'Rooms' : 'Friends'}>
-      {entries.map(entry => <Button key={entry.id} className="preview-app-button"
+      {entries.map(entry => <Button key={entry.id} className="shiba-button preview-app-row" data-variant="ghost"
         aria-pressed={entry.id === selected.id} onClick={() => { select(entry.id); setDraft('') }}>
         {kind === 'room' ? <FolderWithFilesIcon size={16} aria-hidden="true" />
           : <span className="preview-app-avatar" aria-hidden="true">{entry.name[0]}</span>}
@@ -52,7 +52,7 @@ export function Conversation({ entries, activeId, select, messages, send, kind, 
       }}>
         <Input aria-label={kind === 'room' ? 'Message the room' : 'Message ' + selected.name}
           value={draft} onValueChange={setDraft} maxLength={500} placeholder="Write a message…" />
-        <Button className="preview-app-button preview-app-primary" type="submit" disabled={!draft.trim()}>Send</Button>
+        <Button className="shiba-button" data-variant="primary" type="submit" disabled={!draft.trim()}>Send</Button>
       </form>
     </section>
   </div>
@@ -70,7 +70,7 @@ export function PreviewRooms({ rooms, activeId, select, messages, send, updateRo
   const [settingsOpen, setSettingsOpen] = useState(false)
   const selected = rooms.find(room => room.id === activeId) ?? rooms[0]
   if (settingsOpen) return <section className="preview-browser-app" aria-label="Room settings">
-    <header><h2>Room settings</h2><Button className="preview-app-button" onClick={() => setSettingsOpen(false)}>Back to room</Button></header>
+    <header><h2>Room settings</h2><Button className="shiba-button" onClick={() => setSettingsOpen(false)}>Back to room</Button></header>
     <label>Room name <Input aria-label="Room name" value={selected.name} maxLength={36}
       onValueChange={name => { if (name.trim()) updateRoom({ ...selected, name }) }} /></label>
     <label>Room wallpaper <select aria-label="Room wallpaper" value={selected.wallpaper} onChange={event => {
@@ -81,8 +81,8 @@ export function PreviewRooms({ rooms, activeId, select, messages, send, updateRo
   </section>
   return <Conversation kind="room" entries={rooms} activeId={activeId} select={select} messages={messages} send={send}
     footer={<div className="preview-room-actions">
-      <Button className="preview-app-button" onClick={() => setSettingsOpen(true)}>Room settings</Button>
-      <Button className="preview-app-button" onClick={openBrowser}>Open Browser</Button>
+      <Button className="shiba-button" onClick={() => setSettingsOpen(true)}>Room settings</Button>
+      <Button className="shiba-button" onClick={openBrowser}>Open Browser</Button>
     </div>} />
 }
 
@@ -96,13 +96,13 @@ export function PreviewBrowser({ rooms, selected, select, join }: {
   return <section className="preview-browser-app" aria-label="Choose a room to watch">
     <header><h2>Screenings</h2></header>
     <div className="preview-screening-rooms">
-      {rooms.map(room => <Button key={room.id} className="preview-app-button preview-screening-room"
+      {rooms.map(room => <Button key={room.id} className="shiba-button preview-app-row preview-screening-room" data-variant="ghost"
         aria-pressed={room.id === selectedRoom.id} onClick={() => select(room.id)}>
         <span className="preview-room-wallpaper" data-wallpaper={room.wallpaper} />
         <span><strong>{room.name}</strong><small>{room.screening ? 'Screening in progress' : room.members + ' members'}</small></span>
       </Button>)}
     </div>
-    <Button className="preview-app-button preview-app-primary" onClick={() => join(selectedRoom)}>
+    <Button className="shiba-button" data-variant="primary" onClick={() => join(selectedRoom)}>
       <ClapperboardIcon size={15} aria-hidden="true" />{selectedRoom.screening ? 'Join screening' : 'Start screening'}
     </Button>
   </section>

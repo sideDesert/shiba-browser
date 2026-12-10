@@ -24,9 +24,9 @@ function RosterPages({ rooms, searchTerm, activeRoomId, onScreening, people, loa
     {pageCount > 1 && <Pagination className="cinema-roster-pagination" aria-label="Cinema roster pages"
       pageCount={pageCount} page={page} onPageChange={setPage}>
       <PaginationList>
-        <PaginationItem><PaginationPrevious className="cinema-button"><span>Previous</span></PaginationPrevious></PaginationItem>
+        <PaginationItem><PaginationPrevious className="shiba-button"><span>Previous</span></PaginationPrevious></PaginationItem>
         <PaginationItem aria-live="polite">Page {page} of {pageCount}</PaginationItem>
-        <PaginationItem><PaginationNext className="cinema-button"><span>Next</span></PaginationNext></PaginationItem>
+        <PaginationItem><PaginationNext className="shiba-button"><span>Next</span></PaginationNext></PaginationItem>
       </PaginationList>
     </Pagination>}
     {groups.filter(group => group.rooms.length > 0).map(group => <section key={group.title} aria-label={group.title}>

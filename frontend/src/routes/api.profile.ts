@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
-import { authorizedBackend } from '../features/auth/server/identity.server'
+import { authorizedBackend, isSameOrigin } from '../features/auth/server/identity.server'
 import { profileSchema } from '../features/desktop/profile'
 
 const backendProfile = z.object({ display_name: z.string(), avatar_url: z.string().nullish() })
@@ -12,7 +12,7 @@ function json(value: unknown, status = 200) {
 async function profile(request?: Request) {
   let options: RequestInit | undefined
   if (request) {
-    if (request.headers.get('origin') !== new URL(request.url).origin) {
+    if (!isSameOrigin(request)) {
       return json({ message: 'A same-origin request is required.' }, 403)
     }
     const input = profileSchema.safeParse(await request.json().catch(() => null))

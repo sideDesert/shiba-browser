@@ -26,7 +26,7 @@ export function ScreeningAction({ room, activeRoomId, prominent, onScreening }: 
   onScreening: CinemaHomeProps['onScreening']
 }) {
   const action = room.id === activeRoomId ? 'Return' : room.screening ? 'Join' : 'Start'
-  return <Button className="cinema-button" data-primary={prominent || undefined}
+  return <Button className="shiba-button" data-variant={prominent ? 'primary' : undefined}
     aria-label={action + ' screening in ' + room.name} onClick={() => onScreening(room)}
     disabled={!room.screening && !room.canStart}>
     {prominent && <PlayIcon size={14} aria-hidden="true" />}<span>{action}{prominent ? ' screening' : ''}</span>
@@ -40,7 +40,7 @@ export function PeopleAction({ room, activeRoomId, people, loadPeople }: {
   const [open, setOpen] = useState(false)
   return <Popover open={open} onOpenChange={setOpen}>
     <Tooltip delay={450} type="label">
-      <TooltipTrigger className="cinema-button cinema-icon-button" aria-label={label} render={<PopoverTrigger />}>
+      <TooltipTrigger className="shiba-button shiba-icon-button" aria-label={label} render={<PopoverTrigger />}>
         <UsersGroupRoundedIcon size={16} aria-hidden="true" />
       </TooltipTrigger>
       <TooltipContent className="playground-icon-tooltip">{label}</TooltipContent>
@@ -77,7 +77,7 @@ function PeopleList({ room, activeRoomId, people, loadPeople }: {
     members: group.members.map(id => ({ id, ...people[id] })),
   })) : liveGroups
   return <div className="cinema-people-list">
-    {error && <><p role="alert">Couldn’t load people.</p><Button className="cinema-button"
+    {error && <><p role="alert">Couldn’t load people.</p><Button className="shiba-button"
       onClick={() => { setError(false); setAttempt(attempt + 1) }}>Retry</Button></>}
     {!groups && !error && <p role="status">Loading people…</p>}
     {groups && groups.map(group => {

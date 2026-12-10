@@ -23,9 +23,9 @@ export function AppConcept({ title, variants, children }: {
   const index = v > 0 && v <= variants.length ? v - 1 : 0
   return <>
     {screening && <nav className="app-concept-switcher" aria-label="Prototype windows">
-      <Button className="app-concept-button" aria-pressed={foreground === 'app' && display === 'open'}
+      <Button className="shiba-button" aria-pressed={foreground === 'app' && display === 'open'}
         onClick={() => { setDisplay('open'); setForeground('app') }}>{title}</Button>
-      <Button className="app-concept-button" aria-pressed={foreground === 'cinema' && !cinemaMinimized}
+      <Button className="shiba-button" aria-pressed={foreground === 'cinema' && !cinemaMinimized}
         onClick={() => { setCinemaMinimized(false); setForeground('cinema') }}>Cinema</Button>
     </nav>}
     <div className="app-concept-stage" data-foreground={foreground}>
@@ -38,7 +38,7 @@ export function AppConcept({ title, variants, children }: {
           setForeground('cinema')
         })}
       </Window>
-      {display !== 'open' && <Button className="app-concept-button" onClick={() => { setDisplay('open'); setForeground('app') }}>
+      {display !== 'open' && <Button className="shiba-button" onClick={() => { setDisplay('open'); setForeground('app') }}>
         {display === 'closed' ? 'Open ' : 'Restore '}{title}
       </Button>}
       {screening && <div className="app-concept-cinema" hidden={cinemaMinimized}>

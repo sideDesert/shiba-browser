@@ -66,16 +66,16 @@ function CameraTile({ person, isFeatured, isMinimized, cameraEnabled, microphone
       {isLocalParticipant && !microphoneEnabled && <MicrophoneOffIcon aria-label="Microphone muted" size={13} />}
     </span>
     <div className="room-concept-tile-actions">
-      {!isMinimized && onGiveBrowserControl && <IconTooltipButton className="concept-icon"
+      {!isMinimized && onGiveBrowserControl && <IconTooltipButton className="shiba-button shiba-icon-button" data-variant="ghost"
         aria-label={'Give browser control to ' + person.name}
         onClick={onGiveBrowserControl}><GamepadMinimalisticIcon size={16} /></IconTooltipButton>}
       {!isMinimized && isLocalParticipant && <>
-        <IconTooltipButton className="concept-icon" aria-label={microphoneEnabled ? 'Mute microphone' : 'Unmute microphone'} onClick={onToggleMicrophone}><MicIcon size={16} /></IconTooltipButton>
-        <IconTooltipButton className="concept-icon" aria-label={cameraEnabled ? 'Turn camera off' : 'Turn camera on'} onClick={onToggleCamera}><CameraIcon size={16} /></IconTooltipButton>
+        <IconTooltipButton className="shiba-button shiba-icon-button" data-variant="ghost" aria-label={microphoneEnabled ? 'Mute microphone' : 'Unmute microphone'} onClick={onToggleMicrophone}><MicIcon size={16} /></IconTooltipButton>
+        <IconTooltipButton className="shiba-button shiba-icon-button" data-variant="ghost" aria-label={cameraEnabled ? 'Turn camera off' : 'Turn camera on'} onClick={onToggleCamera}><CameraIcon size={16} /></IconTooltipButton>
       </>}
-      {!isMinimized && <IconTooltipButton className="concept-icon" aria-label={(isFeatured ? 'Reduce ' : 'Enlarge ') + person.name + ' video'}
+      {!isMinimized && <IconTooltipButton className="shiba-button shiba-icon-button" data-variant="ghost" aria-label={(isFeatured ? 'Reduce ' : 'Enlarge ') + person.name + ' video'}
         onClick={onToggleFeatured}><SizeIcon size={16} /></IconTooltipButton>}
-      <IconTooltipButton className="concept-icon" aria-label={(isMinimized ? 'Restore ' : 'Minimize ') + person.name + ' video'}
+      <IconTooltipButton className="shiba-button shiba-icon-button" data-variant="ghost" aria-label={(isMinimized ? 'Restore ' : 'Minimize ') + person.name + ' video'}
         onClick={event => {
           const button = event.currentTarget
           onToggleMinimized()
@@ -173,7 +173,7 @@ export function RoomLayout({ direction, defaultRosterWidth, roomName = 'Film Clu
         toggleChat()
       }
     }}>
-      <header><h2>Room chat</h2><IconTooltipButton className="concept-icon" aria-label="Close chat" onClick={toggleChat}><CloseIcon size={15} /></IconTooltipButton></header>
+      <header><h2>Room chat</h2><IconTooltipButton className="shiba-button shiba-icon-button" data-variant="ghost" aria-label="Close chat" onClick={toggleChat}><CloseIcon size={15} /></IconTooltipButton></header>
       <div className="concept-chat-log" role="log" ref={chatLog}>
         {messages.map(message => <div className="concept-message" data-own={message.authorId === 'you' || undefined} key={message.id}>
           <img className="concept-chat-avatar" src={'/assets/prototypes/room-layouts/' + message.authorId + '.webp'} alt="" />
@@ -186,7 +186,7 @@ export function RoomLayout({ direction, defaultRosterWidth, roomName = 'Film Clu
       <form onSubmit={sendMessage}>
         <div className="concept-chat-composer">
           <Input ref={chatInput} value={messageDraft} onValueChange={setMessageDraft} maxLength={500} placeholder="Message the room…" aria-label="Message the room" />
-          <IconTooltipButton type="submit" className="concept-icon concept-primary concept-send" aria-label="Send message"
+          <IconTooltipButton type="submit" className="shiba-button shiba-icon-button concept-send" data-variant="primary" aria-label="Send message"
             disabled={!messageDraft.trim()} focusableWhenDisabled>
             <MapArrowRightIcon size={14} />
           </IconTooltipButton>
@@ -220,7 +220,7 @@ export function RoomLayout({ direction, defaultRosterWidth, roomName = 'Film Clu
   return <section ref={roomWindow} className="room-concept" data-direction={direction}
     data-window-hidden={windowDisplay !== 'open' || undefined} data-embedded={embedded || undefined}
     aria-label={roomName + (embedded ? ' screening' : ' window')}>
-    {windowDisplay !== 'open' && <Button className="concept-button concept-reopen" onClick={() => setWindowDisplay('open')}>
+    {windowDisplay !== 'open' && <Button className="shiba-button concept-reopen" data-variant="ghost" onClick={() => setWindowDisplay('open')}>
       {(windowDisplay === 'closed' ? 'Open ' : 'Restore ') + roomName}
     </Button>}
     {!screening && <header className="room-concept-titlebar">
@@ -244,11 +244,11 @@ export function RoomLayout({ direction, defaultRosterWidth, roomName = 'Film Clu
       </div>
       <div className="concept-window-actions">
         {hasJoinedCall && <>
-          <IconTooltipButton className="concept-button concept-share" tooltipClassName="concept-share-tooltip" tooltipSide="bottom" aria-label={shareLabel}
+          <IconTooltipButton className="shiba-button concept-share" data-variant="ghost" tooltipClassName="concept-share-tooltip" tooltipSide="bottom" aria-label={shareLabel}
             aria-pressed={isSharingTab} onClick={() => setSharingTab(!isSharingTab)}>
             <ScreenShareIcon size={13} /><span>{shareLabel}</span>
           </IconTooltipButton>
-          <IconTooltipButton tooltipSide="bottom" className="concept-icon"
+          <IconTooltipButton tooltipSide="bottom" className="shiba-button shiba-icon-button" data-variant="ghost"
             aria-label={videosHidden ? 'Restore all videos' : 'Minimize all videos'} aria-controls={hasRoster ? rosterId : undefined}
             aria-pressed={videosHidden} onClick={() => {
               if (videosHidden) rosterLayout.expand(rosterId)
@@ -257,7 +257,7 @@ export function RoomLayout({ direction, defaultRosterWidth, roomName = 'Film Clu
             {videosHidden ? <PanelRightOpenIcon size={13} /> : <PanelRightCloseIcon size={13} />}
           </IconTooltipButton>
         </>}
-        <IconTooltipButton className="concept-button concept-invite" tooltipClassName="concept-invite-tooltip" tooltipSide="bottom" aria-label={inviteCopied ? 'Copied' : 'Copy invite code'} onClick={async () => {
+        <IconTooltipButton className="shiba-button concept-invite" data-variant="ghost" tooltipClassName="concept-invite-tooltip" tooltipSide="bottom" aria-label={inviteCopied ? 'Copied' : 'Copy invite code'} onClick={async () => {
           await navigator.clipboard.writeText(roomName.toUpperCase().replaceAll(' ', '-'))
           setInviteCopied(true)
         }}>{inviteCopied ? <CheckIcon size={13} /> : <LinkIcon size={13} />}<span>{inviteCopied ? 'Copied' : 'Copy invite code'}</span></IconTooltipButton>
@@ -271,7 +271,7 @@ export function RoomLayout({ direction, defaultRosterWidth, roomName = 'Film Clu
             alt="An illustrated harbor at sunset on the shared screen" />)
           : <div className="concept-stream-idle">
             <MonitorIcon size={32} /><p>You left the call</p>
-            <Button className="concept-button concept-primary" onClick={() => {
+            <Button className="shiba-button" data-variant="primary" onClick={() => {
               setHasJoinedCall(true)
               if (onCallChange) onCallChange(true)
               setSharingTab(false)
@@ -279,11 +279,11 @@ export function RoomLayout({ direction, defaultRosterWidth, roomName = 'Film Clu
           </div>}
           {browserController && <div className="concept-control-status">
             <span role="status"><GamepadMinimalisticIcon size={13} />{browserController.name} has control</span>
-            <Button className="concept-button" onClick={() => setBrowserController(null)}>Take back</Button>
+            <Button className="shiba-button" data-variant="ghost" onClick={() => setBrowserController(null)}>Take back</Button>
           </div>}
           {hasJoinedCall && <div className="concept-floating">
-            <IconTooltipButton className="concept-icon concept-leave" aria-label="Leave call" onClick={leaveCall}><EndCallIcon size={17} /></IconTooltipButton>
-            <IconTooltipButton className="concept-icon concept-chat-trigger" ref={chatButton} aria-label="Chat"
+            <IconTooltipButton className="shiba-button shiba-icon-button" data-variant="ghost" data-tone="danger" aria-label="Leave call" onClick={leaveCall}><EndCallIcon size={17} /></IconTooltipButton>
+            <IconTooltipButton className="shiba-button shiba-icon-button concept-chat-trigger" data-variant="ghost" ref={chatButton} aria-label="Chat"
               aria-expanded={isChatOpen} aria-controls={isChatOpen ? chatId : undefined} onClick={toggleChat}>
               <ChatIcon size={17} />{hasUnreadMessages && <i aria-hidden="true" />}
             </IconTooltipButton>

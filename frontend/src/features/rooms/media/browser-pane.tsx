@@ -1,4 +1,5 @@
 import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@ui-sdk/react/button";
 import {
   FullScreenIcon, MaximizeIcon, MinimizeIcon, MicrophoneIcon, MicrophoneOffIcon, MinusIcon, AddIcon, VideocameraIcon, VideocameraOffIcon,
@@ -10,10 +11,10 @@ import type { Track } from "livekit-client";
 import { ControlPad } from "../../browser/controlpad";
 import type { ControlPadInput } from "../../browser/use-control-pad";
 import { BrowserCall } from "./browser-call";
-import { Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/react/resizable";
+import { createResizableController, Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/react/resizable";
 import { IconTooltipButton } from "../../../shared/ui/icon-tooltip-button";
 import { participantInitials } from "../../cinema/cinema-data";
-import { ScreeningIntent } from "../screening-intent";
+import { CinemaTitlebar, ScreeningIntent } from "../screening-intent";
 import "./screening-media.css";
 
 function Video({
@@ -78,6 +79,7 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat }:
   }
   const state = useSyncExternalStore(call.subscribe, call.getSnapshot, call.getSnapshot);
   const intent = useContext(ScreeningIntent);
+  const [roster] = useState(createResizableController);
   const [videosHidden, setVideosHidden] = useState(false);
   const [minimized, setMinimized] = useState<string[]>([]);
   const [featuredId, setFeaturedId] = useState<string>();
@@ -96,8 +98,13 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat }:
   useEffect(() => call.watch(), [call]);
   useEffect(() => {
     if (!intent || intent.roomId !== roomId) return;
-    intent.consume();
-    void call.connect(intent.action);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      intent.consume();
+      void call.connect(intent.action);
+    });
+    return () => { cancelled = true; };
   }, [call, intent, roomId]);
 
   const { phase, active, error, video, audio } = state;
@@ -111,7 +118,11 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat }:
   const minimizedTiles = state.cameras.filter(tile => minimized.includes(tile.id));
   const orderedTiles = [...(featured ? [featured, ...visibleTiles.filter(tile => tile !== featured)] : visibleTiles), ...minimizedTiles];
   const tileHeight = 1 + minimizedTiles.length / (2 * Math.max(1, state.cameras.length));
-  const showPeople = joined && !videosHidden;
+  const peopleToggle = joined && <IconTooltipButton data-variant="ghost" className="shiba-button shiba-icon-button" tooltipSide="bottom"
+    aria-label={videosHidden ? "Restore all videos" : "Hide all videos"} aria-expanded={!videosHidden} aria-controls={rosterId}
+    onClick={() => roster.isCollapsed(rosterId) ? roster.expand(rosterId) : roster.collapse(rosterId)}>
+    <SidebarMinimalisticIcon size={15} aria-hidden="true" />
+  </IconTooltipButton>;
   const status = {
     idle: waitingForHost ? "Waiting for a room host to start the screening." : active ? "A screening is in progress." : "Ready to screen",
     connecting: "Connecting to LiveKit…",
@@ -120,45 +131,46 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat }:
     leaving: "Leaving the call…",
   }[phase];
 
-  return <BrowserPane label="Live room" live>
-    <Resizable ref={layoutRef} orientation={stacked ? "vertical" : "horizontal"} className="screening-layout" onLayoutCommit={layout => {
-      if (showPeople && layout.length === 2 && layout[1] === 0) setVideosHidden(true);
+  return <BrowserPane label="Live room" live titleAction={peopleToggle}>
+    <Resizable ref={layoutRef} orientation={stacked ? "vertical" : "horizontal"} className="screening-layout" controller={roster} onLayoutChange={layout => {
+      setVideosHidden(layout.length === 2 && layout[1] === 0);
     }}>
-      <ResizablePanel className="screening-stage" minSize={showPeople ? 20 : undefined}>
+      <ResizablePanel className="screening-stage" minSize={joined ? 20 : undefined}>
         {joined && video ? <Video track={video} label="Shared browser video" controlled
           onInput={phase === "connected" && call.canStartBrowser && state.browserInputIdentity ? call.sendBrowserInput : undefined} />
           : <div className="screening-empty" aria-busy={phase === "connecting" || phase === "leaving"}>
             <MonitorIcon size={28} aria-hidden="true" />
             <p role="status">{status}</p>
-            {idle && <Button className="stream-btn stream-primary" onClick={() => void call.connect()} disabled={waitingForHost}>
+            {idle && <Button className="shiba-button" data-variant="primary" onClick={() => void call.connect()} disabled={waitingForHost}>
               {active || !canStartCall ? "Join call" : "Start call"}
             </Button>}
             {joined && phase === "connected" && call.canStartBrowser && !state.browserOnline && <Button
-              className="stream-btn stream-primary" onClick={call.startBrowser} disabled={state.browserStarted}>
+              className="shiba-button" data-variant="primary" onClick={call.startBrowser} disabled={state.browserStarted || state.browserBusy}>
               {state.browserStarted ? "Browser starting…" : "Start browser"}
             </Button>}
           </div>}
         {joined && audio.map(({ id, track }) => <Audio key={id} track={track} />)}
         {error && <p className="screening-error" role="alert">{error}</p>}
         <div className="screening-actions">
-          {joined && state.audioBlocked && audio.length > 0 && <Button className="stream-btn" onClick={call.enableAudio}>
+          {joined && state.audioBlocked && audio.length > 0 && <Button className="shiba-button" data-variant="ghost" onClick={call.enableAudio}>
             <VolumeLoudIcon size={14} aria-hidden="true" />Enable audio
           </Button>}
           {joined && (state.sharing || navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function") &&
-            <Button className="stream-btn" disabled={phase !== "connected"} onClick={call.toggleShare}>
+            <Button className="shiba-button" data-variant="ghost" disabled={phase !== "connected"} onClick={call.toggleShare}>
               {state.sharing ? "Stop sharing" : "Share tab"}
             </Button>}
-          {joined && <IconTooltipButton className="stream-icon" aria-label={videosHidden ? "Restore all videos" : "Hide all videos"}
-            aria-expanded={!videosHidden} aria-controls={showPeople ? rosterId : undefined} onClick={() => setVideosHidden(!videosHidden)}>
-            <SidebarMinimalisticIcon size={15} aria-hidden="true" />
-          </IconTooltipButton>}
-          {joined && <IconTooltipButton className="stream-icon screening-leave" aria-label="Leave call" onClick={() => void call.leave()}>
+          {joined && call.canStartBrowser && (state.browserOnline || state.browserStarted) &&
+            <Button className="shiba-button" data-variant="ghost" disabled={phase !== "connected" || state.browserBusy} onClick={call.stopBrowser}>Stop browser</Button>}
+          {joined && call.canStartBrowser && state.browserInputIdentity &&
+            <Button className="shiba-button" data-variant="ghost" disabled={phase !== "connected"} aria-label="Send Escape to shared browser"
+              onClick={() => call.sendBrowserInput({ type: "key_press", data: { key: "Escape", mod: [] } })}>Esc</Button>}
+          {joined && <IconTooltipButton className="shiba-button shiba-icon-button" data-variant="ghost" data-tone="danger" aria-label="Leave call" onClick={() => void call.leave()}>
             <EndCallIcon size={16} aria-hidden="true" />
           </IconTooltipButton>}
           {chat}
         </div>
       </ResizablePanel>
-      {showPeople && <>
+      {joined && <>
         <ResizableHandle className="screening-divider" aria-label="Resize participant videos"><span /></ResizableHandle>
         <ResizablePanel id={rosterId} className="screening-roster" defaultSize={stacked ? "145px" : "200px"}
           minSize={stacked ? "100px" : "150px"} maxSize={stacked ? "280px" : "420px"} collapsible>
@@ -178,20 +190,20 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat }:
                   <span className="screening-name">{tile.name}{!tile.video && !collapsed && " · Camera off"}</span>
                   <div className="screening-person-actions">
                     {local && <>
-                      <IconTooltipButton className="stream-icon" disabled={phase !== "connected"}
+                      <IconTooltipButton className="shiba-button shiba-icon-button" data-variant="ghost" disabled={phase !== "connected"}
                         aria-label={state.microphone ? "Mute mic" : "Unmute mic"} onClick={() => call.toggleDevice("microphone")}>
                         <Microphone size={15} aria-hidden="true" />
                       </IconTooltipButton>
-                      <IconTooltipButton className="stream-icon" disabled={phase !== "connected"}
+                      <IconTooltipButton className="shiba-button shiba-icon-button" data-variant="ghost" disabled={phase !== "connected"}
                         aria-label={state.camera ? "Turn camera off" : "Turn camera on"} onClick={() => call.toggleDevice("camera")}>
                         <Camera size={15} aria-hidden="true" />
                       </IconTooltipButton>
                     </>}
-                    {!collapsed && <IconTooltipButton className="stream-icon" aria-label={(isFeatured ? "Reduce " : "Enlarge ") + tile.name + " video"}
+                    {!collapsed && <IconTooltipButton className="shiba-button shiba-icon-button" data-variant="ghost" aria-label={(isFeatured ? "Reduce " : "Enlarge ") + tile.name + " video"}
                       onClick={() => setFeaturedId(isFeatured ? undefined : tile.id)}>
                       <Resize size={14} aria-hidden="true" />
                     </IconTooltipButton>}
-                    <IconTooltipButton className="stream-icon" aria-label={(collapsed ? "Restore " : "Minimize ") + tile.name + " video"}
+                    <IconTooltipButton className="shiba-button shiba-icon-button" data-variant="ghost" aria-label={(collapsed ? "Restore " : "Minimize ") + tile.name + " video"}
                       onClick={() => setMinimized(previous => collapsed ? previous.filter(id => id !== tile.id) : [...previous, tile.id])}>
                       <Collapse size={14} aria-hidden="true" />
                     </IconTooltipButton>
@@ -206,7 +218,8 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat }:
   </BrowserPane>;
 }
 
-export function BrowserPane({ label, children, live = false }: { label: string; children: ReactNode; live?: boolean }) {
+export function BrowserPane({ label, children, live = false, titleAction }: { label: string; children: ReactNode; live?: boolean; titleAction?: ReactNode }) {
+  const titlebar = useContext(CinemaTitlebar);
   const pane = useRef<HTMLElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [canExpand, setCanExpand] = useState(false);
@@ -233,25 +246,18 @@ export function BrowserPane({ label, children, live = false }: { label: string; 
       setFullscreenError("Fullscreen is unavailable here.");
     }
   }
+  const titleControls = <>
+    {titleAction}
+    {canExpand && <IconTooltipButton data-variant="ghost" className="shiba-button shiba-icon-button" tooltipSide="bottom"
+      aria-label={fullscreen ? "Exit fullscreen" : "Expand browser stream"} onClick={expand}>
+      {fullscreen ? <MinimizeIcon size={15} aria-hidden="true" /> : <FullScreenIcon size={15} aria-hidden="true" />}
+    </IconTooltipButton>}
+  </>;
   return (
     <section
       className="stream-pane flex flex-col [container-type:inline-size] min-w-0 min-h-0 h-full overflow-hidden
         [color:var(--text)] [background:var(--workbench)] [border:1px_solid_var(--rim)]
-        rounded-[var(--room-radius)] text-[13px] [&_:is(.stream-btn,.stream-icon)]:[flex:none] [&_:is(.stream-btn,.stream-icon)]:inline-flex
-        [&_:is(.stream-btn,.stream-icon)]:items-center [&_:is(.stream-btn,.stream-icon)]:justify-center
-        [&_:is(.stream-btn,.stream-icon)]:rounded-[var(--room-radius)]
-        [&_:is(.stream-btn,.stream-icon)]:[box-shadow:none] [&_:is(.stream-btn,.stream-icon)]:min-h-[26px]
-        [&_:is(.stream-btn,.stream-icon)]:cursor-pointer [&_:is(.stream-btn,.stream-icon)]:text-[12px]
-        [&_.stream-icon]:[border:1px_solid_transparent] [&_.stream-icon]:[color:var(--text)]
-        [&_.stream-icon]:[background:transparent] [&_.stream-icon]:p-0 [&_.stream-icon]:w-[26px]
-        [&_.stream-btn]:[border:1px_solid_transparent] [&_.stream-btn]:[color:var(--text)] [&_.stream-btn]:[background:transparent]
-        [&_.stream-btn]:p-[2px_8px] [&_.stream-btn]:gap-1 [&_.stream-btn]:[border-color:var(--rim)]
-        [&_.stream-primary]:[background:var(--accent)] [&_.stream-primary]:[color:#281b29]
-        [&_.stream-primary]:[border-color:transparent] [&_button:disabled]:opacity-40
-        [&_button:disabled]:cursor-default [&_button:focus-visible]:[outline:2px_solid_var(--text)]
-        [&_button:focus-visible]:[outline-offset:1px]
-        [@media(hover:hover)]:[&_button:not(:disabled):hover]:[background:color-mix(in_srgb,_var(--workbench)_78%,_var(--secondary))]
-        [@media(hover:hover)]:[&_.stream-primary:not(:disabled):hover]:[background:color-mix(in_srgb,_var(--accent)_85%,_white)]
+        rounded-[var(--room-radius)] text-[13px]
         [&:fullscreen]:w-full [&:fullscreen]:h-full [&:fullscreen]:[border:0] [&:fullscreen]:rounded-none"
       data-live-screening={live || undefined}
       ref={pane}
@@ -270,7 +276,7 @@ export function BrowserPane({ label, children, live = false }: { label: string; 
         </span>
         {canExpand && (
           <Button
-            className="stream-icon"
+            className="shiba-button shiba-icon-button" data-variant="ghost"
             aria-label={
               fullscreen ? "Exit fullscreen" : "Expand browser stream"
             }
@@ -280,10 +286,10 @@ export function BrowserPane({ label, children, live = false }: { label: string; 
           </Button>
         )}
       </header>}
-      {live && canExpand && <IconTooltipButton className="stream-icon screening-fullscreen"
-        aria-label={fullscreen ? "Exit fullscreen" : "Expand browser stream"} onClick={expand}>
-        <FullScreenIcon size={15} aria-hidden="true" />
-      </IconTooltipButton>}
+      {live && !fullscreen && titlebar && createPortal(titleControls, titlebar)}
+      {live && fullscreen && <header className="screening-fullscreen-title">
+        <span>Cinema</span><div className="window-titlebar-actions">{titleControls}</div>
+      </header>}
       {children}
       {fullscreenError && (
         <p

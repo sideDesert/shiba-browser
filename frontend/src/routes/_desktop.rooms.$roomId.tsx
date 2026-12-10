@@ -31,7 +31,7 @@ function RoomIssue({ missing = false }: { missing?: boolean }) {
   return <section className="grid content-center justify-items-start gap-3 p-5 text-sm">
     <h1 className="text-lg">{missing ? 'Room unavailable' : 'Couldn’t load this room'}</h1>
     <p>{missing ? 'This room does not exist or you are not a member.' : 'The room service is unavailable.'}</p>
-    {!missing && <Button onClick={() => router.invalidate()}>Retry</Button>}
+    {!missing && <Button className="shiba-button" onClick={() => router.invalidate()}>Retry</Button>}
     <Link to="/" className="underline underline-offset-2">Return to Desktop</Link>
   </section>
 }

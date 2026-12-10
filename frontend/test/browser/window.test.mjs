@@ -12,7 +12,7 @@ let devServer
 let devOrigin
 
 async function checkToolbarHeights(toolbar) {
-  const mismatches = await toolbar.locator('.shiba-search, .shiba-segments[data-slot], .cinema-button[data-slot], .app-concept-button[data-slot]')
+  const mismatches = await toolbar.locator('.shiba-search, .shiba-segments[data-slot], .shiba-button')
     .evaluateAll(controls => controls.filter(control => control.getClientRects().length > 0).flatMap(control => {
       const height = parseFloat(getComputedStyle(control).height)
       const expected = parseFloat(getComputedStyle(control).getPropertyValue('--toolbar-control-height'))
@@ -22,11 +22,11 @@ async function checkToolbarHeights(toolbar) {
 }
 
 before(async () => {
-  server = await preview({ preview: { host: '127.0.0.1', port: 0, open: false } })
-  origin = 'http://127.0.0.1:' + server.httpServer.address().port
   devServer = await createViteServer({ server: { host: '127.0.0.1', port: 0 } })
   await devServer.listen()
   devOrigin = 'http://127.0.0.1:' + devServer.httpServer.address().port
+  server = await preview({ preview: { host: '127.0.0.1', port: 0, open: false } })
+  origin = 'http://127.0.0.1:' + server.httpServer.address().port
   browser = await chromium.launch()
 })
 
@@ -168,6 +168,14 @@ for (const [width, component] of [[1250, 'desktop'], [390, 'desktop'], [390, 'wi
     assert.equal(await corner.count(), 0)
     await frame.getByRole('button', { name: 'Restore', exact: false }).click()
     checkBox(await frame.boundingBox(), size)
+    const titlebar = frame.locator('.window-move')
+    assert.equal(await titlebar.evaluate(el => getComputedStyle(el).cursor), 'default')
+    await titlebar.dblclick()
+    assert.equal(await frame.getAttribute('data-zoom'), 'true')
+    if (component === 'desktop') checkBox(await frame.boundingBox(), await page.locator('.desk-stage').boundingBox())
+    await titlebar.dblclick()
+    assert.equal(await frame.getAttribute('data-zoom'), 'false')
+    checkBox(await frame.boundingBox(), size)
     if (component === 'desktop') {
       await frame.getByRole('button', { name: 'Minimize Rooms' }).click()
       await page.getByRole('button', { name: 'Open Rooms', exact: true }).click()
@@ -177,12 +185,18 @@ for (const [width, component] of [[1250, 'desktop'], [390, 'desktop'], [390, 'wi
 }
 
 for (const width of [1250, 390]) {
-  test('all desktop shortcuts stay reachable beside a maximized window at ' + width + 'px', async t => {
+  test('a maximized window covers the desktop and restores access to shortcuts at ' + width + 'px', async t => {
     const page = await browser.newPage({ viewport: { width, height: 840 } })
     t.after(() => page.close())
     const rooms = await openWindow(page, 'desktop')
     await rooms.getByRole('button', { name: 'Maximize Rooms' }).click()
+    const stage = page.locator('.desk-stage')
+    checkBox(await rooms.boundingBox(), await stage.boundingBox())
     const shortcuts = page.getByRole('navigation', { name: 'Desktop shortcuts' })
+    const icon = await shortcuts.getByRole('button', { name: 'Open Rooms' }).boundingBox()
+    assert.ok(await rooms.evaluate((el, { x, y, width, height }) =>
+      el.contains(document.elementFromPoint(x + width / 2, y + height / 2)), icon))
+    await rooms.locator('.window-move').dblclick()
     assert.equal(await shortcuts.getByRole('button').count(), 4)
     for (const app of ['Chat', 'Cinema', 'Settings', 'Rooms']) {
       const shortcut = shortcuts.getByRole('button', { name: 'Open ' + app, exact: true })
@@ -397,6 +411,18 @@ test('a live room stays mounted while its Cinema window is minimized and release
   await browserWindow.locator('.desk-window-title').getByText(second.name).waitFor()
   assert.equal(await composer.isVisible(), true)
   assert.equal(await page.getByRole('navigation', { name: 'Running windows' }).isVisible(), true)
+
+  await t.test('Cinema submits the join once when development StrictMode replays mount effects', async () => {
+    const beforeJoin = admissionRequests
+    await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: devOrigin, httpOnly: true }])
+    await page.goto(devOrigin)
+    await page.getByRole('button', { name: 'Open Game Night', exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Open Cinema', exact: true }).click()
+    await page.getByRole('button', { name: 'Join screening in Game Night' }).click()
+    await browserWindow.locator('.desk-window-title').getByText(second.name).waitFor()
+    await browserWindow.getByRole('alert').getByText('The room service is unavailable.').waitFor({ timeout: 8000 })
+    assert.equal(admissionRequests, beforeJoin + 1)
+  })
 })
 
 test('Chat and Rooms open Cinema in another window without losing the source app', async t => {

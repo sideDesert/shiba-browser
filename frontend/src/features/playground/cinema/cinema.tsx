@@ -81,9 +81,9 @@ export function Cinema({ initialRooms, initialRoomId = null, active = true, onFo
       }}
       titlebarLabel={viewingScreening ? activeRoom.name : 'Cinema'}
       titlebarActions={viewingScreening && <>
-        <IconTooltipButton className="cinema-button cinema-icon-button" aria-label="Back to Cinema" tooltipSide="bottom"
+        <IconTooltipButton className="shiba-button shiba-icon-button" aria-label="Back to Cinema" tooltipSide="bottom"
           onClick={() => setShowScreening(false)}><AltArrowLeftIcon size={14} /></IconTooltipButton>
-        <IconTooltipButton className="cinema-button cinema-icon-button" aria-label="Invite" tooltipSide="bottom"
+        <IconTooltipButton className="shiba-button shiba-icon-button" aria-label="Invite" tooltipSide="bottom"
           onClick={() => setInviteOpen(true)}><CopyIcon size={13} /></IconTooltipButton>
       </>}>
       <div className="cinema-app" onBlur={event => {
@@ -109,7 +109,7 @@ export function Cinema({ initialRooms, initialRoomId = null, active = true, onFo
                   <SearchField className="cinema-search" value={query} aria-label="Search your rooms"
                       placeholder="Search your rooms" onFocus={() => setSearchFocused(true)} onValueChange={setQuery} />
                   <div className="cinema-toolbar-actions">
-                    {activeRoom && <Button className="cinema-button" data-primary onClick={() => setShowScreening(true)}>Return to screening</Button>}
+                    {activeRoom && <Button className="shiba-button" data-variant="primary" onClick={() => setShowScreening(true)}>Return to screening</Button>}
                   </div>
                 </> : <h1>Cinema</h1>}
               </header>
@@ -126,7 +126,7 @@ export function Cinema({ initialRooms, initialRoomId = null, active = true, onFo
                             activeRoomId={activeRoomId} onScreening={enterRoom} />
                         : <section className="cinema-no-results" aria-label="No matching rooms">
                             <MagnifierIcon size={24} aria-hidden="true" /><h2>No matching rooms</h2>
-                            <p>Try another room name.</p><Button className="cinema-button" onClick={() => setQuery('')}>Clear search</Button>
+                            <p>Try another room name.</p><Button className="shiba-button" onClick={() => setQuery('')}>Clear search</Button>
                           </section>}
                     </div>
                   </div>}
@@ -138,7 +138,7 @@ export function Cinema({ initialRooms, initialRoomId = null, active = true, onFo
               <DialogDescription>Share this room code with someone you want to watch with.</DialogDescription>
               <Input aria-label="Screening invite code" value={activeRoom.invite} readOnly />
               <div className="cinema-dialog-actions">
-                <DialogClose className="cinema-button">Done</DialogClose>
+                <DialogClose className="shiba-button">Done</DialogClose>
                 <CopyCodeButton key={activeRoom.invite} value={activeRoom.invite} />
               </div>
             </>}

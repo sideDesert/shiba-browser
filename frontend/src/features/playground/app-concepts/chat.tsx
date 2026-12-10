@@ -97,14 +97,14 @@ export function ChatConcept({ variant, onScreening }: { variant: 'inbox' | 'queu
     </aside>
     <section className="chat-concept-conversation" aria-label={active.name + ' conversation'}>
       <header className="chat-concept-header">
-        <IconTooltipButton className="app-concept-button chat-concept-back" aria-label="Back to conversations" onClick={() => {
+        <IconTooltipButton className="shiba-button shiba-icon-button chat-concept-back" data-variant="ghost" aria-label="Back to conversations" onClick={() => {
           setOpenThread(false)
           requestAnimationFrame(() => { if (search.current) search.current.focus() })
         }}><AltArrowLeftIcon size={17} aria-hidden="true" /></IconTooltipButton>
         <Avatar name={active.name} portrait={active.portrait} />
         <div><h2>{active.name}</h2><p>{active.people}</p></div>
         {room && (room.screening || room.canStart) && <Button onClick={() => onScreening(room)}
-          className="chat-concept-screening">
+          className="shiba-button chat-concept-screening">
           <ClapperboardIcon size={15} aria-hidden="true" />{room.screening ? 'Join screening' : 'Start screening'}
         </Button>}
       </header>
@@ -121,7 +121,7 @@ export function ChatConcept({ variant, onScreening }: { variant: 'inbox' | 'queu
       <form className="chat-concept-composer" onSubmit={send}>
         <div><Input value={draft} onValueChange={value => setDrafts(current => ({ ...current, [active.id]: value }))}
           placeholder="Write a message…" aria-label="Message" maxLength={500} />
-          <IconTooltipButton className="app-concept-button" data-primary type="submit" aria-label="Send message" disabled={!draft.trim()}>
+          <IconTooltipButton className="shiba-button shiba-icon-button" data-variant="primary" type="submit" aria-label="Send message" disabled={!draft.trim()}>
             <MapArrowUpIcon size={17} aria-hidden="true" />
           </IconTooltipButton>
         </div>

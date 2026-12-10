@@ -60,7 +60,7 @@ export function Workspace({ windows, renderApp, preview = false, cinemaTitle, ci
         [&_.desk-window[data-app='chat']]:left-[calc(76px+12%)] [&_.desk-window[data-app='chat']]:w-[min(76%-35px,900px)]
         [&_.desk-window[data-app='chat']]:h-[86%] [&_.desk-window[data-app='settings']]:top-[22%]
         [&_.desk-window[data-app='settings']]:left-[34%] [&_.desk-window[data-app='settings']]:h-[min(72%,400px)]
-        [&_.desk-window[data-zoom='true']]:inset-[5px_5px_5px_81px] [&_.desk-window[data-zoom='true']]:w-auto
+        [&_.desk-window[data-zoom='true']]:inset-0 [&_.desk-window[data-zoom='true']]:w-auto
         [&_.desk-window[data-zoom='true']]:h-auto
         [@media(max-width:660px)]:[&_.desk-window]:inset-[calc(82px+2%)_auto_auto_3%]
         [@media(max-width:660px)]:[&_.desk-window]:w-[85%] [@media(max-width:660px)]:[&_.desk-window]:h-[76%]
@@ -77,7 +77,7 @@ export function Workspace({ windows, renderApp, preview = false, cinemaTitle, ci
         [@media(max-width:660px)]:[&_.desk-window[data-app='settings']]:left-[3%]
         [@media(max-width:660px)]:[&_.desk-window[data-app='settings']]:w-[94%]
         [@media(max-width:660px)]:[&_.desk-window[data-app='settings']]:h-[min(90%,calc(98%-89px))]
-        [@media(max-width:660px)]:[&_.desk-window[data-zoom='true']]:inset-[82px_3px_3px]
+        [@media(max-width:660px)]:[&_.desk-window[data-zoom='true']]:inset-0
         [@media(max-width:660px)]:[&_.desk-window[data-zoom='true']]:w-auto
         [@media(max-width:660px)]:[&_.desk-window[data-zoom='true']]:h-auto">
       <Top windows={windows} />

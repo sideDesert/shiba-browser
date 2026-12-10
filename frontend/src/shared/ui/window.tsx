@@ -58,8 +58,9 @@ export function Window({
         <WindowControl action="Minimize" title={title} onClick={onMinimize} />
         <WindowControl action={maximized ? 'Restore' : 'Maximize'} title={title} onClick={onMaximize} />
       </div>
-      <parts.Grip id={id + "-title"} side="move" render={<span />} tabIndex={maximized ? -1 : 0} aria-disabled={maximized || undefined} className="window-move"
-        aria-label={'Move ' + title + ' window'} title="Drag or use the arrow keys to move">{titlebarLabel ?? title}</parts.Grip>
+      <parts.Grip id={id + "-title"} side="move" render={<span />} tabIndex={maximized ? -1 : 0} className="window-move"
+        onDoubleClick={onMaximize} aria-label={title + ' window title bar'}
+        title={maximized ? 'Double-click to restore' : 'Double-click to maximize · Drag or use the arrow keys to move'}>{titlebarLabel ?? title}</parts.Grip>
       {titlebarActions && <div className="window-titlebar-actions">{titlebarActions}</div>}
     </header>
     <div className="desk-window-content [&>:is(.room-chat,.stream-pane)]:h-full">{children}</div>

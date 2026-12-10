@@ -61,7 +61,7 @@ function FieldNotes() {
           fieldnotes.local/{note.slug}
         </span>
         <Button
-          className="stream-icon"
+          className="shiba-button shiba-icon-button" data-variant="ghost"
           aria-label={
             night ? "View daylight illustration" : "View evening illustration"
           }
@@ -99,7 +99,7 @@ function FieldNotes() {
         </span>
         <div className="stream-page-controls flex min-w-0 items-center gap-[6px] text-[11px] tabular-nums [color:var(--muted)]">
           <Button
-            className="stream-icon"
+            className="shiba-button shiba-icon-button" data-variant="ghost"
             aria-label="Previous field note"
             disabled={page === 0}
             onClick={() => setPage(page - 1)}
@@ -110,7 +110,7 @@ function FieldNotes() {
             {note.number} / 03
           </span>
           <Button
-            className="stream-icon"
+            className="shiba-button shiba-icon-button" data-variant="ghost"
             aria-label="Next field note"
             disabled={page === notes.length - 1}
             onClick={() => setPage(page + 1)}

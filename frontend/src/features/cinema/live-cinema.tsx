@@ -65,7 +65,7 @@ export function LiveCinema({ visible, refresh: refreshEnabled, onScreening, retu
       <SearchField className="cinema-search" value={query} aria-label="Search your rooms"
                       placeholder="Search your rooms" onFocus={() => setSearchFocused(true)} onValueChange={setQuery} />
       <div className="cinema-toolbar-actions">
-        {returnToScreening && <Button className="cinema-button" onClick={returnToScreening}>Return to screening</Button>}
+        {returnToScreening && <Button className="shiba-button" onClick={returnToScreening}>Return to screening</Button>}
       </div>
     </header>
     {rooms && loadError && <p className="cinema-refresh-status" role="status">Room activity may be out of date.</p>}
@@ -76,12 +76,12 @@ export function LiveCinema({ visible, refresh: refreshEnabled, onScreening, retu
               onScreening={room => onScreening(room.id, room.screening ? 'join' : 'start')} />
           : <section className="cinema-no-results" aria-label="Cinema rooms">
             {!rooms && loadError
-              ? <><p role="alert">Couldn’t load your rooms.</p><Button className="cinema-button" onClick={() => setAttempt(attempt + 1)}>Retry</Button></>
+              ? <><p role="alert">Couldn’t load your rooms.</p><Button className="shiba-button" onClick={() => setAttempt(attempt + 1)}>Retry</Button></>
               : !rooms
                 ? <p role="status">Loading your rooms…</p>
                 : searchTerm && rooms.length > 0
-                  ? <><h2>No matching rooms</h2><Button className="cinema-button" onClick={() => setQuery('')}>Clear search</Button></>
-                  : <><h2>No rooms yet</h2><p>Create or join a room to watch together.</p><Button className="cinema-button" onClick={openRooms}>Open Rooms</Button></>}
+                  ? <><h2>No matching rooms</h2><Button className="shiba-button" onClick={() => setQuery('')}>Clear search</Button></>
+                  : <><h2>No rooms yet</h2><p>Create or join a room to watch together.</p><Button className="shiba-button" onClick={openRooms}>Open Rooms</Button></>}
           </section>}
       </div>
     </div>

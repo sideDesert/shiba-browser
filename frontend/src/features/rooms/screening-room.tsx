@@ -13,27 +13,14 @@ type RoomViewProps = { room: LiveRoom | null; open: boolean; setOpen: (open: boo
 export function RoomView({ room, open, setOpen, chat, browser }: RoomViewProps & { chat: RoomChat; browser: ReactNode }) {
   const drawerId = useId()
   const chatButton = useRef<HTMLButtonElement>(null)
-  return <section className="room-lab min-w-0 [background:var(--workbench)] [&_.theater-controls>[data-slot='button']]:inline-flex
-        [&_.theater-controls>[data-slot='button']]:items-center
-        [&_.theater-controls>[data-slot='button']]:justify-center
-        [&_.theater-controls>[data-slot='button']]:gap-[7px]
-        [&_.theater-controls>[data-slot='button']]:min-h-[32px]
-        [&_.theater-controls>[data-slot='button']]:[background:var(--workbench)]
-        [&_.theater-controls>[data-slot='button']]:[color:var(--text)]
-        [&_.theater-controls>[data-slot='button']]:[border:1px_solid_var(--rim)]
-        [&_.theater-controls>[data-slot='button']]:rounded-[var(--room-radius)]
-        [&_.theater-controls>[data-slot='button']]:p-[5px_10px]
-        [&_.theater-controls>[data-slot='button']]:text-[13px]
-        [&_.theater-controls>[data-slot='button']]:cursor-pointer" aria-label="Screening Room">
+  return <section className="room-lab min-w-0 [background:var(--workbench)]" aria-label="Screening Room">
     <header className="room-titlebar flex items-center justify-between p-[12px_17px] gap-[10px] flex-wrap
         [border-bottom:1px_solid_var(--rim)]">
       <div className="room-identity flex items-center gap-[9px] min-w-0 [&_h1]:[overflow-wrap:anywhere] [&_h1]:text-[18px]
         [&_h1]:font-[650] [&_h1]:tracking-[-.035em]">
         <ClapperboardIcon size={24} aria-hidden="true" /><h1>{room ? room.name : 'Film Club'}</h1>
       </div>
-      <Link to="/" className="room-back inline-flex items-center justify-center gap-[7px] min-h-[32px] [background:var(--workbench)]
-        [color:var(--text)] [border:1px_solid_var(--rim)] rounded-[var(--room-radius)] p-[5px_10px] text-[13px]
-        cursor-pointer">{room && <ArrowLeftIcon size={15} aria-hidden="true" />}
+      <Link to="/" className="shiba-button">{room && <ArrowLeftIcon size={15} aria-hidden="true" />}
         {room ? 'Change room' : 'Open live rooms'}</Link>
     </header>
     {room && <div className="room-invite flex items-center p-[5px_17px] gap-2 text-[12px] [color:var(--muted)] [&_code]:select-all
@@ -45,7 +32,7 @@ export function RoomView({ room, open, setOpen, chat, browser }: RoomViewProps &
         [&_.room-chat-slot]:[box-shadow:0_8px_24px_#23142133]">
       <div className="room-screen min-w-0 min-h-0">{browser}</div>
       <div className="theater-controls flex justify-end">
-        <Button ref={chatButton} aria-expanded={open} aria-controls={drawerId} onClick={() => setOpen(!open)}>
+        <Button className="shiba-button" ref={chatButton} aria-expanded={open} aria-controls={drawerId} onClick={() => setOpen(!open)}>
           <ChatRoundDotsIcon size={17} aria-hidden="true" />{open ? 'Hide chat' : 'Show chat'}
         </Button>
       </div>
@@ -73,7 +60,7 @@ export function ScreeningRoom({ room, open, setOpen }: RoomViewProps & { room: L
   return <section className="live-screening" aria-label="Screening Room">
     <LiveBrowserPane roomId={room.id} canStartCall={room.role !== 'member'} canStartBrowser={room.role === 'master'}
       chat={<>
-        <IconTooltipButton ref={chatButton} className="stream-icon screening-chat-button" aria-label={open ? 'Hide chat' : 'Show chat'}
+        <IconTooltipButton ref={chatButton} className="shiba-button shiba-icon-button" data-variant="ghost" aria-label={open ? 'Hide chat' : 'Show chat'}
           aria-expanded={open} aria-controls={chatId} onClick={() => open ? closeChat() : setOpen(true)}>
           <ChatRoundDotsIcon size={17} aria-hidden="true" />
         </IconTooltipButton>

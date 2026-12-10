@@ -31,7 +31,7 @@ export function CopyCodeButton({ value }: { value: string }) {
 
   const Icon = status === 'copied' ? CheckIcon : CopyIcon
   return <>
-    <Button className="shiba-copy-code" type="button" data-copied={status === 'copied' || undefined} onClick={copy}>
+    <Button className="shiba-button shiba-copy-code" type="button" data-copied={status === 'copied' || undefined} onClick={copy}>
       <Icon size={15} aria-hidden="true" />
       {status === 'copied' ? 'Copied' : status === 'failed' ? 'Try again' : 'Copy code'}
     </Button>

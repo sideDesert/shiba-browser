@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { authorizedBackend } from '../auth/server/identity.server'
+import { authorizedBackend, isSameOrigin } from '../auth/server/identity.server'
 import { friendAction, type Contacts } from './friends-schema'
 
 const headers = { 'Cache-Control': 'private, no-store' }
@@ -49,7 +49,7 @@ async function get(request: Request) {
 }
 
 async function post(request: Request) {
-  if (request.headers.get('origin') !== new URL(request.url).origin) throw new FriendError(403, 'A same-origin request is required.')
+  if (!isSameOrigin(request)) throw new FriendError(403, 'A same-origin request is required.')
   if ((request.headers.get('content-type') ?? '').split(';')[0] !== 'application/json') throw new FriendError(415, 'Send a JSON request.')
   const body = friendAction.safeParse(await request.json().catch(() => null))
   if (!body.success) throw new FriendError(400, 'Choose a valid friend request and account.')

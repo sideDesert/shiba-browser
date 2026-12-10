@@ -14,7 +14,7 @@ export function SearchField({ className, value, onValueChange, ...input }: Searc
   return <div className={className ? 'shiba-search ' + className : 'shiba-search'}>
     <MagnifierIcon className="shiba-search-icon" size={16} aria-hidden="true" />
     <Input {...input} type="search" value={value} onValueChange={onValueChange} />
-    {value && <IconTooltipButton className="shiba-search-clear" aria-label="Clear search" onClick={event => {
+    {value && <IconTooltipButton className="shiba-button shiba-icon-button shiba-search-clear" data-variant="ghost" aria-label="Clear search" onClick={event => {
       const field = event.currentTarget.parentElement
       const search = field && field.querySelector<HTMLInputElement>('input')
       if (search) search.focus()

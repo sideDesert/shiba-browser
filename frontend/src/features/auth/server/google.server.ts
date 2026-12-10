@@ -1,7 +1,7 @@
 import { tokenCharacters } from '../../../lib/identifiers'
 import { deleteCookie, getCookie, getRequestUrl, setCookie } from '@tanstack/react-start/server'
 import { roomDestination, type LoginIssue } from '../login-state'
-import { clearSession, cookieOptions, establishSession, requestBackend } from './identity.server'
+import { clearSession, cookieOptions, establishSession, isSameOrigin, requestBackend } from './identity.server'
 
 const stateCookie = 'shiba_oauth_state'
 const returnCookie = 'shiba_oauth_destination'
@@ -70,7 +70,7 @@ export async function finishGoogleLogin() {
 }
 
 export function signOut(request: Request) {
-  if (request.headers.get('origin') !== getRequestUrl().origin) {
+  if (!isSameOrigin(request)) {
     return new Response('Forbidden', { status: 403, headers: { 'Cache-Control': 'no-store' } })
   }
   clearSession()

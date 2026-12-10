@@ -52,7 +52,7 @@ function RoomDetails({ room, cover, onChat, onScreening, onBack, onMembersChange
   }, [room.id, retry])
   const members = people ?? []
   return <section className="rooms-app-detail" aria-label={room.name}>
-    <div className="rooms-app-toolbar shiba-toolbar"><Button className="cinema-button" onClick={onBack}>
+    <div className="rooms-app-toolbar shiba-toolbar"><Button className="shiba-button" onClick={onBack}>
       <AltArrowLeftIcon size={15} aria-hidden="true" />All rooms
     </Button></div>
     <header className="rooms-app-banner rooms-app-art" data-cover={cover ?? roomCover(room.id)}>
@@ -60,18 +60,18 @@ function RoomDetails({ room, cover, onChat, onScreening, onBack, onMembersChange
     </header>
     <div className="rooms-app-details">
       <div className="rooms-app-actions">
-        <Button className="cinema-button" onClick={onChat}>Open chat</Button>
-        {(live || room.role === 'master') && <Button className="cinema-button" data-primary onClick={() => onScreening(live ? 'join' : 'start')}>
+        <Button className="shiba-button" onClick={onChat}>Open chat</Button>
+        {(live || room.role === 'master') && <Button className="shiba-button" data-variant="primary" onClick={() => onScreening(live ? 'join' : 'start')}>
           <ClapperboardIcon size={15} aria-hidden="true" />{live ? 'Join screening' : 'Start screening'}
         </Button>}
       </div>
       <div>
         <div className="rooms-app-members-heading"><h3>Members</h3>
-          {room.role !== 'member' && <Button className="cinema-button" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+          {room.role !== 'member' && <Button className="shiba-button" aria-expanded={adding} onClick={() => setAdding(!adding)}>
             {adding ? 'Hide friends' : 'Add friends'}
           </Button>}
         </div>
-        {error ? <><p>Couldn’t load members.</p><Button className="cinema-button" onClick={() => { setError(false); setRetry(retry + 1) }}>Retry</Button></>
+        {error ? <><p>Couldn’t load members.</p><Button className="shiba-button" onClick={() => { setError(false); setRetry(retry + 1) }}>Retry</Button></>
           : !people ? <p role="status">Loading members…</p>
             : <ul className="rooms-app-people">{members.map(person => <li key={person.id}>
               <ConversationAvatar name={person.name} portrait={person.portrait} /><span dir="auto">{person.name}</span>
@@ -143,8 +143,8 @@ export function LiveRooms({ onOpen, onScreening }: {
     <header className="rooms-app-toolbar shiba-toolbar">
       <SearchField aria-label="Find a room" placeholder="Find a room" value={query} onValueChange={setQuery} />
       <div className="rooms-app-actions">
-        <Button className="cinema-button" onClick={() => open({ mode: 'join' })}><LinkIcon size={15} aria-hidden="true" />Join by invite</Button>
-        <Button className="cinema-button" data-primary onClick={() => open({ mode: 'create' })}><AddIcon size={15} aria-hidden="true" />New room</Button>
+        <Button className="shiba-button" onClick={() => open({ mode: 'join' })}><LinkIcon size={15} aria-hidden="true" />Join by invite</Button>
+        <Button className="shiba-button" data-variant="primary" onClick={() => open({ mode: 'create' })}><AddIcon size={15} aria-hidden="true" />New room</Button>
       </div>
     </header>
     <div className="rooms-app-grid">
@@ -158,7 +158,7 @@ export function LiveRooms({ onOpen, onScreening }: {
         <AltArrowRightIcon size={15} aria-hidden="true" />
       </Button>)}
       {!ordered.length && <div className="rooms-app-empty">
-        {failed ? <><p role="alert">Couldn’t load rooms.</p><Button className="cinema-button" onClick={() => { setFailed(false); setAttempt(attempt + 1) }}>Retry</Button></>
+        {failed ? <><p role="alert">Couldn’t load rooms.</p><Button className="shiba-button" onClick={() => { setFailed(false); setAttempt(attempt + 1) }}>Retry</Button></>
           : <p role="status">{!rooms ? 'Loading your rooms…' : search ? 'No matching rooms.' : 'Create or join a room to get started.'}</p>}
       </div>}
     </div>
@@ -173,8 +173,8 @@ export function LiveRooms({ onOpen, onScreening }: {
             </label>
             {error && <p role="alert">{error}</p>}
             <div className="cinema-dialog-actions">
-              <DialogClose className="cinema-button" disabled={busy}>Cancel</DialogClose>
-              <Button className="cinema-button" data-primary type="submit" disabled={busy || !value.trim()}>
+              <DialogClose className="shiba-button" disabled={busy}>Cancel</DialogClose>
+              <Button className="shiba-button" data-variant="primary" type="submit" disabled={busy || !value.trim()}>
                 {busy ? 'Opening…' : dialog.mode === 'create' ? 'Create room' : 'Join room'}
               </Button>
             </div>

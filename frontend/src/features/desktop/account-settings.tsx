@@ -59,13 +59,13 @@ export function AccountSettings() {
       <label>Profile picture URL<Input type="url" value={avatarUrl} onValueChange={setAvatarUrl} placeholder="https://…" maxLength={2048} disabled={busy} /></label>
       {error && <p role="alert">{error}</p>}
       <div className="settings-profile-actions">
-        <Button type="submit" className="settings-save" disabled={!dirty || busy}>{busy ? 'Saving…' : 'Save changes'}</Button>
+        <Button type="submit" className="shiba-button" data-variant="primary" disabled={!dirty || busy}>{busy ? 'Saving…' : 'Save changes'}</Button>
         {notice && <span role="status">{notice}</span>}
       </div>
-    </form> : error ? <div><p role="alert">{error}</p><Button onClick={() => { setError(''); setAttempt(attempt + 1) }}>Retry</Button></div>
+    </form> : error ? <div><p role="alert">{error}</p><Button className="shiba-button" onClick={() => { setError(''); setAttempt(attempt + 1) }}>Retry</Button></div>
       : <p role="status">Loading profile…</p>}
     <form action="/auth/logout" method="post">
-      <Button type="submit" className="settings-sign-out"><LogoutIcon size={15} aria-hidden="true" />Sign out</Button>
+      <Button type="submit" className="shiba-button"><LogoutIcon size={15} aria-hidden="true" />Sign out</Button>
     </form>
   </div>
 }

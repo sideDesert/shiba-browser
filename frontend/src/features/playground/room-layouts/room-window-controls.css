@@ -48,15 +48,12 @@
   font-size: var(--text-xs);
 }
 
-.room-concept .concept-control-status .concept-button {
-  height: 28px;
+.room-concept .concept-control-status .shiba-button {
+  --button-size: 28px;
+  --button-color: var(--concept-media-ink);
   border-radius: 0;
   border-start-end-radius: var(--room-radius);
   border-end-end-radius: var(--room-radius);
-}
-
-.room-concept .concept-control-status .concept-button:hover {
-  background: var(--concept-media-hover);
 }
 
 .room-concept-roster-pane[data-collapsed] > .room-concept-roster {

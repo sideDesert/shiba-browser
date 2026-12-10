@@ -81,7 +81,7 @@ export function RoomsConcept({ variant, onScreening }: { variant: 'cards' | 'dir
       {selected.description && <p>{selected.description}</p>}
       <div className="rooms-concept-screening">
         <span className="rooms-concept-access">{selected.owned ? 'You manage this room' : 'Room member'}</span>
-        {(cinemaRoom.canStart || cinemaRoom.screening) && <Button className="app-concept-button" data-primary
+        {(cinemaRoom.canStart || cinemaRoom.screening) && <Button className="shiba-button" data-variant="primary"
           onClick={() => { openingCinema.current = dialog === 'details'; setDialog(null); onScreening(cinemaRoom) }}><ClapperboardIcon size={15} aria-hidden="true" />
           {cinemaRoom.screening ? 'Join screening' : 'Start screening'}
         </Button>}
@@ -99,8 +99,8 @@ export function RoomsConcept({ variant, onScreening }: { variant: 'cards' | 'dir
   return <section className="rooms-concept" data-variant={variant} aria-label="Rooms directory">
     <header className="app-concept-toolbar shiba-toolbar">
       <SearchField aria-label="Find a room" placeholder="Find a room" value={query} onValueChange={setQuery} />
-      <div><Button className="app-concept-button" onClick={() => open('join')}><LinkIcon size={15} aria-hidden="true" />Join by invite</Button>
-        <Button className="app-concept-button" data-primary onClick={() => open('create')}><AddIcon size={16} aria-hidden="true" />New room</Button></div>
+      <div><Button className="shiba-button" onClick={() => open('join')}><LinkIcon size={15} aria-hidden="true" />Join by invite</Button>
+        <Button className="shiba-button" data-variant="primary" onClick={() => open('create')}><AddIcon size={16} aria-hidden="true" />New room</Button></div>
     </header>
     {visible.length > 0 ? <div className="rooms-concept-browser">
       <div className="rooms-concept-list">
@@ -113,15 +113,15 @@ export function RoomsConcept({ variant, onScreening }: { variant: 'cards' | 'dir
       <DialogContent className="app-concept-dialog" finalFocus={() =>
         openingCinema.current ? document.querySelector<HTMLElement>('.app-concept-cinema .window-move') : undefined}>
         <DialogTitle>{dialog === 'details' && room ? room.name : dialog === 'create' ? 'Create a room' : 'Join by invite'}</DialogTitle>
-        {dialog === 'details' && room ? <>{details(room)}<DialogClose className="app-concept-button">Done</DialogClose></> : <>
+        {dialog === 'details' && room ? <>{details(room)}<DialogClose className="shiba-button">Done</DialogClose></> : <>
           <DialogDescription>{dialog === 'create' ? 'Give people a name to recognize.' : 'Enter a room’s invite code. Try MIDNIGHT in this preview.'}</DialogDescription>
           <form onSubmit={submit}>
             <label>{dialog === 'create' ? 'Room name' : 'Invite code'}
               <Input value={value} onValueChange={setValue} maxLength={100} required /></label>
             {error && <p role="alert">{error}</p>}
             <div className="app-concept-dialog-actions">
-              <DialogClose className="app-concept-button">Cancel</DialogClose>
-              <Button className="app-concept-button" data-primary type="submit" disabled={!value.trim()}>
+              <DialogClose className="shiba-button">Cancel</DialogClose>
+              <Button className="shiba-button" data-variant="primary" type="submit" disabled={!value.trim()}>
                 {dialog === 'create' ? 'Create room' : 'Join room'}
               </Button>
             </div>

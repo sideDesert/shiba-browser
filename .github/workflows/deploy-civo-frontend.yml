@@ -1,0 +1,19 @@
+name: Deploy Shiba frontend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - frontend/**
+      - .github/workflows/deploy-civo.yml
+      - .github/workflows/deploy-civo-frontend.yml
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/deploy-civo.yml
+    with:
+      component: frontend

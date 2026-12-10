@@ -7,25 +7,6 @@
 .app-concept-stage > .app-concept-window { inset: 6px; width: auto; height: auto; }
 .app-concept-stage > .app-concept-window[data-zoom='true'] { inset: 0; }
 .app-concept-window .desk-window-content { overflow: hidden; container-type: inline-size; }
-.app-concept-button[data-slot] {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-height: 32px;
-  padding: 4px 10px;
-  border: 1px solid var(--rim);
-  border-radius: var(--room-radius);
-  background: var(--raised);
-  color: var(--text);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-}
-.app-concept-button[data-primary] { background: var(--accent); color: var(--color-stone-950); border-color: transparent; }
-.app-concept-button:disabled { opacity: .48; }
-@media (hover: hover) {
-  .app-concept-button[data-slot]:hover:not([data-primary], :disabled) { background: var(--chrome); }
-}
 .app-concept-empty { padding: 20px; color: var(--muted); }
 .app-concept-avatar { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; background: var(--raised); color: var(--text); font-size: var(--text-xs); }
 .app-concept-avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -113,7 +94,7 @@
 .chat-concept-header > div { min-width: 0; }
 .chat-concept-header h2 { font-size: var(--text-sm); font-weight: 500; }
 .chat-concept-header p { color: var(--muted); font-size: var(--text-xs); }
-.chat-concept-header .chat-concept-back[data-slot] { display: none; padding-inline: 5px; }
+.chat-concept-header .chat-concept-back[data-slot] { display: none; }
 .chat-concept-log { display: flex; flex-direction: column; flex: 1; gap: 10px; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 14px; background: linear-gradient(color-mix(in srgb, var(--workbench) 67%, transparent), color-mix(in srgb, var(--workbench) 67%, transparent)), var(--wall-rain-garden) center / cover; }
 .chat-concept-date { align-self: center; padding: 2px 6px; border-radius: var(--room-radius); background: var(--workbench); color: var(--muted); font-size: var(--text-xs); }
 .chat-concept-message { display: flex; align-self: flex-start; align-items: end; gap: 5px; max-width: min(94%, 490px); }
@@ -126,7 +107,6 @@
 .chat-concept-message p { font-size: var(--text-sm); overflow-wrap: anywhere; }
 .chat-concept-composer { padding: 8px 10px; border-top: 1px solid var(--rim); }
 .chat-concept-composer > div { padding: 3px 4px 3px 8px; border-radius: 24px; }
-.chat-concept-composer button[data-slot] { width: 30px; min-height: 30px; padding: 0; border-radius: 50%; }
 .chat-concept[data-variant='queue'] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .chat-concept[data-variant='queue'] .chat-concept-inbox { border-inline-end: 0; }
 .chat-concept[data-variant='queue'] .chat-concept-find { grid-template-columns: minmax(0, 250px) auto; align-items: center; }
@@ -149,20 +129,7 @@
   .chat-concept[data-variant='queue'] .chat-concept-find { grid-template-columns: 1fr; }
 }
 
-.chat-concept-screening {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: none;
-  margin-inline-start: auto;
-  padding: 5px 8px;
-  border: 1px solid var(--rim);
-  border-radius: var(--room-radius);
-  background: var(--raised);
-  font-size: var(--text-xs);
-  text-decoration: none;
-  white-space: nowrap;
-}
+.chat-concept-screening { margin-inline-start: auto; }
 
 .app-concept-switcher {
   display: flex;
@@ -172,8 +139,8 @@
   border-bottom: 1px solid var(--rim);
 }
 
-.app-concept-switcher .app-concept-button { min-height: 26px; }
-.app-concept-switcher .app-concept-button[aria-pressed='true'] { background: var(--workbench); }
+.app-concept-switcher .shiba-button { min-height: 26px; }
+.app-concept-switcher .shiba-button[aria-pressed='true'] { background: var(--workbench); }
 .app-concept-switcher + .app-concept-stage { height: clamp(432px, calc(70dvh - 38px), 662px); }
 .app-concept-stage { isolation: isolate; }
 .app-concept-cinema { position: absolute; inset: 14px 6px 5px min(20%, 180px); pointer-events: none; }
