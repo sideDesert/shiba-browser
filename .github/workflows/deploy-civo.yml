@@ -1,4 +1,4 @@
-name: Deploy Shiba to Civo
+name: Build Shiba images
 
 on:
   workflow_call:
@@ -13,10 +13,6 @@ permissions:
 defaults:
   run:
     shell: bash
-
-concurrency:
-  group: shiba-civo-production-${{ inputs.component }}
-  cancel-in-progress: false
 
 jobs:
   images:
@@ -70,48 +66,3 @@ jobs:
           docker buildx build --platform linux/amd64 --push \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --tag "ghcr.io/sidedesert/shiba-$COMPONENT:$GITHUB_SHA" "$BUILD_CONTEXT"
-
-  production:
-    name: Roll out on Civo
-    needs: images
-    runs-on: ubuntu-24.04
-    environment: production
-    steps:
-      - name: Install kubectl
-        run: |
-          cd "$RUNNER_TEMP"
-          curl --fail --silent --show-error --location --remote-name-all \
-            https://dl.k8s.io/release/v1.35.0/bin/linux/amd64/kubectl \
-            https://dl.k8s.io/release/v1.35.0/bin/linux/amd64/kubectl.sha256
-          printf '%s  kubectl\n' "$(cat kubectl.sha256)" | sha256sum --check
-          chmod +x kubectl
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - name: Deploy and verify rollout
-        env:
-          COMPONENT: ${{ inputs.component }}
-          CIVO_KUBECONFIG: ${{ secrets.CIVO_KUBECONFIG }}
-        run: |
-          : "${CIVO_KUBECONFIG:?Set the CIVO_KUBECONFIG production secret first}"
-          umask 077
-          export KUBECONFIG="$RUNNER_TEMP/shiba-kubeconfig"
-          trap 'rm -f "$KUBECONFIG"' EXIT
-          printf '%s\n' "$CIVO_KUBECONFIG" > "$KUBECONFIG"
-          unset CIVO_KUBECONFIG
-
-          kube=(kubectl --namespace shiba-backend)
-          if [[ "$COMPONENT" == frontend ]]; then
-            "${kube[@]}" patch deployment shiba-frontend --type=strategic --patch-file /dev/stdin <<EOF
-          spec:
-            template:
-              spec:
-                containers:
-                  - name: frontend
-                    image: ghcr.io/sidedesert/shiba-frontend:$GITHUB_SHA
-                    env:
-                      - name: SHIBA_PUBLIC_ORIGIN
-                        value: https://shibabrowser.xyz
-          EOF
-          else
-            "${kube[@]}" set image deployment/shiba-backend "backend=ghcr.io/sidedesert/shiba-backend:$GITHUB_SHA"
-          fi
-          "${kube[@]}" rollout status "deployment/shiba-$COMPONENT" --timeout=300s

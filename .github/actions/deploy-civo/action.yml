@@ -1,0 +1,48 @@
+name: Roll out a Shiba image on Civo
+description: Deploy the Git SHA image and wait for the Kubernetes deployment.
+inputs:
+  component:
+    description: Shiba component to deploy
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Install kubectl
+      shell: bash
+      run: |
+        cd "$RUNNER_TEMP"
+        curl --fail --silent --show-error --location --remote-name-all \
+          https://dl.k8s.io/release/v1.35.0/bin/linux/amd64/kubectl \
+          https://dl.k8s.io/release/v1.35.0/bin/linux/amd64/kubectl.sha256
+        printf '%s  kubectl\n' "$(cat kubectl.sha256)" | sha256sum --check
+        chmod +x kubectl
+        echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+    - name: Deploy and verify rollout
+      shell: bash
+      env:
+        COMPONENT: ${{ inputs.component }}
+      run: |
+        : "${CIVO_KUBECONFIG:?Set the CIVO_KUBECONFIG production secret first}"
+        umask 077
+        export KUBECONFIG="$RUNNER_TEMP/shiba-kubeconfig"
+        trap 'rm -f "$KUBECONFIG"' EXIT
+        printf '%s\n' "$CIVO_KUBECONFIG" > "$KUBECONFIG"
+        unset CIVO_KUBECONFIG
+
+        kube=(kubectl --namespace shiba-backend)
+        if [[ "$COMPONENT" == frontend ]]; then
+          "${kube[@]}" patch deployment shiba-frontend --type=strategic --patch-file /dev/stdin <<EOF
+        spec:
+          template:
+            spec:
+              containers:
+                - name: frontend
+                  image: ghcr.io/sidedesert/shiba-frontend:$GITHUB_SHA
+                  env:
+                    - name: SHIBA_PUBLIC_ORIGIN
+                      value: https://shibabrowser.xyz
+        EOF
+        else
+          "${kube[@]}" set image deployment/shiba-backend "backend=ghcr.io/sidedesert/shiba-backend:$GITHUB_SHA"
+        fi
+        "${kube[@]}" rollout status "deployment/shiba-$COMPONENT" --timeout=300s
