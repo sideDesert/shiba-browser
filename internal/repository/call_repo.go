@@ -12,12 +12,10 @@ import (
 )
 
 var (
-	ErrCallNotFound         = errors.New("call not found")
-	ErrCallAlreadyActive    = errors.New("chatroom already has an active call")
-	ErrNotInCall            = errors.New("user not in call")
-	ErrAlreadyInCall        = errors.New("user already in call")
-	ErrBrowserAlreadyActive = errors.New("browser already active in call")
-	ErrBrowserNotActive     = errors.New("no active browser in call")
+	ErrCallNotFound      = errors.New("call not found")
+	ErrCallAlreadyActive = errors.New("chatroom already has an active call")
+	ErrNotInCall         = errors.New("user not in call")
+	ErrAlreadyInCall     = errors.New("user already in call")
 )
 
 type CallRepository struct {
@@ -131,12 +129,6 @@ func (r *CallRepository) GetCallWithParticipants(ctx context.Context, callID uui
 	}
 	call.Participants = participants
 
-	// Get browser container if active
-	bc, err := r.GetActiveBrowserContainer(ctx, callID)
-	if err == nil {
-		call.BrowserContainer = bc
-	}
-
 	return call, nil
 }
 
@@ -152,16 +144,6 @@ func (r *CallRepository) EndCall(ctx context.Context, callID uuid.UUID) error {
 		UPDATE call_participants
 		SET left_at = NOW()
 		WHERE call_id = $1 AND left_at IS NULL
-	`, callID)
-	if err != nil {
-		return err
-	}
-
-	// Stop any active browser container
-	_, err = tx.Exec(ctx, `
-		UPDATE browser_containers
-		SET is_active = false, stopped_at = NOW()
-		WHERE call_id = $1 AND is_active = true
 	`, callID)
 	if err != nil {
 		return err
@@ -321,88 +303,6 @@ func (r *CallRepository) IsUserInCall(ctx context.Context, callID, userID uuid.U
 		)
 	`, callID, userID).Scan(&exists)
 	return exists, err
-}
-
-// Browser Container methods
-
-func (r *CallRepository) CreateBrowserContainer(ctx context.Context, bc *models.BrowserContainer) error {
-	// Check no active browser exists for this call
-	var exists bool
-	err := r.pool.QueryRow(ctx, `
-		SELECT EXISTS(SELECT 1 FROM browser_containers WHERE call_id = $1 AND is_active = true)
-	`, bc.CallID).Scan(&exists)
-	if err != nil {
-		return err
-	}
-	if exists {
-		return ErrBrowserAlreadyActive
-	}
-
-	err = r.pool.QueryRow(ctx, `
-		INSERT INTO browser_containers (call_id, container_id, livekit_track, started_by)
-		VALUES ($1, $2, $3, $4)
-		RETURNING id, started_at, stopped_at, is_active
-	`, bc.CallID, bc.ContainerID, bc.LiveKitTrack, bc.StartedBy).Scan(
-		&bc.ID, &bc.StartedAt, &bc.StoppedAt, &bc.IsActive,
-	)
-	return err
-}
-
-func (r *CallRepository) GetActiveBrowserContainer(ctx context.Context, callID uuid.UUID) (*models.BrowserContainer, error) {
-	bc := &models.BrowserContainer{}
-	err := r.pool.QueryRow(ctx, `
-		SELECT id, call_id, container_id, livekit_track, started_by, started_at, stopped_at, is_active
-		FROM browser_containers
-		WHERE call_id = $1 AND is_active = true
-	`, callID).Scan(
-		&bc.ID, &bc.CallID, &bc.ContainerID, &bc.LiveKitTrack,
-		&bc.StartedBy, &bc.StartedAt, &bc.StoppedAt, &bc.IsActive,
-	)
-
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrBrowserNotActive
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	return bc, nil
-}
-
-func (r *CallRepository) StopBrowserContainer(ctx context.Context, callID uuid.UUID) error {
-	result, err := r.pool.Exec(ctx, `
-		UPDATE browser_containers
-		SET is_active = false, stopped_at = NOW()
-		WHERE call_id = $1 AND is_active = true
-	`, callID)
-	if err != nil {
-		return err
-	}
-	if result.RowsAffected() == 0 {
-		return ErrBrowserNotActive
-	}
-	return nil
-}
-
-func (r *CallRepository) GetBrowserContainerByContainerID(ctx context.Context, containerID string) (*models.BrowserContainer, error) {
-	bc := &models.BrowserContainer{}
-	err := r.pool.QueryRow(ctx, `
-		SELECT id, call_id, container_id, livekit_track, started_by, started_at, stopped_at, is_active
-		FROM browser_containers
-		WHERE container_id = $1
-	`, containerID).Scan(
-		&bc.ID, &bc.CallID, &bc.ContainerID, &bc.LiveKitTrack,
-		&bc.StartedBy, &bc.StartedAt, &bc.StoppedAt, &bc.IsActive,
-	)
-
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrBrowserNotActive
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	return bc, nil
 }
 
 // EndActiveCallForChatroom ends any active call in a chatroom (for cleanup)

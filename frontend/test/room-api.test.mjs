@@ -1,0 +1,217 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import server from '../dist/server/server.js'
+
+const origin = 'https://shiba.example'
+const room = 'fb909601-c133-4149-9afb-9b41ac491a34'
+const access = 'test-access'
+const roomPath = '/api/chatrooms/' + room
+const rawRoom = { id: room, name: 'Film Club', invite_code: 'test-invite', my_role: 'admin', master: { email: 'host@example.test' } }
+const rawMessage = {
+  id: 'm1', chatroom_id: room, user_id: 'u1', content: 'Ready?', created_at: '2026-12-02T19:00:00Z',
+  user: { display_name: 'Aiko', email: 'aiko@example.test' },
+}
+
+function browser(action, { body, cookie = 'shiba_access=' + access, site = origin } = {}) {
+  const headers = new Headers({ cookie })
+  if (body) {
+    headers.set('Content-Type', 'application/json')
+    headers.set('Origin', site)
+  }
+  return server.fetch(new Request(origin + '/api/rooms?action=' + action + '&room=' + room, {
+    method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined,
+  }))
+}
+
+function backend(t, handler) {
+  t.mock.method(globalThis, 'fetch', (url, options) => handler(new URL(url).pathname, options))
+}
+
+test('live room operations require a session and same-origin writes', async t => {
+  backend(t, () => assert.fail('No backend requests expected'))
+  assert.equal((await browser('rooms', { cookie: '' })).status, 401)
+  assert.equal((await browser('send', { body: { content: 'Ready?' }, site: 'https://elsewhere.example' })).status, 403)
+  assert.equal((await browser('send', { body: { content: ' ' } })).status, 400)
+})
+
+test('room and chat responses expose only public room fields and sort history chronologically', async t => {
+  backend(t, (path, options) => {
+    assert.equal(options.headers.Authorization, 'Bearer ' + access)
+    if (path === '/api/chatrooms') return Response.json({ chatrooms: [rawRoom] })
+    assert.equal(path, roomPath + '/messages')
+    if (options.method === 'POST') {
+      assert.deepEqual(JSON.parse(options.body), { content: 'Ready?' })
+      return Response.json(rawMessage, { status: 201 })
+    }
+    return Response.json({ messages: [{ ...rawMessage, id: 'm2' }, { ...rawMessage, is_deleted: true }, rawMessage] })
+  })
+  const rooms = await browser('rooms')
+  assert.equal(rooms.headers.get('Cache-Control'), 'private, no-store')
+  assert.deepEqual(await rooms.json(), [{ id: room, name: 'Film Club', inviteCode: 'test-invite', role: 'admin' }])
+  const history = await (await browser('history')).json()
+  assert.deepEqual(history.map(message => message.id), ['m1', 'm2'])
+  assert.deepEqual(history[0], {
+    id: 'm1', userId: 'u1', author: 'Aiko', content: 'Ready?', createdAt: rawMessage.created_at,
+  })
+  const sent = await browser('send', { body: { content: 'Ready?' } })
+  assert.equal(sent.status, 201)
+  assert.deepEqual(await sent.json(), history[0])
+})
+
+test('all deletion patterns in a six-message history preserve order and public fields', async t => {
+  const source = Array.from({ length: 6 }, (_, index) => ({
+    ...rawMessage, id: 'message-' + index, created_at: new Date(index * 1000).toISOString(),
+  }))
+  let messages = null
+  backend(t, () => Response.json({ messages }))
+  assert.deepEqual(await (await browser('history')).json(), [])
+
+  for (let deleted = 0; deleted < 2 ** source.length; deleted++) {
+    messages = source.map((message, index) => deleted & (1 << index) ? { ...message, is_deleted: true } : message).reverse()
+    const expected = source.filter((_, index) => !(deleted & (1 << index))).map(message => ({
+      id: message.id, userId: 'u1', author: 'Aiko', content: 'Ready?', createdAt: message.created_at,
+    }))
+    const response = await browser('history')
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), expected, 'deletion mask ' + deleted)
+  }
+})
+
+test('message admission trims and measures UTF-8 bytes consistently at the limit', async t => {
+  let forwarded = 0
+  backend(t, (path, options) => {
+    assert.equal(path, roomPath + '/messages')
+    forwarded++
+    return Response.json({ ...rawMessage, content: JSON.parse(options.body).content })
+  })
+
+  for (const [character, bytes] of [['x', 1], ['é', 2], ['漢', 3], ['🦊', 4]]) {
+    const repeats = Math.floor(3998 / bytes)
+    const prefix = character.repeat(repeats)
+    for (const size of [3999, 4000, 4001]) {
+      const content = prefix + 'x'.repeat(size - repeats * bytes)
+      const response = await browser('send', { body: { content: ' \n' + content + '\t ' } })
+      assert.equal(response.status, size > 4000 ? 400 : 201, character + ' at ' + size + ' bytes')
+      if (response.ok) assert.equal((await response.json()).content, content)
+    }
+  }
+  assert.equal(forwarded, 8)
+})
+
+test('call admission renews the session and only returns the SFU credentials', async t => {
+  const configuredUrl = process.env.SHIBA_PUBLIC_LIVEKIT_URL || 'wss://sfu.example'
+  backend(t, (path, options) => {
+    if (path === '/auth/refresh') return Response.json({ access_token: access, refresh_token: 'fresh', expires_in: 3600 })
+    assert.equal(path, roomPath + '/call/join')
+    assert.equal(options.headers.Authorization, 'Bearer ' + access)
+    return Response.json({ call: { id: 'call-1' }, token: 'scoped-room-ticket', livekit_url: 'wss://sfu.example' })
+  })
+  const admission = await browser('join-call', { body: {}, cookie: 'shiba_refresh=old' })
+  assert.equal(admission.headers.getSetCookie().length, 2)
+  assert.deepEqual(await admission.json(), { callId: 'call-1', token: 'scoped-room-ticket', url: configuredUrl })
+})
+
+test('only a missing active call counts as an idle room', async t => {
+  let status = 404
+  backend(t, () => Response.json({ error: status === 404 ? 'no_active_call' : 'not_member' }, { status }))
+  assert.equal(await (await browser('call')).json(), null)
+  status = 403
+  assert.equal((await browser('call')).status, 403)
+})
+
+test('an SFU startup failure can be distinguished from an API outage', async t => {
+  backend(t, () => Response.json({
+    error: 'internal_error', message: 'failed to create livekit room: private endpoint details',
+  }, { status: 500 }))
+  const response = await browser('start-call', { body: {} })
+  assert.equal(response.status, 503)
+  const issue = await response.json()
+  assert.equal(issue.code, 'sfu_unavailable')
+  assert.equal(issue.message.includes('private endpoint'), false)
+})
+
+test('room events subscribe upstream with server-held credentials and forward only room invalidations', async t => {
+  backend(t, (path) => {
+    assert.equal(path, roomPath)
+    return Response.json(rawRoom)
+  })
+  let socket
+  class Socket {
+    static OPEN = 1
+    static CLOSING = 2
+    readyState = 1
+    writes = []
+    constructor(url, options) {
+      assert.equal(url.pathname, '/ws')
+      assert.equal(options.headers.Authorization, 'Bearer ' + access)
+      socket = this
+    }
+    send(message) { this.writes.push(JSON.parse(message)) }
+    close() { this.readyState = 3 }
+  }
+  const original = globalThis.WebSocket
+  globalThis.WebSocket = Socket
+  t.after(() => { globalThis.WebSocket = original })
+  const response = await browser('events')
+  assert.equal(response.headers.get('Content-Type'), 'text/event-stream')
+  const reader = response.body.getReader()
+  const next = async () => new TextDecoder().decode((await reader.read()).value)
+  try {
+    await next()
+    socket.onopen()
+    assert.deepEqual(socket.writes[0], { type: 'subscribe', chatroom_id: room })
+    const frame = (type, data) => JSON.stringify({ type, data })
+    socket.onmessage({ data: [
+      frame('subscribed', { chatroom_id: room }),
+      frame('message_new', { chatroom_id: 'other' }),
+      frame('message_new', { chatroom_id: room, message: rawMessage }),
+    ].join('\n') })
+    assert.equal(await next(), 'data: ready\n\n')
+    assert.equal(await next(), 'data: messages\n\n')
+  } finally {
+    await reader.cancel()
+  }
+  assert.equal(socket.readyState, 3)
+})
+
+test('a direct Screening Room link checks membership and opens the requested chat drawer', async t => {
+  const requests = []
+  backend(t, path => {
+    requests.push(path)
+    if (path === '/api/users/me') return Response.json({ display_name: 'Aiko' })
+    if (path === roomPath) return Response.json(rawRoom)
+    assert.fail('Unexpected backend route ' + path)
+  })
+  const response = await server.fetch(new Request(origin + '/rooms/' + room + '?chat=true', {
+    headers: { Cookie: 'shiba_access=' + access },
+  }))
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('cache-control'), 'private, no-store')
+  const html = await response.text()
+  assert.ok(html.includes('aria-label="Cinema window"'))
+  assert.ok(html.includes('aria-label="Running windows"'))
+  assert.equal(html.includes('aria-label="Screening Room"'), true)
+  assert.equal(html.includes('Film Club'), true)
+  assert.equal(html.includes('Hide chat'), true)
+  assert.equal(html.includes('Beyond the harbor'), false)
+  assert.equal(html.includes('Prototype variants'), false)
+  assert.equal(html.includes('host@example.test'), false)
+  assert.deepEqual(requests, ['/api/users/me', roomPath])
+})
+
+test('room access distinguishes missing membership from service failures', async t => {
+  let status = 404
+  backend(t, path => path === '/api/users/me'
+    ? Response.json({ display_name: 'Aiko' })
+    : Response.json({ error: 'room_error' }, { status }))
+  const openRoom = () => server.fetch(new Request(origin + '/rooms/' + room, {
+    headers: { Cookie: 'shiba_access=' + access },
+  }))
+  const missing = await openRoom()
+  assert.equal(missing.status, 404)
+  assert.equal((await missing.text()).includes('Room unavailable'), true)
+  status = 503
+  const unavailable = await openRoom()
+  assert.ok(unavailable.status >= 500)
+  assert.equal((await unavailable.text()).includes('Couldn’t load this room'), true)
+})

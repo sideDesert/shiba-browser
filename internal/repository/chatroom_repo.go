@@ -175,7 +175,10 @@ func (r *ChatroomRepository) GetUserChatrooms(ctx context.Context, userID uuid.U
 	rows, err := r.pool.Query(ctx, `
 		SELECT c.id, c.name, c.description, c.icon_url, c.invite_code, c.master_id, c.created_at, c.updated_at,
 		       cm.role,
-		       (SELECT COUNT(*) FROM chatroom_members WHERE chatroom_id = c.id AND is_banned = false) as member_count
+		       (SELECT COUNT(*) FROM chatroom_members WHERE chatroom_id = c.id AND is_banned = false) as member_count,
+		       (SELECT (SELECT COUNT(*) FROM call_participants cp WHERE cp.call_id = active.id AND cp.left_at IS NULL)
+		        FROM calls active WHERE active.chatroom_id = c.id AND active.is_active = true
+		        ORDER BY active.started_at DESC, active.id DESC LIMIT 1)
 		FROM chatrooms c
 		JOIN chatroom_members cm ON cm.chatroom_id = c.id
 		WHERE cm.user_id = $1 AND cm.is_banned = false
@@ -192,7 +195,7 @@ func (r *ChatroomRepository) GetUserChatrooms(ctx context.Context, userID uuid.U
 		err := rows.Scan(
 			&c.ID, &c.Name, &c.Description, &c.IconURL,
 			&c.InviteCode, &c.MasterID, &c.CreatedAt, &c.UpdatedAt,
-			&c.MyRole, &c.MemberCount,
+			&c.MyRole, &c.MemberCount, &c.ScreeningViewers,
 		)
 		if err != nil {
 			return nil, err
@@ -229,6 +232,29 @@ func (r *ChatroomRepository) AddMember(ctx context.Context, chatroomID, userID u
 	`, chatroomID, userID, role)
 
 	return err
+}
+
+func (r *ChatroomRepository) AddFriends(ctx context.Context, roomID, actorID uuid.UUID, friendIDs []uuid.UUID) (int, error) {
+	var allowed bool
+	var added int
+	err := r.pool.QueryRow(ctx, `
+		WITH manager AS (
+			SELECT user_id FROM chatroom_members
+			WHERE chatroom_id = $1 AND user_id = $2 AND NOT is_banned AND role IN ('master', 'admin')
+		), added AS (
+			INSERT INTO chatroom_members (chatroom_id, user_id, role)
+			SELECT $1, f.friend_id, 'member'
+			FROM manager m JOIN friendships f ON f.user_id = m.user_id
+			WHERE f.friend_id = ANY($3::uuid[])
+			ON CONFLICT (chatroom_id, user_id) DO NOTHING
+			RETURNING user_id
+		)
+		SELECT EXISTS (SELECT 1 FROM manager), COUNT(*) FROM added
+	`, roomID, actorID, friendIDs).Scan(&allowed, &added)
+	if err == nil && !allowed {
+		return 0, ErrInsufficientRole
+	}
+	return added, err
 }
 
 func (r *ChatroomRepository) GetMember(ctx context.Context, chatroomID, userID uuid.UUID) (*models.ChatroomMember, error) {

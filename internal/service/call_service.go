@@ -26,6 +26,7 @@ type CallService struct {
 	chatroomRepo *repository.ChatroomRepository
 	userRepo     *repository.UserRepository
 	livekit      *livekit.Client
+	browsers     *ContainerService
 }
 
 func NewCallService(
@@ -33,13 +34,28 @@ func NewCallService(
 	chatroomRepo *repository.ChatroomRepository,
 	userRepo *repository.UserRepository,
 	livekitClient *livekit.Client,
+	browsers *ContainerService,
 ) *CallService {
 	return &CallService{
 		callRepo:     callRepo,
 		chatroomRepo: chatroomRepo,
 		userRepo:     userRepo,
 		livekit:      livekitClient,
+		browsers:     browsers,
 	}
+}
+
+func (s *CallService) GetCallWithParticipants(ctx context.Context, callID uuid.UUID) (*models.Call, error) {
+	call, err := s.callRepo.GetCallWithParticipants(ctx, callID)
+	if err != nil {
+		return nil, err
+	}
+	browser, err := s.browsers.getBrowser(ctx, callID)
+	if err != nil {
+		return nil, err
+	}
+	call.BrowserContainer = browser
+	return call, nil
 }
 
 // StartCall starts a new video call in a chatroom
@@ -110,7 +126,7 @@ func (s *CallService) StartCall(ctx context.Context, chatroomID, userID uuid.UUI
 	}
 
 	// Fetch full call with participants
-	call, err = s.callRepo.GetCallWithParticipants(ctx, call.ID)
+	call, err = s.GetCallWithParticipants(ctx, call.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +153,7 @@ func (s *CallService) GetActiveCall(ctx context.Context, chatroomID, userID uuid
 		return nil, err
 	}
 
-	return s.callRepo.GetCallWithParticipants(ctx, call.ID)
+	return s.GetCallWithParticipants(ctx, call.ID)
 }
 
 // JoinCall joins an existing call in a chatroom
@@ -188,7 +204,7 @@ func (s *CallService) JoinCall(ctx context.Context, chatroomID, userID uuid.UUID
 	}
 
 	// Fetch full call with participants
-	call, err = s.callRepo.GetCallWithParticipants(ctx, call.ID)
+	call, err = s.GetCallWithParticipants(ctx, call.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -253,11 +269,18 @@ func (s *CallService) EndCall(ctx context.Context, callID, userID uuid.UUID) err
 
 // endCallInternal ends a call without permission checks
 func (s *CallService) endCallInternal(ctx context.Context, call *models.Call) error {
-	// End call in database (this also stops browser container record)
+	if err := s.browsers.StopBrowserInternal(ctx, call.ID); err != nil {
+		return err
+	}
+
+	// End call in database
 	err := s.callRepo.EndCall(ctx, call.ID)
 	if err != nil {
 		return err
 	}
+
+	// Catch a browser created between the first deletion and the end of the call.
+	browserErr := s.browsers.StopBrowserInternal(ctx, call.ID)
 
 	// Delete LiveKit room
 	err = s.livekit.DeleteRoom(ctx, call.LiveKitRoom)
@@ -266,7 +289,7 @@ func (s *CallService) endCallInternal(ctx context.Context, call *models.Call) er
 		// TODO: add proper logging
 	}
 
-	return nil
+	return browserErr
 }
 
 // MuteParticipant mutes/unmutes a participant in a call
@@ -389,7 +412,7 @@ func (s *CallService) GetCallByID(ctx context.Context, callID, userID uuid.UUID)
 		return nil, err
 	}
 
-	return s.callRepo.GetCallWithParticipants(ctx, callID)
+	return s.GetCallWithParticipants(ctx, callID)
 }
 
 // IsUserInCall checks if a user is currently in a call

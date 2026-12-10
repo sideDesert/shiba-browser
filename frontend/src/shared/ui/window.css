@@ -1,0 +1,72 @@
+@layer components {
+  .desk-window {
+    --window-border: 1px;
+    position: absolute; left: 6%; top: 8%; width: min(78%, 440px); height: min(78%, 310px);
+    display: grid; grid-template-rows: 32px minmax(0, 1fr); min-height: 0; min-width: 0; overflow: hidden;
+    background: var(--workbench); color: var(--text); border-radius: var(--room-radius); border: var(--window-border) solid var(--rim); box-shadow: 0 6px 16px #25152222;
+  }
+  .desk-window[hidden] { display: none; }
+  .desk-window[data-focused="true"] { box-shadow: 0 10px 28px #25152238; }
+  .desk-window[data-zoom="true"] { inset: 0; width: auto; height: auto; }
+  .desk-window-title {
+    position: relative; display: flex; align-items: center; background: var(--chrome); border-bottom: 1px solid var(--rim);
+    padding: 0 8px; font-size: 12px; user-select: none; font-weight: 600;
+  }
+  .desk-window-title .window-move {
+    --titlebar-radius: max(0px, calc(var(--room-radius) - var(--window-border)));
+    position: absolute; inset: 0; display: grid; align-items: center; text-align: center; padding: 0 68px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit;
+    color: inherit; background: transparent; border: 0; opacity: 1; touch-action: none; cursor: move;
+    border-radius: var(--titlebar-radius) var(--titlebar-radius) 0 0;
+  }
+  .window-move:focus-visible { outline: 1px solid color-mix(in srgb, var(--text) 54%, var(--secondary)); outline-offset: -2px; }
+  .window-titlebar-actions { position: relative; z-index: 1; display: flex; gap: 4px; margin-inline-start: auto; }
+  .desk-lights { display: flex; align-items: center; position: relative; z-index: 1; }
+  .desk-lights button {
+    display: grid; place-items: center; position: relative; color: #321d25; width: 22px; height: 26px;
+    min-height: 0; padding: 0; background: transparent; border: 0; box-shadow: none; cursor: pointer;
+  }
+  .desk-lights button::before { content: ''; width: 12px; height: 12px; border-radius: 50%; border: 1px solid #38232e40; grid-area: 1/1; }
+  .desk-lights button:first-child::before { background: #ec8175; }
+  .desk-lights button:nth-child(2)::before { background: #e6bb65; }
+  .desk-lights button:nth-child(3)::before { background: #7faf86; }
+  .desk-lights svg { grid-area: 1/1; position: relative; width: 8px; height: 8px; opacity: 0; pointer-events: none; }
+  .desk-lights button:focus-visible { outline: none; }
+  .desk-lights button:focus-visible::before { outline: 2px solid var(--text); outline-offset: 2px; }
+  .desk-lights button:focus-visible svg { opacity: 1; }
+  @media (hover: hover) {
+    .desk-lights:hover svg { opacity: 1; }
+  }
+  .desk-window-content { min-width: 0; min-height: 0; overflow: auto; }
+  .desk-window .window-grip {
+    position: absolute; z-index: 2; display: block; width: 12px; height: 12px; min-height: 0; min-width: 0; margin: 0; padding: 0;
+    border: 0; background: transparent; border-radius: 0; touch-action: none; box-shadow: none;
+  }
+  .window-grip:is([data-resize-handle="n"],[data-resize-handle="s"]) { width: auto; height: 5px; left: 12px; right: 12px; }
+  .window-grip:is([data-resize-handle="e"],[data-resize-handle="w"]) { height: auto; width: 5px; top: 12px; bottom: 12px; }
+  .window-grip[data-resize-handle^="n"] { top: 0; }
+  .window-grip[data-resize-handle^="s"] { bottom: 0; }
+  .window-grip[data-resize-handle$="w"] { left: 0; }
+  .window-grip[data-resize-handle$="e"] { right: 0; }
+  .desk-window .window-grip:focus-visible { outline: none; }
+  .window-grip:focus-visible::before {
+    content: ''; position: absolute; inset: 1px; margin: auto; max-width: 16px; max-height: 16px;
+    border-radius: 2px; background: var(--text);
+  }
+  .window-grip[data-resize-handle="se"]::after {
+    content: ''; position: absolute; bottom: 3px; right: 3px; width: 7px; height: 7px;
+    background: repeating-linear-gradient(135deg, transparent 0 2px, currentColor 2px 3px);
+    clip-path: polygon(0 100%, 100% 0, 100% 100%); color: var(--muted);
+  }
+  .window-grip[data-resize-handle="se"]:focus-visible::before {
+    inset: auto 1px 1px auto; width: 12px; height: 12px;
+    max-width: calc(100% - 2px); max-height: calc(100% - 2px);
+  }
+  .window-grip[data-resize-handle="se"]:focus-visible::after { color: var(--workbench); }
+  @media (forced-colors: active) {
+    .window-grip:focus-visible::before { background: Highlight; forced-color-adjust: none; }
+    .window-grip[data-resize-handle="se"]:focus-visible::after { color: HighlightText; forced-color-adjust: none; }
+  }
+  @media (pointer: coarse) {
+    .desk-window .window-grip[data-resize-handle="se"] { width: 22px; height: 22px; }
+  }
+}

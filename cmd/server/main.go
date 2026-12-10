@@ -9,9 +9,11 @@ import (
 	"syscall"
 	"time"
 
-	dockerclient "github.com/docker/go-sdk/client"
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
+
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 
 	"shiba/internal/config"
 	"shiba/internal/database"
@@ -43,33 +45,20 @@ func main() {
 	defer db.Close()
 	logger.Println("connected to database")
 
-	// Connect to NATS
 	natsClient, err := nats.NewClient(cfg.NatsURL, logger)
 	if err != nil {
 		logger.Fatalf("failed to connect to NATS: %v", err)
 	}
 	defer natsClient.Close()
-
-	// NATS publisher
 	publisher := nats.NewPublisher(natsClient, logger)
-
-	// Docker client
-	dockerClient, err := dockerclient.New(ctx)
-	if err != nil {
-		logger.Printf("warning: failed to create docker client (browser containers will not work): %v", err)
-	}
-
-	// LiveKit client
 	livekitClient := livekit.NewClient(cfg.LiveKitURL, cfg.LiveKitAPIKey, cfg.LiveKitAPISecret)
 
-	// Repositories
 	userRepo := repository.NewUserRepository(db.Pool)
 	friendshipRepo := repository.NewFriendshipRepository(db.Pool)
 	chatroomRepo := repository.NewChatroomRepository(db.Pool)
 	messageRepo := repository.NewMessageRepository(db.Pool)
 	callRepo := repository.NewCallRepository(db.Pool)
 
-	// Services
 	authService := service.NewAuthService(
 		userRepo,
 		cfg.GoogleClientID,
@@ -83,8 +72,17 @@ func main() {
 	friendshipService := service.NewFriendshipService(friendshipRepo, userRepo)
 	chatroomService := service.NewChatroomService(chatroomRepo, callRepo)
 	messageService := service.NewMessageService(messageRepo, chatroomRepo)
-	callService := service.NewCallService(callRepo, chatroomRepo, userRepo, livekitClient)
-	containerService := service.NewContainerService(callRepo, chatroomRepo, livekitClient, dockerClient, cfg.BrowserImage)
+
+	kubeConfig, err := rest.InClusterConfig()
+	if err != nil {
+		logger.Fatal(err)
+	}
+	kubeClient, err := kubernetes.NewForConfig(kubeConfig)
+	if err != nil {
+		logger.Fatal(err)
+	}
+	containerService := service.NewContainerService(callRepo, chatroomRepo, livekitClient, kubeClient, cfg.BrowserImage)
+	callService := service.NewCallService(callRepo, chatroomRepo, userRepo, livekitClient, containerService)
 
 	// WebSocket hub
 	hub := ws.NewHub(natsClient, publisher, chatroomRepo, logger)
@@ -94,6 +92,7 @@ func main() {
 	authHandler := handler.NewAuthHandler(authService)
 	userHandler := handler.NewUserHandler(userService)
 	friendshipHandler := handler.NewFriendshipHandler(friendshipService)
+	directMessages := handler.DirectMessages(repository.NewDirectMessageRepository(db.Pool))
 	chatroomHandler := handler.NewChatroomHandler(chatroomService, publisher)
 	messageHandler := handler.NewMessageHandler(messageService, publisher)
 	callHandler := handler.NewCallHandler(callService, containerService, publisher)
@@ -104,20 +103,17 @@ func main() {
 
 	r := chi.NewRouter()
 
-	// Global middleware
 	r.Use(chimiddleware.RequestID)
 	r.Use(chimiddleware.RealIP)
 	r.Use(middleware.Logging(logger))
 	r.Use(chimiddleware.Recoverer)
 	r.Use(middleware.CORS([]string{"*"})) // TODO: restrict in production
 
-	// Health check
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte("ok"))
 	})
 
-	// Auth routes (public)
 	r.Route("/auth", func(r chi.Router) {
 		r.Get("/google", authHandler.GoogleLogin)
 		r.Get("/google/callback", authHandler.GoogleCallback)
@@ -125,11 +121,9 @@ func main() {
 		r.Post("/logout", authHandler.Logout)
 	})
 
-	// Protected API routes
 	r.Route("/api", func(r chi.Router) {
 		r.Use(authMiddleware.Authenticate)
 
-		// Users
 		r.Route("/users", func(r chi.Router) {
 			r.Get("/me", userHandler.GetMe)
 			r.Patch("/me", userHandler.UpdateMe)
@@ -137,7 +131,6 @@ func main() {
 			r.Get("/{id}", userHandler.GetByID)
 		})
 
-		// Friends
 		r.Route("/friends", func(r chi.Router) {
 			r.Get("/", friendshipHandler.ListFriends)
 			r.Post("/request", friendshipHandler.SendRequest)
@@ -145,9 +138,10 @@ func main() {
 			r.Post("/requests/{id}/accept", friendshipHandler.AcceptRequest)
 			r.Post("/requests/{id}/reject", friendshipHandler.RejectRequest)
 			r.Delete("/{id}", friendshipHandler.RemoveFriend)
+			r.Get("/{id}/messages", directMessages)
+			r.Post("/{id}/messages", directMessages)
 		})
 
-		// Chatrooms
 		r.Route("/chatrooms", func(r chi.Router) {
 			r.Get("/", chatroomHandler.List)
 			r.Post("/", chatroomHandler.Create)
@@ -163,6 +157,7 @@ func main() {
 				// Members
 				r.Route("/members", func(r chi.Router) {
 					r.Get("/", chatroomHandler.ListMembers)
+					r.Post("/", chatroomHandler.AddFriends)
 					r.Patch("/{uid}", chatroomHandler.UpdateMemberRole)
 					r.Delete("/{uid}", chatroomHandler.KickMember)
 					r.Post("/{uid}/ban", chatroomHandler.BanMember)
@@ -185,7 +180,6 @@ func main() {
 			})
 		})
 
-		// Messages (for edit/delete by message id)
 		r.Route("/messages/{id}", func(r chi.Router) {
 			r.Patch("/", messageHandler.EditMessage)
 			r.Delete("/", messageHandler.DeleteMessage)
@@ -193,7 +187,6 @@ func main() {
 			r.Get("/receipts", messageHandler.GetReadReceipts)
 		})
 
-		// Calls (for mute/kick/browser by call id)
 		r.Route("/calls/{id}", func(r chi.Router) {
 			r.Post("/mute/{uid}", callHandler.MuteParticipant)
 			r.Post("/kick/{uid}", callHandler.KickFromCall)
@@ -205,7 +198,6 @@ func main() {
 		})
 	})
 
-	// WebSocket endpoint (requires auth)
 	r.Group(func(r chi.Router) {
 		r.Use(authMiddleware.Authenticate)
 		r.Get("/ws", wsHandler.ServeWS)
@@ -219,7 +211,6 @@ func main() {
 		IdleTimeout:  60 * time.Second,
 	}
 
-	// Graceful shutdown
 	go func() {
 		sigs := make(chan os.Signal, 1)
 		signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
@@ -227,7 +218,6 @@ func main() {
 
 		logger.Println("shutting down server...")
 
-		// Stop WebSocket hub
 		hub.Stop()
 
 		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)

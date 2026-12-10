@@ -113,6 +113,10 @@ func (s *ChatroomService) JoinByInviteCode(ctx context.Context, code string, use
 	return chatroom, nil
 }
 
+func (s *ChatroomService) AddFriends(ctx context.Context, roomID, actorID uuid.UUID, friendIDs []uuid.UUID) (int, error) {
+	return s.chatroomRepo.AddFriends(ctx, roomID, actorID, friendIDs)
+}
+
 func (s *ChatroomService) Leave(ctx context.Context, chatroomID, userID uuid.UUID) error {
 	return s.chatroomRepo.LeaveChatroom(ctx, chatroomID, userID)
 }

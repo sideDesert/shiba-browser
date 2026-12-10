@@ -10,6 +10,8 @@ spec:
   ports:
     - name: signaling
       port: 7880
+    - name: media
+      port: 7881
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -39,6 +41,13 @@ spec:
           envFrom:
             - secretRef:
                 name: shiba-secrets
+          env:
+            - name: LIVEKIT_CONFIG
+              value: |
+                rtc:
+                  enable_loopback_candidate: true
           ports:
             - name: signaling
               containerPort: 7880
+            - name: media
+              containerPort: 7881

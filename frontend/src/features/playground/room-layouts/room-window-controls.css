@@ -1,0 +1,64 @@
+.room-concept[data-window-hidden] > :not(.concept-reopen) {
+  display: none !important;
+}
+
+.room-concept .concept-reopen {
+  margin: var(--concept-gap);
+}
+
+.room-concept .concept-window-lights {
+  flex: none;
+  margin-inline-end: var(--spacing);
+}
+
+.room-concept .concept-window-lights button {
+  width: 18px;
+}
+
+.room-concept .concept-window-lights button::before {
+  width: 10px;
+  height: 10px;
+}
+
+.room-concept-stage[data-remote-controlled]::after {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  border: 2px solid var(--color-sky-400);
+  border-radius: inherit;
+  pointer-events: none;
+  content: '';
+}
+
+.concept-control-status,
+.concept-control-status > span {
+  display: flex;
+  align-items: center;
+  gap: var(--concept-gap);
+}
+
+.concept-control-status {
+  position: absolute;
+  z-index: 1;
+  inset: var(--concept-gap) auto auto var(--concept-gap);
+  padding-inline-start: var(--concept-gap);
+  border-radius: var(--room-radius);
+  background: var(--concept-media-surface);
+  color: var(--concept-media-ink);
+  font-size: var(--text-xs);
+}
+
+.room-concept .concept-control-status .concept-button {
+  height: 28px;
+  border-radius: 0;
+  border-start-end-radius: var(--room-radius);
+  border-end-end-radius: var(--room-radius);
+}
+
+.room-concept .concept-control-status .concept-button:hover {
+  background: var(--concept-media-hover);
+}
+
+.room-concept-roster-pane[data-collapsed] > .room-concept-roster {
+  display: none;
+}

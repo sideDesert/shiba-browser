@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": { "#route-tree": ["./.tanstack/routeTree.production.gen.ts"] }
+  },
+  "exclude": ["src/features/playground", "src/routes/playground.tsx", "src/routeTree.gen.ts"]
+}

@@ -2,12 +2,54 @@ package repository_test
 
 import (
 	"context"
+	"errors"
 	"testing"
+
+	"github.com/google/uuid"
 
 	"shiba/internal/models"
 	"shiba/internal/repository"
 	"shiba/internal/testutil"
 )
+
+func TestChatroomRepository_AddFriends(t *testing.T) {
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	testutil.CleanupDB(t, pool)
+	ctx := context.Background()
+	owner := testutil.CreateTestUser(t, pool, "Owner")
+	friend := testutil.CreateTestUser(t, pool, "Friend")
+	banned := testutil.CreateTestUser(t, pool, "Banned")
+	stranger := testutil.CreateTestUser(t, pool, "Stranger")
+	room := testutil.CreateTestChatroom(t, pool, owner.ID, "Film Club")
+	rooms := repository.NewChatroomRepository(pool)
+	friendships := repository.NewFriendshipRepository(pool)
+	for _, id := range []uuid.UUID{friend.ID, banned.ID} {
+		request, err := friendships.CreateFriendRequest(ctx, owner.ID, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := friendships.AcceptFriendRequest(ctx, request.ID, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := rooms.AddMember(ctx, room.ID, banned.ID, models.RoleMember); err != nil {
+		t.Fatal(err)
+	}
+	if err := rooms.BanMember(ctx, room.ID, banned.ID); err != nil {
+		t.Fatal(err)
+	}
+	selection := []uuid.UUID{friend.ID, banned.ID, stranger.ID, friend.ID}
+	if added, err := rooms.AddFriends(ctx, room.ID, owner.ID, selection); err != nil || added != 1 {
+		t.Fatalf("expected one eligible friend, got %d, %v", added, err)
+	}
+	if added, err := rooms.AddFriends(ctx, room.ID, owner.ID, selection); err != nil || added != 0 {
+		t.Fatalf("retry changed membership: %d, %v", added, err)
+	}
+	if _, err := rooms.AddFriends(ctx, room.ID, friend.ID, []uuid.UUID{owner.ID}); !errors.Is(err, repository.ErrInsufficientRole) {
+		t.Fatalf("ordinary member attempted to add a friend: %v", err)
+	}
+}
 
 func TestChatroomRepository_Create(t *testing.T) {
 	pool := testutil.GetTestDB(t)
@@ -416,6 +458,29 @@ func TestChatroomRepository_GetUserChatrooms(t *testing.T) {
 			if c.MyRole == "" {
 				t.Error("expected my_role to be populated")
 			}
+		}
+	})
+
+	t.Run("distinguishes idle rooms from screens with zero or more viewers", func(t *testing.T) {
+		ctx := context.Background()
+		calls := repository.NewCallRepository(pool)
+		empty := &models.Call{ChatroomID: room1.ID, LiveKitRoom: "empty-screen", StartedBy: user.ID}
+		populated := &models.Call{ChatroomID: room3.ID, LiveKitRoom: "populated-screen", StartedBy: other.ID}
+		for _, call := range []*models.Call{empty, populated} {
+			if err := calls.Create(ctx, call); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := calls.AddParticipant(ctx, populated.ID, other.ID); err != nil {
+			t.Fatal(err)
+		}
+		rooms, err := repo.GetUserChatrooms(ctx, user.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rooms) != 3 || rooms[0].ScreeningViewers == nil || *rooms[0].ScreeningViewers != 0 ||
+			rooms[1].ScreeningViewers != nil || rooms[2].ScreeningViewers == nil || *rooms[2].ScreeningViewers != 1 {
+			t.Fatal("expected zero, idle, and one viewer for the three rooms")
 		}
 	})
 }

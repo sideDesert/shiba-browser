@@ -319,6 +319,36 @@ func (h *ChatroomHandler) RegenerateInvite(w http.ResponseWriter, r *http.Reques
 
 // Member Management
 
+func (h *ChatroomHandler) AddFriends(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.GetUserID(r.Context())
+	if !ok {
+		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
+		return
+	}
+	actor, actorErr := uuid.Parse(userID)
+	room, roomErr := uuid.Parse(chi.URLParam(r, "id"))
+	if actorErr != nil || roomErr != nil {
+		Error(w, http.StatusBadRequest, "invalid_id", "Select a valid room.")
+		return
+	}
+	var input struct {
+		FriendIDs []uuid.UUID `json:"friend_ids"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&input); err != nil || len(input.FriendIDs) == 0 || len(input.FriendIDs) > 50 {
+		Error(w, http.StatusBadRequest, "invalid_request", "Select between 1 and 50 friends.")
+		return
+	}
+	added, err := h.chatroomService.AddFriends(r.Context(), room, actor, input.FriendIDs)
+	switch {
+	case errors.Is(err, repository.ErrInsufficientRole):
+		Error(w, http.StatusForbidden, "forbidden", "Only room owners and admins can add friends.")
+	case err != nil:
+		Error(w, http.StatusInternalServerError, "internal_error", "Couldn’t add friends.")
+	default:
+		JSON(w, http.StatusOK, map[string]int{"added": added})
+	}
+}
+
 func (h *ChatroomHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.GetUserID(r.Context())
 	if !ok {

@@ -25,10 +25,11 @@ type Chatroom struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 
 	// Populated on fetch
-	Master      *User             `json:"master,omitempty"`
-	MemberCount int               `json:"member_count,omitempty"`
-	MyRole      MemberRole        `json:"my_role,omitempty"`
-	Members     []*ChatroomMember `json:"members,omitempty"`
+	Master           *User             `json:"master,omitempty"`
+	MemberCount      int               `json:"member_count,omitempty"`
+	ScreeningViewers *int              `json:"screening_viewers,omitempty"`
+	MyRole           MemberRole        `json:"my_role,omitempty"`
+	Members          []*ChatroomMember `json:"members,omitempty"`
 }
 
 type ChatroomMember struct {

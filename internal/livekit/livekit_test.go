@@ -186,6 +186,33 @@ func TestClient_GenerateBrowserPublishToken(t *testing.T) {
 	}
 }
 
+func TestClient_GenerateBrowserInputToken(t *testing.T) {
+	const secret = "api-secret-with-at-least-32-chars"
+	client := NewClient("wss://livekit.example.com", "api-key", secret)
+	token, err := client.GenerateBrowserInputToken("test-room", "input-browser-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifier, err := auth.ParseAPIToken(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grants, err := verifier.Verify(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if grants.Identity != "input-browser-123" || grants.Video == nil {
+		t.Fatalf("unexpected input token identity or missing video grant: %s", grants.Identity)
+	}
+	video := grants.Video
+	if !video.RoomJoin || video.Room != "test-room" || !video.Hidden {
+		t.Error("input receiver should join only the requested room as a hidden participant")
+	}
+	if video.CanPublish == nil || *video.CanPublish || video.CanPublishData == nil || *video.CanPublishData {
+		t.Error("input receiver should be unable to publish tracks or data")
+	}
+}
+
 func TestClient_boolPtr(t *testing.T) {
 	client := NewClient("url", "key", "secret")
 

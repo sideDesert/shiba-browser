@@ -1,0 +1,19 @@
+import { createFileRoute, useMatch } from '@tanstack/react-router'
+import { requireDesktopSession } from '../features/auth/require-session'
+import { Desktop } from '../features/desktop/desktop'
+
+export const Route = createFileRoute('/_desktop')({
+  headers: () => ({ 'Cache-Control': 'private, no-store' }),
+  beforeLoad: async ({ location }) => {
+    const chat = new URLSearchParams(location.searchStr).get('chat') === 'true'
+    const destination = location.pathname + (chat ? '?chat=true' : '')
+    return { session: await requireDesktopSession(destination) }
+  },
+  component: DesktopRoute,
+})
+
+function DesktopRoute() {
+  const { session } = Route.useRouteContext()
+  const room = useMatch({ from: '/_desktop/rooms/$roomId', shouldThrow: false })
+  return <Desktop userId={session.userId} roomId={room && room.params.roomId} room={room && room.loaderData} />
+}

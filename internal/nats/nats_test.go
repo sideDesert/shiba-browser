@@ -569,10 +569,9 @@ func TestPublisher_PublishBrowserEvents(t *testing.T) {
 	chatroomID := uuid.New()
 	callID := uuid.New()
 	container := &models.BrowserContainer{
-		ID:          uuid.New(),
-		CallID:      callID,
-		ContainerID: "container-123",
-		IsActive:    true,
+		CallID:  callID,
+		PodName: "browser-123",
+		Phase:   "Running",
 	}
 
 	tests := []struct {

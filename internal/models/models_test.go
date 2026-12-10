@@ -475,32 +475,6 @@ func TestCallParticipant_Fields(t *testing.T) {
 	}
 }
 
-func TestBrowserContainer_Fields(t *testing.T) {
-	now := time.Now()
-
-	container := BrowserContainer{
-		ID:           uuid.New(),
-		CallID:       uuid.New(),
-		ContainerID:  "container-123",
-		LiveKitTrack: "track-456",
-		StartedBy:    uuid.New(),
-		StartedAt:    now,
-		IsActive:     true,
-	}
-
-	if container.ContainerID != "container-123" {
-		t.Errorf("expected ContainerID 'container-123', got %s", container.ContainerID)
-	}
-
-	if container.LiveKitTrack != "track-456" {
-		t.Errorf("expected LiveKitTrack 'track-456', got %s", container.LiveKitTrack)
-	}
-
-	if !container.IsActive {
-		t.Error("expected IsActive to be true")
-	}
-}
-
 func TestStartCallResponse_Fields(t *testing.T) {
 	call := &Call{ID: uuid.New()}
 	token := "jwt-token"
@@ -538,7 +512,7 @@ func TestJoinCallResponse_Fields(t *testing.T) {
 }
 
 func TestBrowserStatusResponse_Fields(t *testing.T) {
-	container := &BrowserContainer{ID: uuid.New()}
+	container := &BrowserContainer{PodName: "browser-123", Phase: "Running"}
 
 	// Active browser
 	response := BrowserStatusResponse{

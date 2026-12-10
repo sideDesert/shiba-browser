@@ -21,7 +21,13 @@ tasks:
       - kubectl --context kind-shiba apply -f k8s/nats.yml
       - task: migrate
       - kubectl --context kind-shiba apply -f k8s/livekit.yml
+      - kubectl --context kind-shiba apply -f k8s/browser-rbac.yml
       - kubectl --context kind-shiba apply -f k8s/backend-deployment.yml
+  deploy-browser:
+    desc: Build and load the browser image into kind for new browser pods
+    cmds:
+      - docker build -t shiba-browser:dev ./etc/browser-container
+      - kind load docker-image shiba-browser:dev --name shiba
   migrate:
     desc: Run database migrations in kind
     cmds:
@@ -50,6 +56,28 @@ tasks:
     desc: portforward to backend temporarily
     cmds:
       - kubectl --context kind-shiba -n shiba-backend port-forward deployment/shiba-backend 8080:8080
+  frontend:
+    desc: Start the frontend with the local LiveKit forward
+    dir: frontend
+    env:
+      SHIBA_PUBLIC_LIVEKIT_URL: ws://localhost:7880
+    cmds:
+      - npm run dev
+  livekit-forward:
+    desc: Forward LiveKit signaling and media to this Mac
+    deps:
+      - task: livekit-port
+        vars: { PORT: "7880" }
+      - task: livekit-port
+        vars: { PORT: "7881" }
+  livekit-port:
+    internal: true
+    cmds:
+      - |
+        until kubectl --context kind-shiba -n shiba-backend port-forward svc/livekit {{.PORT}}:{{.PORT}}; do
+          kubectl --context kind-shiba -n shiba-backend get svc livekit >/dev/null || exit 1
+          sleep 1
+        done
   down:
     desc: delete the shiba kind cluster
     cmds:

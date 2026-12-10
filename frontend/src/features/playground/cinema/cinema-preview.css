@@ -1,0 +1,97 @@
+.playground[data-surface='cinema'] {
+  padding-bottom: 108px;
+}
+
+.playground[data-surface='cinema'] .playground-window {
+  max-width: 1140px;
+  overflow: visible;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.playground[data-surface='cinema'] .playground-bar {
+  border: 1px solid var(--rim);
+  border-radius: var(--room-radius);
+}
+
+.cinema-harness-controls {
+  position: fixed;
+  z-index: 2147483646;
+  inset: auto auto 66px 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 18px);
+  font-family: system-ui, sans-serif;
+  font-size: var(--text-xs);
+  color: var(--color-stone-950);
+}
+
+.cinema-harness-controls [data-slot='segmented-control'] {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--room-radius);
+  background: var(--color-stone-300);
+}
+
+.cinema-harness-controls [data-slot='segmented-control-item'] {
+  padding: 3px 5px;
+  border-radius: var(--room-radius);
+  color: var(--color-stone-950);
+  white-space: nowrap;
+}
+
+.cinema-harness-controls [data-slot='segmented-control-item'][data-checked] {
+  background: var(--color-white);
+  color: var(--color-stone-950);
+}
+
+@media (width <= 350px) {
+  .cinema-harness-controls [data-slot='segmented-control-item'] { padding-inline: 3px; }
+}
+
+.cinema-window-stage {
+  position: relative;
+  min-width: 0;
+  height: clamp(530px, 100dvh - 203px, 800px);
+  isolation: isolate;
+}
+
+.cinema-window-stage > .cinema-window {
+  inset: 6px 12px auto;
+  width: calc(100% - 24px);
+  height: calc(100% - 12px);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xl);
+}
+
+.cinema-window-stage > .cinema-window[data-zoom='true'] {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.cinema-window .desk-window-content {
+  overflow: hidden;
+}
+
+.cinema-window .desk-window-title,
+.cinema-app :is(h1, h2, h3),
+.cinema-dialog [data-slot='dialog-title'] { font-weight: 500; }
+
+.cinema-launcher {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  width: 108px;
+  margin: 16px;
+  padding: 12px 6px;
+  border: 1px solid var(--rim);
+  border-radius: var(--radius-lg);
+  background: var(--workbench);
+  color: var(--text);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+

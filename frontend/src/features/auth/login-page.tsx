@@ -1,0 +1,25 @@
+import { TicketButton } from '../../shared/ui/ticket-button'
+import { loginMessage, type LoginSearch } from './login-state'
+
+export function LoginPage({ error, next }: LoginSearch) {
+  return (
+    <div className="login-desktop grid min-h-dvh place-items-center px-4 py-8 [background:var(--canvas)_var(--desktop-art)_center_/_cover_no-repeat]">
+      <section aria-labelledby="login-title" className="login-panel w-full max-w-sm p-7 sm:p-8 [color:var(--text)] [background:var(--workbench)]
+        [border:1px_solid_var(--rim)] rounded-[8px] [box-shadow:0_12px_40px_#2211222b]
+        [overflow-wrap:anywhere]">
+        <div className="mb-7 flex items-center gap-2.5">
+          <img src="/assets/brand/shiba-mark.webp" alt="" width="34" height="34" />
+          <span className="text-[23px] font-semibold tracking-tight">shiba</span>
+        </div>
+        <h1 id="login-title" className="text-2xl font-semibold tracking-tight">Sign in</h1>
+        <p className="login-description [margin-block:6px_24px] [color:var(--muted)] text-[0.9375rem] leading-[1.5]">Use your Google account to join Shiba.</p>
+        {error && <p role="alert" className="login-error [margin-block:6px_24px] [color:var(--text)] text-[0.9375rem] leading-[1.5] ps-[12px]
+        [border-inline-start:3px_solid_var(--accent)]">{loginMessage(error)}</p>}
+        <form action="/auth/google" method="get">
+          {next && <input type="hidden" name="next" value={next} />}
+          <TicketButton>Continue with Google</TicketButton>
+        </form>
+      </section>
+    </div>
+  )
+}

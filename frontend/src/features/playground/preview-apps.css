@@ -1,0 +1,203 @@
+.preview-app-conversation,
+.preview-browser-app {
+  --preview-selected: color-mix(in srgb, var(--workbench) 77%, var(--secondary));
+  --preview-gap: calc(2 * var(--spacing));
+  color: var(--text);
+  background: var(--workbench);
+  font-size: var(--text-xs);
+}
+
+.preview-app-conversation {
+  display: grid;
+  grid-template-columns: minmax(85px, 30%) minmax(0, 1fr);
+  min-height: 100%;
+}
+
+.preview-app-conversation > nav {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--spacing);
+  padding: var(--spacing);
+  border-inline-end: 1px solid var(--rim);
+  background: var(--raised);
+}
+
+.preview-app-conversation > section {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.preview-app-conversation > section > header,
+.preview-browser-app > header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--spacing);
+}
+
+.preview-app-conversation > section > header {
+  padding: var(--preview-gap);
+  border-bottom: 1px solid var(--rim);
+  background: var(--chrome);
+}
+
+.preview-room-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing);
+}
+
+.preview-app-conversation h2,
+.preview-browser-app h2 {
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.preview-app-messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--preview-gap);
+  padding: var(--preview-gap);
+  min-height: 134px;
+}
+
+.preview-app-messages > div {
+  max-width: 100%;
+  width: fit-content;
+  padding: var(--spacing) var(--preview-gap);
+  border-radius: var(--room-radius);
+  background: var(--raised);
+  overflow-wrap: anywhere;
+}
+
+.preview-app-messages > div[data-own] {
+  margin-inline-start: auto;
+  background: var(--preview-selected);
+}
+
+.preview-app-conversation form {
+  display: flex;
+  gap: var(--spacing);
+  padding: var(--preview-gap);
+  border-top: 1px solid var(--rim);
+}
+
+.preview-app-conversation input,
+.preview-browser-app :is(input, select) {
+  min-width: 0;
+  min-height: 30px;
+  padding-inline: var(--preview-gap);
+  border: 1px solid var(--rim);
+  border-radius: var(--room-radius);
+  background: var(--raised);
+  color: var(--text);
+  font-size: var(--text-xs);
+}
+
+.preview-app-conversation input { flex: 1; }
+
+.desk-shell .preview-app-button {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 28px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--spacing);
+  padding: var(--spacing) calc(1.5 * var(--spacing));
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-xs);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.desk-shell .preview-app-button:is(:hover, [aria-pressed='true']):not(:disabled) {
+  background: var(--preview-selected, var(--raised));
+}
+
+.desk-shell .preview-app-primary,
+.desk-shell .preview-app-primary:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--color-stone-950);
+}
+
+.preview-app-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--preview-selected);
+}
+
+.desk-shell .preview-message-friend { margin-inline-start: auto; }
+
+.preview-browser-app {
+  display: grid;
+  justify-items: start;
+  gap: calc(3 * var(--spacing));
+  padding: calc(3 * var(--spacing));
+}
+
+.preview-browser-app label {
+  display: grid;
+  gap: var(--spacing);
+  width: min(100%, 250px);
+}
+
+.preview-screening-rooms {
+  display: grid;
+  width: 100%;
+  gap: var(--spacing);
+}
+
+.desk-shell .preview-screening-room {
+  gap: var(--preview-gap);
+  border: 1px solid var(--rim);
+}
+
+.preview-screening-room small {
+  display: block;
+  color: var(--muted);
+}
+
+.preview-room-wallpaper {
+  --preview-wallpaper: var(--wall-harbor);
+  display: block;
+  width: min(100%, 240px);
+  aspect-ratio: 1.8;
+  border-radius: var(--room-radius);
+  background: var(--preview-wallpaper) center / cover;
+}
+
+.preview-room-wallpaper[data-wallpaper='hillside'] { --preview-wallpaper: var(--wall-hillside); }
+.preview-room-wallpaper[data-wallpaper='rain-garden'] { --preview-wallpaper: var(--wall-rain-garden); }
+.preview-screening-room .preview-room-wallpaper { flex: none; width: 52px; }
+
+.room-concept[data-embedded] {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.room-concept[data-embedded] .room-concept-layout[data-slot='resizable'] {
+  flex: 1;
+  height: auto;
+}
+
+@media (width <= 700px) {
+  .room-concept[data-embedded] { height: auto; }
+  .room-concept[data-embedded] .room-concept-layout[data-slot='resizable'] { flex: none; }
+  .room-concept[data-embedded] .room-concept-stage { height: 260px; }
+}

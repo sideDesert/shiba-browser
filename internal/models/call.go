@@ -32,29 +32,16 @@ type CallParticipant struct {
 	JoinedAt time.Time  `json:"joined_at"`
 	LeftAt   *time.Time `json:"left_at,omitempty"`
 	IsMuted  bool       `json:"is_muted"`
-
-	// Populated on fetch
-	User *User `json:"user,omitempty"`
+	User     *User      `json:"user,omitempty"`
 }
 
-// BrowserContainer represents a shared browser streaming to a call
 type BrowserContainer struct {
-	ID           uuid.UUID  `json:"id"`
-	CallID       uuid.UUID  `json:"call_id"`
-	ContainerID  string     `json:"container_id"`
-	LiveKitTrack string     `json:"livekit_track"`
-	StartedBy    uuid.UUID  `json:"started_by"`
-	StartedAt    time.Time  `json:"started_at"`
-	StoppedAt    *time.Time `json:"stopped_at,omitempty"`
-	IsActive     bool       `json:"is_active"`
-
-	// Populated on fetch
-	StartedByUser *User `json:"started_by_user,omitempty"`
+	CallID  uuid.UUID `json:"call_id"`
+	PodName string    `json:"pod_name"`
+	Phase   string    `json:"phase"`
 }
 
 // Response types for API
-
-// StartCallResponse is returned when starting a new call
 type StartCallResponse struct {
 	Call  *Call  `json:"call"`
 	Token string `json:"token"` // LiveKit JWT token for the user

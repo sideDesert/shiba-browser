@@ -118,14 +118,14 @@ func (c *Client) GenerateParticipantToken(roomName, userID, displayName string, 
 }
 
 // GenerateBrowserPublishToken creates a token for the browser container
-// The browser can publish video/audio and subscribe to data channels for input control
+// The browser can publish video/audio.
 func (c *Client) GenerateBrowserPublishToken(roomName, identity string) (string, error) {
 	at := auth.NewAccessToken(c.apiKey, c.apiSecret)
 	grant := &auth.VideoGrant{
 		RoomJoin:       true,
 		Room:           roomName,
-		CanPublish:     c.boolPtr(true),  // Publish video/audio stream
-		CanSubscribe:   c.boolPtr(true),  // Subscribe to receive data channel messages
+		CanPublish:     c.boolPtr(true), // Publish video/audio stream
+		CanSubscribe:   c.boolPtr(true),
 		CanPublishData: c.boolPtr(false), // Cannot send data back
 	}
 	at.SetVideoGrant(grant).
@@ -133,6 +133,22 @@ func (c *Client) GenerateBrowserPublishToken(roomName, identity string) (string,
 		SetName("Browser").
 		SetValidFor(24 * time.Hour)
 	return at.ToJWT()
+}
+
+// GenerateBrowserInputToken gives the input receiver its own LiveKit participant.
+func (c *Client) GenerateBrowserInputToken(roomName, identity string) (string, error) {
+	return auth.NewAccessToken(c.apiKey, c.apiSecret).
+		SetVideoGrant(&auth.VideoGrant{
+			RoomJoin:       true,
+			Room:           roomName,
+			Hidden:         true,
+			CanPublish:     c.boolPtr(false),
+			CanSubscribe:   c.boolPtr(true),
+			CanPublishData: c.boolPtr(false),
+		}).
+		SetIdentity(identity).
+		SetValidFor(24 * time.Hour).
+		ToJWT()
 }
 
 // GetURL returns the LiveKit server URL

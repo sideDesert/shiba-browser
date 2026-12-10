@@ -248,11 +248,6 @@ func (h *CallHandler) EndCall(w http.ResponseWriter, r *http.Request) {
 
 	callID := call.ID
 
-	// Stop browser container first if active
-	if h.containerService != nil {
-		_ = h.containerService.StopBrowserInternal(r.Context(), callID)
-	}
-
 	err = h.callService.EndCall(r.Context(), callID, uid)
 	if err != nil {
 		switch {
@@ -426,7 +421,6 @@ func (h *CallHandler) StartBrowser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get call for chatroom ID
 	call, err := h.callService.GetCallByID(r.Context(), callID, uid)
 	if err != nil {
 		switch {
@@ -443,7 +437,7 @@ func (h *CallHandler) StartBrowser(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, service.ErrCannotControlBrowser):
 			Error(w, http.StatusForbidden, "forbidden", "only the chatroom master can control the browser")
-		case errors.Is(err, repository.ErrBrowserAlreadyActive):
+		case errors.Is(err, service.ErrBrowserAlreadyActive):
 			Error(w, http.StatusConflict, "browser_exists", "browser is already active")
 		case errors.Is(err, service.ErrContainerStartFailed):
 			Error(w, http.StatusInternalServerError, "container_error", "failed to start browser container")
@@ -498,8 +492,6 @@ func (h *CallHandler) StopBrowser(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, service.ErrCannotControlBrowser):
 			Error(w, http.StatusForbidden, "forbidden", "only the chatroom master can control the browser")
-		case errors.Is(err, repository.ErrBrowserNotActive):
-			Error(w, http.StatusNotFound, "no_browser", "no active browser")
 		default:
 			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
 		}

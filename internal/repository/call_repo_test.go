@@ -317,95 +317,6 @@ func TestCallRepository_MuteParticipant(t *testing.T) {
 	})
 }
 
-func TestCallRepository_BrowserContainer(t *testing.T) {
-	pool := testutil.GetTestDB(t)
-	defer pool.Close()
-	testutil.CleanupDB(t, pool)
-
-	callRepo := repository.NewCallRepository(pool)
-	user := testutil.CreateTestUser(t, pool, "Alice")
-	chatroom := testutil.CreateTestChatroom(t, pool, user.ID, "Test Room")
-
-	call := &models.Call{
-		ChatroomID:  chatroom.ID,
-		LiveKitRoom: "room-test",
-		StartedBy:   user.ID,
-	}
-	callRepo.Create(context.Background(), call)
-
-	t.Run("returns error when no active browser", func(t *testing.T) {
-		_, err := callRepo.GetActiveBrowserContainer(context.Background(), call.ID)
-		if err != repository.ErrBrowserNotActive {
-			t.Errorf("expected ErrBrowserNotActive, got %v", err)
-		}
-	})
-
-	t.Run("creates browser container", func(t *testing.T) {
-		bc := &models.BrowserContainer{
-			CallID:       call.ID,
-			ContainerID:  "container-123",
-			LiveKitTrack: "browser-track",
-			StartedBy:    user.ID,
-		}
-
-		err := callRepo.CreateBrowserContainer(context.Background(), bc)
-		if err != nil {
-			t.Fatalf("expected no error, got %v", err)
-		}
-
-		if bc.ID == uuid.Nil {
-			t.Error("expected browser container ID to be set")
-		}
-		if !bc.IsActive {
-			t.Error("expected browser container to be active")
-		}
-	})
-
-	t.Run("returns error for duplicate browser", func(t *testing.T) {
-		bc := &models.BrowserContainer{
-			CallID:       call.ID,
-			ContainerID:  "container-456",
-			LiveKitTrack: "browser-track-2",
-			StartedBy:    user.ID,
-		}
-
-		err := callRepo.CreateBrowserContainer(context.Background(), bc)
-		if err != repository.ErrBrowserAlreadyActive {
-			t.Errorf("expected ErrBrowserAlreadyActive, got %v", err)
-		}
-	})
-
-	t.Run("gets active browser container", func(t *testing.T) {
-		bc, err := callRepo.GetActiveBrowserContainer(context.Background(), call.ID)
-		if err != nil {
-			t.Fatalf("expected no error, got %v", err)
-		}
-
-		if bc.ContainerID != "container-123" {
-			t.Errorf("expected container ID 'container-123', got %s", bc.ContainerID)
-		}
-	})
-
-	t.Run("stops browser container", func(t *testing.T) {
-		err := callRepo.StopBrowserContainer(context.Background(), call.ID)
-		if err != nil {
-			t.Fatalf("expected no error, got %v", err)
-		}
-
-		_, err = callRepo.GetActiveBrowserContainer(context.Background(), call.ID)
-		if err != repository.ErrBrowserNotActive {
-			t.Errorf("expected ErrBrowserNotActive after stop, got %v", err)
-		}
-	})
-
-	t.Run("returns error when stopping inactive browser", func(t *testing.T) {
-		err := callRepo.StopBrowserContainer(context.Background(), call.ID)
-		if err != repository.ErrBrowserNotActive {
-			t.Errorf("expected ErrBrowserNotActive, got %v", err)
-		}
-	})
-}
-
 func TestCallRepository_EndActiveCallForChatroom(t *testing.T) {
 	pool := testutil.GetTestDB(t)
 	defer pool.Close()
@@ -461,16 +372,7 @@ func TestCallRepository_GetCallWithParticipants(t *testing.T) {
 	callRepo.AddParticipant(context.Background(), call.ID, user1.ID)
 	callRepo.AddParticipant(context.Background(), call.ID, user2.ID)
 
-	// Add browser container
-	bc := &models.BrowserContainer{
-		CallID:       call.ID,
-		ContainerID:  "container-123",
-		LiveKitTrack: "browser-track",
-		StartedBy:    user1.ID,
-	}
-	callRepo.CreateBrowserContainer(context.Background(), bc)
-
-	t.Run("returns call with participants and browser", func(t *testing.T) {
+	t.Run("returns call with participants", func(t *testing.T) {
 		result, err := callRepo.GetCallWithParticipants(context.Background(), call.ID)
 		if err != nil {
 			t.Fatalf("expected no error, got %v", err)
@@ -478,10 +380,6 @@ func TestCallRepository_GetCallWithParticipants(t *testing.T) {
 
 		if len(result.Participants) != 2 {
 			t.Errorf("expected 2 participants, got %d", len(result.Participants))
-		}
-
-		if result.BrowserContainer == nil {
-			t.Error("expected browser container to be populated")
 		}
 	})
 }

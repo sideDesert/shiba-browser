@@ -25,38 +25,13 @@ func GetTestDB(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("failed to connect to test database: %v", err)
 	}
 
-	// Ensure schema is up to date (add missing columns)
-	ensureSchema(t, pool)
-
 	return pool
-}
-
-// ensureSchema ensures the test database has all required columns
-func ensureSchema(t *testing.T, pool *pgxpool.Pool) {
-	t.Helper()
-
-	// Add started_by column to browser_containers if missing
-	_, err := pool.Exec(context.Background(), `
-		DO $$
-		BEGIN
-			IF NOT EXISTS (
-				SELECT 1 FROM information_schema.columns
-				WHERE table_name = 'browser_containers' AND column_name = 'started_by'
-			) THEN
-				ALTER TABLE browser_containers ADD COLUMN started_by UUID REFERENCES users(id);
-			END IF;
-		END $$;
-	`)
-	if err != nil {
-		t.Logf("warning: failed to ensure schema: %v", err)
-	}
 }
 
 func CleanupDB(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 
 	tables := []string{
-		"browser_containers",
 		"call_participants",
 		"calls",
 		"message_read_receipts",

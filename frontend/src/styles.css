@@ -1,0 +1,105 @@
+@layer ui-sdk;
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+
+@import "@fontsource-variable/instrument-sans/wght.css";
+
+@theme {
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-secondary: var(--secondary);
+  --color-accent: var(--accent);
+  --color-ink: var(--ink);
+}
+
+:root {
+  color-scheme: light dark;
+  --workbench: light-dark(#fffaf9, #272128);
+  --rim: light-dark(#d6cad9, #564856);
+  --text: light-dark(#302438, #fff1e6);
+  --muted: light-dark(#62566b, #d4c2cf);
+  --room-radius: 6px;
+  --toolbar-control-height: 36px;
+  --chrome: color-mix(in srgb, var(--workbench) 89%, var(--secondary));
+  --raised: color-mix(in srgb, var(--workbench) 93%, var(--secondary));
+  --ui-radius: var(--room-radius);
+  --canvas: light-dark(#ffe3e8, #4b2145);
+  --surface: light-dark(#e7d6ff, color-mix(in srgb, #4b2145 88%, #ffd8b4));
+  --secondary: light-dark(#c6cfff, #c0809b);
+  --accent: light-dark(#8eb7ff, #e76a3c);
+  --ink: light-dark(#382c49, #ffd8b4);
+}
+
+.shiba-toolbar :is(.shiba-search, .shiba-segments[data-slot], .cinema-button[data-slot], .app-concept-button[data-slot]) {
+  box-sizing: border-box;
+  height: var(--toolbar-control-height);
+  min-height: var(--toolbar-control-height);
+}
+
+@utility rounded-control-group {
+  --surface-border: 1px;
+  --surface-radius: calc(var(--radius-sm) + var(--surface-border) + var(--surface-padding));
+  border-width: var(--surface-border);
+  border-radius: var(--surface-radius);
+  padding: var(--surface-padding);
+}
+
+@utility rounded-inset {
+  border-radius: max(0px, calc(var(--surface-radius, var(--room-radius)) - var(--surface-border, 0px) - var(--surface-padding, 0px)));
+}
+
+@layer base {
+  html:has(.shiba-desktop:not([data-preview])),
+  body:has(.shiba-desktop:not([data-preview])) {
+    overflow: clip;
+    overscroll-behavior-y: none;
+  }
+
+  button, select, [role="button"], nav a {
+    font-weight: 500;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-weight: 600;
+  }
+
+  body {
+    min-height: 100dvh;
+    color: var(--ink);
+    background-color: var(--canvas);
+    background-image:
+      radial-gradient(ellipse at top right, color-mix(in srgb, var(--accent) 22%, transparent), transparent 65%),
+      linear-gradient(135deg, var(--canvas), var(--surface), color-mix(in srgb, var(--canvas) 70%, var(--secondary)));
+  }
+}
+
+:root, [data-theme] {
+  --wall-hillside: url('/assets/wallpapers/hillside-light.webp');
+  --wall-harbor: url('/assets/wallpapers/harbor-light.webp');
+  --wall-rain-garden: url('/assets/wallpapers/rain-garden-light.webp');
+  --desktop-art: var(--wall-hillside);
+  --rooms-art: url('/assets/wallpapers/harbor-card-light.webp');
+}
+
+[data-theme='system'] { color-scheme: light dark; }
+[data-theme='light'] { color-scheme: light; }
+[data-theme='dark'] {
+  color-scheme: dark;
+  --wall-hillside: url('/assets/wallpapers/hillside-dark.webp');
+  --wall-harbor: url('/assets/wallpapers/harbor-dark.webp');
+  --rooms-art: url('/assets/wallpapers/harbor-card-dark.webp');
+  --wall-rain-garden: url('/assets/wallpapers/rain-garden-dark.webp');
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']), [data-theme='system'] {
+    --wall-hillside: url('/assets/wallpapers/hillside-dark.webp');
+    --wall-harbor: url('/assets/wallpapers/harbor-dark.webp');
+    --rooms-art: url('/assets/wallpapers/harbor-card-dark.webp');
+    --wall-rain-garden: url('/assets/wallpapers/rain-garden-dark.webp');
+  }
+}

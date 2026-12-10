@@ -13,6 +13,7 @@ spec:
       labels:
         app: shiba-backend
     spec:
+      serviceAccountName: shiba-backend
       containers:
         - name: backend
           image: shiba-backend:dev
