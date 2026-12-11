@@ -33,7 +33,7 @@ export function CopyCodeButton({ value, variant = 'regular' }: { value: string; 
   }
 
   const Icon = status === 'copied' ? CheckIcon : toolbar ? LinkIcon : CopyIcon
-  const label = friendId ? 'Copy friend ID ' + value : status === 'copied' ? 'Copied' : status === 'failed' ? 'Try again' : toolbar ? 'Copy invite code' : 'Copy code'
+  const label = friendId ? 'Copy User ID ' + value : status === 'copied' ? 'Copied' : status === 'failed' ? 'Try again' : toolbar ? 'Copy invite code' : 'Copy code'
   const content = <><Icon size={toolbar ? 13 : 15} aria-hidden="true" /><span>{friendId ? value : label}</span></>
   return <>
     {toolbar
@@ -41,7 +41,7 @@ export function CopyCodeButton({ value, variant = 'regular' }: { value: string; 
           variant="ghost" iconOnly={false} aria-label={label} onClick={copy}>{content}</IconTooltipButton>
       : <Button className="shiba-copy-code" size={friendId ? 'compact' : undefined} aria-label={friendId ? label : undefined} data-copied={status === 'copied' || undefined} type="button" onClick={copy}>{content}</Button>}
     <span className={friendId && status === 'failed' ? 'text-xs' : 'sr-only'} role="status">
-      {friendId ? (status === 'copied' ? 'Friend ID copied.' : status === 'failed' ? 'Couldn’t copy your friend ID. Try again.' : '') : status === 'copied' ? 'Invite code copied.' : status === 'failed' ? (toolbar ? 'Couldn’t copy the invite code.' : 'Couldn’t copy. Select the invite code to copy it manually.') : ''}
+      {friendId ? (status === 'copied' ? 'User ID copied.' : status === 'failed' ? 'Couldn’t copy your User ID. Try again.' : '') : status === 'copied' ? 'Invite code copied.' : status === 'failed' ? (toolbar ? 'Couldn’t copy the invite code.' : 'Couldn’t copy. Select the invite code to copy it manually.') : ''}
     </span>
   </>
 }

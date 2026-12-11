@@ -1,5 +1,4 @@
-import { CopyCodeButton } from '../../components/ui/copy-code-button'
-import { FriendsDirectory, type FriendsSection } from './friends-directory'
+import { FriendsDirectory, FriendsHeading, type FriendsSection } from './friends-directory'
 import { Feedback } from '../../components/ui/feedback'
 import { useEffect, useState } from "react";
 import { Button } from '../../components/ui/button';
@@ -84,11 +83,8 @@ export function FriendsApp({ contacts: directory, error: loadError, refresh, sec
   }
 
   return <FriendsDirectory section={section} select={select} incoming={incoming.length}>
-    <h2>{section}</h2>
+    {section === "Friends" ? <FriendsHeading userId={directory?.myFriendNumber} /> : <h2>{section}</h2>}
     {section === "Friends" && <>
-      {directory && directory.myFriendNumber && <div className="mb-3 flex items-center gap-2 text-xs">
-        Your friend ID <CopyCodeButton variant="friend-id" value={'#' + directory.myFriendNumber}/>
-      </div>}
       <SearchField aria-label="Find a friend" placeholder="Search name, email, or #ID…" maxLength={100} value={input}
         onValueChange={value => { setInput(value); setNotice("") }} />
       <h3 className="mt-4 mb-1 text-xs">{searching ? "Search results" : "Your friends"}</h3>

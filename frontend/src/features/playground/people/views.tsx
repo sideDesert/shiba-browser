@@ -5,6 +5,7 @@ import { GroupAppearance } from '../../rooms/group-appearance'
 import { InviteQR } from '../../../components/ui/invite-qr'
 import { CopyCodeButton } from '../../../components/ui/copy-code-button'
 import { Field } from '../../../components/ui/field'
+import { FriendsHeading } from '../../friends/friends-directory'
 import { PersonRow } from '../../../components/ui/person-row'
 import { MemberRemoval } from '../../rooms/member-removal'
 import { previewPortrait } from '../portrait'
@@ -40,7 +41,7 @@ function Friends({ m }: { m: Model }) {
   const query = m.query.trim().toLowerCase()
   const matches = people.filter(p => query.startsWith('#') ? '#' + p.friendNumber === query :
     query ? p.name.toLowerCase().includes(query) : m.friends.includes(p.id))
-  return <><h2>Friends</h2><div className="flex items-center gap-2 text-xs">Your friend ID <CopyCodeButton variant="friend-id" value="#100001"/></div><SearchField className="people-search" aria-label="Search by name or #ID" value={m.query} onValueChange={m.setQuery}/>
+  return <><FriendsHeading userId={100001} /><SearchField className="people-search" aria-label="Search by name or #ID" value={m.query} onValueChange={m.setQuery}/>
     <h3>{m.query.trim() ? 'Search results' : 'Your friends'}</h3>
     {!matches.length && <p>No people found.</p>}
     {matches.map(p => <Row key={p.id} p={p}>{m.friends.includes(p.id) ? <small>Friends</small> :

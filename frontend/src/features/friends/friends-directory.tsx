@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { UsersGroupRoundedIcon, LetterIcon } from '@solar-icons/react/linear'
 import { UsersGroupRoundedIcon as FriendsSelected, LetterIcon as RequestsSelected } from '@solar-icons/react/bold'
+import { CopyCodeButton } from '../../components/ui/copy-code-button'
 import { SectionLayout } from '../../components/ui/section-layout'
 import './friends-directory.css'
 
@@ -10,6 +11,16 @@ const sections = [
 ] as const
 
 export type FriendsSection = (typeof sections)[number]['page']
+
+export function FriendsHeading({ userId }: { userId?: number }) {
+  return <div className="friends-heading mb-4 flex flex-wrap items-center gap-2">
+    <h2>Friends</h2>
+    {!!userId && <div className="ms-auto flex flex-wrap items-center justify-end gap-2 text-xs">
+      <span>User ID</span>
+      <CopyCodeButton variant="friend-id" value={'#' + userId} />
+    </div>}
+  </div>
+}
 
 export function FriendsDirectory({ section, select, incoming, children }: {
   section: FriendsSection; select: (page: FriendsSection) => void; incoming: number; children: ReactNode

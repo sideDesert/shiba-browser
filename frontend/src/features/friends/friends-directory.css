@@ -1,2 +1,3 @@
 .people-settings .settings-pane { scrollbar-gutter: stable; }
 .people-settings .settings-nav > span { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.settings-pane .friends-heading > h2 { margin-block-end: 0; }
