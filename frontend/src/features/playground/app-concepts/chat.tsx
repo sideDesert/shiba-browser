@@ -51,7 +51,7 @@ export function ChatConcept({ variant, onScreening }: { variant: 'inbox' | 'queu
   const [active, setActive] = useState(conversations[1])
   const group = groups[active.id]
   const [panel, setPanel] = useState<'group' | 'wallpaper'>()
-  const wallpaper = useChatWallpaper('playground')
+  const wallpaper = useChatWallpaper(active.id, 'playground')
   const trigger = useRef<HTMLButtonElement>(null)
   const [openThread, setOpenThread] = useState(false)
   const [query, setQuery] = useState('')

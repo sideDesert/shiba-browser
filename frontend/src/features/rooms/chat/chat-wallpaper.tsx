@@ -6,6 +6,19 @@ import './chat-wallpaper.css'
 
 const presets = { 'rain-garden': 'Rain garden', hillside: 'Hillside', harbor: 'Harbor', plain: 'Solid' }
 type WallpaperId = keyof typeof presets | 'custom'
+type Wallpaper = { selected: WallpaperId; photo: string }
+type WallpaperState = Wallpaper & { key: string; legacyPhoto: string; uploading: boolean; feedback: string }
+const defaultWallpaper: Wallpaper = { selected: 'rain-garden', photo: '' }
+
+function readPhoto(storedPhoto: unknown) {
+  return typeof storedPhoto === 'string' &&
+    ['data:image/webp;base64,', 'data:image/png;base64,'].some(type => storedPhoto.startsWith(type)) ? storedPhoto : ''
+}
+
+function readWallpaper(selected: unknown, photo: string): Wallpaper {
+  const valid = typeof selected === 'string' && (Object.hasOwn(presets, selected) || (selected === 'custom' && photo))
+  return { selected: valid ? selected as WallpaperId : defaultWallpaper.selected, photo }
+}
 
 function wallpaperImage(id: WallpaperId, photo: string) {
   if (id === 'custom') return photo ? 'url("' + photo + '")' : 'none'
@@ -26,52 +39,51 @@ async function resizePhoto(file: File) {
   } finally { image.close() }
 }
 
-export function useChatWallpaper(userId?: string) {
+export function useChatWallpaper(conversationId: string, userId?: string) {
   const prefix = userId === 'playground' ? 'shiba-playground-chat' : 'shiba-chat-' + (userId || 'guest')
-  const [selected, setSelected] = useState<WallpaperId>('rain-garden')
-  const [photo, setPhoto] = useState('')
-  const [uploading, setUploading] = useState(false)
-  const [feedback, setFeedback] = useState('')
+  const key = prefix + ':wallpaper:' + conversationId
+  const [state, setState] = useState<WallpaperState>()
+  const { selected, photo, legacyPhoto, uploading, feedback } = state && state.key === key
+    ? state : { ...defaultWallpaper, legacyPhoto: '', uploading: false, feedback: '' }
+
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(prefix + '-background') || ''
-      const storedPhoto = localStorage.getItem(prefix + '-photo') || ''
-      const image = ['data:image/webp;base64,', 'data:image/png;base64,'].some(type => storedPhoto.startsWith(type)) ? storedPhoto : ''
-      setPhoto(image)
-      const valid = Object.hasOwn(presets, saved) || (saved === 'custom' && image)
-      setSelected(valid ? saved as WallpaperId : 'rain-garden')
-      setFeedback('')
+      const saved = localStorage.getItem(key)
+      const wallpaper = saved ? JSON.parse(saved) || {} : {}
+      const legacyPhoto = readPhoto(localStorage.getItem(prefix + '-photo'))
+      const photo = readPhoto(wallpaper.photo ?? legacyPhoto)
+      const selected = saved ? wallpaper.selected : localStorage.getItem(prefix + '-background')
+      setState({ ...readWallpaper(selected, photo), key, legacyPhoto, uploading: false, feedback: '' })
     } catch {
-      setSelected('rain-garden')
-      setPhoto('')
-      setFeedback('This browser cannot save backgrounds.')
+      setState({ ...defaultWallpaper, key, legacyPhoto: '', uploading: false, feedback: 'This browser cannot load saved backgrounds.' })
     }
-  }, [prefix])
+  }, [key, prefix])
 
-  function select(id: WallpaperId) {
-    setSelected(id)
-    setFeedback('')
-    try { localStorage.setItem(prefix + '-background', id) }
-    catch { setFeedback('Background applied. This browser could not save it.') }
+  function update(changes: Partial<WallpaperState>) {
+    setState(current => current && current.key === key ? { ...current, ...changes } : current)
+  }
+
+  function save(wallpaper: Wallpaper, failure: string) {
+    let feedback = ''
+    const saved = wallpaper.photo === legacyPhoto ? { selected: wallpaper.selected } : wallpaper
+    try { localStorage.setItem(key, JSON.stringify(saved)) }
+    catch { feedback = failure }
+    update({ ...wallpaper, feedback })
   }
 
   async function choosePhoto(file: File | undefined) {
     if (!file) return
-    setUploading(true)
-    setFeedback('')
+    update({ uploading: true, feedback: '' })
     try {
       const data = await resizePhoto(file)
-      setPhoto(data)
-      setSelected('custom')
-      try {
-        localStorage.setItem(prefix + '-photo', data)
-        localStorage.setItem(prefix + '-background', 'custom')
-      } catch { setFeedback('Photo applied. This browser could not save it.') }
-    } catch { setFeedback('This image could not be opened. Try another photo.') }
-    finally { setUploading(false) }
+      save({ selected: 'custom', photo: data }, 'Photo applied. This browser could not save it.')
+    } catch { update({ feedback: 'This image could not be opened. Try another photo.' }) }
+    finally { update({ uploading: false }) }
   }
 
-  return { image: wallpaperImage(selected, photo), selected, photo, uploading, feedback, select, choosePhoto, setFeedback }
+  return { image: wallpaperImage(selected, photo), selected, photo, uploading, feedback, choosePhoto,
+    select: (id: WallpaperId) => save({ selected: id, photo }, 'Background applied. This browser could not save it.'),
+    setFeedback: (feedback: string) => update({ feedback }) }
 }
 
 export function ChatWallpaperPicker({ wallpaper }: { wallpaper: ReturnType<typeof useChatWallpaper> }) {

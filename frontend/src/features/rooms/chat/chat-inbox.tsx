@@ -40,7 +40,7 @@ function InboxThread({ conversation, userId, onBack, onScreening, onSaved, setti
   const [source] = useState(() => conversation.kind === 'group' ? conversation.room.id : { peerId: conversation.person.id })
   const chat = useRoomChat(source)
   const live = useScreeningPresence(room)
-  const wallpaper = useChatWallpaper(userId)
+  const wallpaper = useChatWallpaper(conversationId(conversation), userId)
   const trigger = useRef<HTMLButtonElement>(null)
   const [subpage, setSubpage] = useState<'wallpaper' | 'invite'>()
   function openSettings(open: boolean) {
