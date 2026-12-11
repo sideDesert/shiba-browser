@@ -1,4 +1,5 @@
 import { Feedback } from '../../components/ui/feedback'
+import { PersonRowsSkeleton } from '../../components/ui/person-rows-skeleton'
 import { PersonIdentity } from '../../components/ui/person-row'
 import { useEffect, useState } from 'react'
 import { Button } from '../../components/ui/button'
@@ -89,7 +90,7 @@ function PeopleList({ room, activeRoomId, people, loadPeople }: {
   })) : liveGroups
   return <div className="cinema-people-list">
     {error && <Feedback tone="error" onRetry={() => { setError(false); setAttempt(attempt + 1) }}>Couldn’t load people.</Feedback>}
-    {!groups && !error && <Feedback>Loading people…</Feedback>}
+    {!groups && !error && <PersonRowsSkeleton label="Loading people…" compact />}
     {groups && groups.map(group => {
       const isCurrent = Boolean(people) && group.label === 'In screening' && room.id === activeRoomId
       if (!group.members.length && !isCurrent) return null

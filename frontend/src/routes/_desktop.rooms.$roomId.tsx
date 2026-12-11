@@ -1,6 +1,7 @@
 import { Button } from '../components/ui/button'
 import { createFileRoute, Link, notFound, useRouter, useRouterState } from '@tanstack/react-router'
 import { getRoomForMember } from '../features/rooms/room-access'
+import { ScreeningRoomPending } from '../features/rooms/screening-room-pending'
 import { ScreeningRoom } from '../features/rooms/screening-room'
 
 export const Route = createFileRoute('/_desktop/rooms/$roomId')({
@@ -12,6 +13,9 @@ export const Route = createFileRoute('/_desktop/rooms/$roomId')({
     return room
   },
   head: ({ loaderData }) => ({ meta: [{ title: (loaderData ? loaderData.name : 'Screening Room') + ' · Shiba' }] }),
+  pendingMs: 180,
+  pendingMinMs: 0,
+  pendingComponent: ScreeningRoomPending,
   component: Room,
   notFoundComponent: () => <RoomIssue missing />,
   errorComponent: () => <RoomIssue />,

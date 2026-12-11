@@ -130,7 +130,7 @@ function chatSession(source: ChatSource) {
       return () => { listeners.delete(listener) }
     },
     setDraft: (draft: string) => update({ draft, sendError: '' }),
-    retry: () => { if (refresh) return refresh() },
+    retry: () => { if (refresh) { update({ loadError: '' }); return refresh() } },
     send,
   }
 }

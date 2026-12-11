@@ -1,5 +1,6 @@
 import { ChatMessage } from '../../../components/ui/chat-message'
 import { MessageComposer, MessageLog } from '../../../components/ui/message-composer'
+import { Skeleton, SkeletonBlock } from '../../../components/ui/skeleton'
 import { Feedback } from '../../../components/ui/feedback'
 import { isInvitePath } from '../../../lib/identifiers'
 import { useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -29,6 +30,21 @@ function MessageEntry({ message, day, own, bubble }: { message: LiveMessage; day
       </ChatMessage>
     </li>
   )
+}
+
+function ChatHistorySkeleton() {
+  return <Skeleton label="Loading messages…" artClassName="grid justify-items-start gap-4 py-4">
+    <SkeletonBlock className="h-2 w-16 justify-self-center" />
+    <div className="flex w-full items-end gap-2">
+      <SkeletonBlock className="size-7 shrink-0" />
+      <SkeletonBlock className="h-11 w-2/3 max-w-56 rounded-lg" />
+    </div>
+    <SkeletonBlock className="h-8 w-2/5 max-w-36 justify-self-end rounded-lg" />
+    <div className="flex w-full items-end gap-2">
+      <SkeletonBlock className="size-7 shrink-0" />
+      <SkeletonBlock className="h-9 w-1/2 max-w-40 rounded-lg" />
+    </div>
+  </Skeleton>
 }
 
 function connectionLabel(chat: RoomChat) {
@@ -93,11 +109,8 @@ export function ChatPane({ chat, compact, ownUserId, action }: { chat: RoomChat;
                 return <MessageEntry bubble={Boolean(compact)} key={message.id} message={message} day={showDay ? day : null} own={ownUserId === message.userId} />
               })}
             </ol>
-          ) : (
-            <p className="room-chat-empty m-[16px_0] [color:var(--muted)]">
-              {chat.loaded ? 'No messages yet. Say hello.' : chat.loadError ? 'Chat history unavailable.' : 'Loading messages…'}
-            </p>
-          )}
+          ) : chat.loaded ? <p className="room-chat-empty m-[16px_0] [color:var(--muted)]">No messages yet. Say hello.</p>
+            : !chat.loadError && <ChatHistorySkeleton />}
         </MessageLog>
         {scroll.unseen && (
           <Button type="button" className="absolute bottom-[2px] [inset-inline-end:10px]" onClick={() => follow.scrollToBottom()}>
@@ -129,6 +142,7 @@ export function ChatPane({ chat, compact, ownUserId, action }: { chat: RoomChat;
               if (canSend && event.currentTarget.form) event.currentTarget.form.requestSubmit()
             }}
           canSend={canSend} />
+        {chat.sending && <Feedback className="px-1 pt-1 text-xs text-(--muted)">Sending message…</Feedback>}
         <span className="sr-only" id={hint}>Enter to send. Shift and Enter for a new line.</span>
         {tooLong && <Feedback className="room-chat-feedback m-0 p-[5px_10px] [color:var(--text)] text-[12px] [overflow-wrap:anywhere]" tone="error" id={lengthError}>Shorten your message to 4,000 UTF-8 bytes.</Feedback>}
         {chat.sendError && <Feedback className="room-chat-feedback m-0 p-[5px_10px] [color:var(--text)] text-[12px] [overflow-wrap:anywhere]" tone="error">{chat.sendError}</Feedback>}

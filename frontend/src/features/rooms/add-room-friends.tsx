@@ -1,3 +1,4 @@
+import { PersonRowsSkeleton } from '../../components/ui/person-rows-skeleton'
 import { Feedback } from '../../components/ui/feedback'
 import { useEffect, useState, type FormEvent } from 'react'
 import { SearchField } from '../../components/ui/search-field'
@@ -17,16 +18,20 @@ export function AddRoomFriends({ roomId, members, inviteCode, onAdded }: {
   const [status, setStatus] = useState('')
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [sending, setSending] = useState('')
+  const [attempt, setAttempt] = useState(0)
   const [query, setQuery] = useState('')
   const [invited, setInvited] = useState<string[]>([])
 
   useEffect(() => {
     const request = new AbortController()
-    friendsApi.list(request.signal).then(result => setFriends(result.friends)).catch(() => {
+    friendsApi.list(request.signal).then(result => {
+      if (!request.signal.aborted) setFriends(result.friends)
+    }).catch(() => {
       if (!request.signal.aborted) setFailed(true)
     })
     return () => request.abort()
-  }, [])
+  }, [attempt])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -48,20 +53,23 @@ export function AddRoomFriends({ roomId, members, inviteCode, onAdded }: {
   async function invite(friend: Person) {
     if (!inviteCode || busy) return
     setBusy(true)
+    setSending(friend.id)
+    setStatus('')
     try {
       await liveApi.directSend(friend.id, roomInviteUrl(inviteCode))
       setInvited(current => [...current, friend.id])
       setStatus('Invitation sent to ' + friend.name + '.')
     } catch (issue) { setStatus(issue instanceof Error ? issue.message : 'Couldn’t send invitation.') }
-    finally { setBusy(false) }
+    finally { setBusy(false); setSending('') }
   }
   return <form className="rooms-app-add" onSubmit={submit}>
-    {failed ? <Feedback tone="error">Couldn’t load friends.</Feedback> : !available ? <Feedback>Loading friends…</Feedback> : available.length > 0 ? <>
-      <SearchField aria-label="Search friends" value={query} onValueChange={setQuery} />
+    <SearchField aria-label="Search friends" value={query} onValueChange={setQuery} className="w-full" />
+    {failed ? <Feedback tone="error" onRetry={() => { setFailed(false); setAttempt(value => value + 1) }}>Couldn’t load friends.</Feedback>
+      : !available ? <PersonRowsSkeleton label="Loading friends…" className="w-full" /> : available.length > 0 ? <>
       {!matches.length && <p>No matching friends.</p>}
       {inviteCode ? <ul>{matches.map(friend => <PersonRow person={friend} divided={false} key={friend.id}>
         <Button type="button" disabled={busy || invited.includes(friend.id)} onClick={() => void invite(friend)}>
-          {invited.includes(friend.id) ? 'Sent' : 'Send invite'}
+          {sending === friend.id ? 'Sending…' : invited.includes(friend.id) ? 'Sent' : 'Send invite'}
         </Button>
       </PersonRow>)}</ul> : <><fieldset disabled={busy} aria-label="Friends to add">
         {matches.map(friend => <Checkbox key={friend.id} checked={selected.includes(friend.id)} disabled={busy || (selected.length >= 50 && !selected.includes(friend.id))}

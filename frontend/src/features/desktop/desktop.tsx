@@ -2,7 +2,7 @@ import { CinemaTitleActions } from '../cinema/cinema-directory'
 import { RoomInviteDialog } from '../rooms/room-dialogs'
 import { RoomInviteQR } from '../rooms/room-invite-qr'
 import { useEffect, useEffectEvent, useState } from 'react'
-import { Outlet, useNavigate } from '@tanstack/react-router'
+import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import type { AppId } from './apps'
 import { useWindows } from './windows'
 import { useFriends } from '../friends/use-friends'
@@ -12,6 +12,7 @@ import { LiveRooms } from '../rooms/live-rooms'
 import type { LiveRoom } from '../rooms/live-api'
 import { CinemaTitlebar, ScreeningIntent, type ScreeningAction } from '../rooms/screening-intent'
 import { ChatInbox, type Conversation } from '../rooms/chat/chat-inbox'
+import { ScreeningRoomPending } from '../rooms/screening-room-pending'
 import { LiveCinema } from '../cinema/live-cinema'
 import { Workspace } from './workspace'
 
@@ -64,9 +65,11 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
     windows.open('chat')
   }
 
-  const screening = !showDirectory && room
+  const openingScreening = useRouterState({ select: state => Boolean(intent && state.isLoading &&
+    intent.roomId !== roomId && state.location.pathname === '/rooms/' + intent.roomId) })
+  const screening = !showDirectory && !openingScreening && room
   const cinemaWindow = windows.windows.find(window => window.id === 'browser')
-  const directoryVisible = showDirectory || !roomId
+  const directoryVisible = showDirectory || (!roomId && !openingScreening)
   return <Workspace openRequests={() => openFriends('Requests')} requestCount={friends.contacts && friends.contacts.received.length} windows={{ ...windows, close }}
     cinemaTitle={screening ? screening.name : undefined}
     cinemaActions={!directoryVisible && <>
@@ -78,7 +81,8 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
         <LiveCinema visible={directoryVisible} refresh={Boolean(cinemaWindow && !cinemaWindow.minimized)}
           returnToScreening={roomId ? () => setShowDirectory(false) : undefined}
           onScreening={openScreening} openRooms={() => windows.open('rooms')} />
-        {roomId && <div className="h-full" hidden={directoryVisible}>
+        {openingScreening && !directoryVisible && <ScreeningRoomPending delayed />}
+        {roomId && <div className="h-full" hidden={directoryVisible || openingScreening}>
           <CinemaTitlebar value={titlebar}>
           <ScreeningIntent value={intent && { ...intent,
             consume: () => setIntent(pending => pending === intent ? undefined : pending) }}><Outlet /></ScreeningIntent>

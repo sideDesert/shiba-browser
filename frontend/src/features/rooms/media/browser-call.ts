@@ -17,7 +17,7 @@ type Snapshot = {
   camera: boolean;
   microphone: boolean;
   browserStarted: boolean;
-  browserBusy: boolean;
+  browserBusy: "start" | "stop" | null;
   browserOnline: boolean;
   browserInputIdentity?: string;
   publisher: string;
@@ -37,7 +37,7 @@ const initial: Snapshot = {
   camera: false,
   microphone: false,
   browserStarted: false,
-  browserBusy: false,
+  browserBusy: null,
   browserOnline: false,
   browserInputIdentity: undefined,
 };
@@ -398,7 +398,7 @@ export class BrowserCall {
       this.snapshot.browserStarted
     )
       return;
-    this.update({ error: "", browserStarted: true, browserBusy: true });
+    this.update({ error: "", browserStarted: true, browserBusy: "start" });
     try {
       await liveApi.startBrowser(roomId, callId);
     } catch (error) {
@@ -408,7 +408,7 @@ export class BrowserCall {
       else
         this.update({ browserStarted: false, error: message(error, "Could not start the browser.") });
     } finally {
-      if (this.room === room) this.update({ browserBusy: false });
+      if (this.room === room) this.update({ browserBusy: null });
     }
   };
 
@@ -416,14 +416,14 @@ export class BrowserCall {
     const { room, roomId, callId, snapshot } = this;
     if (!room || !roomId || !callId || !this.canStartBrowser || snapshot.phase !== "connected" ||
       snapshot.browserBusy || !(snapshot.browserOnline || snapshot.browserStarted)) return;
-    this.update({ browserBusy: true, error: "" });
+    this.update({ browserBusy: "stop", error: "" });
     try {
       await liveApi.stopBrowser(roomId, callId);
       if (this.room === room) this.update({ browserStarted: false });
     } catch (error) {
       if (this.room === room) this.update({ error: message(error, "Could not stop the browser.") });
     } finally {
-      if (this.room === room) this.update({ browserBusy: false });
+      if (this.room === room) this.update({ browserBusy: null });
     }
   };
 

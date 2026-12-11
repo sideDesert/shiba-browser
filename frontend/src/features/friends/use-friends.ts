@@ -24,5 +24,5 @@ export function useFriends() {
     document.addEventListener('visibilitychange', load)
     return () => { controller.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', load) }
   }, [revision])
-  return { contacts, error, refresh: () => setRevision(n => n + 1) }
+  return { contacts, error, refresh: () => { setError(''); setRevision(n => n + 1) } }
 }

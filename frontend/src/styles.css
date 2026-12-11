@@ -1,6 +1,7 @@
 @layer ui-sdk;
 @import "tailwindcss";
 @import "@ui-sdk/core/web.css" layer(components);
+@import "./shared/theme/component-colors.css";
 
 @import "@fontsource-variable/instrument-sans/wght.css";
 
@@ -21,6 +22,7 @@
   --workbench: light-dark(#fffaf9, #272128);
   --rim: light-dark(#d6cad9, #564856);
   --palette-deep-plum: #302438;
+  --palette-violet-gray: light-dark(#e8dfed, #5c404f);
   --text: light-dark(var(--palette-deep-plum), #fff1e6);
   --muted: light-dark(#62566b, #d4c2cf);
   --room-radius: 6px;

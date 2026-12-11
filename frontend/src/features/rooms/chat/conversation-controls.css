@@ -5,7 +5,7 @@
   border: 0; border-bottom: 1px solid var(--rim); border-radius: 0; background: transparent; color: var(--text);
   box-shadow: none; text-align: start; font-size: var(--text-sm); font-weight: 500;
 }
-.chat-inbox-entry[aria-pressed='true'] { background: var(--raised); }
+.chat-inbox-entry[aria-pressed='true'] { background: var(--conversation-row-selected-background); }
 .chat-inbox-entry .conversation-summary { display: grid; min-width: 0; gap: 2px; }
 .chat-inbox-entry .conversation-summary > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-inbox-entry small { color: var(--muted); font-size: var(--text-xs); }

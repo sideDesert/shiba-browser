@@ -1,9 +1,16 @@
+import { useEffect, useState } from 'react'
 import { Feedback } from '../../components/ui/feedback'
 import { BrandMark } from '../../components/ui/brand-mark'
 import { TicketButton } from '../../components/ui/ticket-button'
 import { loginMessage, type LoginSearch } from './login-state'
 
 export function LoginPage({ error, next }: LoginSearch) {
+  const [pending, setPending] = useState(false)
+  useEffect(() => {
+    const restore = () => setPending(false)
+    window.addEventListener('pageshow', restore)
+    return () => window.removeEventListener('pageshow', restore)
+  }, [])
   return (
     <div className="login-desktop grid min-h-dvh place-items-center px-4 py-8 [background:var(--canvas)_var(--desktop-art)_center_/_cover_no-repeat]">
       <section aria-labelledby="login-title" className="login-panel w-full max-w-sm p-7 sm:p-8 [color:var(--text)] [background:var(--workbench)]
@@ -17,9 +24,13 @@ export function LoginPage({ error, next }: LoginSearch) {
         <p className="login-description [margin-block:6px_24px] [color:var(--muted)] text-[0.9375rem] leading-[1.5]">Use your Google account to join Shiba.</p>
         {error && <Feedback tone="error" className="login-error [margin-block:6px_24px] [color:var(--text)] text-[0.9375rem] leading-[1.5] ps-[12px]
         [border-inline-start:3px_solid_var(--accent)]">{loginMessage(error)}</Feedback>}
-        <form action="/auth/google" method="get">
+        <form action="/auth/google" method="get" onSubmit={event => {
+          if (pending) event.preventDefault()
+          else setPending(true)
+        }}>
           {next && <input type="hidden" name="next" value={next} />}
-          <TicketButton>Continue with Google</TicketButton>
+          <TicketButton disabled={pending}>{pending ? 'Connecting to Google…' : 'Continue with Google'}</TicketButton>
+          {pending && <Feedback className="sr-only">Connecting to Google…</Feedback>}
         </form>
       </section>
     </div>

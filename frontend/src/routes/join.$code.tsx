@@ -1,3 +1,4 @@
+import { RoutePending } from '../features/auth/route-pending'
 import { BrandMark } from '../components/ui/brand-mark'
 import { Feedback } from '../components/ui/feedback'
 import { useState } from 'react'
@@ -14,6 +15,9 @@ export const Route = createFileRoute('/join/$code')({
     await requireDesktopSession(path)
   },
   headers: () => ({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' }),
+  pendingMs: 180,
+  pendingMinMs: 0,
+  pendingComponent: () => <RoutePending label="Opening invitation…" />,
   component: JoinRoom,
 })
 

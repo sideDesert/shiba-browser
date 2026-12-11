@@ -2,6 +2,7 @@ import { Toolbar } from '../../components/ui/toolbar'
 import { useState } from 'react'
 import { AltArrowLeftIcon, CopyIcon, MagnifierIcon } from '@solar-icons/react/linear'
 import { Button } from '../../components/ui/button'
+import { Skeleton, SkeletonBlock } from '../../components/ui/skeleton'
 import { Feedback } from '../../components/ui/feedback'
 import { IconTooltipButton } from '../../components/ui/icon-tooltip-button'
 import { SearchField } from '../../components/ui/search-field'
@@ -16,6 +17,28 @@ export function CinemaTitleActions({ onBack, onInvite }: { onBack: () => void; o
     <IconTooltipButton aria-label="Back to Cinema" tooltipSide="bottom" onClick={onBack}><AltArrowLeftIcon size={15} /></IconTooltipButton>
     {onInvite && <IconTooltipButton aria-label="Invite" tooltipSide="bottom" onClick={onInvite}><CopyIcon size={14} /></IconTooltipButton>}
   </>
+}
+
+function CinemaRoomsSkeleton({ roster }: { roster: boolean }) {
+  const widths = ['w-28', 'w-20', 'w-24']
+  return <Skeleton label="Loading your rooms…" artClassName={roster ? 'cinema-roster' : 'cinema-home-highlights'}>
+    <section>
+      <SkeletonBlock className="mb-2 h-2.5 w-20" />
+      {roster ? <ul>{widths.map(width => <li key={width}>
+        <SkeletonBlock className="aspect-[1.35]" />
+        <div className="grid gap-1.5">
+          <SkeletonBlock className={'h-2.5 max-w-full ' + width} /><SkeletonBlock className="h-2 w-14" />
+        </div>
+      </li>)}</ul> : <div className="cinema-card-grid">{widths.map(width => <div className="cinema-highlight-card" key={width}>
+        <SkeletonBlock className="min-h-[clamp(72px,11cqi,120px)] rounded-none" />
+        <div className="cinema-highlight-content">
+          <div className="grid min-w-0 gap-1.5"><SkeletonBlock className={'h-2.5 max-w-full ' + width} />
+            <SkeletonBlock className="h-2 w-14" /></div>
+          <SkeletonBlock className="size-7 rounded-md" />
+        </div>
+      </div>)}</div>}
+    </section>
+  </Skeleton>
 }
 
 type DirectoryProps = Omit<CinemaHomeProps, 'rooms' | 'searchTerm'> & {
@@ -49,9 +72,9 @@ export function CinemaDirectory({ rooms, hidden, loadError, retry, onOpenRooms, 
       {onOpenRooms && <Button onClick={onOpenRooms}>Open Rooms</Button>}
     </section> : <div className="cinema-directory"><div className="cinema-directory-main">
       {visible && visible.length > 0 ? <View rooms={visible} searchTerm={term} {...actions} />
+        : !rooms && !loadError ? <CinemaRoomsSkeleton roster={View === Roster} />
         : <section className="cinema-no-results" aria-label={rooms ? 'No matching rooms' : 'Cinema rooms'}>
-          {!rooms ? loadError ? <Feedback tone="error" onRetry={retry}>Couldn’t load your rooms.</Feedback>
-            : <Feedback>Loading your rooms…</Feedback>
+          {!rooms ? <Feedback tone="error" onRetry={retry}>Couldn’t load your rooms.</Feedback>
             : <><MagnifierIcon size={24} aria-hidden="true" /><h2>No matching rooms</h2>
               <p>Try another room name.</p><Button onClick={() => setQuery('')}>Clear search</Button></>}
         </section>}

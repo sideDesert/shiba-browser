@@ -1,6 +1,7 @@
 import { ChatSettingsDialog } from './chat-settings-dialog'
 import { GroupSettings, type RoomChanges } from '../group-settings'
 import { ChatWallpaperPicker, useChatWallpaper } from './chat-wallpaper'
+import { PersonRowsSkeleton } from '../../../components/ui/person-rows-skeleton'
 import { Feedback } from '../../../components/ui/feedback'
 import { ScreeningButton } from '../screening-button'
 import { ConversationFilters, ConversationRow, type ConversationFilter } from './conversation-controls'
@@ -82,16 +83,20 @@ export function ChatInbox({ selected, select, openContacts, contactsOpen, onScre
 }) {
   const [rooms, setRooms] = useState<LiveRoom[]>()
   const [friends, setFriends] = useState<Person[]>()
-  const [error, setError] = useState(false)
+  const [roomsFailed, setRoomsFailed] = useState(false)
+  const [friendsFailed, setFriendsFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<ConversationFilter>('all')
   useEffect(() => {
     if (contactsOpen) return
     const request = new AbortController()
-    const fail = () => { if (!request.signal.aborted) setError(true) }
-    liveApi.listRooms(request.signal).then(setRooms).catch(fail)
-    friendsApi.list(request.signal).then(contacts => setFriends(contacts.friends)).catch(fail)
+    liveApi.listRooms(request.signal).then(result => {
+      if (!request.signal.aborted) { setRooms(result); setRoomsFailed(false) }
+    }).catch(() => { if (!request.signal.aborted) setRoomsFailed(true) })
+    friendsApi.list(request.signal).then(contacts => {
+      if (!request.signal.aborted) { setFriends(contacts.friends); setFriendsFailed(false) }
+    }).catch(() => { if (!request.signal.aborted) setFriendsFailed(true) })
     return () => request.abort()
   }, [attempt, contactsOpen])
 
@@ -105,6 +110,8 @@ export function ChatInbox({ selected, select, openContacts, contactsOpen, onScre
   const term = cinemaSearchKey(query)
   const shown = conversations.filter(conversation => (filter === 'all' || filter === conversation.kind) &&
     cinemaSearchKey(conversation.kind === 'group' ? conversation.room.name : conversation.person.name).includes(term))
+  const pending = (filter !== 'direct' && !rooms && !roomsFailed) || (filter !== 'group' && !friends && !friendsFailed)
+  const failed = (filter !== 'direct' && roomsFailed) || (filter !== 'group' && friendsFailed)
   return <section className="chat-inbox" data-selected={selected ? '' : undefined} aria-label="Chat inbox">
     <aside className="chat-inbox-list" aria-label="Conversations">
       <ConversationFilters query={query} onSearch={setQuery} filter={filter} onFilter={setFilter}
@@ -119,9 +126,14 @@ export function ChatInbox({ selected, select, openContacts, contactsOpen, onScre
             description={conversation.kind === 'direct' ? 'Direct message' : conversation.room.memberCount === undefined
               ? 'Group chat' : formatCount(conversation.room.memberCount, 'member', 'members')} />
         })}
-        {error ? <div className="chat-inbox-empty"><Feedback tone="error" onRetry={() => { setError(false); setAttempt(attempt + 1) }}>Some conversations couldn’t load.</Feedback>
-        </div> : !shown.length && <Feedback className="chat-inbox-empty">
-          {!rooms || !friends ? 'Loading conversations…' : term ? 'No matching conversations.' : 'No conversations here yet.'}
+        {pending && <PersonRowsSkeleton label="Loading conversations…" className="px-2.5" detail count={shown.length ? 2 : 5} />}
+        {failed && <div className="chat-inbox-empty"><Feedback tone="error" onRetry={() => {
+          setRoomsFailed(false)
+          setFriendsFailed(false)
+          setAttempt(value => value + 1)
+        }}>Some conversations couldn’t load.</Feedback></div>}
+        {!pending && !failed && !shown.length && <Feedback className="chat-inbox-empty">
+          {term ? 'No matching conversations.' : 'No conversations here yet.'}
         </Feedback>}
       </div>
     </aside>

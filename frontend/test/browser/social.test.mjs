@@ -69,7 +69,10 @@ async function respond(request, response) {
   }
   if (path === '/api/chatrooms') return json({ chatrooms: [fixture.room] })
   if (path === roomPath && method === 'PATCH') fixture.room.name = body.name
-  if (path === roomPath) return json(fixture.room)
+  if (path === roomPath) {
+    if (fixture.pendingRoom) await fixture.pendingRoom
+    return json(fixture.room)
+  }
   if (path === roomPath + '/members') return json({ members: fixture.members })
   if (path === roomPath + '/members/' + match.id && method === 'DELETE') {
     fixture.members = fixture.members.filter(member => member.user.id !== match.id)
@@ -308,3 +311,164 @@ for (const configured of [false, true]) {
     await group.getByLabel('Choose photo').waitFor({ state: 'attached' })
   })
 }
+
+test('delayed reads use skeletons and retain controls, and a failed invite list can be retried', async t => {
+  fixture = reset()
+  fixture.accepted = true
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', hasTouch: true })
+  page.setDefaultTimeout(7000)
+  t.after(() => page.close())
+  await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
+  let releaseRooms
+  const roomsGate = new Promise(resolve => { releaseRooms = resolve })
+  await page.route(url => url.pathname === '/api/rooms' && url.searchParams.get('action') === 'rooms', async route => {
+    await roomsGate
+    await route.continue()
+  }, { times: 1 })
+  await page.goto(origin)
+  const rooms = page.getByRole('region', { name: 'Rooms window' })
+  const skeleton = rooms.locator('.shiba-skeleton-art')
+  await skeleton.waitFor({ state: 'attached' })
+  assert.deepEqual(await skeleton.evaluate(element => {
+    const animation = element.getAnimations()[0]
+    animation.pause()
+    animation.currentTime = 179
+    const earlyVisibility = getComputedStyle(element).visibility
+    animation.currentTime = 181
+    return [getComputedStyle(element).animationName, earlyVisibility, getComputedStyle(element).visibility]
+  }), ['shiba-skeleton-reveal', 'hidden', 'visible'])
+  assert.equal(await skeleton.locator('.shiba-skeleton-block').first().evaluate(element =>
+    getComputedStyle(element).backgroundColor), 'rgb(232, 223, 237)')
+  if (process.env.SHIBA_LOADING_SCREENSHOTS) await page.screenshot({ path: '/private/tmp/shiba-loading-rooms-phone.png' })
+  await rooms.getByRole('searchbox', { name: 'Find a room' }).fill('Film')
+  assert.equal(await rooms.getByText('No matching rooms.').count(), 0)
+  releaseRooms()
+  let finishMembers
+  const memberGate = new Promise(resolve => { finishMembers = resolve })
+  await page.route(url => url.searchParams.get('action') === 'members', async route => {
+    await memberGate
+    await route.continue()
+  }, { times: 1 })
+  await rooms.getByRole('button', { name: 'Open Film club' }).click()
+  await rooms.locator('.shiba-skeleton-art').waitFor()
+  assert.ok(await rooms.getByRole('heading', { name: 'Members' }).isVisible())
+  finishMembers()
+  await rooms.getByText('Rowan', { exact: true }).waitFor()
+
+  let rejectFriends = true
+  await page.route(url => url.pathname === '/api/friends' && !url.search, async route => {
+    if (rejectFriends) {
+      rejectFriends = false
+      await route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
+    } else await route.continue()
+  })
+  await rooms.getByRole('button', { name: 'Invite a friend', exact: true }).click()
+  await rooms.getByRole('alert').getByText('Couldn’t load friends.').waitFor()
+  await rooms.getByRole('button', { name: 'Retry', exact: true }).click()
+  await rooms.getByRole('button', { name: 'Send invite', exact: true }).waitFor()
+})
+
+test('pending chat, people, profile and screening reads preserve their surrounding UI', async t => {
+  fixture = reset()
+  fixture.accepted = true
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 }, colorScheme: 'dark' })
+  page.setDefaultTimeout(7000)
+  t.after(() => page.close())
+  await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
+  const requested = (action, path = '/api/rooms') => url => url.pathname === path && url.searchParams.get('action') === action
+  async function pause(match) {
+    let release
+    const gate = new Promise(resolve => { release = resolve })
+    const handler = async route => { await gate; await route.continue() }
+    await page.route(match, handler, { times: 1 })
+    return release
+  }
+  const open = name => page.getByRole('button', { name: 'Open ' + name, exact: true }).click()
+  const app = name => page.getByRole('region', { name: name + ' window' })
+  const screenshot = async name => {
+    if (process.env.SHIBA_LOADING_SCREENSHOTS) await page.screenshot({ path: '/private/tmp/shiba-loading-' + name + '.png' })
+  }
+  await page.goto(origin)
+  await app('Rooms').getByRole('button', { name: 'Open Film club' }).waitFor()
+
+  const finishSearch = await pause(url => url.pathname === '/api/friends' && url.searchParams.get('q') === 'Mika')
+  await open('Friends')
+  const friendSearch = app('Friends').getByRole('searchbox', { name: 'Find a friend' })
+  await friendSearch.fill('Mika')
+  await app('Friends').locator('.shiba-skeleton-art').waitFor()
+  assert.equal(await app('Friends').getByText('No matches.').count(), 0)
+  finishSearch()
+  await app('Friends').getByRole('button', { name: 'Send friend request to Mika #100007' }).waitFor()
+  assert.equal(await friendSearch.inputValue(), 'Mika')
+  await app('Friends').getByRole('button', { name: 'Close Friends' }).click()
+
+  const finishHistory = await pause(requested('direct-history'))
+  await open('Chat')
+  const conversation = app('Chat').getByRole('button', { name: 'Aya', exact: true })
+  await conversation.click()
+  await app('Chat').locator('.room-chat-thread .shiba-skeleton-art').waitFor()
+  assert.equal(await conversation.getAttribute('aria-pressed'), 'true')
+  const selectedFill = await conversation.evaluate(element => getComputedStyle(element).backgroundColor)
+  assert.equal(await app('Chat').locator('.room-chat-thread .shiba-skeleton-block').first().evaluate(element =>
+    getComputedStyle(element).backgroundColor), selectedFill)
+  await app('Chat').getByRole('textbox', { name: 'Message' }).fill('Draft survives loading')
+  assert.equal(await app('Chat').getByText('No messages yet. Say hello.').count(), 0)
+  await screenshot('history')
+  await finishHistory()
+  await app('Chat').getByText('No messages yet. Say hello.').waitFor()
+  assert.equal(await app('Chat').getByRole('textbox', { name: 'Message' }).inputValue(), 'Draft survives loading')
+
+  const finishProfile = await pause(requested(null, '/api/profile'))
+  await open('Settings')
+  await app('Settings').getByRole('button', { name: 'Account' }).click()
+  await app('Settings').locator('.shiba-skeleton-art').waitFor()
+  assert.ok(await app('Settings').getByRole('button', { name: 'Sign out' }).isVisible())
+  await finishProfile()
+  await app('Settings').getByRole('textbox', { name: 'Display name' }).waitFor()
+
+  const finishDirectory = await pause(requested('rooms'))
+  await open('Cinema')
+  await app('Cinema').locator('.shiba-skeleton-art').waitFor()
+  assert.ok(await app('Cinema').getByRole('searchbox', { name: 'Search your rooms' }).isVisible())
+  await screenshot('cinema')
+  await finishDirectory()
+  const finishPeople = await pause(requested('cinema-people'))
+  await app('Cinema').getByRole('button', { name: 'People in Film club' }).click()
+  await app('Cinema').locator('.cinema-people-list .shiba-skeleton-art').waitFor()
+  await finishPeople()
+  const people = app('Cinema').getByRole('heading', { name: 'Room members' })
+  await people.waitFor()
+  await page.keyboard.press('Escape')
+
+  const finishAdmission = await pause(requested('start-call'))
+  let finishRoom
+  fixture.pendingRoom = new Promise(resolve => { finishRoom = resolve })
+  await app('Cinema').getByRole('button', { name: 'Start screening in Film club' }).click()
+  await app('Cinema').getByRole('status').getByText('Opening screening…').waitFor()
+  await app('Cinema').locator('.shiba-skeleton-art').waitFor()
+  await screenshot('opening')
+  finishRoom()
+  await app('Cinema').getByRole('region', { name: 'Browser stream' }).waitFor()
+  await app('Cinema').getByRole('status').getByText('Opening screening…').waitFor({ state: 'detached' })
+  await app('Cinema').getByRole('status').getByText('Connecting to LiveKit…').waitFor()
+  finishAdmission()
+  await app('Cinema').locator('.screening-error').waitFor()
+})
+
+test('the Google handoff shows pending feedback and resets on page restore', async t => {
+  const page = await browser.newPage()
+  page.setDefaultTimeout(7000)
+  t.after(() => page.close())
+  await page.goto(origin + '/login')
+  await page.waitForLoadState('networkidle')
+  await page.evaluate(() => window.addEventListener('submit', event => event.preventDefault(), { once: true }))
+  assert.equal(await page.locator('form').getAttribute('action'), '/auth/google')
+  const original = page.getByRole('button', { name: 'Continue with Google' })
+  await original.click()
+  const pending = page.getByRole('button', { name: 'Connecting to Google…' })
+  await pending.waitFor()
+  assert.equal(await pending.isDisabled(), true)
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+  await original.waitFor()
+  assert.equal(await original.isEnabled(), true)
+})

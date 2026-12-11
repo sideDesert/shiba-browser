@@ -18,7 +18,7 @@ export function ScreeningActions({ className, actions, onLeave, iconSize, chat }
 export function ScreeningPlaceholder({ className, iconSize, busy, status, children }: {
   className: string; iconSize: number; busy?: boolean; status: string; children: ReactNode
 }) {
-  return <div className={'screening-placeholder ' + className} aria-busy={busy}>
+  return <div className={'screening-placeholder ' + className} data-busy={busy || undefined}>
     <MonitorIcon size={iconSize} aria-hidden="true" />
     <Feedback>{status}</Feedback>
     {children}

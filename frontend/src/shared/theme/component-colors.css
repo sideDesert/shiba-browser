@@ -1,0 +1,11 @@
+:root {
+  --conversation-row-selected-background: light-dark(
+    color-mix(in srgb, var(--workbench) 62%, var(--secondary)),
+    color-mix(in srgb, var(--workbench) 84%, var(--secondary))
+  );
+  --skeleton-default-background: light-dark(var(--palette-violet-gray), var(--conversation-row-selected-background));
+  --skeleton-subtle-background: color-mix(in srgb, var(--skeleton-default-background) 60%, var(--workbench));
+  --screening-status-default-background: rgb(24 20 27 / .94);
+  --screening-media-default-background: var(--color-stone-950);
+  --screening-media-default-text: var(--color-stone-100);
+}

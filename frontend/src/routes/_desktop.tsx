@@ -1,3 +1,4 @@
+import { RoutePending } from '../features/auth/route-pending'
 import { createFileRoute, useMatch } from '@tanstack/react-router'
 import { requireDesktopSession } from '../features/auth/require-session'
 import { Desktop } from '../features/desktop/desktop'
@@ -9,6 +10,9 @@ export const Route = createFileRoute('/_desktop')({
     const destination = location.pathname + (chat ? '?chat=true' : '')
     return { session: await requireDesktopSession(destination) }
   },
+  pendingMs: 180,
+  pendingMinMs: 0,
+  pendingComponent: () => <RoutePending label="Opening Shiba…" />,
   component: DesktopRoute,
 })
 

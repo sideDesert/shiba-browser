@@ -20,13 +20,13 @@ export function RoomEntryForm({ mode, description, busy, error, onSubmit, maxLen
     <DialogHeading title={create ? 'Create a room' : 'Join by invite'} description={description} />
     <form onSubmit={submit}>
       <Field label={create ? 'Room name' : 'Invite code'}>
-        <Input value={value} onValueChange={setValue} maxLength={maxLength} required />
+        <Input value={value} onValueChange={setValue} maxLength={maxLength} required disabled={busy} />
       </Field>
       {error && <Feedback tone="error">{error}</Feedback>}
       <DialogActions>
         <DialogClose disabled={busy}>Cancel</DialogClose>
         <Button variant="primary" type="submit" disabled={busy || !value.trim()}>
-          {busy ? 'Opening…' : create ? 'Create room' : 'Join room'}
+          {create ? (busy ? 'Creating…' : 'Create room') : (busy ? 'Joining…' : 'Join room')}
         </Button>
       </DialogActions>
     </form>

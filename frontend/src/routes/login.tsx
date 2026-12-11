@@ -1,3 +1,4 @@
+import { RoutePending } from '../features/auth/route-pending'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { LoginPage } from '../features/auth/login-page'
 import { readLoginSearch, type LoginSearch } from '../features/auth/login-state'
@@ -17,6 +18,9 @@ export const Route = createFileRoute('/login')({
     return deps
   },
   headers: () => ({ 'Cache-Control': 'private, no-store' }),
+  pendingMs: 180,
+  pendingMinMs: 0,
+  pendingComponent: () => <RoutePending label="Checking your session…" />,
   component: LoginRoute,
 })
 

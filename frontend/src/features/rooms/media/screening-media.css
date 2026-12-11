@@ -41,6 +41,28 @@
   padding: 12px;
 }
 
+.screening-reconnect {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-start: 8px;
+  padding: 4px 9px;
+  border-radius: var(--radius-full);
+  background: var(--screening-status-default-background);
+  color: var(--screening-media-default-text);
+  font-size: var(--text-xs);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .screening-empty[data-busy] > svg {
+    animation: screening-monitor-pulse 1.25s ease-in-out 180ms 3;
+  }
+}
+
+@keyframes screening-monitor-pulse {
+  50% { opacity: .55; }
+}
+
 .screening-actions,
 :where(.screening-person) > .participant-actions,
 :where(.screening-person) > .participant-name {

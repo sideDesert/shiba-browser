@@ -6,6 +6,7 @@ import { Feedback } from '../../components/ui/feedback'
 import { Field } from '../../components/ui/field'
 import { Input } from '../../components/ui/input'
 import { InviteCodeField } from '../../components/ui/invite-code-field'
+import { PersonRowsSkeleton } from '../../components/ui/person-rows-skeleton'
 import { PersonRow } from '../../components/ui/person-row'
 import { uploadPicture } from '../images/upload-picture'
 import { liveApi, type LiveRoom } from './live-api'
@@ -25,7 +26,8 @@ export function GroupSettings({ room, onSaved, background, inviting, onInvite }:
   const [name, setName] = useState(room.name)
   const [members, setMembers] = useState<Members>()
   const [confirm, setConfirm] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState<'save' | 'photo' | 'remove'>()
+  const busy = Boolean(pending)
   const [status, setStatus] = useState('')
   const [failed, setFailed] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -44,7 +46,7 @@ export function GroupSettings({ room, onSaved, background, inviting, onInvite }:
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy || !name.trim()) return
-    setBusy(true)
+    setPending('save')
     setStatus('')
     try {
       await liveApi.updateRoom(room.id, { name: name.trim() })
@@ -52,12 +54,12 @@ export function GroupSettings({ room, onSaved, background, inviting, onInvite }:
       onSaved(room.id, { name: name.trim() })
       setStatus('Group name saved.')
     } catch (issue) { setStatus(issue instanceof Error ? issue.message : 'Couldn’t update the group.') }
-    finally { setBusy(false) }
+    finally { setPending(undefined) }
   }
 
   async function changePhoto(file: File | undefined) {
     if (!file || busy) return
-    setBusy(true)
+    setPending('photo')
     setStatus('')
     try {
       const portrait = await uploadPicture(file)
@@ -65,12 +67,12 @@ export function GroupSettings({ room, onSaved, background, inviting, onInvite }:
       onSaved(room.id, { portrait })
       setStatus('Group photo updated.')
     } catch (issue) { setStatus(issue instanceof Error ? issue.message : 'Couldn’t change the photo.') }
-    finally { setBusy(false) }
+    finally { setPending(undefined) }
   }
 
   async function remove(id: string) {
     if (busy || !members) return
-    setBusy(true)
+    setPending('remove')
     setStatus('')
     try {
       await liveApi.removeMember(room.id, id)
@@ -80,11 +82,11 @@ export function GroupSettings({ room, onSaved, background, inviting, onInvite }:
       onSaved(room.id, { memberCount: next.length })
       setStatus('Member removed.')
     } catch (issue) { setStatus(issue instanceof Error ? issue.message : 'Couldn’t remove member.') }
-    finally { setBusy(false) }
+    finally { setPending(undefined) }
   }
 
   const loadStatus = failed ? <Feedback tone="error" onRetry={() => setRevision(n => n + 1)}>Couldn’t load members.</Feedback> :
-    !members ? <Feedback>Loading members…</Feedback> : undefined
+    !members ? <PersonRowsSkeleton label="Loading members…" /> : undefined
   if (inviting) return <>
     <h2>Invite friends</h2>
     {loadStatus ?? <AddRoomFriends roomId={room.id} inviteCode={room.inviteCode}
@@ -97,15 +99,17 @@ export function GroupSettings({ room, onSaved, background, inviting, onInvite }:
       background={background} changePhoto={editable && canUploadPictures ? changePhoto : undefined} onInvalidFile={setStatus} disabled={busy} />
     {editable ? <form className="group-name" onSubmit={save}>
       <Field label="Group name"><Input value={name} onValueChange={setName} required maxLength={100} disabled={busy}/></Field>
-      <Button type="submit" disabled={busy || !name.trim() || name.trim() === room.name}>Save</Button>
+      <Button type="submit" disabled={busy || !name.trim() || name.trim() === room.name}>{pending === 'save' ? 'Saving…' : 'Save'}</Button>
     </form> : <h3>{room.name}</h3>}
     <div className="group-members-heading"><h3>Members{members && ' · ' + members.length}</h3>
       <Button size="compact" onClick={onInvite} disabled={busy}>Invite friends</Button></div>
-    {loadStatus ?? <ul>{members && members.map(person => <PersonRow key={person.id} person={person}>
+    {loadStatus}
+    {members && <ul>{members && members.map(person => <PersonRow key={person.id} person={person}>
       {person.role === 'master' ? <small>Owner</small> : person.role === 'admin' && <small>Admin</small>}
       {editable && (person.role === 'member' || (person.role === 'admin' && room.role === 'master')) &&
-        <MemberRemoval person={person} confirming={confirm} setConfirming={setConfirm} busy={busy} onRemove={() => void remove(person.id)} />}
+        <MemberRemoval person={person} confirming={confirm} setConfirming={setConfirm} busy={busy} removing={pending === 'remove'} onRemove={() => void remove(person.id)} />}
     </PersonRow>)}</ul>}
+    {pending === 'photo' && <Feedback>Uploading group photo…</Feedback>}
     {status && <Feedback>{status}</Feedback>}
   </>
 }

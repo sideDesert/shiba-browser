@@ -50,7 +50,7 @@ export function LiveCinema({ visible, refresh: refreshEnabled, onScreening, retu
     return () => { request.abort(); window.clearInterval(interval) }
   }, [visible, refreshEnabled, attempt])
 
-  return <CinemaDirectory hidden={!visible} rooms={rooms && rooms.map(directoryRoom)} loadError={loadError} retry={() => setAttempt(n => n + 1)}
+  return <CinemaDirectory hidden={!visible} rooms={rooms && rooms.map(directoryRoom)} loadError={loadError} retry={() => { setLoadError(false); setAttempt(n => n + 1) }}
     activeRoomId={null} loadPeople={liveApi.cinemaPeople} onReturn={returnToScreening} onOpenRooms={openRooms}
     onScreening={room => onScreening(room.id, room.screening ? 'join' : 'start')} />
 }
