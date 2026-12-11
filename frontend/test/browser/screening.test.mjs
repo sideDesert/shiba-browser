@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { createServer as createBackend } from 'node:http'
 import { test } from 'node:test'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
@@ -62,4 +64,116 @@ test('narrow cinema cards use the available width and expose their people by key
   await page.keyboard.press('Escape')
   await people.waitFor({ state: 'hidden' })
   assert.ok(await trigger.evaluate(el => el === document.activeElement))
+})
+
+test('Cinema room cards handle host and guest entry independently of People', async t => {
+  const roomId = 'fb909601-c133-4149-9afb-9b41ac491a34'
+  const host = { id: '58c2e3f9-501f-4f92-aaf0-5f4a26901fb4', display_name: 'Room host' }
+  const guest = { id: '28bd9033-f318-4cca-af48-aba4178d07b9', display_name: 'Room guest' }
+  const roomPath = '/api/chatrooms/' + roomId
+  const attempts = []
+  let live = false
+  const backend = createBackend((req, res) => {
+    const isHost = req.headers.authorization === 'Bearer test-host'
+    const room = { id: roomId, name: 'test', invite_code: 'test-invite', my_role: isHost ? 'master' : 'member', screening_viewers: live ? 1 : undefined }
+    function json(body, status = 200) {
+      res.writeHead(status, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(body))
+    }
+    switch (req.url) {
+      case '/api/users/me': return json(isHost ? host : guest)
+      case '/api/chatrooms': return json({ chatrooms: [room] })
+      case roomPath: return json(room)
+      case roomPath + '/members': return json({ members: [{ user: host }, { user: guest }] })
+      case roomPath + '/messages': return json({ messages: [] })
+      case roomPath + '/call': return live ? json({ call: { id: 'active-call', participants: [{ user: host }] } }) : json({ error: 'no_active_call' }, 404)
+      case roomPath + '/call/start':
+      case roomPath + '/call/join':
+        attempts.push({ isHost, action: req.url.split('/').at(-1) })
+        return json({ error: 'unavailable' }, 503)
+      default: return json({}, 404)
+    }
+  })
+  backend.listen(0, '127.0.0.1')
+  await once(backend, 'listening')
+  const previous = process.env.SHIBA_API_URL
+  process.env.SHIBA_API_URL = 'http://127.0.0.1:' + backend.address().port
+  t.after(() => {
+    backend.close()
+    if (previous === undefined) delete process.env.SHIBA_API_URL
+    else process.env.SHIBA_API_URL = previous
+  })
+
+  const { page, devOrigin } = await setup(t, { width: 1280, height: 840 })
+  page.setDefaultTimeout(7000)
+  const cinema = page.getByRole('region', { name: 'Cinema window' })
+  const card = cinema.getByRole('article', { name: 'test', exact: true })
+  const title = card.getByRole('heading', { name: 'test', exact: true })
+  const artwork = card.locator('.cinema-room-art')
+  const people = card.getByRole('button', { name: 'People in test', exact: true })
+  const waitingMessage = 'You can join once a host starts the screening.'
+  const waiting = card.getByRole('status').getByText(waitingMessage, { exact: true })
+
+  async function openCinema(asHost) {
+    await page.context().addCookies([{ name: 'shiba_access', value: asHost ? 'test-host' : 'test-guest', url: devOrigin, httpOnly: true }])
+    await page.goto(devOrigin)
+    await page.locator('.desk-topbar time:not(:empty)').waitFor()
+    await page.getByRole('button', { name: 'Open Cinema', exact: true }).click()
+    await card.waitFor()
+  }
+
+  async function checkPeople(activate) {
+    await activate()
+    const popover = page.getByRole('dialog', { name: 'test', exact: true })
+    await popover.getByText('Room guest', { exact: true }).waitFor()
+    assert.equal(new URL(page.url()).pathname, '/')
+    assert.equal(await waiting.count(), 0)
+    await page.keyboard.press('Escape')
+    await popover.waitFor({ state: 'hidden' })
+  }
+
+  async function clickVisibleArea(target) {
+    await target.scrollIntoViewIfNeeded()
+    const box = await target.boundingBox()
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  }
+
+  const activateRoom = [() => clickVisibleArea(artwork), () => clickVisibleArea(title),
+    () => title.getByRole('button').press('Enter'), () => title.getByRole('button').press('Space')]
+
+  await openCinema(false)
+  await card.getByText('Waiting for a host', { exact: true }).waitFor()
+  await checkPeople(() => people.click())
+  await checkPeople(() => people.press('Enter'))
+  for (const activate of activateRoom) {
+    await openCinema(false)
+    await activate()
+    await waiting.waitFor({ timeout: 2000 })
+    assert.equal(new URL(page.url()).pathname, '/')
+    assert.equal(attempts.length, 0)
+  }
+
+  await cinema.getByRole('searchbox', { name: 'Search your rooms' }).focus()
+  const rowTitle = cinema.getByRole('heading', { name: 'test', exact: true }).getByRole('button')
+  await rowTitle.waitFor()
+  await page.keyboard.press('Tab')
+  assert.ok(await rowTitle.evaluate(button => button === document.activeElement))
+  await page.keyboard.press('Enter')
+  await cinema.getByRole('status').getByText(waitingMessage, { exact: true }).waitFor()
+
+  for (const asHost of [true, false]) {
+    live = !asHost
+    await openCinema(asHost)
+    await checkPeople(() => people.click())
+    await checkPeople(() => people.press('Space'))
+    for (const activate of activateRoom) {
+      await openCinema(asHost)
+      const previousAttempts = attempts.length
+      await activate()
+      await page.waitForURL(devOrigin + '/rooms/' + roomId)
+      await cinema.getByRole('region', { name: 'Browser stream' }).waitFor()
+      await cinema.getByRole('alert').getByText('The room service is unavailable.').waitFor()
+      assert.deepEqual(attempts.slice(previousAttempts), [{ isHost: asHost, action: asHost ? 'start' : 'join' }])
+    }
+  }
 })

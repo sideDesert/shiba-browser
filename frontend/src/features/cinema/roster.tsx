@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { PageNavigation } from '../../components/ui/pagination'
 import { formatCount } from './cinema-data'
-import { CinemaCardActions, RoomActivity, type CinemaHomeProps } from './cinema-room'
+import { CinemaCardActions, CinemaRoomTitle, RoomActivity, type CinemaHomeProps } from './cinema-room'
 
 const roomsPerPage = 24
 
@@ -28,7 +28,7 @@ function RosterPages({ rooms, searchTerm, activeRoomId, onScreening, people, loa
         {group.rooms.map(room => <li key={room.id}>
           <span className="cinema-room-art" data-wallpaper={room.wallpaper} />
           <div className="cinema-card-text">
-            <h3>{room.name}</h3>
+            <CinemaRoomTitle room={room} activeRoomId={activeRoomId} onScreening={onScreening} />
             {room.screening
               ? room.screening.title && <p>{room.screening.title}</p>
               : <p>{formatCount(room.memberCount ?? room.members.length, 'member', 'members')}</p>}

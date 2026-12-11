@@ -21,14 +21,33 @@ export type CinemaHomeProps = PeopleSource & {
   onScreening: (room: CinemaRoom) => void
 }
 
-function ScreeningAction({ room, activeRoomId, prominent, onScreening }: {
-  room: CinemaRoom
-  activeRoomId: string | null
-  prominent?: boolean
-  onScreening: CinemaHomeProps['onScreening']
-}) {
-  if (room.id !== activeRoomId && !room.screening && (!room.canStart || room.presenceUnavailable)) return null
-  const action = room.id === activeRoomId ? 'Return' : room.screening ? 'Join' : 'Start'
+type RoomEntryProps = { room: CinemaRoom } & Pick<CinemaHomeProps, 'activeRoomId' | 'onScreening'>
+
+function screeningAction(room: CinemaRoom, activeRoomId: string | null) {
+  if (room.id === activeRoomId) return 'Return'
+  if (room.screening) return 'Join'
+  if (room.canStart && !room.presenceUnavailable) return 'Start'
+}
+
+export function CinemaRoomTitle({ room, activeRoomId, onScreening }: RoomEntryProps) {
+  const [showFeedback, setShowFeedback] = useState(false)
+  const action = screeningAction(room, activeRoomId)
+  return <>
+    <h3><Button variant="unstyled" className="cinema-room-entry" onClick={() => {
+      if (action) {
+        setShowFeedback(false)
+        onScreening(room)
+      } else setShowFeedback(true)
+    }}>{room.name}</Button></h3>
+    <Feedback as="span" className="cinema-entry-feedback">{showFeedback && !action && (room.presenceUnavailable
+      ? 'Screening status is unavailable. Try again shortly.'
+      : 'You can join once a host starts the screening.')}</Feedback>
+  </>
+}
+
+function ScreeningAction({ room, activeRoomId, prominent, onScreening }: RoomEntryProps & { prominent?: boolean }) {
+  const action = screeningAction(room, activeRoomId)
+  if (!action) return null
   return <Button variant={prominent ? 'primary' : undefined}
     aria-label={action + ' screening in ' + room.name} onClick={() => onScreening(room)}>
     {prominent && <PlayIcon size={14} aria-hidden="true" />}<span>{action}{prominent ? ' screening' : ''}</span>

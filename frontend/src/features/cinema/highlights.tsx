@@ -1,4 +1,4 @@
-import { CinemaCardActions, RoomActivity, type CinemaHomeProps } from './cinema-room'
+import { CinemaCardActions, CinemaRoomTitle, RoomActivity, type CinemaHomeProps } from './cinema-room'
 import type { CinemaRoom } from './cinema-data'
 
 function HighlightCard({ room, prominent, activeRoomId, onScreening, people, loadPeople }: {
@@ -9,7 +9,7 @@ function HighlightCard({ room, prominent, activeRoomId, onScreening, people, loa
     <div className="cinema-room-art" data-wallpaper={room.wallpaper} />
     <div className="cinema-highlight-content">
       <div className="cinema-card-text">
-        <h3>{room.name}</h3>
+        <CinemaRoomTitle room={room} activeRoomId={activeRoomId} onScreening={onScreening} />
         {prominent && room.screening && <p>{room.screening.title}</p>}
         <RoomActivity room={room} activeRoomId={activeRoomId} faces={Boolean(room.screening)} people={people} />
       </div>
