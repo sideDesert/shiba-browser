@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
@@ -107,7 +108,6 @@ func (h *FriendshipHandler) ListPendingRequests(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	// Get both received and sent requests
 	received, err := h.friendshipService.GetPendingRequests(r.Context(), id)
 	if err != nil {
 		Error(w, http.StatusInternalServerError, "internal_error", err.Error())
@@ -134,38 +134,18 @@ func (h *FriendshipHandler) ListPendingRequests(w http.ResponseWriter, r *http.R
 }
 
 func (h *FriendshipHandler) AcceptRequest(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
-	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
-		return
-	}
-
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
-		return
-	}
-
-	requestID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_request_id", "invalid request ID format")
-		return
-	}
-
-	err = h.friendshipService.AcceptRequest(r.Context(), requestID, uid)
-	if err != nil {
-		if err == repository.ErrFriendRequestNotFound {
-			Error(w, http.StatusNotFound, "not_found", "friend request not found")
-			return
-		}
-		Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		return
-	}
-
-	JSON(w, http.StatusOK, map[string]string{"message": "friend request accepted"})
+	h.changeRequest(w, r, h.friendshipService.AcceptRequest, "accepted")
 }
 
 func (h *FriendshipHandler) RejectRequest(w http.ResponseWriter, r *http.Request) {
+	h.changeRequest(w, r, h.friendshipService.RejectRequest, "rejected")
+}
+
+func (h *FriendshipHandler) WithdrawRequest(w http.ResponseWriter, r *http.Request) {
+	h.changeRequest(w, r, h.friendshipService.WithdrawRequest, "withdrawn")
+}
+
+func (h *FriendshipHandler) changeRequest(w http.ResponseWriter, r *http.Request, apply func(context.Context, uuid.UUID, uuid.UUID) error, state string) {
 	userID, ok := middleware.GetUserID(r.Context())
 	if !ok {
 		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
@@ -184,7 +164,7 @@ func (h *FriendshipHandler) RejectRequest(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	err = h.friendshipService.RejectRequest(r.Context(), requestID, uid)
+	err = apply(r.Context(), requestID, uid)
 	if err != nil {
 		if err == repository.ErrFriendRequestNotFound {
 			Error(w, http.StatusNotFound, "not_found", "friend request not found")
@@ -194,7 +174,7 @@ func (h *FriendshipHandler) RejectRequest(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	JSON(w, http.StatusOK, map[string]string{"message": "friend request rejected"})
+	JSON(w, http.StatusOK, map[string]string{"message": "friend request " + state})
 }
 
 func (h *FriendshipHandler) RemoveFriend(w http.ResponseWriter, r *http.Request) {

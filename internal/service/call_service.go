@@ -58,9 +58,7 @@ func (s *CallService) GetCallWithParticipants(ctx context.Context, callID uuid.U
 	return call, nil
 }
 
-// StartCall starts a new video call in a chatroom
 func (s *CallService) StartCall(ctx context.Context, chatroomID, userID uuid.UUID) (*models.StartCallResponse, error) {
-	// Check user is member and has permission to start call
 	member, err := s.chatroomRepo.GetMember(ctx, chatroomID, userID)
 	if err != nil {
 		if errors.Is(err, repository.ErrMemberNotFound) {
@@ -73,16 +71,34 @@ func (s *CallService) StartCall(ctx context.Context, chatroomID, userID uuid.UUI
 		return nil, ErrCannotStartCall
 	}
 
-	// Generate unique room name for LiveKit
+	// A closed tab can leave an admission row after LiveKit has emptied the room.
+	// An authorized host can resume it; no active viewer means there is nothing to join.
+	existing, err := s.callRepo.GetActiveByChatroomID(ctx, chatroomID)
+	if err == nil {
+		viewers, err := s.livekit.ConnectedViewers(ctx, existing.LiveKitRoom)
+		if err != nil {
+			return nil, err
+		}
+		if len(viewers) > 0 {
+			return nil, repository.ErrCallAlreadyActive
+		}
+		if _, err := s.livekit.CreateRoom(ctx, existing.LiveKitRoom); err != nil {
+			return nil, fmt.Errorf("failed to create livekit room: %w", err)
+		}
+		admission, err := s.admit(ctx, existing, userID)
+		return (*models.StartCallResponse)(admission), err
+	}
+	if !errors.Is(err, repository.ErrCallNotFound) {
+		return nil, err
+	}
+
 	roomName := fmt.Sprintf("chatroom-%s-%s", chatroomID.String(), uuid.New().String()[:8])
 
-	// Create LiveKit room
 	_, err = s.livekit.CreateRoom(ctx, roomName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create livekit room: %w", err)
 	}
 
-	// Create call record
 	call := &models.Call{
 		ChatroomID:  chatroomID,
 		LiveKitRoom: roomName,
@@ -91,55 +107,20 @@ func (s *CallService) StartCall(ctx context.Context, chatroomID, userID uuid.UUI
 
 	err = s.callRepo.Create(ctx, call)
 	if err != nil {
-		// Clean up LiveKit room on failure
 		_ = s.livekit.DeleteRoom(ctx, roomName)
 		return nil, err
 	}
 
-	// Add user as first participant
-	_, err = s.callRepo.AddParticipant(ctx, call.ID, userID)
+	admission, err := s.admit(ctx, call, userID)
 	if err != nil {
-		// Clean up on failure
 		_ = s.callRepo.EndCall(ctx, call.ID)
 		_ = s.livekit.DeleteRoom(ctx, roomName)
 		return nil, err
 	}
-
-	// Get user for display name
-	user, err := s.userRepo.GetByID(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-
-	// Get chatroom to check if user is master (for browser control permissions)
-	chatroom, err := s.chatroomRepo.GetByID(ctx, chatroomID)
-	if err != nil {
-		return nil, err
-	}
-	isMaster := chatroom.MasterID == userID
-
-	// Generate LiveKit token for the user
-	// Master can publish data (for browser control), others cannot
-	token, err := s.livekit.GenerateParticipantToken(roomName, userID.String(), user.DisplayName, isMaster)
-	if err != nil {
-		return nil, fmt.Errorf("failed to generate livekit token: %w", err)
-	}
-
-	// Fetch full call with participants
-	call, err = s.GetCallWithParticipants(ctx, call.ID)
-	if err != nil {
-		return nil, err
-	}
-
-	return &models.StartCallResponse{
-		Call:  call,
-		Token: token,
-	}, nil
+	return (*models.StartCallResponse)(admission), nil
 }
 
-// GetActiveCall returns the active call for a chatroom, if any
 func (s *CallService) GetActiveCall(ctx context.Context, chatroomID, userID uuid.UUID) (*models.Call, error) {
-	// Check user is member
 	_, err := s.chatroomRepo.GetMember(ctx, chatroomID, userID)
 	if err != nil {
 		if errors.Is(err, repository.ErrMemberNotFound) {
@@ -156,9 +137,32 @@ func (s *CallService) GetActiveCall(ctx context.Context, chatroomID, userID uuid
 	return s.GetCallWithParticipants(ctx, call.ID)
 }
 
-// JoinCall joins an existing call in a chatroom
+// GetScreening returns only users actually connected to the media server.
+// Admission rows may outlive a closed tab, and are created before a connection succeeds.
+func (s *CallService) GetScreening(ctx context.Context, chatroomID, userID uuid.UUID) (*models.Call, error) {
+	call, err := s.GetActiveCall(ctx, chatroomID, userID)
+	if err != nil {
+		return nil, err
+	}
+	viewers, err := s.livekit.ConnectedViewers(ctx, call.LiveKitRoom)
+	if err != nil {
+		return nil, err
+	}
+	if len(viewers) == 0 {
+		return nil, repository.ErrCallNotFound
+	}
+	participants := call.Participants[:0]
+	for _, participant := range call.Participants {
+		if viewers[participant.UserID] {
+			participants = append(participants, participant)
+		}
+	}
+	call.Participants = participants
+	call.ParticipantCount = len(viewers)
+	return call, nil
+}
+
 func (s *CallService) JoinCall(ctx context.Context, chatroomID, userID uuid.UUID) (*models.JoinCallResponse, error) {
-	// Check user is member
 	member, err := s.chatroomRepo.GetMember(ctx, chatroomID, userID)
 	if err != nil {
 		if errors.Is(err, repository.ErrMemberNotFound) {
@@ -171,39 +175,44 @@ func (s *CallService) JoinCall(ctx context.Context, chatroomID, userID uuid.UUID
 		return nil, repository.ErrUserBanned
 	}
 
-	// Get active call
 	call, err := s.callRepo.GetActiveByChatroomID(ctx, chatroomID)
 	if err != nil {
 		return nil, err
 	}
 
-	// Add user as participant (will error if already in call)
-	_, err = s.callRepo.AddParticipant(ctx, call.ID, userID)
+	viewers, err := s.livekit.ConnectedViewers(ctx, call.LiveKitRoom)
+	if err != nil {
+		return nil, err
+	}
+	if len(viewers) == 0 && !member.Role.CanStartCall() {
+		return nil, repository.ErrCallNotFound
+	}
+	return s.admit(ctx, call, userID)
+}
+
+func (s *CallService) admit(ctx context.Context, call *models.Call, userID uuid.UUID) (*models.JoinCallResponse, error) {
+	_, err := s.callRepo.AddParticipant(ctx, call.ID, userID)
 	if err != nil && !errors.Is(err, repository.ErrAlreadyInCall) {
 		return nil, err
 	}
 
-	// Get user for display name
 	user, err := s.userRepo.GetByID(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
 
-	// Get chatroom to check if user is master (for browser control permissions)
-	chatroom, err := s.chatroomRepo.GetByID(ctx, chatroomID)
+	chatroom, err := s.chatroomRepo.GetByID(ctx, call.ChatroomID)
 	if err != nil {
 		return nil, err
 	}
 	isMaster := chatroom.MasterID == userID
 
-	// Generate LiveKit token
 	// Master can publish data (for browser control), others cannot
 	token, err := s.livekit.GenerateParticipantToken(call.LiveKitRoom, userID.String(), user.DisplayName, isMaster)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate livekit token: %w", err)
 	}
 
-	// Fetch full call with participants
 	call, err = s.GetCallWithParticipants(ctx, call.ID)
 	if err != nil {
 		return nil, err
@@ -217,25 +226,21 @@ func (s *CallService) JoinCall(ctx context.Context, chatroomID, userID uuid.UUID
 
 // LeaveCall removes a user from a call, auto-ending if last participant
 func (s *CallService) LeaveCall(ctx context.Context, chatroomID, userID uuid.UUID) error {
-	// Get active call
 	call, err := s.callRepo.GetActiveByChatroomID(ctx, chatroomID)
 	if err != nil {
 		return err
 	}
 
-	// Remove participant
 	err = s.callRepo.RemoveParticipant(ctx, call.ID, userID)
 	if err != nil {
 		return err
 	}
 
-	// Check if call is now empty
 	count, err := s.callRepo.GetActiveParticipantCount(ctx, call.ID)
 	if err != nil {
 		return err
 	}
 
-	// Auto-end call if no participants left
 	if count == 0 {
 		return s.endCallInternal(ctx, call)
 	}
@@ -243,14 +248,12 @@ func (s *CallService) LeaveCall(ctx context.Context, chatroomID, userID uuid.UUI
 	return nil
 }
 
-// EndCall ends a call (requires permission)
 func (s *CallService) EndCall(ctx context.Context, callID, userID uuid.UUID) error {
 	call, err := s.callRepo.GetActiveByID(ctx, callID)
 	if err != nil {
 		return err
 	}
 
-	// Check permissions: must be call starter, chatroom admin, or chatroom master
 	member, err := s.chatroomRepo.GetMember(ctx, call.ChatroomID, userID)
 	if err != nil {
 		if errors.Is(err, repository.ErrMemberNotFound) {
@@ -273,7 +276,6 @@ func (s *CallService) endCallInternal(ctx context.Context, call *models.Call) er
 		return err
 	}
 
-	// End call in database
 	err := s.callRepo.EndCall(ctx, call.ID)
 	if err != nil {
 		return err
@@ -282,7 +284,6 @@ func (s *CallService) endCallInternal(ctx context.Context, call *models.Call) er
 	// Catch a browser created between the first deletion and the end of the call.
 	browserErr := s.browsers.StopBrowserInternal(ctx, call.ID)
 
-	// Delete LiveKit room
 	err = s.livekit.DeleteRoom(ctx, call.LiveKitRoom)
 	if err != nil {
 		// Log but don't fail - room might already be gone
@@ -292,14 +293,12 @@ func (s *CallService) endCallInternal(ctx context.Context, call *models.Call) er
 	return browserErr
 }
 
-// MuteParticipant mutes/unmutes a participant in a call
 func (s *CallService) MuteParticipant(ctx context.Context, callID, targetUserID, actorID uuid.UUID, muted bool) error {
 	call, err := s.callRepo.GetActiveByID(ctx, callID)
 	if err != nil {
 		return err
 	}
 
-	// Check actor permissions
 	actor, err := s.chatroomRepo.GetMember(ctx, call.ChatroomID, actorID)
 	if err != nil {
 		if errors.Is(err, repository.ErrMemberNotFound) {
@@ -312,24 +311,20 @@ func (s *CallService) MuteParticipant(ctx context.Context, callID, targetUserID,
 		return ErrCannotMuteInCall
 	}
 
-	// Cannot admin-mute yourself
 	if targetUserID == actorID {
 		return ErrCannotMuteSelf
 	}
 
-	// Check target is in call
 	_, err = s.callRepo.GetParticipant(ctx, callID, targetUserID)
 	if err != nil {
 		return err
 	}
 
-	// Update muted state in database
 	err = s.callRepo.SetParticipantMuted(ctx, callID, targetUserID, muted)
 	if err != nil {
 		return err
 	}
 
-	// Mute in LiveKit
 	err = s.livekit.MuteParticipant(ctx, call.LiveKitRoom, targetUserID.String(), muted)
 	if err != nil {
 		// Log but don't fail - participant might not be connected yet
@@ -339,14 +334,12 @@ func (s *CallService) MuteParticipant(ctx context.Context, callID, targetUserID,
 	return nil
 }
 
-// KickFromCall removes a participant from a call
 func (s *CallService) KickFromCall(ctx context.Context, callID, targetUserID, actorID uuid.UUID) error {
 	call, err := s.callRepo.GetActiveByID(ctx, callID)
 	if err != nil {
 		return err
 	}
 
-	// Check actor permissions
 	actor, err := s.chatroomRepo.GetMember(ctx, call.ChatroomID, actorID)
 	if err != nil {
 		if errors.Is(err, repository.ErrMemberNotFound) {
@@ -359,31 +352,25 @@ func (s *CallService) KickFromCall(ctx context.Context, callID, targetUserID, ac
 		return ErrCannotKickFromCall
 	}
 
-	// Cannot kick yourself
 	if targetUserID == actorID {
 		return errors.New("cannot kick yourself from call")
 	}
 
-	// Check target is in call
 	_, err = s.callRepo.GetParticipant(ctx, callID, targetUserID)
 	if err != nil {
 		return err
 	}
 
-	// Remove from database
 	err = s.callRepo.RemoveParticipant(ctx, callID, targetUserID)
 	if err != nil {
 		return err
 	}
 
-	// Remove from LiveKit room
 	err = s.livekit.RemoveParticipant(ctx, call.LiveKitRoom, targetUserID.String())
 	if err != nil {
-		// Log but don't fail
 		// TODO: add proper logging
 	}
 
-	// Check if call is now empty
 	count, err := s.callRepo.GetActiveParticipantCount(ctx, callID)
 	if err != nil {
 		return err
@@ -396,14 +383,12 @@ func (s *CallService) KickFromCall(ctx context.Context, callID, targetUserID, ac
 	return nil
 }
 
-// GetCallByID returns a call by ID with permission check
 func (s *CallService) GetCallByID(ctx context.Context, callID, userID uuid.UUID) (*models.Call, error) {
 	call, err := s.callRepo.GetByID(ctx, callID)
 	if err != nil {
 		return nil, err
 	}
 
-	// Check user is member of the chatroom
 	_, err = s.chatroomRepo.GetMember(ctx, call.ChatroomID, userID)
 	if err != nil {
 		if errors.Is(err, repository.ErrMemberNotFound) {
@@ -415,12 +400,10 @@ func (s *CallService) GetCallByID(ctx context.Context, callID, userID uuid.UUID)
 	return s.GetCallWithParticipants(ctx, callID)
 }
 
-// IsUserInCall checks if a user is currently in a call
 func (s *CallService) IsUserInCall(ctx context.Context, callID, userID uuid.UUID) (bool, error) {
 	return s.callRepo.IsUserInCall(ctx, callID, userID)
 }
 
-// GetLiveKitURL returns the LiveKit server URL for client connection
 func (s *CallService) GetLiveKitURL() string {
 	return s.livekit.GetURL()
 }

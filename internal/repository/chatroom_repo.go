@@ -38,8 +38,6 @@ func generateInviteCode() string {
 	return base64.URLEncoding.EncodeToString(b)[:16]
 }
 
-// Chatroom CRUD
-
 func (r *ChatroomRepository) Create(ctx context.Context, chatroom *models.Chatroom, creatorID uuid.UUID) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -61,7 +59,6 @@ func (r *ChatroomRepository) Create(ctx context.Context, chatroom *models.Chatro
 		return err
 	}
 
-	// Add creator as master member
 	_, err = tx.Exec(ctx, `
 		INSERT INTO chatroom_members (chatroom_id, user_id, role)
 		VALUES ($1, $2, $3)
@@ -176,7 +173,7 @@ func (r *ChatroomRepository) GetUserChatrooms(ctx context.Context, userID uuid.U
 		SELECT c.id, c.name, c.description, c.icon_url, c.invite_code, c.master_id, c.created_at, c.updated_at,
 		       cm.role,
 		       (SELECT COUNT(*) FROM chatroom_members WHERE chatroom_id = c.id AND is_banned = false) as member_count,
-		       (SELECT (SELECT COUNT(*) FROM call_participants cp WHERE cp.call_id = active.id AND cp.left_at IS NULL)
+		       (SELECT active.livekit_room
 		        FROM calls active WHERE active.chatroom_id = c.id AND active.is_active = true
 		        ORDER BY active.started_at DESC, active.id DESC LIMIT 1)
 		FROM chatrooms c
@@ -195,7 +192,7 @@ func (r *ChatroomRepository) GetUserChatrooms(ctx context.Context, userID uuid.U
 		err := rows.Scan(
 			&c.ID, &c.Name, &c.Description, &c.IconURL,
 			&c.InviteCode, &c.MasterID, &c.CreatedAt, &c.UpdatedAt,
-			&c.MyRole, &c.MemberCount, &c.ScreeningViewers,
+			&c.MyRole, &c.MemberCount, &c.LiveKitRoom,
 		)
 		if err != nil {
 			return nil, err
@@ -206,10 +203,7 @@ func (r *ChatroomRepository) GetUserChatrooms(ctx context.Context, userID uuid.U
 	return chatrooms, rows.Err()
 }
 
-// Member Management
-
 func (r *ChatroomRepository) AddMember(ctx context.Context, chatroomID, userID uuid.UUID, role models.MemberRole) error {
-	// Check if user is banned
 	var isBanned bool
 	err := r.pool.QueryRow(ctx, `
 		SELECT is_banned FROM chatroom_members
@@ -317,7 +311,6 @@ func (r *ChatroomRepository) GetMembers(ctx context.Context, chatroomID uuid.UUI
 }
 
 func (r *ChatroomRepository) UpdateMemberRole(ctx context.Context, chatroomID, userID uuid.UUID, role models.MemberRole) error {
-	// Cannot change master's role
 	var currentRole models.MemberRole
 	err := r.pool.QueryRow(ctx, `
 		SELECT role FROM chatroom_members WHERE chatroom_id = $1 AND user_id = $2
@@ -350,7 +343,6 @@ func (r *ChatroomRepository) UpdateMemberRole(ctx context.Context, chatroomID, u
 }
 
 func (r *ChatroomRepository) RemoveMember(ctx context.Context, chatroomID, userID uuid.UUID) error {
-	// Cannot remove master
 	var role models.MemberRole
 	err := r.pool.QueryRow(ctx, `
 		SELECT role FROM chatroom_members WHERE chatroom_id = $1 AND user_id = $2
@@ -382,7 +374,6 @@ func (r *ChatroomRepository) RemoveMember(ctx context.Context, chatroomID, userI
 }
 
 func (r *ChatroomRepository) BanMember(ctx context.Context, chatroomID, userID uuid.UUID) error {
-	// Cannot ban master
 	var role models.MemberRole
 	err := r.pool.QueryRow(ctx, `
 		SELECT role FROM chatroom_members WHERE chatroom_id = $1 AND user_id = $2
@@ -415,7 +406,6 @@ func (r *ChatroomRepository) BanMember(ctx context.Context, chatroomID, userID u
 }
 
 func (r *ChatroomRepository) LeaveChatroom(ctx context.Context, chatroomID, userID uuid.UUID) error {
-	// Check role first
 	var role models.MemberRole
 	err := r.pool.QueryRow(ctx, `
 		SELECT role FROM chatroom_members WHERE chatroom_id = $1 AND user_id = $2
@@ -465,7 +455,6 @@ func (r *ChatroomRepository) TransferMaster(ctx context.Context, chatroomID, new
 	}
 	defer tx.Rollback(ctx)
 
-	// Get current master ID
 	var oldMasterID uuid.UUID
 	err = tx.QueryRow(ctx, `
 		SELECT master_id FROM chatrooms WHERE id = $1
@@ -477,7 +466,6 @@ func (r *ChatroomRepository) TransferMaster(ctx context.Context, chatroomID, new
 		return err
 	}
 
-	// Verify new master is a member
 	var newMasterRole models.MemberRole
 	err = tx.QueryRow(ctx, `
 		SELECT role FROM chatroom_members
@@ -490,7 +478,6 @@ func (r *ChatroomRepository) TransferMaster(ctx context.Context, chatroomID, new
 		return err
 	}
 
-	// Update chatroom master_id
 	_, err = tx.Exec(ctx, `
 		UPDATE chatrooms SET master_id = $2 WHERE id = $1
 	`, chatroomID, newMasterID)
@@ -498,7 +485,6 @@ func (r *ChatroomRepository) TransferMaster(ctx context.Context, chatroomID, new
 		return err
 	}
 
-	// Demote old master to member
 	_, err = tx.Exec(ctx, `
 		UPDATE chatroom_members SET role = 'member'
 		WHERE chatroom_id = $1 AND user_id = $2
@@ -507,7 +493,6 @@ func (r *ChatroomRepository) TransferMaster(ctx context.Context, chatroomID, new
 		return err
 	}
 
-	// Promote new master
 	_, err = tx.Exec(ctx, `
 		UPDATE chatroom_members SET role = 'master'
 		WHERE chatroom_id = $1 AND user_id = $2
@@ -519,7 +504,6 @@ func (r *ChatroomRepository) TransferMaster(ctx context.Context, chatroomID, new
 	return tx.Commit(ctx)
 }
 
-// GetNextMasterCandidate finds the next master candidate when master leaves
 // Priority: earliest admin by joined_at, then earliest member by joined_at
 func (r *ChatroomRepository) GetNextMasterCandidate(ctx context.Context, chatroomID, excludeUserID uuid.UUID) (*models.ChatroomMember, error) {
 	member := &models.ChatroomMember{User: &models.User{}}
@@ -541,7 +525,7 @@ func (r *ChatroomRepository) GetNextMasterCandidate(ctx context.Context, chatroo
 	)
 
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil // No candidate found
+		return nil, nil
 	}
 	if err != nil {
 		return nil, err
@@ -558,7 +542,6 @@ func (r *ChatroomRepository) LeaveWithReconciliation(ctx context.Context, chatro
 	}
 	defer tx.Rollback(ctx)
 
-	// Get user's role
 	var role models.MemberRole
 	err = tx.QueryRow(ctx, `
 		SELECT role FROM chatroom_members WHERE chatroom_id = $1 AND user_id = $2
@@ -570,7 +553,6 @@ func (r *ChatroomRepository) LeaveWithReconciliation(ctx context.Context, chatro
 		return nil, err
 	}
 
-	// If not master, simple leave
 	if role != models.RoleMaster {
 		_, err = tx.Exec(ctx, `
 			DELETE FROM chatroom_members WHERE chatroom_id = $1 AND user_id = $2
@@ -584,7 +566,6 @@ func (r *ChatroomRepository) LeaveWithReconciliation(ctx context.Context, chatro
 		return &models.ReconciliationResult{Action: "left"}, nil
 	}
 
-	// Master is leaving - find next candidate
 	var candidateID uuid.UUID
 	err = tx.QueryRow(ctx, `
 		SELECT user_id FROM chatroom_members
@@ -596,7 +577,6 @@ func (r *ChatroomRepository) LeaveWithReconciliation(ctx context.Context, chatro
 	`, chatroomID, userID).Scan(&candidateID)
 
 	if errors.Is(err, pgx.ErrNoRows) {
-		// No candidate - delete the chatroom
 		_, err = tx.Exec(ctx, `DELETE FROM chatrooms WHERE id = $1`, chatroomID)
 		if err != nil {
 			return nil, err
@@ -610,7 +590,6 @@ func (r *ChatroomRepository) LeaveWithReconciliation(ctx context.Context, chatro
 		return nil, err
 	}
 
-	// Transfer master to candidate
 	_, err = tx.Exec(ctx, `
 		UPDATE chatrooms SET master_id = $2 WHERE id = $1
 	`, chatroomID, candidateID)
@@ -618,7 +597,6 @@ func (r *ChatroomRepository) LeaveWithReconciliation(ctx context.Context, chatro
 		return nil, err
 	}
 
-	// Promote candidate to master
 	_, err = tx.Exec(ctx, `
 		UPDATE chatroom_members SET role = 'master'
 		WHERE chatroom_id = $1 AND user_id = $2
@@ -627,7 +605,6 @@ func (r *ChatroomRepository) LeaveWithReconciliation(ctx context.Context, chatro
 		return nil, err
 	}
 
-	// Remove old master
 	_, err = tx.Exec(ctx, `
 		DELETE FROM chatroom_members WHERE chatroom_id = $1 AND user_id = $2
 	`, chatroomID, userID)

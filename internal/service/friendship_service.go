@@ -25,7 +25,6 @@ func NewFriendshipService(
 }
 
 func (s *FriendshipService) SendFriendRequest(ctx context.Context, fromUserID, toUserID uuid.UUID) (*models.FriendRequest, error) {
-	// Verify target user exists
 	_, err := s.userRepo.GetByID(ctx, toUserID)
 	if err != nil {
 		return nil, err
@@ -48,6 +47,10 @@ func (s *FriendshipService) AcceptRequest(ctx context.Context, requestID, userID
 
 func (s *FriendshipService) RejectRequest(ctx context.Context, requestID, userID uuid.UUID) error {
 	return s.friendshipRepo.RejectFriendRequest(ctx, requestID, userID)
+}
+
+func (s *FriendshipService) WithdrawRequest(ctx context.Context, requestID, userID uuid.UUID) error {
+	return s.friendshipRepo.WithdrawRequest(ctx, requestID, userID)
 }
 
 func (s *FriendshipService) GetFriends(ctx context.Context, userID uuid.UUID) ([]*models.Friendship, error) {

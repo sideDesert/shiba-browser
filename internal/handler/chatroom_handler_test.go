@@ -25,7 +25,7 @@ func setupChatroomHandler(t *testing.T) (*handler.ChatroomHandler, *repository.C
 
 	chatroomRepo := repository.NewChatroomRepository(pool)
 	callRepo := repository.NewCallRepository(pool)
-	chatroomService := service.NewChatroomService(chatroomRepo, callRepo)
+	chatroomService := service.NewChatroomService(chatroomRepo, callRepo, nil)
 	chatroomHandler := handler.NewChatroomHandler(chatroomService, nil)
 
 	cleanup := func() {
@@ -96,7 +96,6 @@ func TestChatroomHandler_List(t *testing.T) {
 	pool := testutil.GetTestDB(t)
 	user := testutil.CreateTestUser(t, pool, "Alice")
 
-	// Create chatrooms
 	room1 := &models.Chatroom{Name: "Room 1"}
 	room2 := &models.Chatroom{Name: "Room 2"}
 	repo.Create(context.Background(), room1, user.ID)
@@ -196,7 +195,6 @@ func TestChatroomHandler_Join(t *testing.T) {
 			t.Errorf("expected status 200, got %d: %s", w.Code, w.Body.String())
 		}
 
-		// Verify membership
 		isMember, _ := repo.IsMember(context.Background(), chatroom.ID, joiner.ID)
 		if !isMember {
 			t.Error("expected user to be member after joining")
@@ -437,7 +435,6 @@ func TestChatroomHandler_KickMember(t *testing.T) {
 			t.Errorf("expected status 200, got %d: %s", w.Code, w.Body.String())
 		}
 
-		// Verify member was removed
 		isMember, _ := repo.IsMember(context.Background(), chatroom.ID, member.ID)
 		if isMember {
 			t.Error("expected member to be kicked")
@@ -474,7 +471,6 @@ func TestChatroomHandler_BanMember(t *testing.T) {
 			t.Errorf("expected status 200, got %d: %s", w.Code, w.Body.String())
 		}
 
-		// Verify member is banned (not a regular member anymore)
 		isMember, _ := repo.IsMember(context.Background(), chatroom.ID, member.ID)
 		if isMember {
 			t.Error("expected banned member to not show as active member")
@@ -515,7 +511,6 @@ func TestChatroomHandler_UpdateMemberRole(t *testing.T) {
 			t.Errorf("expected status 200, got %d: %s", w.Code, w.Body.String())
 		}
 
-		// Verify role was updated
 		m, _ := repo.GetMember(context.Background(), chatroom.ID, member.ID)
 		if m.Role != models.RoleAdmin {
 			t.Errorf("expected role admin, got %s", m.Role)

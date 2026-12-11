@@ -2,6 +2,7 @@ package repository_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"shiba/internal/models"
@@ -127,7 +128,6 @@ func TestUserRepository_GetByID(t *testing.T) {
 
 	t.Run("returns error for non-existent user", func(t *testing.T) {
 		bob := testutil.CreateTestUser(t, pool, "Bob")
-		// Delete Bob to make the ID non-existent
 		pool.Exec(context.Background(), "DELETE FROM users WHERE id = $1", bob.ID)
 
 		_, err := repo.GetByID(context.Background(), bob.ID)
@@ -267,7 +267,6 @@ func TestUserRepository_Search(t *testing.T) {
 
 	repo := repository.NewUserRepository(pool)
 
-	// Create test users
 	testutil.CreateTestUser(t, pool, "Alice")
 	testutil.CreateTestUser(t, pool, "Alicia")
 	testutil.CreateTestUser(t, pool, "Bob")
@@ -343,4 +342,33 @@ func TestUserRepository_Search(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestFriendNumberLookup(t *testing.T) {
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	testutil.CleanupDB(t, pool)
+	ctx := context.Background()
+	repo := repository.NewUserRepository(pool)
+	for _, login := range []string{"first", "second"} {
+		user := &models.User{GoogleID: login, Email: login + "@example.test", DisplayName: "Same Name"}
+		if err := repo.Create(ctx, user); err != nil {
+			t.Fatal(err)
+		}
+		handle := fmt.Sprintf("#%d", user.FriendNumber)
+		found, err := repo.Search(ctx, handle, 10)
+		if err != nil || len(found) != 1 || found[0].ID != user.ID {
+			t.Fatalf("wrong account for %s: %v %v", handle, found, err)
+		}
+	}
+	found, err := repo.Search(ctx, "Same Name", 10)
+	if err != nil || len(found) != 2 || found[0].FriendNumber == found[1].FriendNumber {
+		t.Fatalf("duplicate-name search: %v %v", found, err)
+	}
+	for _, query := range []string{"#1", "#abc", "#9999999999999999999999999"} {
+		results, err := repo.Search(ctx, query, 10)
+		if err != nil || len(results) != 0 {
+			t.Fatalf("unexpected result for %s: %v %v", query, results, err)
+		}
+	}
 }

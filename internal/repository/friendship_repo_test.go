@@ -79,7 +79,6 @@ func TestFriendshipRepository_AcceptFriendRequest(t *testing.T) {
 			t.Fatalf("failed to accept request: %v", err)
 		}
 
-		// Check bidirectional friendship
 		areFriends1, err := repo.AreFriends(context.Background(), user1.ID, user2.ID)
 		if err != nil {
 			t.Fatalf("failed to check friendship: %v", err)
@@ -108,13 +107,11 @@ func TestFriendshipRepository_AcceptFriendRequest(t *testing.T) {
 			t.Fatalf("failed to create request: %v", err)
 		}
 
-		// User3 tries to accept user2's request
 		err = repo.AcceptFriendRequest(context.Background(), req.ID, user3.ID)
 		if err != repository.ErrFriendRequestNotFound {
 			t.Errorf("expected ErrFriendRequestNotFound, got %v", err)
 		}
 
-		// Sender tries to accept their own request
 		err = repo.AcceptFriendRequest(context.Background(), req.ID, user1.ID)
 		if err != repository.ErrFriendRequestNotFound {
 			t.Errorf("expected ErrFriendRequestNotFound, got %v", err)
@@ -142,7 +139,6 @@ func TestFriendshipRepository_RejectFriendRequest(t *testing.T) {
 			t.Fatalf("failed to reject request: %v", err)
 		}
 
-		// Verify they're not friends
 		areFriends, err := repo.AreFriends(context.Background(), user1.ID, user2.ID)
 		if err != nil {
 			t.Fatalf("failed to check friendship: %v", err)
@@ -163,7 +159,6 @@ func TestFriendshipRepository_GetFriends(t *testing.T) {
 	user2 := testutil.CreateTestUser(t, pool, "Bob")
 	user3 := testutil.CreateTestUser(t, pool, "Charlie")
 
-	// Create friendships
 	req1, _ := repo.CreateFriendRequest(context.Background(), user1.ID, user2.ID)
 	repo.AcceptFriendRequest(context.Background(), req1.ID, user2.ID)
 
@@ -180,7 +175,6 @@ func TestFriendshipRepository_GetFriends(t *testing.T) {
 			t.Errorf("expected 2 friends, got %d", len(friends))
 		}
 
-		// Verify friend data is populated
 		for _, f := range friends {
 			if f.Friend == nil {
 				t.Error("expected friend user to be populated")
@@ -201,7 +195,6 @@ func TestFriendshipRepository_RemoveFriend(t *testing.T) {
 	user1 := testutil.CreateTestUser(t, pool, "Alice")
 	user2 := testutil.CreateTestUser(t, pool, "Bob")
 
-	// Create friendship
 	req, _ := repo.CreateFriendRequest(context.Background(), user1.ID, user2.ID)
 	repo.AcceptFriendRequest(context.Background(), req.ID, user2.ID)
 
@@ -211,7 +204,6 @@ func TestFriendshipRepository_RemoveFriend(t *testing.T) {
 			t.Fatalf("failed to remove friend: %v", err)
 		}
 
-		// Check both directions are removed
 		areFriends1, _ := repo.AreFriends(context.Background(), user1.ID, user2.ID)
 		areFriends2, _ := repo.AreFriends(context.Background(), user2.ID, user1.ID)
 
@@ -239,7 +231,6 @@ func TestFriendshipRepository_GetPendingRequests(t *testing.T) {
 	user2 := testutil.CreateTestUser(t, pool, "Bob")
 	user3 := testutil.CreateTestUser(t, pool, "Charlie")
 
-	// Create pending requests to user1
 	repo.CreateFriendRequest(context.Background(), user2.ID, user1.ID)
 	repo.CreateFriendRequest(context.Background(), user3.ID, user1.ID)
 
@@ -273,7 +264,6 @@ func TestFriendshipRepository_CannotRequestIfAlreadyFriends(t *testing.T) {
 	user1 := testutil.CreateTestUser(t, pool, "Alice")
 	user2 := testutil.CreateTestUser(t, pool, "Bob")
 
-	// Create and accept friendship
 	req, _ := repo.CreateFriendRequest(context.Background(), user1.ID, user2.ID)
 	repo.AcceptFriendRequest(context.Background(), req.ID, user2.ID)
 
@@ -283,10 +273,42 @@ func TestFriendshipRepository_CannotRequestIfAlreadyFriends(t *testing.T) {
 			t.Errorf("expected ErrAlreadyFriends, got %v", err)
 		}
 
-		// Try reverse direction too
 		_, err = repo.CreateFriendRequest(context.Background(), user2.ID, user1.ID)
 		if err != repository.ErrAlreadyFriends {
 			t.Errorf("expected ErrAlreadyFriends, got %v", err)
 		}
 	})
+}
+
+func TestFriendshipRepository_WithdrawRequest(t *testing.T) {
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	testutil.CleanupDB(t, pool)
+	ctx := context.Background()
+	repo := repository.NewFriendshipRepository(pool)
+	sender := testutil.CreateTestUser(t, pool, "sender")
+	recipient := testutil.CreateTestUser(t, pool, "recipient")
+	request, err := repo.CreateFriendRequest(ctx, sender.ID, recipient.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.WithdrawRequest(ctx, request.ID, recipient.ID); err != repository.ErrFriendRequestNotFound {
+		t.Fatalf("recipient withdrawal: %v", err)
+	}
+	if err := repo.WithdrawRequest(ctx, request.ID, sender.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.AcceptFriendRequest(ctx, request.ID, recipient.ID); err != repository.ErrFriendRequestNotFound {
+		t.Fatalf("accepted withdrawn request: %v", err)
+	}
+	request, err = repo.CreateFriendRequest(ctx, sender.ID, recipient.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.AcceptFriendRequest(ctx, request.ID, recipient.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.WithdrawRequest(ctx, request.ID, sender.ID); err != repository.ErrFriendRequestNotFound {
+		t.Fatalf("withdrew accepted request: %v", err)
+	}
 }

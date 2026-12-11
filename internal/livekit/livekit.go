@@ -2,12 +2,15 @@ package livekit
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/livekit/protocol/auth"
 	"github.com/livekit/protocol/livekit"
 	lksdk "github.com/livekit/server-sdk-go/v2"
+	"github.com/twitchtv/twirp"
 )
 
 type Client struct {
@@ -31,16 +34,14 @@ func (c *Client) boolPtr(b bool) *bool {
 	return &b
 }
 
-// CreateRoom creates a new LiveKit room
 func (c *Client) CreateRoom(ctx context.Context, roomName string) (*livekit.Room, error) {
 	return c.roomSvc.CreateRoom(ctx, &livekit.CreateRoomRequest{
 		Name:            roomName,
-		EmptyTimeout:    60 * 5, // 5 minutes
+		EmptyTimeout:    60 * 5,
 		MaxParticipants: 100,
 	})
 }
 
-// DeleteRoom deletes a LiveKit room
 func (c *Client) DeleteRoom(ctx context.Context, roomName string) error {
 	_, err := c.roomSvc.DeleteRoom(ctx, &livekit.DeleteRoomRequest{
 		Room: roomName,
@@ -48,7 +49,6 @@ func (c *Client) DeleteRoom(ctx context.Context, roomName string) error {
 	return err
 }
 
-// GetRoom gets info about a room
 func (c *Client) GetRoom(ctx context.Context, roomName string) (*livekit.Room, error) {
 	rooms, err := c.roomSvc.ListRooms(ctx, &livekit.ListRoomsRequest{
 		Names: []string{roomName},
@@ -62,7 +62,31 @@ func (c *Client) GetRoom(ctx context.Context, roomName string) (*livekit.Room, e
 	return rooms.Rooms[0], nil
 }
 
-// RemoveParticipant removes a participant from a room
+// ConnectedViewers excludes recorder and browser workers, which use non-user identities.
+func (c *Client) ConnectedViewers(ctx context.Context, roomName string) (map[uuid.UUID]bool, error) {
+	result, err := c.roomSvc.ListParticipants(ctx, &livekit.ListParticipantsRequest{Room: roomName})
+	if err != nil {
+		var rpcErr twirp.Error
+		if errors.As(err, &rpcErr) && rpcErr.Code() == twirp.NotFound {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return humanViewers(result.Participants), nil
+}
+
+func humanViewers(participants []*livekit.ParticipantInfo) map[uuid.UUID]bool {
+	viewers := make(map[uuid.UUID]bool)
+	for _, participant := range participants {
+		if participant.GetState() == livekit.ParticipantInfo_ACTIVE {
+			if id, err := uuid.Parse(participant.GetIdentity()); err == nil {
+				viewers[id] = true
+			}
+		}
+	}
+	return viewers
+}
+
 func (c *Client) RemoveParticipant(ctx context.Context, roomName, identity string) error {
 	_, err := c.roomSvc.RemoveParticipant(ctx, &livekit.RoomParticipantIdentity{
 		Room:     roomName,
@@ -71,9 +95,7 @@ func (c *Client) RemoveParticipant(ctx context.Context, roomName, identity strin
 	return err
 }
 
-// MuteParticipant mutes/unmutes a participant's track
 func (c *Client) MuteParticipant(ctx context.Context, roomName, identity string, muted bool) error {
-	// Get participant info first
 	participant, err := c.roomSvc.GetParticipant(ctx, &livekit.RoomParticipantIdentity{
 		Room:     roomName,
 		Identity: identity,
@@ -82,7 +104,6 @@ func (c *Client) MuteParticipant(ctx context.Context, roomName, identity string,
 		return err
 	}
 
-	// Mute all audio tracks
 	for _, track := range participant.Tracks {
 		if track.Type == livekit.TrackType_AUDIO {
 			_, err = c.roomSvc.MutePublishedTrack(ctx, &livekit.MuteRoomTrackRequest{
@@ -99,7 +120,6 @@ func (c *Client) MuteParticipant(ctx context.Context, roomName, identity string,
 	return nil
 }
 
-// GenerateParticipantToken creates a token for a user to join a room
 // If canPublishData is true, the user can send data channel messages (for browser control)
 func (c *Client) GenerateParticipantToken(roomName, userID, displayName string, canPublishData bool) (string, error) {
 	at := auth.NewAccessToken(c.apiKey, c.apiSecret)
@@ -117,16 +137,14 @@ func (c *Client) GenerateParticipantToken(roomName, userID, displayName string, 
 	return at.ToJWT()
 }
 
-// GenerateBrowserPublishToken creates a token for the browser container
-// The browser can publish video/audio.
 func (c *Client) GenerateBrowserPublishToken(roomName, identity string) (string, error) {
 	at := auth.NewAccessToken(c.apiKey, c.apiSecret)
 	grant := &auth.VideoGrant{
 		RoomJoin:       true,
 		Room:           roomName,
-		CanPublish:     c.boolPtr(true), // Publish video/audio stream
+		CanPublish:     c.boolPtr(true),
 		CanSubscribe:   c.boolPtr(true),
-		CanPublishData: c.boolPtr(false), // Cannot send data back
+		CanPublishData: c.boolPtr(false),
 	}
 	at.SetVideoGrant(grant).
 		SetIdentity(identity).
@@ -141,17 +159,15 @@ func (c *Client) GenerateBrowserInputToken(roomName, identity string) (string, e
 		SetVideoGrant(&auth.VideoGrant{
 			RoomJoin:       true,
 			Room:           roomName,
-			Hidden:         true,
 			CanPublish:     c.boolPtr(false),
 			CanSubscribe:   c.boolPtr(true),
-			CanPublishData: c.boolPtr(false),
+			CanPublishData: c.boolPtr(true),
 		}).
 		SetIdentity(identity).
 		SetValidFor(24 * time.Hour).
 		ToJWT()
 }
 
-// GetURL returns the LiveKit server URL
 func (c *Client) GetURL() string {
 	return c.url
 }

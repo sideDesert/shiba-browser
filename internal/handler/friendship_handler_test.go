@@ -50,7 +50,6 @@ func TestFriendshipHandler_ListFriends(t *testing.T) {
 	user1 := testutil.CreateTestUser(t, pool, "Alice")
 	user2 := testutil.CreateTestUser(t, pool, "Bob")
 
-	// Create friendship
 	req, _ := repo.CreateFriendRequest(context.Background(), user1.ID, user2.ID)
 	repo.AcceptFriendRequest(context.Background(), req.ID, user2.ID)
 
@@ -162,7 +161,6 @@ func TestFriendshipHandler_AcceptRequest(t *testing.T) {
 		r := httptest.NewRequest("POST", "/api/friends/requests/"+req.ID.String()+"/accept", nil)
 		r = withUserContext(r, user2.ID.String())
 
-		// Set up chi URL params
 		rctx := chi.NewRouteContext()
 		rctx.URLParams.Add("id", req.ID.String())
 		r = r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, rctx))
@@ -175,7 +173,6 @@ func TestFriendshipHandler_AcceptRequest(t *testing.T) {
 			t.Errorf("expected status 200, got %d: %s", w.Code, w.Body.String())
 		}
 
-		// Verify friendship was created
 		areFriends, _ := repo.AreFriends(context.Background(), user1.ID, user2.ID)
 		if !areFriends {
 			t.Error("expected users to be friends after accepting request")
@@ -226,7 +223,6 @@ func TestFriendshipHandler_RejectRequest(t *testing.T) {
 			t.Errorf("expected status 200, got %d: %s", w.Code, w.Body.String())
 		}
 
-		// Verify they're not friends
 		areFriends, _ := repo.AreFriends(context.Background(), user1.ID, user2.ID)
 		if areFriends {
 			t.Error("expected users not to be friends after rejecting request")
@@ -242,7 +238,6 @@ func TestFriendshipHandler_RemoveFriend(t *testing.T) {
 	user1 := testutil.CreateTestUser(t, pool, "Alice")
 	user2 := testutil.CreateTestUser(t, pool, "Bob")
 
-	// Create friendship
 	req, _ := repo.CreateFriendRequest(context.Background(), user1.ID, user2.ID)
 	repo.AcceptFriendRequest(context.Background(), req.ID, user2.ID)
 
@@ -262,7 +257,6 @@ func TestFriendshipHandler_RemoveFriend(t *testing.T) {
 			t.Errorf("expected status 200, got %d: %s", w.Code, w.Body.String())
 		}
 
-		// Verify friendship was removed
 		areFriends, _ := repo.AreFriends(context.Background(), user1.ID, user2.ID)
 		if areFriends {
 			t.Error("expected users not to be friends after removal")
@@ -279,9 +273,8 @@ func TestFriendshipHandler_ListPendingRequests(t *testing.T) {
 	user2 := testutil.CreateTestUser(t, pool, "Bob")
 	user3 := testutil.CreateTestUser(t, pool, "Charlie")
 
-	// Create pending requests
-	repo.CreateFriendRequest(context.Background(), user2.ID, user1.ID) // received
-	repo.CreateFriendRequest(context.Background(), user1.ID, user3.ID) // sent
+	repo.CreateFriendRequest(context.Background(), user2.ID, user1.ID)
+	repo.CreateFriendRequest(context.Background(), user1.ID, user3.ID)
 
 	t.Run("returns both received and sent requests", func(t *testing.T) {
 		r := httptest.NewRequest("GET", "/api/friends/requests", nil)

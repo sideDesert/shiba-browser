@@ -79,7 +79,6 @@ func TestChatroomRepository_Create(t *testing.T) {
 			t.Errorf("expected master_id %s, got %s", user.ID, chatroom.MasterID)
 		}
 
-		// Verify creator is a member with master role
 		member, err := repo.GetMember(context.Background(), chatroom.ID, user.ID)
 		if err != nil {
 			t.Fatalf("expected creator to be member, got %v", err)
@@ -268,7 +267,6 @@ func TestChatroomRepository_GetMembers(t *testing.T) {
 			t.Errorf("expected 3 members, got %d", len(members))
 		}
 
-		// Should be sorted: master first, then admin, then member
 		if members[0].Role != models.RoleMaster {
 			t.Errorf("expected first member to be master, got %s", members[0].Role)
 		}
@@ -276,7 +274,6 @@ func TestChatroomRepository_GetMembers(t *testing.T) {
 			t.Errorf("expected second member to be admin, got %s", members[1].Role)
 		}
 
-		// Verify user info is populated
 		for _, m := range members {
 			if m.User == nil {
 				t.Error("expected user to be populated")
@@ -433,7 +430,6 @@ func TestChatroomRepository_GetUserChatrooms(t *testing.T) {
 	user := testutil.CreateTestUser(t, pool, "Alice")
 	other := testutil.CreateTestUser(t, pool, "Bob")
 
-	// Create chatrooms
 	room1 := &models.Chatroom{Name: "Room 1"}
 	room2 := &models.Chatroom{Name: "Room 2"}
 	room3 := &models.Chatroom{Name: "Room 3"}
@@ -453,7 +449,6 @@ func TestChatroomRepository_GetUserChatrooms(t *testing.T) {
 			t.Errorf("expected 3 chatrooms, got %d", len(chatrooms))
 		}
 
-		// Verify role is populated
 		for _, c := range chatrooms {
 			if c.MyRole == "" {
 				t.Error("expected my_role to be populated")
@@ -461,7 +456,7 @@ func TestChatroomRepository_GetUserChatrooms(t *testing.T) {
 		}
 	})
 
-	t.Run("distinguishes idle rooms from screens with zero or more viewers", func(t *testing.T) {
+	t.Run("loads media room names only for active calls", func(t *testing.T) {
 		ctx := context.Background()
 		calls := repository.NewCallRepository(pool)
 		empty := &models.Call{ChatroomID: room1.ID, LiveKitRoom: "empty-screen", StartedBy: user.ID}
@@ -478,9 +473,9 @@ func TestChatroomRepository_GetUserChatrooms(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(rooms) != 3 || rooms[0].ScreeningViewers == nil || *rooms[0].ScreeningViewers != 0 ||
-			rooms[1].ScreeningViewers != nil || rooms[2].ScreeningViewers == nil || *rooms[2].ScreeningViewers != 1 {
-			t.Fatal("expected zero, idle, and one viewer for the three rooms")
+		if len(rooms) != 3 || rooms[0].LiveKitRoom == nil || *rooms[0].LiveKitRoom != empty.LiveKitRoom ||
+			rooms[1].LiveKitRoom != nil || rooms[2].LiveKitRoom == nil || *rooms[2].LiveKitRoom != populated.LiveKitRoom {
+			t.Fatal("unexpected active media rooms")
 		}
 	})
 }
@@ -510,7 +505,6 @@ func TestChatroomRepository_RegenerateInviteCode(t *testing.T) {
 			t.Error("expected new code to be non-empty")
 		}
 
-		// Old code should no longer work
 		_, err = repo.GetByInviteCode(context.Background(), oldCode)
 		if err != repository.ErrInvalidInviteCode {
 			t.Errorf("expected old code to be invalid, got %v", err)
@@ -539,19 +533,16 @@ func TestChatroomRepository_TransferMaster(t *testing.T) {
 			t.Fatalf("expected no error, got %v", err)
 		}
 
-		// Verify new master
 		updatedRoom, _ := repo.GetByID(context.Background(), chatroom.ID)
 		if updatedRoom.MasterID != admin.ID {
 			t.Errorf("expected new master %s, got %s", admin.ID, updatedRoom.MasterID)
 		}
 
-		// Verify old master is now member
 		oldMaster, _ := repo.GetMember(context.Background(), chatroom.ID, master.ID)
 		if oldMaster.Role != models.RoleMember {
 			t.Errorf("expected old master to be member, got %s", oldMaster.Role)
 		}
 
-		// Verify new master has master role
 		newMaster, _ := repo.GetMember(context.Background(), chatroom.ID, admin.ID)
 		if newMaster.Role != models.RoleMaster {
 			t.Errorf("expected new master to have master role, got %s", newMaster.Role)
@@ -590,7 +581,6 @@ func TestChatroomRepository_GetNextMasterCandidate(t *testing.T) {
 	})
 
 	t.Run("returns member when no admins", func(t *testing.T) {
-		// Create new chatroom with only members
 		chatroom2 := &models.Chatroom{Name: "Test Room 2"}
 		repo.Create(context.Background(), chatroom2, master.ID)
 		repo.AddMember(context.Background(), chatroom2.ID, member.ID, models.RoleMember)
@@ -606,7 +596,6 @@ func TestChatroomRepository_GetNextMasterCandidate(t *testing.T) {
 	})
 
 	t.Run("returns nil when master is alone", func(t *testing.T) {
-		// Create chatroom with only master
 		chatroom3 := &models.Chatroom{Name: "Test Room 3"}
 		repo.Create(context.Background(), chatroom3, master.ID)
 
@@ -646,7 +635,6 @@ func TestChatroomRepository_LeaveWithReconciliation(t *testing.T) {
 			t.Errorf("expected action 'left', got %s", result.Action)
 		}
 
-		// Member should no longer be in chatroom
 		isMember, _ := repo.IsMember(context.Background(), chatroom.ID, member.ID)
 		if isMember {
 			t.Error("expected member to have left")
@@ -674,13 +662,11 @@ func TestChatroomRepository_LeaveWithReconciliation(t *testing.T) {
 			t.Errorf("expected new master to be admin")
 		}
 
-		// Old master should no longer be member
 		isMember, _ := repo.IsMember(context.Background(), chatroom.ID, master.ID)
 		if isMember {
 			t.Error("expected old master to have left")
 		}
 
-		// Chatroom should still exist with new master
 		updatedRoom, err := repo.GetByID(context.Background(), chatroom.ID)
 		if err != nil {
 			t.Fatalf("expected chatroom to exist, got %v", err)
@@ -706,7 +692,6 @@ func TestChatroomRepository_LeaveWithReconciliation(t *testing.T) {
 			t.Errorf("expected action 'deleted', got %s", result.Action)
 		}
 
-		// Chatroom should be deleted
 		_, err = repo.GetByID(context.Background(), chatroom.ID)
 		if err != repository.ErrChatroomNotFound {
 			t.Errorf("expected ErrChatroomNotFound, got %v", err)

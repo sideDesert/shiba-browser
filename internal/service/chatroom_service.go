@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
+	"golang.org/x/sync/errgroup"
 
 	"shiba/internal/models"
 	"shiba/internal/repository"
@@ -16,13 +17,19 @@ var (
 	ErrTargetNotMember      = errors.New("target user is not a member of this chatroom")
 )
 
+type ScreeningPresence interface {
+	ConnectedViewers(context.Context, string) (map[uuid.UUID]bool, error)
+}
+
 type ChatroomService struct {
+	presence     ScreeningPresence
 	chatroomRepo *repository.ChatroomRepository
 	callRepo     *repository.CallRepository
 }
 
-func NewChatroomService(chatroomRepo *repository.ChatroomRepository, callRepo *repository.CallRepository) *ChatroomService {
+func NewChatroomService(chatroomRepo *repository.ChatroomRepository, callRepo *repository.CallRepository, presence ScreeningPresence) *ChatroomService {
 	return &ChatroomService{
+		presence:     presence,
 		chatroomRepo: chatroomRepo,
 		callRepo:     callRepo,
 	}
@@ -49,7 +56,6 @@ func (s *ChatroomService) GetByID(ctx context.Context, id uuid.UUID, userID uuid
 		return nil, err
 	}
 
-	// Check if user is member and get their role
 	member, err := s.chatroomRepo.GetMember(ctx, id, userID)
 	if err != nil {
 		if err == repository.ErrMemberNotFound {
@@ -67,17 +73,38 @@ func (s *ChatroomService) GetByID(ctx context.Context, id uuid.UUID, userID uuid
 }
 
 func (s *ChatroomService) GetUserChatrooms(ctx context.Context, userID uuid.UUID) ([]*models.Chatroom, error) {
-	return s.chatroomRepo.GetUserChatrooms(ctx, userID)
+	rooms, err := s.chatroomRepo.GetUserChatrooms(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	var group errgroup.Group
+	group.SetLimit(4)
+	for _, room := range rooms {
+		if room.LiveKitRoom == nil {
+			continue
+		}
+		group.Go(func() error {
+			viewers, err := s.presence.ConnectedViewers(ctx, *room.LiveKitRoom)
+			if err != nil {
+				room.PresenceUnavailable = true
+				return nil
+			}
+			if count := len(viewers); count > 0 {
+				room.ScreeningViewers = &count
+			}
+			return nil
+		})
+	}
+	return rooms, group.Wait()
 }
 
 func (s *ChatroomService) Update(ctx context.Context, chatroomID, userID uuid.UUID, input *models.UpdateChatroomInput) (*models.Chatroom, error) {
-	// Check permissions
 	member, err := s.chatroomRepo.GetMember(ctx, chatroomID, userID)
 	if err != nil {
 		return nil, err
 	}
 
-	if !member.Role.CanUpdateChatroom() {
+	if member.IsBanned || !member.Role.CanUpdateChatroom() {
 		return nil, repository.ErrInsufficientRole
 	}
 
@@ -85,7 +112,6 @@ func (s *ChatroomService) Update(ctx context.Context, chatroomID, userID uuid.UU
 }
 
 func (s *ChatroomService) Delete(ctx context.Context, chatroomID, userID uuid.UUID) error {
-	// Check permissions - only master can delete
 	member, err := s.chatroomRepo.GetMember(ctx, chatroomID, userID)
 	if err != nil {
 		return err
@@ -122,23 +148,19 @@ func (s *ChatroomService) Leave(ctx context.Context, chatroomID, userID uuid.UUI
 }
 
 func (s *ChatroomService) RegenerateInviteCode(ctx context.Context, chatroomID, userID uuid.UUID) (string, error) {
-	// Check permissions
 	member, err := s.chatroomRepo.GetMember(ctx, chatroomID, userID)
 	if err != nil {
 		return "", err
 	}
 
-	if !member.Role.CanUpdateChatroom() {
+	if member.IsBanned || !member.Role.CanUpdateChatroom() {
 		return "", repository.ErrInsufficientRole
 	}
 
 	return s.chatroomRepo.RegenerateInviteCode(ctx, chatroomID)
 }
 
-// Member Management
-
 func (s *ChatroomService) GetMembers(ctx context.Context, chatroomID, userID uuid.UUID) ([]*models.ChatroomMember, error) {
-	// Check if user is member
 	_, err := s.chatroomRepo.GetMember(ctx, chatroomID, userID)
 	if err != nil {
 		return nil, err
@@ -148,17 +170,15 @@ func (s *ChatroomService) GetMembers(ctx context.Context, chatroomID, userID uui
 }
 
 func (s *ChatroomService) UpdateMemberRole(ctx context.Context, chatroomID, targetUserID, actorID uuid.UUID, role models.MemberRole) error {
-	// Check actor permissions
 	actor, err := s.chatroomRepo.GetMember(ctx, chatroomID, actorID)
 	if err != nil {
 		return err
 	}
 
-	if !actor.Role.CanManageMembers() {
+	if actor.IsBanned || !actor.Role.CanManageMembers() {
 		return repository.ErrInsufficientRole
 	}
 
-	// Only master can promote to admin
 	if role == models.RoleAdmin && actor.Role != models.RoleMaster {
 		return repository.ErrInsufficientRole
 	}
@@ -172,17 +192,15 @@ func (s *ChatroomService) UpdateMemberRole(ctx context.Context, chatroomID, targ
 }
 
 func (s *ChatroomService) KickMember(ctx context.Context, chatroomID, targetUserID, actorID uuid.UUID) error {
-	// Check actor permissions
 	actor, err := s.chatroomRepo.GetMember(ctx, chatroomID, actorID)
 	if err != nil {
 		return err
 	}
 
-	if !actor.Role.CanManageMembers() {
+	if actor.IsBanned || !actor.Role.CanManageMembers() {
 		return repository.ErrInsufficientRole
 	}
 
-	// Check target role - admins can't kick other admins
 	target, err := s.chatroomRepo.GetMember(ctx, chatroomID, targetUserID)
 	if err != nil {
 		return err
@@ -196,17 +214,15 @@ func (s *ChatroomService) KickMember(ctx context.Context, chatroomID, targetUser
 }
 
 func (s *ChatroomService) BanMember(ctx context.Context, chatroomID, targetUserID, actorID uuid.UUID) error {
-	// Check actor permissions
 	actor, err := s.chatroomRepo.GetMember(ctx, chatroomID, actorID)
 	if err != nil {
 		return err
 	}
 
-	if !actor.Role.CanManageMembers() {
+	if actor.IsBanned || !actor.Role.CanManageMembers() {
 		return repository.ErrInsufficientRole
 	}
 
-	// Check target role - admins can't ban other admins
 	target, err := s.chatroomRepo.GetMember(ctx, chatroomID, targetUserID)
 	if err != nil {
 		return err
@@ -231,9 +247,7 @@ func (s *ChatroomService) GetMemberRole(ctx context.Context, chatroomID, userID 
 	return member.Role, nil
 }
 
-// TransferMaster transfers chatroom ownership to another member (master only)
 func (s *ChatroomService) TransferMaster(ctx context.Context, chatroomID, newMasterID, actorID uuid.UUID) error {
-	// Check actor is current master
 	actor, err := s.chatroomRepo.GetMember(ctx, chatroomID, actorID)
 	if err != nil {
 		return err
@@ -243,12 +257,10 @@ func (s *ChatroomService) TransferMaster(ctx context.Context, chatroomID, newMas
 		return ErrNotMaster
 	}
 
-	// Cannot transfer to self
 	if newMasterID == actorID {
 		return ErrCannotTransferToSelf
 	}
 
-	// Check target is a member
 	_, err = s.chatroomRepo.GetMember(ctx, chatroomID, newMasterID)
 	if err != nil {
 		if errors.Is(err, repository.ErrMemberNotFound) {
@@ -261,9 +273,7 @@ func (s *ChatroomService) TransferMaster(ctx context.Context, chatroomID, newMas
 }
 
 // LeaveWithReconciliation handles a member leaving with master succession logic
-// Returns the reconciliation result describing what happened
 func (s *ChatroomService) LeaveWithReconciliation(ctx context.Context, chatroomID, userID uuid.UUID) (*models.ReconciliationResult, error) {
-	// Check user is member
 	member, err := s.chatroomRepo.GetMember(ctx, chatroomID, userID)
 	if err != nil {
 		return nil, err
@@ -273,7 +283,6 @@ func (s *ChatroomService) LeaveWithReconciliation(ctx context.Context, chatroomI
 		return nil, repository.ErrUserBanned
 	}
 
-	// If not master, simple leave
 	if member.Role != models.RoleMaster {
 		err = s.chatroomRepo.RemoveMember(ctx, chatroomID, userID)
 		if err != nil {
@@ -284,22 +293,18 @@ func (s *ChatroomService) LeaveWithReconciliation(ctx context.Context, chatroomI
 		}, nil
 	}
 
-	// Master is leaving - need reconciliation
 	result, err := s.chatroomRepo.LeaveWithReconciliation(ctx, chatroomID, userID)
 	if err != nil {
 		return nil, err
 	}
 
-	// If chatroom was deleted, clean up any active calls
 	if result.Action == "deleted" && s.callRepo != nil {
-		// End any active calls for this chatroom
 		_ = s.callRepo.EndActiveCallForChatroom(ctx, chatroomID)
 	}
 
 	return result, nil
 }
 
-// GetMember returns a specific member of a chatroom
 func (s *ChatroomService) GetMember(ctx context.Context, chatroomID, userID uuid.UUID) (*models.ChatroomMember, error) {
 	return s.chatroomRepo.GetMember(ctx, chatroomID, userID)
 }

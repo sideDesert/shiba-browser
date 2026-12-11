@@ -70,7 +70,7 @@ func main() {
 	)
 	userService := service.NewUserService(userRepo)
 	friendshipService := service.NewFriendshipService(friendshipRepo, userRepo)
-	chatroomService := service.NewChatroomService(chatroomRepo, callRepo)
+	chatroomService := service.NewChatroomService(chatroomRepo, callRepo, livekitClient)
 	messageService := service.NewMessageService(messageRepo, chatroomRepo)
 
 	kubeConfig, err := rest.InClusterConfig()
@@ -84,11 +84,9 @@ func main() {
 	containerService := service.NewContainerService(callRepo, chatroomRepo, livekitClient, kubeClient, cfg.BrowserImage)
 	callService := service.NewCallService(callRepo, chatroomRepo, userRepo, livekitClient, containerService)
 
-	// WebSocket hub
 	hub := ws.NewHub(natsClient, publisher, chatroomRepo, logger)
 	go hub.Run()
 
-	// Handlers
 	authHandler := handler.NewAuthHandler(authService)
 	userHandler := handler.NewUserHandler(userService)
 	friendshipHandler := handler.NewFriendshipHandler(friendshipService)
@@ -98,7 +96,6 @@ func main() {
 	callHandler := handler.NewCallHandler(callService, containerService, publisher)
 	wsHandler := handler.NewWSHandler(hub, logger)
 
-	// Middleware
 	authMiddleware := middleware.NewAuthMiddleware(cfg.JWTSecret)
 
 	r := chi.NewRouter()
@@ -137,6 +134,7 @@ func main() {
 			r.Get("/requests", friendshipHandler.ListPendingRequests)
 			r.Post("/requests/{id}/accept", friendshipHandler.AcceptRequest)
 			r.Post("/requests/{id}/reject", friendshipHandler.RejectRequest)
+			r.Post("/requests/{id}/withdraw", friendshipHandler.WithdrawRequest)
 			r.Delete("/{id}", friendshipHandler.RemoveFriend)
 			r.Get("/{id}/messages", directMessages)
 			r.Post("/{id}/messages", directMessages)
@@ -154,7 +152,6 @@ func main() {
 				r.Post("/regenerate-invite", chatroomHandler.RegenerateInvite)
 				r.Post("/transfer-master", chatroomHandler.TransferMaster)
 
-				// Members
 				r.Route("/members", func(r chi.Router) {
 					r.Get("/", chatroomHandler.ListMembers)
 					r.Post("/", chatroomHandler.AddFriends)
@@ -163,13 +160,11 @@ func main() {
 					r.Post("/{uid}/ban", chatroomHandler.BanMember)
 				})
 
-				// Messages
 				r.Route("/messages", func(r chi.Router) {
 					r.Get("/", messageHandler.GetMessages)
 					r.Post("/", messageHandler.SendMessage)
 				})
 
-				// Calls
 				r.Route("/call", func(r chi.Router) {
 					r.Get("/", callHandler.GetActiveCall)
 					r.Post("/start", callHandler.StartCall)

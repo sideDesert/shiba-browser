@@ -27,14 +27,11 @@ func NewFriendshipRepository(pool *pgxpool.Pool) *FriendshipRepository {
 	return &FriendshipRepository{pool: pool}
 }
 
-// Friend Requests
-
 func (r *FriendshipRepository) CreateFriendRequest(ctx context.Context, fromUserID, toUserID uuid.UUID) (*models.FriendRequest, error) {
 	if fromUserID == toUserID {
 		return nil, ErrCannotFriendSelf
 	}
 
-	// Check if already friends
 	var exists bool
 	err := r.pool.QueryRow(ctx, `
 		SELECT EXISTS(
@@ -105,7 +102,7 @@ func (r *FriendshipRepository) GetPendingRequestsForUser(ctx context.Context, us
 	rows, err := r.pool.Query(ctx, `
 		SELECT
 			fr.id, fr.from_user_id, fr.to_user_id, fr.status, fr.created_at, fr.updated_at,
-			u.id, u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
+			u.id, u.friend_number, u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
 		FROM friend_requests fr
 		JOIN users u ON u.id = fr.from_user_id
 		WHERE fr.to_user_id = $1 AND fr.status = 'pending'
@@ -123,7 +120,7 @@ func (r *FriendshipRepository) GetPendingRequestsForUser(ctx context.Context, us
 		}
 		err := rows.Scan(
 			&req.ID, &req.FromUserID, &req.ToUserID, &req.Status, &req.CreatedAt, &req.UpdatedAt,
-			&req.FromUser.ID, &req.FromUser.GoogleID, &req.FromUser.Email,
+			&req.FromUser.ID, &req.FromUser.FriendNumber, &req.FromUser.GoogleID, &req.FromUser.Email,
 			&req.FromUser.DisplayName, &req.FromUser.AvatarURL,
 			&req.FromUser.CreatedAt, &req.FromUser.UpdatedAt,
 		)
@@ -140,7 +137,7 @@ func (r *FriendshipRepository) GetSentRequestsForUser(ctx context.Context, userI
 	rows, err := r.pool.Query(ctx, `
 		SELECT
 			fr.id, fr.from_user_id, fr.to_user_id, fr.status, fr.created_at, fr.updated_at,
-			u.id, u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
+			u.id, u.friend_number, u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
 		FROM friend_requests fr
 		JOIN users u ON u.id = fr.to_user_id
 		WHERE fr.from_user_id = $1 AND fr.status = 'pending'
@@ -158,7 +155,7 @@ func (r *FriendshipRepository) GetSentRequestsForUser(ctx context.Context, userI
 		}
 		err := rows.Scan(
 			&req.ID, &req.FromUserID, &req.ToUserID, &req.Status, &req.CreatedAt, &req.UpdatedAt,
-			&req.ToUser.ID, &req.ToUser.GoogleID, &req.ToUser.Email,
+			&req.ToUser.ID, &req.ToUser.FriendNumber, &req.ToUser.GoogleID, &req.ToUser.Email,
 			&req.ToUser.DisplayName, &req.ToUser.AvatarURL,
 			&req.ToUser.CreatedAt, &req.ToUser.UpdatedAt,
 		)
@@ -178,13 +175,12 @@ func (r *FriendshipRepository) AcceptFriendRequest(ctx context.Context, requestI
 	}
 	defer tx.Rollback(ctx)
 
-	// Get and validate the request
 	var fromUserID, toUserID uuid.UUID
 	var status models.FriendRequestStatus
 	err = tx.QueryRow(ctx, `
 		SELECT from_user_id, to_user_id, status
 		FROM friend_requests
-		WHERE id = $1
+		WHERE id = $1 FOR UPDATE
 	`, requestID).Scan(&fromUserID, &toUserID, &status)
 
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -194,7 +190,6 @@ func (r *FriendshipRepository) AcceptFriendRequest(ctx context.Context, requestI
 		return err
 	}
 
-	// Only the recipient can accept
 	if toUserID != userID {
 		return ErrFriendRequestNotFound
 	}
@@ -203,7 +198,6 @@ func (r *FriendshipRepository) AcceptFriendRequest(ctx context.Context, requestI
 		return ErrFriendRequestNotFound
 	}
 
-	// Update request status
 	_, err = tx.Exec(ctx, `
 		UPDATE friend_requests
 		SET status = 'accepted'
@@ -244,13 +238,24 @@ func (r *FriendshipRepository) RejectFriendRequest(ctx context.Context, requestI
 	return nil
 }
 
-// Friendships
+func (r *FriendshipRepository) WithdrawRequest(ctx context.Context, requestID, sender uuid.UUID) error {
+	result, err := r.pool.Exec(ctx, `
+  DELETE FROM friend_requests WHERE id = $1 AND from_user_id = $2 AND status = 'pending'
+ `, requestID, sender)
+	if err != nil {
+		return err
+	}
+	if result.RowsAffected() == 0 {
+		return ErrFriendRequestNotFound
+	}
+	return nil
+}
 
 func (r *FriendshipRepository) GetFriends(ctx context.Context, userID uuid.UUID) ([]*models.Friendship, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT
 			f.id, f.user_id, f.friend_id, f.created_at,
-			u.id, u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
+			u.id, u.friend_number, u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
 		FROM friendships f
 		JOIN users u ON u.id = f.friend_id
 		WHERE f.user_id = $1
@@ -268,7 +273,7 @@ func (r *FriendshipRepository) GetFriends(ctx context.Context, userID uuid.UUID)
 		}
 		err := rows.Scan(
 			&f.ID, &f.UserID, &f.FriendID, &f.CreatedAt,
-			&f.Friend.ID, &f.Friend.GoogleID, &f.Friend.Email,
+			&f.Friend.ID, &f.Friend.FriendNumber, &f.Friend.GoogleID, &f.Friend.Email,
 			&f.Friend.DisplayName, &f.Friend.AvatarURL,
 			&f.Friend.CreatedAt, &f.Friend.UpdatedAt,
 		)

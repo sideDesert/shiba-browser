@@ -1,10 +1,16 @@
 package livekit
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/livekit/protocol/auth"
+	lk "github.com/livekit/protocol/livekit"
+	"github.com/twitchtv/twirp"
 )
 
 func TestNewClient(t *testing.T) {
@@ -43,7 +49,6 @@ func TestClient_GetURL(t *testing.T) {
 func TestClient_GenerateParticipantToken(t *testing.T) {
 	client := NewClient("wss://livekit.example.com", "api-key", "api-secret-with-at-least-32-chars")
 
-	// Test with canPublishData = true (master user)
 	token, err := client.GenerateParticipantToken("test-room", "user-123", "Test User", true)
 	if err != nil {
 		t.Fatalf("failed to generate token: %v", err)
@@ -53,13 +58,11 @@ func TestClient_GenerateParticipantToken(t *testing.T) {
 		t.Error("expected non-empty token")
 	}
 
-	// Verify the token is a valid JWT (has 3 parts)
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
 		t.Errorf("expected JWT with 3 parts, got %d", len(parts))
 	}
 
-	// Verify the token can be parsed
 	verifier, err := auth.ParseAPIToken(token)
 	if err != nil {
 		t.Fatalf("failed to parse token: %v", err)
@@ -106,7 +109,6 @@ func TestClient_GenerateParticipantToken(t *testing.T) {
 func TestClient_GenerateParticipantToken_NonMaster(t *testing.T) {
 	client := NewClient("wss://livekit.example.com", "api-key", "api-secret-with-at-least-32-chars")
 
-	// Test with canPublishData = false (non-master user)
 	token, err := client.GenerateParticipantToken("test-room", "user-456", "Regular User", false)
 	if err != nil {
 		t.Fatalf("failed to generate token: %v", err)
@@ -139,7 +141,6 @@ func TestClient_GenerateBrowserPublishToken(t *testing.T) {
 		t.Error("expected non-empty token")
 	}
 
-	// Verify the token
 	verifier, err := auth.ParseAPIToken(token)
 	if err != nil {
 		t.Fatalf("failed to parse token: %v", err)
@@ -170,17 +171,14 @@ func TestClient_GenerateBrowserPublishToken(t *testing.T) {
 		t.Errorf("expected room 'test-room', got %s", grants.Video.Room)
 	}
 
-	// Browser can publish video/audio
 	if grants.Video.CanPublish == nil || !*grants.Video.CanPublish {
 		t.Error("expected CanPublish to be true for browser")
 	}
 
-	// Browser can subscribe to receive data channel messages
 	if grants.Video.CanSubscribe == nil || !*grants.Video.CanSubscribe {
 		t.Error("expected CanSubscribe to be true for browser (to receive input data)")
 	}
 
-	// Browser cannot publish data back
 	if grants.Video.CanPublishData == nil || *grants.Video.CanPublishData {
 		t.Error("expected CanPublishData to be false for browser")
 	}
@@ -205,11 +203,11 @@ func TestClient_GenerateBrowserInputToken(t *testing.T) {
 		t.Fatalf("unexpected input token identity or missing video grant: %s", grants.Identity)
 	}
 	video := grants.Video
-	if !video.RoomJoin || video.Room != "test-room" || !video.Hidden {
-		t.Error("input receiver should join only the requested room as a hidden participant")
+	if !video.RoomJoin || video.Room != "test-room" || video.Hidden {
+		t.Error("input receiver should be identifiable by clients in the requested room")
 	}
-	if video.CanPublish == nil || *video.CanPublish || video.CanPublishData == nil || *video.CanPublishData {
-		t.Error("input receiver should be unable to publish tracks or data")
+	if video.CanPublish == nil || *video.CanPublish || video.CanPublishData == nil || !*video.CanPublishData {
+		t.Error("input receiver should be able to send clipboard replies, with track publishing disabled")
 	}
 }
 
@@ -235,7 +233,6 @@ func TestClient_TokenGeneration(t *testing.T) {
 		t.Fatalf("failed to generate token: %v", err)
 	}
 
-	// Verify token can be parsed and verified successfully
 	verifier, err := auth.ParseAPIToken(token)
 	if err != nil {
 		t.Fatalf("failed to parse token: %v", err)
@@ -246,7 +243,6 @@ func TestClient_TokenGeneration(t *testing.T) {
 		t.Fatalf("failed to verify token: %v", err)
 	}
 
-	// Verify basic grant properties
 	if grants.Identity != "user-123" {
 		t.Errorf("expected identity 'user-123', got %s", grants.Identity)
 	}
@@ -318,5 +314,32 @@ func TestClient_DifferentUsers(t *testing.T) {
 				t.Errorf("expected name %s, got %s", user.name, grants.Name)
 			}
 		})
+	}
+}
+
+func TestHumanViewers(t *testing.T) {
+	viewer := uuid.New()
+	participants := []*lk.ParticipantInfo{
+		{Identity: viewer.String(), State: lk.ParticipantInfo_ACTIVE},
+		{Identity: viewer.String(), State: lk.ParticipantInfo_ACTIVE},
+		{Identity: uuid.NewString(), State: lk.ParticipantInfo_DISCONNECTED},
+		{Identity: uuid.NewString(), State: lk.ParticipantInfo_JOINING},
+		{Identity: "browser-room", State: lk.ParticipantInfo_ACTIVE},
+		{Identity: "input-browser-room", State: lk.ParticipantInfo_ACTIVE},
+	}
+	if viewers := humanViewers(participants); len(viewers) != 1 || !viewers[viewer] {
+		t.Fatalf("wanted the single connected human, got %v", viewers)
+	}
+}
+
+func TestConnectedViewersExpiredRoom(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		twirp.WriteError(w, twirp.NotFoundError("room does not exist"))
+	}))
+	defer server.Close()
+	client := NewClient(server.URL, "key", "secret")
+	viewers, err := client.ConnectedViewers(context.Background(), "expired")
+	if err != nil || len(viewers) != 0 {
+		t.Fatalf("expired room should be empty, got %v, %v", viewers, err)
 	}
 }

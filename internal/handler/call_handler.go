@@ -32,7 +32,6 @@ func NewCallHandler(
 	}
 }
 
-// GetActiveCall returns the active call for a chatroom
 func (h *CallHandler) GetActiveCall(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.GetUserID(r.Context())
 	if !ok {
@@ -52,7 +51,7 @@ func (h *CallHandler) GetActiveCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	call, err := h.callService.GetActiveCall(r.Context(), chatroomID, uid)
+	call, err := h.callService.GetScreening(r.Context(), chatroomID, uid)
 	if err != nil {
 		switch {
 		case errors.Is(err, repository.ErrCallNotFound):
@@ -71,7 +70,6 @@ func (h *CallHandler) GetActiveCall(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// StartCall starts a new call in a chatroom
 func (h *CallHandler) StartCall(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.GetUserID(r.Context())
 	if !ok {
@@ -106,7 +104,6 @@ func (h *CallHandler) StartCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Publish call started event
 	h.publisher.PublishCallStarted(chatroomID, resp.Call)
 
 	JSON(w, http.StatusCreated, map[string]interface{}{
@@ -116,7 +113,6 @@ func (h *CallHandler) StartCall(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// JoinCall joins an existing call
 func (h *CallHandler) JoinCall(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.GetUserID(r.Context())
 	if !ok {
@@ -151,7 +147,6 @@ func (h *CallHandler) JoinCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Publish participant joined event
 	h.publisher.PublishParticipantJoined(chatroomID, resp.Call.ID, uid)
 
 	JSON(w, http.StatusOK, map[string]interface{}{
@@ -161,7 +156,6 @@ func (h *CallHandler) JoinCall(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// LeaveCall leaves the current call
 func (h *CallHandler) LeaveCall(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.GetUserID(r.Context())
 	if !ok {
@@ -208,13 +202,11 @@ func (h *CallHandler) LeaveCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Publish participant left event
 	h.publisher.PublishParticipantLeft(chatroomID, callID, uid)
 
 	JSON(w, http.StatusOK, map[string]string{"message": "left call"})
 }
 
-// EndCall ends the current call
 func (h *CallHandler) EndCall(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.GetUserID(r.Context())
 	if !ok {
@@ -261,13 +253,11 @@ func (h *CallHandler) EndCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Publish call ended event
 	h.publisher.PublishCallEnded(chatroomID, callID)
 
 	JSON(w, http.StatusOK, map[string]string{"message": "call ended"})
 }
 
-// MuteParticipant mutes/unmutes a participant
 func (h *CallHandler) MuteParticipant(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.GetUserID(r.Context())
 	if !ok {
@@ -301,7 +291,6 @@ func (h *CallHandler) MuteParticipant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get call for chatroom ID
 	call, err := h.callService.GetCallByID(r.Context(), callID, uid)
 	if err != nil {
 		switch {
@@ -330,7 +319,6 @@ func (h *CallHandler) MuteParticipant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Publish participant muted event
 	h.publisher.PublishParticipantMuted(call.ChatroomID, callID, targetUID, input.Muted)
 
 	action := "muted"
@@ -340,7 +328,6 @@ func (h *CallHandler) MuteParticipant(w http.ResponseWriter, r *http.Request) {
 	JSON(w, http.StatusOK, map[string]string{"message": "participant " + action})
 }
 
-// KickFromCall removes a participant from the call
 func (h *CallHandler) KickFromCall(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.GetUserID(r.Context())
 	if !ok {
@@ -366,7 +353,6 @@ func (h *CallHandler) KickFromCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get call for chatroom ID
 	call, err := h.callService.GetCallByID(r.Context(), callID, uid)
 	if err != nil {
 		switch {
@@ -393,15 +379,11 @@ func (h *CallHandler) KickFromCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Publish participant left event (kicked)
 	h.publisher.PublishParticipantLeft(call.ChatroomID, callID, targetUID)
 
 	JSON(w, http.StatusOK, map[string]string{"message": "participant kicked"})
 }
 
-// Browser Container Endpoints
-
-// StartBrowser starts the browser container (master only)
 func (h *CallHandler) StartBrowser(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.GetUserID(r.Context())
 	if !ok {
@@ -447,7 +429,6 @@ func (h *CallHandler) StartBrowser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Publish browser started event
 	h.publisher.PublishBrowserStarted(call.ChatroomID, callID, container)
 
 	JSON(w, http.StatusCreated, map[string]interface{}{
@@ -455,7 +436,6 @@ func (h *CallHandler) StartBrowser(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// StopBrowser stops the browser container (master only)
 func (h *CallHandler) StopBrowser(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.GetUserID(r.Context())
 	if !ok {
@@ -475,7 +455,6 @@ func (h *CallHandler) StopBrowser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get call for chatroom ID
 	call, err := h.callService.GetCallByID(r.Context(), callID, uid)
 	if err != nil {
 		switch {
@@ -498,13 +477,11 @@ func (h *CallHandler) StopBrowser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Publish browser stopped event
 	h.publisher.PublishBrowserStopped(call.ChatroomID, callID)
 
 	JSON(w, http.StatusOK, map[string]string{"message": "browser stopped"})
 }
 
-// GetBrowserStatus returns the current browser status
 func (h *CallHandler) GetBrowserStatus(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.GetUserID(r.Context())
 	if !ok {

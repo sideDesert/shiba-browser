@@ -26,12 +26,18 @@ func NewCallRepository(pool *pgxpool.Pool) *CallRepository {
 	return &CallRepository{pool: pool}
 }
 
-// Call CRUD
-
 func (r *CallRepository) Create(ctx context.Context, call *models.Call) error {
-	// Check no active call exists for this chatroom
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	// Serialize starts in one chatroom so concurrent hosts receive the same call.
+	if _, err = tx.Exec(ctx, "SELECT id FROM chatrooms WHERE id=$1 FOR UPDATE", call.ChatroomID); err != nil {
+		return err
+	}
 	var exists bool
-	err := r.pool.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		SELECT EXISTS(SELECT 1 FROM calls WHERE chatroom_id = $1 AND is_active = true)
 	`, call.ChatroomID).Scan(&exists)
 	if err != nil {
@@ -41,14 +47,17 @@ func (r *CallRepository) Create(ctx context.Context, call *models.Call) error {
 		return ErrCallAlreadyActive
 	}
 
-	err = r.pool.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		INSERT INTO calls (chatroom_id, livekit_room, started_by)
 		VALUES ($1, $2, $3)
 		RETURNING id, started_at, ended_at, is_active
 	`, call.ChatroomID, call.LiveKitRoom, call.StartedBy).Scan(
 		&call.ID, &call.StartedAt, &call.EndedAt, &call.IsActive,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (r *CallRepository) GetByID(ctx context.Context, id uuid.UUID) (*models.Call, error) {
@@ -139,7 +148,6 @@ func (r *CallRepository) EndCall(ctx context.Context, callID uuid.UUID) error {
 	}
 	defer tx.Rollback(ctx)
 
-	// Mark all active participants as left
 	_, err = tx.Exec(ctx, `
 		UPDATE call_participants
 		SET left_at = NOW()
@@ -149,7 +157,6 @@ func (r *CallRepository) EndCall(ctx context.Context, callID uuid.UUID) error {
 		return err
 	}
 
-	// End the call
 	result, err := tx.Exec(ctx, `
 		UPDATE calls
 		SET is_active = false, ended_at = NOW()
@@ -165,36 +172,25 @@ func (r *CallRepository) EndCall(ctx context.Context, callID uuid.UUID) error {
 	return tx.Commit(ctx)
 }
 
-// Participant methods
-
 func (r *CallRepository) AddParticipant(ctx context.Context, callID, userID uuid.UUID) (*models.CallParticipant, error) {
-	// Check if already in call
-	var exists bool
-	err := r.pool.QueryRow(ctx, `
-		SELECT EXISTS(
-			SELECT 1 FROM call_participants
-			WHERE call_id = $1 AND user_id = $2 AND left_at IS NULL
-		)
-	`, callID, userID).Scan(&exists)
-	if err != nil {
-		return nil, err
-	}
-	if exists {
-		return nil, ErrAlreadyInCall
-	}
-
 	participant := &models.CallParticipant{
 		CallID: callID,
 		UserID: userID,
 	}
 
-	err = r.pool.QueryRow(ctx, `
+	err := r.pool.QueryRow(ctx, `
 		INSERT INTO call_participants (call_id, user_id)
 		VALUES ($1, $2)
+		ON CONFLICT (call_id, user_id) DO UPDATE
+		SET left_at = NULL, joined_at = NOW(), is_muted = FALSE
+		WHERE call_participants.left_at IS NOT NULL
 		RETURNING id, joined_at, left_at, is_muted
 	`, callID, userID).Scan(
 		&participant.ID, &participant.JoinedAt, &participant.LeftAt, &participant.IsMuted,
 	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrAlreadyInCall
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -310,7 +306,7 @@ func (r *CallRepository) EndActiveCallForChatroom(ctx context.Context, chatroomI
 	call, err := r.GetActiveByChatroomID(ctx, chatroomID)
 	if err != nil {
 		if errors.Is(err, ErrCallNotFound) {
-			return nil // No active call, nothing to do
+			return nil
 		}
 		return err
 	}
