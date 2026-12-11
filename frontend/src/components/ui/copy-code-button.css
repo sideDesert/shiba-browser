@@ -1,5 +1,9 @@
 .shiba-copy-code { min-inline-size: 8.5em; }
-.shiba-copy-code[data-copied] svg { color: light-dark(var(--color-emerald-700), var(--color-emerald-300)); }
+:is(.shiba-copy-code, .shiba-copy-user-id)[data-copied] svg { color: light-dark(var(--color-emerald-700), var(--color-emerald-300)); }
+
+@media (pointer: coarse) {
+  .shiba-copy-user-id { min-inline-size: 44px; min-block-size: 44px; }
+}
 
 @media (max-width: 350px) {
   .shiba-button.shiba-copy-invite {

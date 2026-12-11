@@ -16,7 +16,8 @@ export function FriendsHeading({ userId }: { userId?: number }) {
   return <div className="friends-heading mb-4 flex flex-wrap items-center gap-2">
     <h2>Friends</h2>
     {!!userId && <div className="ms-auto flex flex-wrap items-center justify-end gap-2 text-xs">
-      <span>User ID</span>
+      <span className="text-(--muted)">Your ID</span>
+      <span className="font-semibold tabular-nums select-text">#{userId}</span>
       <CopyCodeButton variant="friend-id" value={'#' + userId} />
     </div>}
   </div>
