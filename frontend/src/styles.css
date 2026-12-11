@@ -20,7 +20,8 @@
   color-scheme: light dark;
   --workbench: light-dark(#fffaf9, #272128);
   --rim: light-dark(#d6cad9, #564856);
-  --text: light-dark(#302438, #fff1e6);
+  --palette-deep-plum: #302438;
+  --text: light-dark(var(--palette-deep-plum), #fff1e6);
   --muted: light-dark(#62566b, #d4c2cf);
   --room-radius: 6px;
   --field-focus: light-dark(#406db0, #e76a3c);
@@ -33,6 +34,8 @@
   --secondary: light-dark(#c6cfff, #c0809b);
   --accent: light-dark(#8eb7ff, #e76a3c);
   --ink: light-dark(#382c49, #ffd8b4);
+  --invite-qr-default-foreground: color-mix(in srgb, var(--palette-deep-plum) 72%, var(--accent));
+  --invite-qr-default-background: light-dark(var(--secondary), var(--ink));
 }
 
 @utility rounded-control-group {
