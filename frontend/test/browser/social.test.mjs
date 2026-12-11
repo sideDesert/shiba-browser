@@ -74,6 +74,11 @@ async function respond(request, response) {
     return json(fixture.room)
   }
   if (path === roomPath + '/members') return json({ members: fixture.members })
+  if (path === roomPath + '/members/' + match.id && method === 'PATCH' && body.role === 'admin') {
+    if (fixture.room.my_role !== 'master') return json({}, 403)
+    fixture.members.find(member => member.user.id === match.id).role = body.role
+    return json({ message: 'role updated' })
+  }
   if (path === roomPath + '/members/' + match.id && method === 'DELETE') {
     fixture.members = fixture.members.filter(member => member.user.id !== match.id)
     return json({})
@@ -171,6 +176,10 @@ for (const width of [1320, 390]) {
     await gear.click()
     const settings = chat.getByRole('dialog', { name: 'Group settings' })
     await settings.getByText('Owner', { exact: true }).waitFor()
+    const ownerRow = settings.getByRole('listitem').filter({ hasText: 'Rowan' })
+    const memberRow = settings.getByRole('listitem').filter({ hasText: 'Mika' })
+    await ownerRow.getByText('Can host', { exact: true }).waitFor()
+    assert.equal(await memberRow.getByText('Can host', { exact: true }).count(), 0)
     assert.equal(await settings.getByLabel('Group photo').count(), 0)
     const frame = await chat.locator('.chat-inbox').boundingBox()
     const panel = await settings.boundingBox()
@@ -186,6 +195,11 @@ for (const width of [1320, 390]) {
     await settings.getByRole('textbox', { name: 'Group name' }).fill('Friday films')
     await settings.getByRole('button', { name: 'Save', exact: true }).click()
     await settings.getByText('Group name saved.').waitFor()
+    await memberRow.getByRole('button', { name: 'Make admin: Mika' }).click()
+    await memberRow.getByText('Admin', { exact: true }).waitFor()
+    await memberRow.getByText('Can host', { exact: true }).waitFor()
+    assert.equal(fixture.members.find(member => member.user.id === match.id).role, 'admin')
+    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await settings.screenshot({ path: '/tmp/shiba-hosts-' + width + '.png' })
     await settings.getByRole('button', { name: 'Remove Mika' }).click()
     await settings.getByRole('button', { name: 'Confirm removal' }).click()
     await settings.getByText('Member removed.').waitFor()

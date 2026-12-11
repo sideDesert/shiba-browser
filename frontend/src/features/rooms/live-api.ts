@@ -19,6 +19,7 @@ export const liveApi = {
   cinemaPeople: (roomId: string, signal: AbortSignal) => api.get(endpoint('cinema-people', roomId), cinemaPeopleSchema, { signal }),
   roomMembers: (roomId: string, signal: AbortSignal) => api.get(endpoint('members', roomId), z.array(roomMemberSchema), { signal }),
   updateRoom: (roomId: string, changes: { name: string } | { portrait: string }) => api.post(endpoint('update-room', roomId), changes, z.void()),
+  promoteMember: (roomId: string, memberId: string) => api.post(endpoint('promote-member', roomId), { memberId }, z.void()),
   removeMember: (roomId: string, memberId: string) => api.post(endpoint('remove-member', roomId), { memberId }, z.void()),
   addFriends: (roomId: string, friendIds: string[]) => api.post(endpoint('add-friends', roomId), { friendIds }, addFriendsSchema),
   createRoom: (name: string) => api.post(endpoint('create'), { name }, roomSchema),

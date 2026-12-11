@@ -26,7 +26,7 @@ export function GroupSettings({ room, onSaved, background, inviting, onInvite }:
   const [name, setName] = useState(room.name)
   const [members, setMembers] = useState<Members>()
   const [confirm, setConfirm] = useState('')
-  const [pending, setPending] = useState<'save' | 'photo' | 'remove'>()
+  const [pending, setPending] = useState<'save' | 'photo' | 'remove' | 'promote'>()
   const busy = Boolean(pending)
   const [status, setStatus] = useState('')
   const [failed, setFailed] = useState(false)
@@ -85,6 +85,19 @@ export function GroupSettings({ room, onSaved, background, inviting, onInvite }:
     finally { setPending(undefined) }
   }
 
+  async function promote(person: Members[number]) {
+    if (busy || room.role !== 'master' || person.role !== 'member') return
+    setPending('promote')
+    setStatus('')
+    setConfirm('')
+    try {
+      await liveApi.promoteMember(room.id, person.id)
+      setMembers(current => current?.map(member => member.id === person.id ? { ...member, role: 'admin' } : member))
+      setStatus(person.name + ' can now host screenings.')
+    } catch (issue) { setStatus(issue instanceof Error ? issue.message : 'Couldn’t make this member an admin.') }
+    finally { setPending(undefined) }
+  }
+
   const loadStatus = failed ? <Feedback tone="error" onRetry={() => setRevision(n => n + 1)}>Couldn’t load members.</Feedback> :
     !members ? <PersonRowsSkeleton label="Loading members…" /> : undefined
   if (inviting) return <>
@@ -106,6 +119,10 @@ export function GroupSettings({ room, onSaved, background, inviting, onInvite }:
     {loadStatus}
     {members && <ul>{members && members.map(person => <PersonRow key={person.id} person={person}>
       {person.role === 'master' ? <small>Owner</small> : person.role === 'admin' && <small>Admin</small>}
+      {(person.role === 'master' || person.role === 'admin') &&
+        <span className="whitespace-nowrap rounded-sm bg-(--accent) px-1.5 py-0.5 text-[11px] font-medium text-(--button-primary-default-text)">Can host</span>}
+      {room.role === 'master' && person.role === 'member' && confirm !== person.id &&
+        <Button size="compact" aria-label={'Make admin: ' + person.name} disabled={busy} onClick={() => void promote(person)}>Make admin</Button>}
       {editable && (person.role === 'member' || (person.role === 'admin' && room.role === 'master')) &&
         <MemberRemoval person={person} confirming={confirm} setConfirming={setConfirm} busy={busy} removing={pending === 'remove'} onRemove={() => void remove(person.id)} />}
     </PersonRow>)}</ul>}

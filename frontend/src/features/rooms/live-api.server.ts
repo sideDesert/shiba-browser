@@ -169,10 +169,12 @@ async function dispatch(request: Request) {
     if (response.body) await response.body.cancel()
     return new Response(null, { status: 204, headers: cacheHeaders })
   }
-  if (action === 'remove-member' && values) {
+  if ((action === 'remove-member' || action === 'promote-member') && values) {
     const member = z.uuid().safeParse(values.memberId)
     if (!member.success) throw invalid('Choose a valid room member.')
-    const { response } = await authorized(room + '/members/' + member.data, { method: 'DELETE' })
+    const { response } = await authorized(room + '/members/' + member.data, action === 'promote-member'
+      ? { method: 'PATCH', body: JSON.stringify({ role: 'admin' }) }
+      : { method: 'DELETE' })
     if (response.body) await response.body.cancel()
     return new Response(null, { status: 204, headers: cacheHeaders })
   }
