@@ -107,13 +107,13 @@ export function FriendsApp({ contacts: directory, error: loadError, refresh, sec
         <PersonRow key={person.id} person={person} />)}</ul> : <p>No friends yet.</p>)}
     </>}
     {section === "Requests" && directory && <>
-      <h3 className="mb-1 text-xs">Incoming · {incoming.length}</h3>
+      <h3 className="mb-1 text-sm">Incoming <span className="whitespace-nowrap text-xs font-normal text-(--muted)">· {incoming.length}</span></h3>
       {incoming.length ? <ul aria-label="Incoming requests">{incoming.map(({ id, person }) =>
-        <PersonRow key={id} person={person}>{respond(id, person)}</PersonRow>)}</ul> : <p>No incoming requests.</p>}
-      <h3 className="mt-4 mb-1 text-xs">Sent · {outgoing.length}</h3>
+        <PersonRow key={id} person={person}>{respond(id, person)}</PersonRow>)}</ul> : <p className="text-xs text-(--muted)">No incoming requests.</p>}
+      <h3 className="mt-4 mb-1 text-sm">Sent <span className="whitespace-nowrap text-xs font-normal text-(--muted)">· {outgoing.length}</span></h3>
       {outgoing.length ? <ul aria-label="Sent requests">{outgoing.map(({ id, person }) =>
         <PersonRow key={id} person={person}><Button disabled={!!working} aria-label={"Withdraw request to " + personLabel(person)}
-          onClick={() => act("withdraw", id, personLabel(person))}>Withdraw</Button></PersonRow>)}</ul> : <p>No sent requests.</p>}
+          onClick={() => act("withdraw", id, personLabel(person))}>Withdraw</Button></PersonRow>)}</ul> : <p className="text-xs text-(--muted)">No sent requests.</p>}
     </>}
     {loadError && <Feedback tone="error" onRetry={refresh}>{loadError}</Feedback>}
     {!directory && !loadError && <Feedback>Loading friends…</Feedback>}
