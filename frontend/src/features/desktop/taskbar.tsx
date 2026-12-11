@@ -1,28 +1,11 @@
-import { useRef } from 'react'
-import { MonitorIcon } from '@solar-icons/react/linear'
 import { Button } from '../../components/ui/button'
-import { appIds, apps, type AppId } from './apps'
+import { appIds, apps } from './apps'
 import type { DesktopBarProps } from './bars'
 
 export function Taskbar({ windows }: DesktopBarProps) {
-  const visibleBeforeHide = useRef<AppId[]>([])
   const running = windows.windows
-  const toggleLabel = windows.active ? 'Show desktop' : 'Restore windows'
-  if (!running.length) return null
 
-  function toggleDesktop() {
-    if (windows.active) {
-      visibleBeforeHide.current = running.filter(item => !item.minimized).map(item => item.id)
-      visibleBeforeHide.current.forEach(windows.minimize)
-      return
-    }
-    const restore = visibleBeforeHide.current.filter(id => running.some(item => item.id === id))
-    const targets = restore.length ? restore : running.map(item => item.id)
-    targets.forEach(windows.open)
-    visibleBeforeHide.current = []
-  }
-
-  return <footer className="flex h-9 min-w-0 [--button-size:28px] items-center gap-2 border-t border-[var(--rim)] bg-[var(--bar-fill)] px-2 text-[var(--text)]">
+  return <footer className="flex h-9 min-w-0 [--button-size:28px] items-center border-t border-[var(--rim)] bg-[var(--bar-fill)] px-2 text-[var(--text)]">
     <nav aria-label="Running windows" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1 py-0.5">
       {appIds.map(id => {
         const item = running.find(win => win.id === id)
@@ -35,7 +18,6 @@ export function Taskbar({ windows }: DesktopBarProps) {
         return <Button variant="unstyled" key={id} type="button" title={label} aria-label={label}
           aria-current={active || undefined} data-minimized={item.minimized || undefined}
           onClick={() => {
-            visibleBeforeHide.current = []
             if (active) windows.minimize(id)
             else windows.open(id)
           }}
@@ -46,8 +28,5 @@ export function Taskbar({ windows }: DesktopBarProps) {
         </Button>
       })}
     </nav>
-    <Button type="button" onClick={toggleDesktop} aria-label={toggleLabel} title={toggleLabel} variant="ghost">
-      <MonitorIcon size={14} aria-hidden="true" /><span className="max-sm:hidden">{toggleLabel}</span>
-    </Button>
   </footer>
 }

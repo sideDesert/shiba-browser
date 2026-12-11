@@ -534,11 +534,14 @@ test('invite copy confirms success and resets without resizing', async t => {
   assert.equal(await button.evaluate(node => node.offsetWidth), initial)
 })
 
-test('the taskbar restores a minimized window and preserves individually minimized windows across Show desktop', async t => {
+test('the taskbar restores individual windows and stays visible after the last window closes', async t => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
   t.after(() => page.close())
   const rooms = await openWindow(page, 'desktop')
   const tasks = page.getByRole('navigation', { name: 'Running windows' })
+  const taskbar = page.locator('.desk-shell > footer')
+  const openBounds = await taskbar.boundingBox()
+  assert.ok(openBounds)
   const task = name => tasks.getByRole('button', { name, exact: true })
   await page.getByRole('button', { name: 'Open Chat', exact: true }).click()
   await page.getByRole('button', { name: 'Open Rooms', exact: true }).click()
@@ -547,9 +550,9 @@ test('the taskbar restores a minimized window and preserves individually minimiz
   await task('Minimize Rooms').click()
   await rooms.waitFor({ state: 'hidden' })
   assert.equal(await task('Restore Rooms').getAttribute('data-minimized'), 'true')
-  await page.getByRole('button', { name: 'Show desktop' }).click()
-  await chat.waitFor({ state: 'hidden' })
-  await page.getByRole('button', { name: 'Restore windows' }).click()
+  await task('Minimize Chat').click()
+  assert.equal(await page.getByRole('button', { name: 'Restore windows', exact: true }).count(), 0)
+  await task('Restore Chat').click()
   await chat.waitFor()
   assert.equal(await rooms.count(), 0)
   await task('Restore Rooms').press('Enter')
@@ -557,11 +560,11 @@ test('the taskbar restores a minimized window and preserves individually minimiz
   assert.equal(await task('Minimize Rooms').getAttribute('aria-current'), 'true')
   await task('Switch to Chat').click()
   assert.equal(await task('Minimize Chat').getAttribute('aria-current'), 'true')
+  assert.equal(await page.getByRole('button', { name: 'Show desktop', exact: true }).count(), 0)
   await chat.getByRole('button', { name: 'Close Chat' }).click()
   await rooms.getByRole('button', { name: 'Close Rooms' }).click()
   assert.equal(await tasks.getByRole('button').count(), 0)
-  assert.equal(await page.getByRole('button', { name: 'Show desktop' }).count(), 0)
-  assert.equal(await page.getByText('No open windows', { exact: true }).count(), 0)
+  assert.deepEqual(await taskbar.boundingBox(), openBounds)
 })
 
 test('a window can cover the desktop launcher icons', async t => {
