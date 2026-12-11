@@ -1,0 +1,12 @@
+.chat-inbox-toolbar { display: grid; gap: 7px; padding: 9px; border-bottom: 1px solid var(--rim); }
+.chat-inbox-filters { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
+.chat-inbox-entry[data-slot='button'] {
+  display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 53px; height: auto; padding: 7px 9px;
+  border: 0; border-bottom: 1px solid var(--rim); border-radius: 0; background: transparent; color: var(--text);
+  box-shadow: none; text-align: start; font-size: var(--text-sm); font-weight: 500;
+}
+.chat-inbox-entry[aria-pressed='true'] { background: var(--raised); }
+.chat-inbox-entry .conversation-summary { display: grid; min-width: 0; gap: 2px; }
+.chat-inbox-entry .conversation-summary > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-inbox-entry small { color: var(--muted); font-size: var(--text-xs); }
+.conversation-summary { flex: 1; }

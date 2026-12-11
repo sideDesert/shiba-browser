@@ -32,6 +32,10 @@ spec:
       containers:
         - name: frontend
           image: ghcr.io/sidedesert/shiba-frontend:civo-demo-1
+          envFrom:
+            - secretRef:
+                name: shiba-image-storage
+                optional: true
           env:
             - name: SHIBA_API_URL
               value: http://shiba-backend:8080

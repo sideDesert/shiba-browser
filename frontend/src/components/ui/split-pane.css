@@ -1,0 +1,17 @@
+.shiba-splitter[data-slot='resizable-handle'] {
+  display: grid;
+  width: var(--splitter-width, 12px);
+  place-items: center;
+  border: 0;
+  background: transparent;
+}
+
+.shiba-splitter > span {
+  width: 3px;
+  height: 32px;
+  border-radius: var(--splitter-radius, var(--radius-full));
+  background: var(--rim);
+}
+
+.shiba-splitter[data-orientation='vertical'] { width: auto; height: 12px; }
+.shiba-splitter[data-orientation='vertical'] > span { width: 32px; height: 3px; }

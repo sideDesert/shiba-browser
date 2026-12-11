@@ -37,16 +37,13 @@
 }
 
 .screening-empty {
-  display: grid;
-  justify-items: center;
   gap: 8px;
   padding: 12px;
-  text-align: center;
 }
 
 .screening-actions,
-.screening-person-actions,
-.screening-name {
+:where(.screening-person) > .participant-actions,
+:where(.screening-person) > .participant-name {
   background: rgb(24 20 27 / .94);
   color: var(--color-stone-100);
 }
@@ -63,11 +60,6 @@
 }
 
 .screening-actions {
-  position: absolute;
-  inset-block-end: 8px;
-  inset-inline-end: 8px;
-  display: flex;
-  align-items: center;
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 4px;
@@ -76,7 +68,7 @@
   border-radius: var(--room-radius);
 }
 
-.screening-actions, .screening-person:not([data-collapsed]) .screening-person-actions {
+.screening-actions, .screening-person:not([data-minimized]) .participant-actions {
   --button-color: var(--color-stone-100);
   --button-danger-color: var(--color-red-200);
 }
@@ -84,16 +76,22 @@
 .screening-chat {
   position: absolute;
   z-index: 1;
-  inset-inline-end: 0;
-  inset-block-end: calc(100% + 8px);
+  inset-inline-end: 8px;
+  inset-block-end: 58px;
   width: min(320px, 90cqw);
   min-width: min(230px, 58cqw);
   height: min(310px, 56dvh);
-  max-height: calc(100cqh - 60px);
+  max-height: calc(100% - 66px);
   overflow: hidden;
   border: 1px solid var(--rim);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
+}
+
+.stream-pane:has(.screening-chat:not([hidden])) { anchor-scope: --room-chat-toggle; }
+.screening-actions button[aria-controls] { anchor-name: --room-chat-toggle; }
+@supports (position-anchor: --room-chat-toggle) {
+  .screening-chat { position-anchor: --room-chat-toggle; right: anchor(right); bottom: calc(anchor(top) + 8px); }
 }
 
 .screening-error {
@@ -105,21 +103,6 @@
   background: var(--workbench);
   color: var(--text);
   overflow-wrap: anywhere;
-}
-
-.screening-divider[data-slot='resizable-handle'] {
-  display: grid;
-  width: 12px;
-  place-items: center;
-  border: 0;
-  background: transparent;
-}
-
-.screening-divider > span {
-  width: 3px;
-  height: 32px;
-  border-radius: var(--radius-full);
-  background: var(--rim);
 }
 
 .screening-roster[data-slot='resizable-panel'] {
@@ -135,23 +118,17 @@
 .screening-people { display: grid; gap: 6px; }
 
 .screening-person {
-  position: relative;
-  display: grid;
-  place-items: center;
   width: 100%;
   min-height: 74px;
-  overflow: hidden;
   aspect-ratio: 1.78 / var(--screening-tile-height, 1);
   border-radius: var(--room-radius);
   background: var(--raised);
 }
 
 .screening-person[data-featured] { aspect-ratio: 1.15; }
-.screening-person > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.screening-initials { color: var(--muted); font-size: var(--text-lg); }
+.screening-person .participant-initials { width: auto; height: auto; border-radius: 0; color: var(--muted); background: transparent; font-size: var(--text-lg); }
 
-.screening-name {
-  position: absolute;
+:where(.screening-person) > .participant-name {
   inset-block-end: 5px;
   inset-inline-start: 5px;
   max-width: calc(100% - 10px);
@@ -163,22 +140,19 @@
   white-space: nowrap;
 }
 
-.screening-person-actions {
-  position: absolute;
+:where(.screening-person) > .participant-actions {
   inset-block-start: 4px;
   inset-inline-end: 4px;
-  display: flex;
   align-items: center;
-  gap: 1px;
   padding: 2px;
   border-radius: var(--room-radius);
 }
 
 @media (hover: hover) {
-  .screening-person:not([data-collapsed], :hover, :focus-within) .screening-person-actions { opacity: 0; }
+  .screening-person:not([data-minimized], :hover, :focus-within) .participant-actions { opacity: 0; }
 }
 
-.screening-person[data-collapsed] {
+.screening-person[data-minimized] {
   display: flex;
   justify-content: space-between;
   min-height: 30px;
@@ -186,16 +160,14 @@
   aspect-ratio: auto;
 }
 
-.screening-person[data-collapsed] :is(.screening-person-actions, .screening-name) {
+.screening-person[data-minimized] :is(.participant-actions, .participant-name) {
   position: static;
   background: transparent;
   color: var(--text);
 }
 
-.screening-person[data-collapsed] .screening-person-actions { flex: none; }
+.screening-person[data-minimized] .participant-actions { flex: none; }
 
-.screening-divider[data-orientation='vertical'] { width: auto; height: 12px; }
-.screening-divider[data-orientation='vertical'] > span { width: 32px; height: 3px; }
 .screening-layout[data-orientation='vertical'] {
   .screening-person { min-height: 54px; max-height: 170px; }
   .screening-chat { width: min(288px, 90cqw); height: min(240px, 42dvh); }

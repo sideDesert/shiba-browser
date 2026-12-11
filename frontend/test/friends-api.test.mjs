@@ -4,7 +4,7 @@ import server from '../dist/server/server.js'
 
 const origin = 'https://shiba.test'
 const id = '26c9889a-31f4-43bc-b6ec-34f4ad452b0d'
-const account = { id, display_name: 'Mina', email: 'private@example.test', google_id: 'private-id' }
+const account = { id, display_name: 'Mina', friend_number: 100021, email: 'private@example.test', google_id: 'private-id' }
 
 function browser({ search = '', action, cookie = 'shiba_access=test', site = origin } = {}) {
   const headers = new Headers({ Cookie: cookie })
@@ -20,17 +20,18 @@ test('friends list and search expose only display fields and exclude the signed-
     const path = new URL(url)
     if (path.pathname === '/api/friends') return Response.json({ friends: [{ friend: account }] })
     if (path.pathname === '/api/friends/requests') return Response.json({ received: [{ id, from_user: account }], sent: [] })
-    const me = { ...account, id: '35d29b80-6a44-4753-ad18-c64002dd910f' }
+    const me = { ...account, friend_number: 100022, id: '35d29b80-6a44-4753-ad18-c64002dd910f' }
     if (path.pathname === '/api/users/me') return Response.json(me)
     assert.equal(path.pathname, '/api/users/search')
-    assert.equal(path.searchParams.get('q'), 'mina')
+    assert.ok(['mina', '#100021'].includes(path.searchParams.get('q')))
     return Response.json({ users: [me, account] })
   })
-  const person = { id, name: 'Mina' }
+  const person = { id, name: 'Mina', friendNumber: 100021 }
   const contacts = await browser()
   assert.equal(contacts.headers.get('cache-control'), 'private, no-store')
-  assert.deepEqual(await contacts.json(), { friends: [person], received: [{ id, person }], sent: [] })
+  assert.deepEqual(await contacts.json(), { myFriendNumber: 100022, friends: [person], received: [{ id, person }], sent: [] })
   assert.deepEqual(await (await browser({ search: '?q=mina' })).json(), [person])
+  assert.deepEqual(await (await browser({ search: '?q=%23100021' })).json(), [person])
 })
 
 test('friends requires sign-in and restricts requests and acceptance to same-origin mutations', async t => {

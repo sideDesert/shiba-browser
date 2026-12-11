@@ -1,3 +1,4 @@
+import { configureImageStore } from '../image-store-fixture.mjs'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
@@ -15,7 +16,9 @@ async function checkToolbarHeights(toolbar) {
   const mismatches = await toolbar.locator('.shiba-search, .shiba-segments[data-slot], .shiba-button')
     .evaluateAll(controls => controls.filter(control => control.getClientRects().length > 0).flatMap(control => {
       const height = parseFloat(getComputedStyle(control).height)
-      const expected = parseFloat(getComputedStyle(control).getPropertyValue('--toolbar-control-height'))
+      const expected = control.closest('.shiba-search') && control.tagName === 'BUTTON'
+        ? control.getBoundingClientRect().width
+        : parseFloat(getComputedStyle(control).getPropertyValue('--toolbar-control-height'))
       return height === expected ? [] : [{ control: control.textContent || control.className, height, expected }]
     }))
   assert.deepEqual(mismatches, [])
@@ -112,7 +115,7 @@ test('nested control corners follow the border and padding of their surface', as
   }
 
   await page.goto(devOrigin + '/playground?component=desktop')
-  await page.waitForFunction(() => document.querySelector('.desk-topbar time').textContent)
+  await page.locator('.desk-topbar time:not(:empty)').waitFor()
   await page.getByRole('button', { name: 'Open Settings', exact: true }).press('Enter')
   const theme = page.getByRole('region', { name: 'Settings window' }).getByRole('radio', { name: 'dark' })
   await theme.waitFor()
@@ -184,6 +187,24 @@ for (const [width, component] of [[1250, 'desktop'], [390, 'desktop'], [390, 'wi
   })
 }
 
+test('touch drags the entire title bar and resizes from the visible corner', async t => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  t.after(() => page.close())
+  const frame = await openWindow(page, 'desktop')
+  const session = await page.context().newCDPSession(page)
+  async function drag(x, y, dx, dy) {
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx, y: y + dy }] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+  const before = await frame.boundingBox()
+  await drag(before.x + before.width / 2, before.y + 3, 16, 24)
+  const moved = await frame.boundingBox()
+  checkBox(moved, { ...before, x: before.x + 16, y: before.y + 24 })
+  await drag(moved.x + moved.width - 8, moved.y + moved.height - 8, -30, -36)
+  checkBox(await frame.boundingBox(), { ...moved, width: moved.width - 30, height: moved.height - 36 })
+})
+
 for (const width of [1250, 390]) {
   test('a maximized window covers the desktop and restores access to shortcuts at ' + width + 'px', async t => {
     const page = await browser.newPage({ viewport: { width, height: 840 } })
@@ -197,8 +218,8 @@ for (const width of [1250, 390]) {
     assert.ok(await rooms.evaluate((el, { x, y, width, height }) =>
       el.contains(document.elementFromPoint(x + width / 2, y + height / 2)), icon))
     await rooms.locator('.window-move').dblclick()
-    assert.equal(await shortcuts.getByRole('button').count(), 4)
-    for (const app of ['Chat', 'Cinema', 'Settings', 'Rooms']) {
+    assert.equal(await shortcuts.getByRole('button').count(), 5)
+    for (const app of ['Chat', 'Cinema', 'Friends', 'Settings', 'Rooms']) {
       const shortcut = shortcuts.getByRole('button', { name: 'Open ' + app, exact: true })
       await shortcut.click({ trial: true })
       await shortcut.press('Enter')
@@ -214,6 +235,7 @@ for (const width of [1250, 390]) {
 }
 
 test('a live room stays mounted while its Cinema window is minimized and releases the room when it closes', async t => {
+  configureImageStore(t)
   const room = {
     id: 'fb909601-c133-4149-9afb-9b41ac491a34', name: 'Film Club', invite_code: 'test-invite', my_role: 'master',
   }
@@ -304,6 +326,7 @@ test('a live room stays mounted while its Cinema window is minimized and release
   await page.goto(origin)
   const rooms = page.getByRole('region', { name: 'Rooms window' })
   const browserWindow = page.getByRole('region', { name: 'Cinema window' })
+  await page.locator('.desk-topbar time:not(:empty)').waitFor()
   await page.getByRole('button', { name: 'Open Settings', exact: true }).click()
   const settings = page.getByRole('region', { name: 'Settings window' })
   await settings.getByRole('button', { name: 'Account', exact: true }).click()
@@ -313,9 +336,20 @@ test('a live room stays mounted while its Cinema window is minimized and release
   await settings.getByRole('status').getByText('Profile saved.').waitFor()
   assert.equal(profile.display_name, 'Cinema tester')
   assert.equal(profile.avatar_url, 'https://example.test/portrait.png')
+  const picture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jhAAAAABJRU5ErkJggg==', 'base64')
+  const uploadedUrl = 'https://images.example.test/pictures/profile.webp'
+  await page.route('**/api/pictures', async route => {
+    assert.deepEqual(route.request().postDataBuffer(), picture)
+    await route.fulfill({ status: 201, json: { url: uploadedUrl } })
+  })
+  await settings.getByLabel('Upload profile picture').setInputFiles({ name: 'portrait.png', mimeType: 'image/png', buffer: picture })
+  await settings.getByRole('button', { name: 'Save changes' }).click()
+  await settings.getByRole('status').getByText('Profile saved.').waitFor()
+  assert.equal(profile.avatar_url, uploadedUrl)
   await settings.getByRole('button', { name: 'Close Settings', exact: true }).click()
   const searchRooms = rooms.getByRole('searchbox', { name: 'Find a room' })
   await searchRooms.fill('Film')
+  await checkToolbarHeights(rooms.locator('.rooms-app-toolbar'))
   await page.getByRole('button', { name: 'Open Cinema', exact: true }).click()
   await browserWindow.getByRole('button', { name: 'Start screening in Film Club' }).click()
   await browserWindow.locator('.desk-window-title').getByText('Film Club').waitFor()
@@ -395,7 +429,8 @@ test('a live room stays mounted while its Cinema window is minimized and release
   assert.equal(await searchRooms.inputValue(), 'Film')
   await page.getByRole('button', { name: 'Open Chat', exact: true }).click()
 
-  await chat.getByRole('radio', { name: 'Direct' }).click()
+  await chat.getByRole('radio', { name: 'All', exact: true }).press('ArrowRight')
+  assert.equal(await chat.getByRole('radio', { name: 'Direct' }).isChecked(), true)
   await chat.getByRole('button', { name: 'Jordan', exact: true }).click()
   const direct = chat.getByRole('region', { name: 'Jordan conversation' })
   await direct.getByRole('textbox', { name: 'Message' }).fill('Are you joining?')
@@ -425,6 +460,33 @@ test('a live room stays mounted while its Cinema window is minimized and release
   })
 })
 
+test('Chat settings keep keyboard focus inside the window and restore the opener', async t => {
+  const page = await browser.newPage({ viewport: { width: 900, height: 800 } })
+  t.after(() => page.close())
+  await page.goto(devOrigin + '/playground?component=chat')
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('button', { name: 'Film Club', exact: true }).click()
+  const settings = page.getByRole('button', { name: 'Group settings', exact: true })
+  await settings.click()
+  const dialog = page.getByRole('dialog', { name: 'Conversation settings' })
+  await dialog.getByRole('button', { name: 'Chat background' }).click()
+  const appearance = page.getByRole('dialog', { name: 'Chat appearance' })
+  const back = appearance.getByRole('button', { name: 'Back to group settings' })
+  await back.focus()
+  await page.keyboard.press('Shift+Tab')
+  assert.equal(await appearance.getByLabel('Choose photo').evaluate(node => node === document.activeElement), true)
+  await page.keyboard.press('Tab')
+  assert.equal(await back.evaluate(node => node === document.activeElement), true)
+  assert.equal(await appearance.evaluate(node => {
+    const frame = node.closest('.chat-concept').getBoundingClientRect()
+    const panel = node.getBoundingClientRect()
+    return frame.left <= panel.left && frame.right >= panel.right && frame.top <= panel.top && frame.bottom >= panel.bottom
+  }), true)
+  await page.keyboard.press('Escape')
+  await appearance.waitFor({ state: 'hidden' })
+  await page.waitForFunction(() => document.activeElement.getAttribute('aria-label') === 'Group settings')
+})
+
 test('Chat and Rooms open Cinema in another window without losing the source app', async t => {
   const page = await browser.newPage({ viewport: { width: 390, height: 790 } })
   t.after(() => page.close())
@@ -446,7 +508,7 @@ test('Chat and Rooms open Cinema in another window without losing the source app
   await page.goto(devOrigin + '/playground?component=rooms&v=3')
   await page.waitForLoadState('networkidle')
   const rooms = page.getByRole('region', { name: 'Rooms window' })
-  await checkToolbarHeights(rooms.locator('.app-concept-toolbar'))
+  await checkToolbarHeights(rooms.locator('.rooms-app-toolbar'))
   await rooms.getByRole('button', { name: 'Open Animation Club' }).click()
   await page.getByRole('dialog', { name: 'Animation Club' }).getByRole('button', start).click()
   await cinema.locator('.desk-window-title').getByText('Animation Club').waitFor()
@@ -535,6 +597,20 @@ for (const [component, marker] of [
   })
 }
 
+test('Spotlight filters apps and opens the highlighted result from the keyboard', async t => {
+  const page = await browser.newPage()
+  t.after(() => page.close())
+  await page.goto(devOrigin + '/playground?component=desktop-bars&v=3')
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('button', { name: 'Search apps' }).click()
+  const search = page.getByRole('dialog', { name: 'Search apps' })
+  const input = search.getByRole('combobox', { name: 'Find an app' })
+  await input.fill('Settings')
+  await input.press('Enter')
+  await search.waitFor({ state: 'hidden' })
+  await page.getByRole('region', { name: 'Settings window' }).waitFor()
+})
+
 test('desktop bar URLs select one valid variant before hydration and default to Menu Bar', async () => {
   const names = ['Menu Bar', 'Taskbar', 'Spotlight']
   for (const version of [...Array.from({ length: 25 }, (_, index) => index - 10), 1.5, 99, '', 'null', 'true', 'broken']) {
@@ -550,7 +626,8 @@ test('desktop bar URLs select one valid variant before hydration and default to 
     assert.equal(response.status, 200, 'variant ' + version)
     const html = await response.text()
     const picker = html.split('aria-label="Prototype variants"')[1].split('</nav>')[0]
-    assert.ok(picker.includes('aria-current="true">' + name + '</button>'), 'variant ' + version)
+    const selectedButton = picker.split('<button').find(markup => markup.includes('aria-current="true"'))
+    assert.ok(selectedButton && selectedButton.split('</button>')[0].endsWith('>' + name), 'variant ' + version)
     assert.equal(picker.split('aria-current="true"').length, 2)
     assert.ok(html.includes('Rooms window'))
   }

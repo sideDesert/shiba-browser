@@ -1,0 +1,19 @@
+.shiba-info-popover[data-slot='popover-content'] {
+  display: flex;
+  flex-direction: column;
+  width: min(254px, calc(100vw - 20px));
+  max-height: min(330px, var(--available-height, 330px));
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--rim);
+  border-radius: var(--radius-lg);
+  background: var(--workbench);
+  color: var(--text);
+  box-shadow: var(--shadow-xl);
+  transform-origin: var(--transform-origin);
+}
+.shiba-info-popover[data-slot='popover-content'][hidden] { display: none; }
+.shiba-info-popover > header { flex: none; padding: 9px 10px; background: var(--chrome); border-bottom: 1px solid var(--rim); }
+.shiba-info-popover [data-slot='popover-title'] { font-size: var(--text-sm); }

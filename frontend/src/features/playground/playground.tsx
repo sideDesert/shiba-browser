@@ -1,5 +1,6 @@
+import { ThemePicker } from '../../shared/theme/theme-picker'
+import { BrandMark } from '../../components/ui/brand-mark'
 import { useState } from 'react'
-import { SegmentedControl, SegmentedControlItem } from '../../shared/ui/segmented-control'
 import { Link } from '@tanstack/react-router'
 import { ThemeContext, type Theme } from '../../shared/theme/theme'
 import { findPrototype, prototypes } from './catalog'
@@ -16,10 +17,10 @@ export function Playground({ prototypeId }: { prototypeId: string }) {
     <div className="playground
         [background:var(--canvas)_var(--desktop-art)_center_/_cover] [color:var(--text)] grid min-h-[100dvh]
         content-center justify-items-center p-[clamp(12px,_5vw,_64px)]
-        [&_:is([data-slot='input'],_[data-slot='checkbox'],_.ticket-button)]:rounded-[var(--room-radius)]
-        [&_.specimen-controls_:is(input,[data-slot='checkbox'])]:[background:var(--raised)]
-        [&_.specimen-controls_:is(input,[data-slot='checkbox'])]:[color:var(--text)]
-        [&_.specimen-controls_:is(input,[data-slot='checkbox'])]:[border:1px_solid_var(--rim)]
+        [&_:is([data-slot='checkbox'],_.ticket-button)]:rounded-[var(--room-radius)]
+        [&_.specimen-controls_[data-slot='checkbox']]:[background:var(--raised)]
+        [&_.specimen-controls_[data-slot='checkbox']]:[color:var(--text)]
+        [&_.specimen-controls_[data-slot='checkbox']]:[border:1px_solid_var(--rim)]
         [&:is([data-surface='browser-room'],[data-surface='desktop'],[data-surface='room-layouts'],[data-surface='cinema'])]:content-start
         [&:is([data-surface='browser-room'],[data-surface='desktop'],[data-surface='room-layouts'],[data-surface='cinema'])]:p-[clamp(12px,_3vw,_40px)_clamp(10px,_4vw,_72px)_clamp(12px,_3vw,_40px)]
         [&:is([data-surface='browser-room'],[data-surface='desktop'],[data-surface='room-layouts'],[data-surface='cinema'])_.playground-window]:w-[min(100%,_1336px)]
@@ -31,7 +32,7 @@ export function Playground({ prototypeId }: { prototypeId: string }) {
         [background:color-mix(in_srgb,_var(--workbench)_84%,_var(--secondary))]
         [border-bottom:1px_solid_var(--rim)] text-[14px] [@media(max-width:680px)]:p-[8px_10px]">
           <div className="flex items-center gap-2">
-            <img alt="" src="/assets/brand/shiba-mark.webp" width="24" height="24" />
+            <BrandMark size={24} />
             <span className="font-semibold">Shiba</span>
             <span aria-hidden="true" className="opacity-40">/</span>
             <span>Playground</span>
@@ -44,12 +45,7 @@ export function Playground({ prototypeId }: { prototypeId: string }) {
             {prototypes.map(({ id, title }) => <Link key={id} to="/playground" search={{ component: id }}
               aria-current={id === selected.id ? 'page' : undefined}>{title}</Link>)}
           </nav>
-          <SegmentedControl aria-label="Theme" value={theme}
-            onValueChange={value => { if (value === 'system' || value === 'light' || value === 'dark') setTheme(value) }}>
-            <SegmentedControlItem value="system">System</SegmentedControlItem>
-            <SegmentedControlItem value="light">Light</SegmentedControlItem>
-            <SegmentedControlItem value="dark">Dark</SegmentedControlItem>
-          </SegmentedControl>
+          <ThemePicker />
         </header>
         {selected.id === 'primary-button' && <h1 className="px-5 py-4 text-xl font-semibold tracking-tight">{selected.title}</h1>}
         <selected.Preview key={selected.id} />

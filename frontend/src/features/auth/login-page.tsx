@@ -1,4 +1,6 @@
-import { TicketButton } from '../../shared/ui/ticket-button'
+import { Feedback } from '../../components/ui/feedback'
+import { BrandMark } from '../../components/ui/brand-mark'
+import { TicketButton } from '../../components/ui/ticket-button'
 import { loginMessage, type LoginSearch } from './login-state'
 
 export function LoginPage({ error, next }: LoginSearch) {
@@ -8,13 +10,13 @@ export function LoginPage({ error, next }: LoginSearch) {
         [border:1px_solid_var(--rim)] rounded-[8px] [box-shadow:0_12px_40px_#2211222b]
         [overflow-wrap:anywhere]">
         <div className="mb-7 flex items-center gap-2.5">
-          <img src="/assets/brand/shiba-mark.webp" alt="" width="34" height="34" />
+          <BrandMark size={34} />
           <span className="text-[23px] font-semibold tracking-tight">shiba</span>
         </div>
         <h1 id="login-title" className="text-2xl font-semibold tracking-tight">Sign in</h1>
         <p className="login-description [margin-block:6px_24px] [color:var(--muted)] text-[0.9375rem] leading-[1.5]">Use your Google account to join Shiba.</p>
-        {error && <p role="alert" className="login-error [margin-block:6px_24px] [color:var(--text)] text-[0.9375rem] leading-[1.5] ps-[12px]
-        [border-inline-start:3px_solid_var(--accent)]">{loginMessage(error)}</p>}
+        {error && <Feedback tone="error" className="login-error [margin-block:6px_24px] [color:var(--text)] text-[0.9375rem] leading-[1.5] ps-[12px]
+        [border-inline-start:3px_solid_var(--accent)]">{loginMessage(error)}</Feedback>}
         <form action="/auth/google" method="get">
           {next && <input type="hidden" name="next" value={next} />}
           <TicketButton>Continue with Google</TicketButton>

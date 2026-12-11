@@ -1,7 +1,9 @@
+import { previewPortrait } from '../portrait'
 import { useState, type ReactNode } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { Button } from '@ui-sdk/react/button'
-import { Window } from '../../../shared/ui/window'
+import { Button } from '../../../components/ui/button'
+import { Avatar as SharedAvatar } from '../../../components/ui/avatar'
+import { Window } from '../../../components/ui/window'
 import type { CinemaRoom } from '../../cinema/cinema-data'
 import { Cinema } from '../cinema/cinema'
 import { sampleRooms } from '../cinema/cinema-data'
@@ -23,9 +25,9 @@ export function AppConcept({ title, variants, children }: {
   const index = v > 0 && v <= variants.length ? v - 1 : 0
   return <>
     {screening && <nav className="app-concept-switcher" aria-label="Prototype windows">
-      <Button className="shiba-button" aria-pressed={foreground === 'app' && display === 'open'}
+      <Button aria-pressed={foreground === 'app' && display === 'open'}
         onClick={() => { setDisplay('open'); setForeground('app') }}>{title}</Button>
-      <Button className="shiba-button" aria-pressed={foreground === 'cinema' && !cinemaMinimized}
+      <Button aria-pressed={foreground === 'cinema' && !cinemaMinimized}
         onClick={() => { setCinemaMinimized(false); setForeground('cinema') }}>Cinema</Button>
     </nav>}
     <div className="app-concept-stage" data-foreground={foreground}>
@@ -38,7 +40,7 @@ export function AppConcept({ title, variants, children }: {
           setForeground('cinema')
         })}
       </Window>
-      {display !== 'open' && <Button className="shiba-button" onClick={() => { setDisplay('open'); setForeground('app') }}>
+      {display !== 'open' && <Button onClick={() => { setDisplay('open'); setForeground('app') }}>
         {display === 'closed' ? 'Open ' : 'Restore '}{title}
       </Button>}
       {screening && <div className="app-concept-cinema" hidden={cinemaMinimized}>
@@ -56,10 +58,7 @@ export function AppConcept({ title, variants, children }: {
   </>
 }
 
-export function Avatar({ name, portrait }: { name: string; portrait?: string }) {
-  const [failed, setFailed] = useState(false)
-  return <span className="app-concept-avatar" aria-hidden="true">
-    {portrait && !failed ? <img src={'/assets/prototypes/room-layouts/' + portrait + '.webp'} alt="" onError={() => setFailed(true)} />
-      : Array.from(name).slice(0, 2).join('').toLocaleUpperCase()}
-  </span>
+export function Avatar({ name, portrait, photo, tone, size }: { size?: 'small'; name: string; portrait?: string; photo?: string; tone?: string }) {
+  const source = photo || (portrait && previewPortrait(portrait))
+  return <SharedAvatar size={size} name={name} src={source} group={Boolean(tone)} colorKey={tone} className="app-concept-avatar" />
 }

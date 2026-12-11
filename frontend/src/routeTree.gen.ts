@@ -14,10 +14,12 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as PlaygroundRouteImport } from './routes/playground'
 import { Route as DesktopIndexRouteImport } from './routes/_desktop.index'
 import { Route as ApiFriendsRouteImport } from './routes/api.friends'
+import { Route as ApiPicturesRouteImport } from './routes/api.pictures'
 import { Route as ApiProfileRouteImport } from './routes/api.profile'
 import { Route as ApiRoomsRouteImport } from './routes/api.rooms'
 import { Route as AuthGoogleRouteImport } from './routes/auth.google'
 import { Route as AuthLogoutRouteImport } from './routes/auth.logout'
+import { Route as JoinCodeRouteImport } from './routes/join.$code'
 import { Route as DesktopRoomsRoomIdRouteImport } from './routes/_desktop.rooms.$roomId'
 import { Route as AuthGoogleCallbackRouteImport } from './routes/auth.google.callback'
 
@@ -45,6 +47,11 @@ const ApiFriendsRoute = ApiFriendsRouteImport.update({
   path: '/api/friends',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPicturesRoute = ApiPicturesRouteImport.update({
+  id: '/api/pictures',
+  path: '/api/pictures',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiProfileRoute = ApiProfileRouteImport.update({
   id: '/api/profile',
   path: '/api/profile',
@@ -65,6 +72,11 @@ const AuthLogoutRoute = AuthLogoutRouteImport.update({
   path: '/auth/logout',
   getParentRoute: () => rootRouteImport,
 } as any)
+const JoinCodeRoute = JoinCodeRouteImport.update({
+  id: '/join/$code',
+  path: '/join/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DesktopRoomsRoomIdRoute = DesktopRoomsRoomIdRouteImport.update({
   id: '/rooms/$roomId',
   path: '/rooms/$roomId',
@@ -81,10 +93,12 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/playground': typeof PlaygroundRoute
   '/api/friends': typeof ApiFriendsRoute
+  '/api/pictures': typeof ApiPicturesRoute
   '/api/profile': typeof ApiProfileRoute
   '/api/rooms': typeof ApiRoomsRoute
   '/auth/google': typeof AuthGoogleRouteWithChildren
   '/auth/logout': typeof AuthLogoutRoute
+  '/join/$code': typeof JoinCodeRoute
   '/rooms/$roomId': typeof DesktopRoomsRoomIdRoute
   '/auth/google/callback': typeof AuthGoogleCallbackRoute
 }
@@ -92,10 +106,12 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/playground': typeof PlaygroundRoute
   '/api/friends': typeof ApiFriendsRoute
+  '/api/pictures': typeof ApiPicturesRoute
   '/api/profile': typeof ApiProfileRoute
   '/api/rooms': typeof ApiRoomsRoute
   '/auth/google': typeof AuthGoogleRouteWithChildren
   '/auth/logout': typeof AuthLogoutRoute
+  '/join/$code': typeof JoinCodeRoute
   '/': typeof DesktopIndexRoute
   '/rooms/$roomId': typeof DesktopRoomsRoomIdRoute
   '/auth/google/callback': typeof AuthGoogleCallbackRoute
@@ -106,10 +122,12 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/playground': typeof PlaygroundRoute
   '/api/friends': typeof ApiFriendsRoute
+  '/api/pictures': typeof ApiPicturesRoute
   '/api/profile': typeof ApiProfileRoute
   '/api/rooms': typeof ApiRoomsRoute
   '/auth/google': typeof AuthGoogleRouteWithChildren
   '/auth/logout': typeof AuthLogoutRoute
+  '/join/$code': typeof JoinCodeRoute
   '/_desktop/': typeof DesktopIndexRoute
   '/_desktop/rooms/$roomId': typeof DesktopRoomsRoomIdRoute
   '/auth/google/callback': typeof AuthGoogleCallbackRoute
@@ -121,10 +139,12 @@ export interface FileRouteTypes {
     | '/login'
     | '/playground'
     | '/api/friends'
+    | '/api/pictures'
     | '/api/profile'
     | '/api/rooms'
     | '/auth/google'
     | '/auth/logout'
+    | '/join/$code'
     | '/rooms/$roomId'
     | '/auth/google/callback'
   fileRoutesByTo: FileRoutesByTo
@@ -132,10 +152,12 @@ export interface FileRouteTypes {
     | '/login'
     | '/playground'
     | '/api/friends'
+    | '/api/pictures'
     | '/api/profile'
     | '/api/rooms'
     | '/auth/google'
     | '/auth/logout'
+    | '/join/$code'
     | '/'
     | '/rooms/$roomId'
     | '/auth/google/callback'
@@ -145,10 +167,12 @@ export interface FileRouteTypes {
     | '/login'
     | '/playground'
     | '/api/friends'
+    | '/api/pictures'
     | '/api/profile'
     | '/api/rooms'
     | '/auth/google'
     | '/auth/logout'
+    | '/join/$code'
     | '/_desktop/'
     | '/_desktop/rooms/$roomId'
     | '/auth/google/callback'
@@ -159,10 +183,12 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   PlaygroundRoute: typeof PlaygroundRoute
   ApiFriendsRoute: typeof ApiFriendsRoute
+  ApiPicturesRoute: typeof ApiPicturesRoute
   ApiProfileRoute: typeof ApiProfileRoute
   ApiRoomsRoute: typeof ApiRoomsRoute
   AuthGoogleRoute: typeof AuthGoogleRouteWithChildren
   AuthLogoutRoute: typeof AuthLogoutRoute
+  JoinCodeRoute: typeof JoinCodeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -202,6 +228,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiFriendsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/pictures': {
+      id: '/api/pictures'
+      path: '/api/pictures'
+      fullPath: '/api/pictures'
+      preLoaderRoute: typeof ApiPicturesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/profile': {
       id: '/api/profile'
       path: '/api/profile'
@@ -228,6 +261,13 @@ declare module '@tanstack/react-router' {
       path: '/auth/logout'
       fullPath: '/auth/logout'
       preLoaderRoute: typeof AuthLogoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/join/$code': {
+      id: '/join/$code'
+      path: '/join/$code'
+      fullPath: '/join/$code'
+      preLoaderRoute: typeof JoinCodeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_desktop/rooms/$roomId': {
@@ -277,10 +317,12 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   PlaygroundRoute: PlaygroundRoute,
   ApiFriendsRoute: ApiFriendsRoute,
+  ApiPicturesRoute: ApiPicturesRoute,
   ApiProfileRoute: ApiProfileRoute,
   ApiRoomsRoute: ApiRoomsRoute,
   AuthGoogleRoute: AuthGoogleRouteWithChildren,
   AuthLogoutRoute: AuthLogoutRoute,
+  JoinCodeRoute: JoinCodeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,4 +1,4 @@
-import { PeopleAction, RoomActivity, ScreeningAction, type CinemaHomeProps } from './cinema-room'
+import { CinemaCardActions, RoomActivity, type CinemaHomeProps } from './cinema-room'
 import type { CinemaRoom } from './cinema-data'
 
 function HighlightCard({ room, prominent, activeRoomId, onScreening, people, loadPeople }: {
@@ -13,10 +13,8 @@ function HighlightCard({ room, prominent, activeRoomId, onScreening, people, loa
         {prominent && room.screening && <p>{room.screening.title}</p>}
         <RoomActivity room={room} activeRoomId={activeRoomId} faces={Boolean(room.screening)} people={people} />
       </div>
-      <div className="cinema-card-actions">
-        <PeopleAction people={people} loadPeople={loadPeople} room={room} activeRoomId={activeRoomId} />
-        <ScreeningAction room={room} activeRoomId={activeRoomId} prominent={prominent} onScreening={onScreening} />
-      </div>
+      <CinemaCardActions room={room} activeRoomId={activeRoomId} people={people} loadPeople={loadPeople}
+            prominent={prominent} onScreening={onScreening} />
     </div>
   </article>
 }

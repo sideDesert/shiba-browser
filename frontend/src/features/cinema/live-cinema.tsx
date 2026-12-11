@@ -1,12 +1,8 @@
-import { SearchField } from '../../shared/ui/search-field'
 import { useEffect, useState } from 'react'
-import { Button } from '@ui-sdk/react/button'
+import { CinemaDirectory } from './cinema-directory'
 import { liveApi, type LiveRoom } from '../rooms/live-api'
-import { cinemaSearchKey, type CinemaRoom, type Wallpaper } from './cinema-data'
-import { Highlights } from './highlights'
-import { Roster } from './roster'
+import { type CinemaRoom, type Wallpaper } from './cinema-data'
 import type { ScreeningAction } from '../rooms/screening-intent'
-import './cinema.css'
 
 const artwork: Wallpaper[] = ['harbor', 'hillside', 'rain-garden']
 
@@ -18,7 +14,8 @@ function directoryRoom(room: LiveRoom): CinemaRoom {
     invite: room.inviteCode,
     members: [],
     memberCount: room.memberCount,
-    canStart: room.role === 'master',
+    presenceUnavailable: room.presenceUnavailable,
+    canStart: room.role !== 'member',
     wallpaper: artwork[artworkIndex],
     screening: room.screeningViewers === undefined ? null : { title: '', viewers: [], viewerCount: room.screeningViewers },
   }
@@ -34,8 +31,6 @@ export function LiveCinema({ visible, refresh: refreshEnabled, onScreening, retu
   const [rooms, setRooms] = useState<LiveRoom[]>()
   const [loadError, setLoadError] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const [query, setQuery] = useState('')
-  const [searchFocused, setSearchFocused] = useState(false)
   useEffect(() => {
     if (!visible || !refreshEnabled) return
     const request = new AbortController()
@@ -55,35 +50,7 @@ export function LiveCinema({ visible, refresh: refreshEnabled, onScreening, retu
     return () => { request.abort(); window.clearInterval(interval) }
   }, [visible, refreshEnabled, attempt])
 
-  const searchTerm = cinemaSearchKey(query)
-  const Home = searchFocused || searchTerm ? Roster : Highlights
-  const visibleRooms = (rooms ?? []).filter(room => cinemaSearchKey(room.name).includes(searchTerm)).map(directoryRoom)
-  return <div className="cinema-app" hidden={!visible} onBlur={event => {
-    if (!event.currentTarget.contains(event.relatedTarget)) setSearchFocused(false)
-  }}>
-    <header className="cinema-toolbar shiba-toolbar">
-      <SearchField className="cinema-search" value={query} aria-label="Search your rooms"
-                      placeholder="Search your rooms" onFocus={() => setSearchFocused(true)} onValueChange={setQuery} />
-      <div className="cinema-toolbar-actions">
-        {returnToScreening && <Button className="shiba-button" onClick={returnToScreening}>Return to screening</Button>}
-      </div>
-    </header>
-    {rooms && loadError && <p className="cinema-refresh-status" role="status">Room activity may be out of date.</p>}
-    <div className="cinema-directory">
-      <div className="cinema-directory-main">
-        {visibleRooms.length > 0
-          ? <Home rooms={visibleRooms} searchTerm={searchTerm} activeRoomId={null} loadPeople={liveApi.cinemaPeople}
-              onScreening={room => onScreening(room.id, room.screening ? 'join' : 'start')} />
-          : <section className="cinema-no-results" aria-label="Cinema rooms">
-            {!rooms && loadError
-              ? <><p role="alert">Couldn’t load your rooms.</p><Button className="shiba-button" onClick={() => setAttempt(attempt + 1)}>Retry</Button></>
-              : !rooms
-                ? <p role="status">Loading your rooms…</p>
-                : searchTerm && rooms.length > 0
-                  ? <><h2>No matching rooms</h2><Button className="shiba-button" onClick={() => setQuery('')}>Clear search</Button></>
-                  : <><h2>No rooms yet</h2><p>Create or join a room to watch together.</p><Button className="shiba-button" onClick={openRooms}>Open Rooms</Button></>}
-          </section>}
-      </div>
-    </div>
-  </div>
+  return <CinemaDirectory hidden={!visible} rooms={rooms && rooms.map(directoryRoom)} loadError={loadError} retry={() => setAttempt(n => n + 1)}
+    activeRoomId={null} loadPeople={liveApi.cinemaPeople} onReturn={returnToScreening} onOpenRooms={openRooms}
+    onScreening={room => onScreening(room.id, room.screening ? 'join' : 'start')} />
 }

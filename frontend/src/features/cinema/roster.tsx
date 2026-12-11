@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Pagination, PaginationItem, PaginationList, PaginationNext, PaginationPrevious } from '@ui-sdk/react/pagination'
+import { PageNavigation } from '../../components/ui/pagination'
 import { formatCount } from './cinema-data'
-import { PeopleAction, RoomActivity, ScreeningAction, type CinemaHomeProps } from './cinema-room'
+import { CinemaCardActions, RoomActivity, type CinemaHomeProps } from './cinema-room'
 
 const roomsPerPage = 24
 
@@ -21,14 +21,7 @@ function RosterPages({ rooms, searchTerm, activeRoomId, onScreening, people, loa
     { title: 'Your rooms', rooms: pageRooms.filter(room => !room.screening) },
   ]
   return <div className="cinema-roster">
-    {pageCount > 1 && <Pagination className="cinema-roster-pagination" aria-label="Cinema roster pages"
-      pageCount={pageCount} page={page} onPageChange={setPage}>
-      <PaginationList>
-        <PaginationItem><PaginationPrevious className="shiba-button"><span>Previous</span></PaginationPrevious></PaginationItem>
-        <PaginationItem aria-live="polite">Page {page} of {pageCount}</PaginationItem>
-        <PaginationItem><PaginationNext className="shiba-button"><span>Next</span></PaginationNext></PaginationItem>
-      </PaginationList>
-    </Pagination>}
+    <PageNavigation label="Cinema roster pages" page={page} pageCount={pageCount} onPageChange={setPage} />
     {groups.filter(group => group.rooms.length > 0).map(group => <section key={group.title} aria-label={group.title}>
       <h2>{group.title}</h2>
       <ul>
@@ -41,10 +34,8 @@ function RosterPages({ rooms, searchTerm, activeRoomId, onScreening, people, loa
               : <p>{formatCount(room.memberCount ?? room.members.length, 'member', 'members')}</p>}
           </div>
           <RoomActivity room={room} activeRoomId={activeRoomId} faces people={people} />
-          <div className="cinema-card-actions">
-            <PeopleAction people={people} loadPeople={loadPeople} room={room} activeRoomId={activeRoomId} />
-            <ScreeningAction room={room} activeRoomId={activeRoomId} onScreening={onScreening} />
-          </div>
+          <CinemaCardActions room={room} activeRoomId={activeRoomId} people={people} loadPeople={loadPeople}
+            onScreening={onScreening} />
         </li>)}
       </ul>
     </section>)}

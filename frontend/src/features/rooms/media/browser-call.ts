@@ -53,6 +53,7 @@ export class BrowserCall {
   private listeners = new Set<() => void>();
   private snapshot: Snapshot = initial;
   private generation = 0;
+  private presenceError = "";
   private room?: Room;
   private joined = false;
   private callId?: string;
@@ -88,14 +89,14 @@ export class BrowserCall {
     const generation = this.generation;
     try {
       const id = await liveApi.activeCall(this.roomId);
-      if (generation === this.generation && this.snapshot.phase === "idle")
-        this.update({ active: Boolean(id) });
+      if (generation === this.generation && this.snapshot.phase === "idle") {
+        this.update({ active: Boolean(id), error: this.snapshot.error === this.presenceError ? "" : this.snapshot.error });
+        this.presenceError = "";
+      }
     } catch (error) {
       if (generation === this.generation && this.snapshot.phase === "idle") {
-        this.update({
-          active: null,
-          error: message(error, "Could not check this call."),
-        });
+        this.presenceError = message(error, "Could not check this call.");
+        this.update({ active: null, error: this.presenceError });
       }
     }
   }

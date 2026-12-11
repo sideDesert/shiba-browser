@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
-import { Window } from '../../shared/ui/window'
+import { Window } from '../../components/ui/window'
 import { apps, appIds, type AppId } from './apps'
 import { DesktopShortcuts, TopBar, type DesktopBarProps } from './bars'
 import type { Windows } from './windows'
@@ -14,13 +14,15 @@ export type WorkspaceBars = {
 
 type Props = WorkspaceBars & {
   windows: Windows
+  openRequests?: () => void
+  requestCount?: number
   preview?: boolean
   cinemaTitle?: string
   cinemaActions?: ReactNode
   renderApp: (id: Exclude<AppId, 'settings'>, open: (id: AppId) => void) => ReactNode
 }
 
-export function Workspace({ windows, renderApp, preview = false, cinemaTitle, cinemaActions, Top = TopBar, Bottom = Taskbar }: Props) {
+export function Workspace({ windows, renderApp, requestCount, openRequests, preview = false, cinemaTitle, cinemaActions, Top = TopBar, Bottom = Taskbar }: Props) {
   const [wallpaper, setWallpaper] = useState<Wallpaper>('hillside')
   useEffect(() => {
     if (preview) return
@@ -48,8 +50,8 @@ export function Workspace({ windows, renderApp, preview = false, cinemaTitle, ci
         [&_.desk-window-content]:overscroll-contain
         [&_button]:cursor-pointer
         [&_button:disabled]:opacity-50 [&_button:disabled]:cursor-default
-        [&_:is(button,a,input):not(.window-grip,.desk-lights_button):focus-visible]:[outline:2px_solid_var(--text)]
-        [&_:is(button,a,input):not(.window-grip,.desk-lights_button):focus-visible]:[outline-offset:2px]
+        [&_:is(button,a,input):not([data-slot],.window-grip,.desk-lights_button):focus-visible]:[outline:2px_solid_var(--text)]
+        [&_:is(button,a,input):not([data-slot],.window-grip,.desk-lights_button):focus-visible]:[outline-offset:2px]
         [&_.desk-window]:pointer-events-auto [&_.desk-window]:absolute [&_.desk-window]:inset-[11%_auto_auto_calc(76px+8%)]
         [&_.desk-window]:w-[min(48%,490px)] [&_.desk-window]:h-[min(81%,388px)]
         [&_.desk-window[data-app='rooms']]:h-[min(85%,590px)]
@@ -80,7 +82,7 @@ export function Workspace({ windows, renderApp, preview = false, cinemaTitle, ci
         [@media(max-width:660px)]:[&_.desk-window[data-zoom='true']]:inset-0
         [@media(max-width:660px)]:[&_.desk-window[data-zoom='true']]:w-auto
         [@media(max-width:660px)]:[&_.desk-window[data-zoom='true']]:h-auto">
-      <Top windows={windows} />
+      <Top windows={windows} requestCount={requestCount} openRequests={openRequests} />
       <div className="relative isolate grid min-h-0 min-w-0 grid-cols-[76px_minmax(0,1fr)] max-[660px]:grid-cols-1 max-[660px]:grid-rows-[auto_minmax(0,1fr)]">
         <DesktopShortcuts windows={windows} />
         <div className="desk-stage pointer-events-none absolute inset-0 overflow-hidden">

@@ -1,6 +1,8 @@
+import { Feedback } from '../../components/ui/feedback'
 import { useState } from 'react'
-import { Button } from '@ui-sdk/react/button'
-import { Input } from '@ui-sdk/react/input'
+import { Button } from '../../components/ui/button'
+import { PersonRow } from '../../components/ui/person-row'
+import { Input } from '../../components/ui/input'
 import { RoomLayout } from './room-layouts/room-layout'
 import { Conversation, PreviewBrowser, PreviewRooms, previewRooms, type PreviewRoom } from './preview-apps'
 import './preview-apps.css'
@@ -15,36 +17,25 @@ function PreviewFriends({ friends, setFriends, openChat }: { friends: string[]; 
   const duplicate = friends.some(friend => friend.toLowerCase() === name.trim().toLowerCase())
   return <div className="desk-app-content p-[14px] [&_h2]:text-[20px] [&_h2]:font-[650] [&_h2]:tracking-[-.045em] [&_h3]:font-[550]
         [&_h3]:m-[12px_0_6px] [&_h3]:text-[13px]">
-    <div className="desk-section-title flex flex-wrap items-center gap-[7px] justify-between"><h2>Friends</h2><Button className="shiba-button" onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : 'Add friend'}</Button></div>
-    {adding && <form className="desk-friend-form [&_input]:inline-flex
-        [&_input]:items-center [&_input]:gap-[6px] [&_input]:min-h-[31px] [&_input]:[border:1px_solid_var(--rim)]
-        [&_input]:[color:var(--text)] [&_input]:[background:var(--raised)] [&_input]:p-[5px_9px]
-        [&_input]:text-[12px] flex flex-wrap gap-1 [padding-top:8px] [&_input]:min-w-0 [&_input]:[flex:1]" onSubmit={event => {
+    <div className="desk-section-title flex flex-wrap items-center gap-[7px] justify-between"><h2>Friends</h2><Button onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : 'Add friend'}</Button></div>
+    {adding && <form className="desk-friend-form flex flex-wrap gap-1 pt-2 [&_input]:flex-1" onSubmit={event => {
       event.preventDefault()
       if (!name.trim() || duplicate) return
       setFriends([...friends, name.trim()]); setName(''); setAdding(false)
     }}>
       <Input aria-label="Friend name" placeholder="Friend name" maxLength={50} value={name} onValueChange={setName} />
-      <Button className="shiba-button" data-variant="primary" type="submit" disabled={!name.trim() || duplicate}>Add</Button>
-      {duplicate && <small role="status">Already in your friends list.</small>}
+      <Button variant="primary" type="submit" disabled={!name.trim() || duplicate}>Add</Button>
+      {duplicate && <Feedback as="small">Already in your friends list.</Feedback>}
     </form>}
-    <ul className="desk-friends [&_small]:text-[11px] [&_small]:[color:var(--muted)] mt-[8px] [&_li]:flex [&_li]:items-center
-        [&_li]:gap-2 [&_li]:p-[6px_0] [&_li]:text-[13px] [&_li]:[border-top:1px_solid_var(--rim)]
-        [&_li]:[overflow-wrap:anywhere] [&_small]:[margin-inline-start:auto] [&_small]:whitespace-nowrap">{friends.map((friend,i) => <li key={friend}>
-      <span className="desk-avatar w-[25px] h-[25px] grid [flex:0_0_auto] place-items-center text-[12px]
-        rounded-[var(--room-radius)] [background:#c7b1ca] [color:#422646] [&[data-tint='1']]:[background:#e5b876]
-        [&[data-tint='1']]:[color:#442e20] [&[data-tint='2']]:[background:#a8c7bf]
-        [&[data-tint='2']]:[color:#293f39]" data-tint={i % 3}>{Array.from(friend)[0]}</span>
-      <span>{friend}</span><Button className="shiba-button preview-message-friend" data-variant="ghost" aria-label={'Message ' + friend}
-        onClick={() => openChat(friend)}>Message</Button>
-    </li>)}</ul>
+    <ul className="desk-friends mt-2">{friends.map(friend => <PersonRow key={friend} person={{ name: friend }} avatarSize="small">
+      <Button variant="ghost" aria-label={'Message ' + friend} onClick={() => openChat(friend)}>Message</Button>
+    </PersonRow>)}</ul>
   </div>
 }
 
 export function DesktopPreview({ Top, Bottom }: WorkspaceBars = {}) {
   const [rooms, setRooms] = useState(previewRooms)
   const [friends, setFriends] = useState(['Maya', 'Jordan', 'Theo'])
-  const [showFriends, setShowFriends] = useState(false)
   const [activeFriend, setActiveFriend] = useState(friends[0])
   const [activeRoomId, setActiveRoomId] = useState(previewRooms[0].id)
   const [screeningRoomId, setScreeningRoomId] = useState<string | null>(null)
@@ -68,16 +59,15 @@ export function DesktopPreview({ Top, Bottom }: WorkspaceBars = {}) {
           if (!room.screening) updateRoom({ ...room, screening: true })
           setScreeningRoomId(room.id)
         }} />
-    if (id === 'chat') return showFriends
-      ? <PreviewFriends friends={friends} setFriends={setFriends} openChat={friend => {
+    if (id === 'friends') return <PreviewFriends friends={friends} setFriends={setFriends} openChat={friend => {
           setActiveFriend(friend)
-          setShowFriends(false)
+          open('chat')
         }} />
-      : <Conversation kind="dm" activeId={activeFriend}
+    if (id === 'chat') return <Conversation kind="dm" activeId={activeFriend}
       entries={friends.map(friend => ({ id: friend, name: friend, seed: friend === 'Maya' ? 'Are you around to watch something later?' : '' }))}
       select={setActiveFriend} messages={messages['friend:' + activeFriend] ?? []}
       send={message => appendMessage('friend:' + activeFriend, message)}
-      footer={<Button className="shiba-button" onClick={() => setShowFriends(true)}>Contacts</Button>} />
+      footer={<Button onClick={() => open('friends')}>Contacts</Button>} />
     return <PreviewRooms rooms={rooms} activeId={activeRoomId} select={setActiveRoomId} updateRoom={updateRoom}
       messages={messages['room:' + activeRoomId] ?? []} send={message => appendMessage('room:' + activeRoomId, message)}
       openBrowser={() => open('browser')} />

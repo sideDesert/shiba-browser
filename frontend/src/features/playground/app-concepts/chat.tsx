@@ -1,12 +1,19 @@
-import { SearchField } from '../../../shared/ui/search-field'
+import { ChatSettingsDialog } from '../../rooms/chat/chat-settings-dialog'
+import { ChatMessage } from '../../../components/ui/chat-message'
+import { ChatWallpaperPicker, useChatWallpaper } from '../../rooms/chat/chat-wallpaper'
+import { MessageComposer, MessageLog } from '../../../components/ui/message-composer'
+import { ScreeningButton } from '../../rooms/screening-button'
+import { ConversationFilters, ConversationRow, type ConversationFilter } from '../../rooms/chat/conversation-controls'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Button } from '@ui-sdk/react/button'
-import { Input } from '@ui-sdk/react/input'
-import { SegmentedControl, SegmentedControlItem } from '../../../shared/ui/segmented-control'
-import { AltArrowLeftIcon, ClapperboardIcon, MapArrowUpIcon } from '@solar-icons/react/linear'
-import { IconTooltipButton } from '../../../shared/ui/icon-tooltip-button'
+import { Button } from '../../../components/ui/button'
+import { AltArrowLeftIcon } from '@solar-icons/react/linear'
+import { IconTooltipButton } from '../../../components/ui/icon-tooltip-button'
 import { cinemaSearchKey, type CinemaRoom } from '../../cinema/cinema-data'
 import { sampleRooms } from '../cinema/cinema-data'
+import { SettingsIcon } from '@solar-icons/react/linear'
+import { Pane } from '../people/views'
+import { usePeople, type Model } from '../people/model'
+import '../people/people.css'
 import { Avatar } from './app-concept'
 
 type Thread = { id: string; name: string; group?: boolean; portrait?: string; people: string; unread: number }
@@ -37,10 +44,18 @@ const seed: Record<string, Message[]> = {
 }
 
 export function ChatConcept({ variant, onScreening }: { variant: 'inbox' | 'queue' | 'compact'; onScreening: (room: CinemaRoom) => void }) {
-  const [active, setActive] = useState(conversations[0])
+  const film = usePeople('Group settings', 'Film Club', ['maya', 'jordan', 'leena', 'theo', 'elliot'])
+  const animation = usePeople('Group settings', 'Animation Club', ['nina', 'maya', 'theo', 'elliot', 'imani'])
+  const afterHours = usePeople('Group settings', 'After Hours', ['jordan', 'leena', 'theo'])
+  const groups: Record<string, Model | undefined> = { 'film-club': film, animation, 'after-hours': afterHours }
+  const [active, setActive] = useState(conversations[1])
+  const group = groups[active.id]
+  const [panel, setPanel] = useState<'group' | 'wallpaper'>()
+  const wallpaper = useChatWallpaper('playground')
+  const trigger = useRef<HTMLButtonElement>(null)
   const [openThread, setOpenThread] = useState(false)
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState('all')
+  const [filter, setFilter] = useState<ConversationFilter>('all')
   const [messages, setMessages] = useState(seed)
   const [read, setRead] = useState<string[]>([])
   const [drafts, setDrafts] = useState<Record<string, string>>({})
@@ -50,12 +65,13 @@ export function ChatConcept({ variant, onScreening }: { variant: 'inbox' | 'queu
   const room = active.group && sampleRooms.find(room => room.id === active.id)
   const threadMessages = messages[active.id] ?? []
   const visible = conversations.filter(thread =>
-    (filter === 'all' || Boolean(thread.group) === (filter === 'groups')) &&
-    cinemaSearchKey(thread.name).includes(cinemaSearchKey(query)))
+    (filter === 'all' || Boolean(thread.group) === (filter === 'group')) &&
+    cinemaSearchKey((groups[thread.id] ?? thread).name).includes(cinemaSearchKey(query)))
 
   useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight }, [threadMessages, openThread])
 
   function select(thread: Thread) {
+    setPanel(undefined)
     setActive(thread)
     setOpenThread(true)
     setRead(current => current.includes(thread.id) ? current : [...current, thread.id])
@@ -71,61 +87,58 @@ export function ChatConcept({ variant, onScreening }: { variant: 'inbox' | 'queu
   }
 
   return <section className="chat-concept" data-variant={variant} data-thread={openThread || undefined} aria-label="Conversations">
-    <aside className="chat-concept-inbox" aria-label="Inbox">
-      <div className="chat-concept-find">
-        <SearchField ref={search} aria-label="Search conversations" placeholder="Search conversations" value={query} onValueChange={setQuery} />
-        <SegmentedControl value={filter} onValueChange={next => setFilter(next ?? 'all')} aria-label="Conversation type">
-          <SegmentedControlItem value="all">All</SegmentedControlItem>
-          <SegmentedControlItem value="direct">Direct</SegmentedControlItem>
-          <SegmentedControlItem value="groups">Groups</SegmentedControlItem>
-        </SegmentedControl>
-      </div>
+    <aside inert={Boolean(panel)} className="chat-concept-inbox" aria-label="Inbox">
+      <ConversationFilters query={query} onSearch={setQuery} filter={filter} onFilter={setFilter} searchRef={search} />
       <div className="chat-concept-list">
         {visible.map(thread => {
+          const model = groups[thread.id]
+          const name = model ? model.name : thread.name
           const latest = messages[thread.id].at(-1)
           const unread = read.includes(thread.id) ? 0 : thread.unread
-          return <Button key={thread.id} className="chat-concept-thread" aria-label={thread.name}
-            aria-pressed={thread.id === active.id} onClick={() => select(thread)}>
-            <Avatar name={thread.name} portrait={thread.portrait} />
-            <span className="chat-concept-summary"><span>{thread.name}</span><small>{latest && latest.text}</small></span>
-            <span className="chat-concept-metadata"><time>{latest && latest.time}</time>
-              {unread > 0 && <span aria-label={unread + ' unread'}>{unread}</span>}</span>
-          </Button>
+          return <ConversationRow key={thread.id} name={name} selected={thread.id === active.id}
+            onSelect={() => select(thread)} description={latest && latest.text}
+            avatar={<Avatar name={name} portrait={thread.portrait} photo={model && model.photo} tone={model && thread.id} />}
+            metadata={<span className="chat-concept-metadata"><time>{latest && latest.time}</time>
+              {unread > 0 && <span aria-label={unread + ' unread'}>{unread}</span>}</span>} />
         })}
         {!visible.length && <p className="app-concept-empty">No matching conversations.</p>}
       </div>
     </aside>
-    <section className="chat-concept-conversation" aria-label={active.name + ' conversation'}>
+    <section inert={Boolean(panel)} className="chat-concept-conversation" aria-label={(group ? group.name : active.name) + ' conversation'} data-panel={panel}>
       <header className="chat-concept-header">
-        <IconTooltipButton className="shiba-button shiba-icon-button chat-concept-back" data-variant="ghost" aria-label="Back to conversations" onClick={() => {
+        <IconTooltipButton iconOnly className="chat-concept-back" variant="ghost" aria-label="Back to conversations" onClick={() => {
           setOpenThread(false)
           requestAnimationFrame(() => { if (search.current) search.current.focus() })
         }}><AltArrowLeftIcon size={17} aria-hidden="true" /></IconTooltipButton>
-        <Avatar name={active.name} portrait={active.portrait} />
-        <div><h2>{active.name}</h2><p>{active.people}</p></div>
-        {room && (room.screening || room.canStart) && <Button onClick={() => onScreening(room)}
-          className="shiba-button chat-concept-screening">
-          <ClapperboardIcon size={15} aria-hidden="true" />{room.screening ? 'Join screening' : 'Start screening'}
-        </Button>}
+        <Avatar name={group ? group.name : active.name} portrait={active.portrait} photo={group && group.photo} tone={group && active.id} />
+        <div><h2>{group ? group.name : active.name}</h2><p>{group ? (group.members.length + 1) + ' members' : active.people}</p></div>
+        {room && (room.screening || room.canStart) && <ScreeningButton live={Boolean(room.screening)} onClick={() => onScreening(room)} size="toolbar" />}
+        <IconTooltipButton ref={trigger} variant="secondary" size="toolbar" iconOnly aria-label={group ? 'Group settings' : 'Chat settings'} aria-expanded={Boolean(panel)} aria-haspopup="dialog"
+          onClick={() => {
+            if (group) group.show('Group settings')
+            setPanel(panel ? undefined : group ? 'group' : 'wallpaper')
+          }}><SettingsIcon size={17}/></IconTooltipButton>
       </header>
-      <div className="chat-concept-log" role="log" ref={log}>
+      <div className="chat-concept-body">
+      <MessageLog className="chat-concept-log" label="Messages" ref={log} style={{'--chat-art': wallpaper.image} as React.CSSProperties}>
         <span className="chat-concept-date">Today</span>
-        {threadMessages.map(message => <article className="chat-concept-message" data-own={message.own || undefined} key={message.id}>
-          {!message.own && <Avatar name={message.author} portrait={message.author.toLowerCase()} />}
-          <div>
-            {active.group && !message.own && <span>{message.author}</span>}
-            <p>{message.text}</p><time>{message.time}</time>
-          </div>
-        </article>)}
+        {threadMessages.map(message => <ChatMessage key={message.id} time={message.time} own={message.own}
+          author={active.group && !message.own ? message.author : undefined}
+          avatar={!message.own && <Avatar name={message.author} portrait={message.author.toLowerCase()} size="small" />}>
+          {message.text}
+        </ChatMessage>)}
+      </MessageLog>
       </div>
       <form className="chat-concept-composer" onSubmit={send}>
-        <div><Input value={draft} onValueChange={value => setDrafts(current => ({ ...current, [active.id]: value }))}
-          placeholder="Write a message…" aria-label="Message" maxLength={500} />
-          <IconTooltipButton className="shiba-button shiba-icon-button" data-variant="primary" type="submit" aria-label="Send message" disabled={!draft.trim()}>
-            <MapArrowUpIcon size={17} aria-hidden="true" />
-          </IconTooltipButton>
-        </div>
+        <MessageComposer value={draft} onValueChange={value => setDrafts(current => ({ ...current, [active.id]: value }))}
+          placeholder="Write a message…" aria-label="Message" maxLength={500} canSend={Boolean(draft.trim())} />
       </form>
     </section>
+    <ChatSettingsDialog title={panel === 'group' ? 'Conversation settings' : 'Chat appearance'} open={Boolean(panel)}
+      onOpenChange={open => { if (!open) setPanel(undefined) }} trigger={trigger}
+      onBack={panel === 'wallpaper' && group ? () => setPanel('group') : undefined}>
+      {panel === 'group' && group && <><Pane m={group} background={{ image: wallpaper.image, open: () => setPanel('wallpaper') }}/>{group.page === 'Invite friends' && <Button onClick={() => group.show('Group settings')}>Back to group settings</Button>}</>}
+      {panel === 'wallpaper' && <ChatWallpaperPicker wallpaper={wallpaper} />}
+    </ChatSettingsDialog>
   </section>
 }

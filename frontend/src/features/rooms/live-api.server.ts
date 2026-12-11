@@ -20,14 +20,16 @@ function json(value: unknown, status = 200) {
 const backendRoom = z.object({
   id: roomSchema.shape.id,
   name: roomSchema.shape.name,
+  icon_url: z.string().nullish(),
   invite_code: roomSchema.shape.inviteCode,
   description: roomSchema.shape.description.nullable(),
   my_role: roomSchema.shape.role.optional(),
   member_count: roomSchema.shape.memberCount,
+  presence_unavailable: roomSchema.shape.presenceUnavailable,
   screening_viewers: roomSchema.shape.screeningViewers,
 })
 const backendPerson = z.object({ id: z.string(), display_name: z.string(), avatar_url: z.string().nullish() })
-const peopleEntries = z.array(z.object({ user: backendPerson }))
+const peopleEntries = z.array(z.object({ user: backendPerson, role: roomSchema.shape.role.optional() }))
 const backendMessage = z.object({
   id: messageSchema.shape.id,
   user_id: messageSchema.shape.userId,
@@ -43,8 +45,10 @@ const issueBody = z.object({ error: z.string().optional(), message: z.string().o
 
 function readRoom(room: z.infer<typeof backendRoom>, role = room.my_role): LiveRoom {
   if (!role) throw unavailable()
+  const portrait = room.icon_url && URL.parse(room.icon_url)
   return { id: room.id, name: room.name, inviteCode: room.invite_code, role, description: room.description ?? undefined,
-    memberCount: room.member_count, screeningViewers: room.screening_viewers }
+    portrait: portrait && portrait.protocol === 'https:' ? portrait.href : undefined,
+    memberCount: room.member_count, presenceUnavailable: room.presence_unavailable, screeningViewers: room.screening_viewers || undefined }
 }
 
 function cinemaPerson({ id, display_name, avatar_url }: z.infer<typeof backendPerson>) {
@@ -154,6 +158,24 @@ async function dispatch(request: Request) {
   if (!id || !isRoomId(id)) throw invalid('Select a valid room.')
   const room = '/api/chatrooms/' + id
 
+  if (action === 'update-room' && values) {
+    const name = values.name === undefined && values.portrait !== undefined ? undefined : textInput(values.name, 100, 'group name')
+    const portrait = values.portrait
+    const url = typeof portrait === 'string' && URL.parse(portrait)
+    if (portrait !== undefined && (typeof portrait !== 'string' || portrait.length > 2048 || !url || url.protocol !== 'https:' || url.username || url.password)) {
+      throw invalid('Choose a valid group picture.')
+    }
+    const { response } = await authorized(room, { method: 'PATCH', body: JSON.stringify({ name, icon_url: portrait }) })
+    if (response.body) await response.body.cancel()
+    return new Response(null, { status: 204, headers: cacheHeaders })
+  }
+  if (action === 'remove-member' && values) {
+    const member = z.uuid().safeParse(values.memberId)
+    if (!member.success) throw invalid('Choose a valid room member.')
+    const { response } = await authorized(room + '/members/' + member.data, { method: 'DELETE' })
+    if (response.body) await response.body.cancel()
+    return new Response(null, { status: 204, headers: cacheHeaders })
+  }
   if (action === 'add-friends' && values) {
     const friends = z.array(z.uuid()).min(1).max(50).safeParse(values.friendIds)
     if (!friends.success) throw invalid('Select between 1 and 50 friends.')
@@ -161,7 +183,7 @@ async function dispatch(request: Request) {
   }
   if (action === 'members' && !values) {
     const { members } = await backend(room + '/members', z.object({ members: peopleEntries }))
-    return json(members.map(entry => cinemaPerson(entry.user)))
+    return json(members.map(entry => ({ ...cinemaPerson(entry.user), role: entry.role })))
   }
   if (action === 'history' && !values) {
     const { messages } = await backend(room + '/messages', history)

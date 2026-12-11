@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Button } from '@ui-sdk/react/button'
-import { Window } from '../../../shared/ui/window'
+import { Button } from '../../../components/ui/button'
+import { Window } from '../../../components/ui/window'
 
 export const title = 'Window'
 export function Preview() {
@@ -12,6 +12,6 @@ export function Preview() {
       onMinimize={() => setState('minimized')} onMaximize={() => setMaximized(value => !value)}>
       <p className="p-4 text-sm">Drag an edge or corner to resize. Focus the corner and use the arrow keys for precise adjustments.</p>
     </Window>}
-    {state !== 'open' && <Button className="shiba-button" onClick={() => setState('open')}>{state === 'closed' ? 'Open Notes' : 'Restore Notes'}</Button>}
+    {state !== 'open' && <Button onClick={() => setState('open')}>{state === 'closed' ? 'Open Notes' : 'Restore Notes'}</Button>}
   </section>
 }

@@ -1,0 +1,20 @@
+.settings-theme-sample {
+  --sample-bg: var(--color-stone-100);
+  --sample-sidebar: var(--color-stone-300);
+  --sample-ink: var(--color-stone-400);
+  display: grid; align-items: center; aspect-ratio: 16 / 10; width: 100%; max-width: 88px;
+  border: 1px solid var(--rim); border-radius: var(--room-radius);
+  background: linear-gradient(to right, var(--sample-sidebar) 31%, var(--sample-bg) 31%);
+}
+.settings-theme-sample[data-theme-sample='dark'] {
+  --sample-bg: var(--color-stone-800);
+  --sample-sidebar: var(--color-stone-700);
+  --sample-ink: var(--color-stone-500);
+}
+.settings-theme-sample[data-theme-sample='system'] {
+  background: linear-gradient(140deg, var(--color-stone-100) 49%, var(--color-stone-800) 51%);
+}
+.settings-theme-sample > span {
+  width: 35%; height: 25%; margin-inline-start: 46%;
+  border-block: 1px solid var(--sample-ink);
+}

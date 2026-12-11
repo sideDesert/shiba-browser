@@ -1,0 +1,18 @@
+.shiba-pagination [data-slot='pagination-list'] {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.shiba-pagination .shiba-button::before { content: none; }
+.shiba-pagination[data-compact] [data-slot='pagination-list'] {
+  flex-wrap: nowrap;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}

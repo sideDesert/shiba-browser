@@ -1,12 +1,12 @@
 import { useId, useRef, type ReactNode } from 'react'
-import { Button } from '@ui-sdk/react/button'
+import { Button } from '../../components/ui/button'
 import { Link } from '@tanstack/react-router'
 import { ArrowLeftIcon, ChatRoundDotsIcon, ClapperboardIcon } from '@solar-icons/react/linear'
 import { ChatPane } from './chat/chat-pane'
 import { useRoomChat, type RoomChat } from './chat/room-chat'
 import type { LiveRoom } from './live-api'
 import { LiveBrowserPane } from './media/browser-pane'
-import { IconTooltipButton } from '../../shared/ui/icon-tooltip-button'
+import { IconTooltipButton } from '../../components/ui/icon-tooltip-button'
 
 type RoomViewProps = { room: LiveRoom | null; open: boolean; setOpen: (open: boolean) => void }
 
@@ -20,8 +20,8 @@ export function RoomView({ room, open, setOpen, chat, browser }: RoomViewProps &
         [&_h1]:font-[650] [&_h1]:tracking-[-.035em]">
         <ClapperboardIcon size={24} aria-hidden="true" /><h1>{room ? room.name : 'Film Club'}</h1>
       </div>
-      <Link to="/" className="shiba-button">{room && <ArrowLeftIcon size={15} aria-hidden="true" />}
-        {room ? 'Change room' : 'Open live rooms'}</Link>
+      <Button render={<Link to="/" />}>{room && <ArrowLeftIcon size={15} aria-hidden="true" />}
+        {room ? 'Change room' : 'Open live rooms'}</Button>
     </header>
     {room && <div className="room-invite flex items-center p-[5px_17px] gap-2 text-[12px] [color:var(--muted)] [&_code]:select-all
         [&_code]:[color:var(--text)]">Invite code <code>{room.inviteCode}</code></div>}
@@ -32,7 +32,7 @@ export function RoomView({ room, open, setOpen, chat, browser }: RoomViewProps &
         [&_.room-chat-slot]:[box-shadow:0_8px_24px_#23142133]">
       <div className="room-screen min-w-0 min-h-0">{browser}</div>
       <div className="theater-controls flex justify-end">
-        <Button className="shiba-button" ref={chatButton} aria-expanded={open} aria-controls={drawerId} onClick={() => setOpen(!open)}>
+        <Button ref={chatButton} aria-expanded={open} aria-controls={drawerId} onClick={() => setOpen(!open)}>
           <ChatRoundDotsIcon size={17} aria-hidden="true" />{open ? 'Hide chat' : 'Show chat'}
         </Button>
       </div>
@@ -59,16 +59,15 @@ export function ScreeningRoom({ room, open, setOpen }: RoomViewProps & { room: L
 
   return <section className="live-screening" aria-label="Screening Room">
     <LiveBrowserPane roomId={room.id} canStartCall={room.role !== 'member'} canStartBrowser={room.role === 'master'}
-      chat={<>
-        <IconTooltipButton ref={chatButton} className="shiba-button shiba-icon-button" data-variant="ghost" aria-label={open ? 'Hide chat' : 'Show chat'}
+      chat={
+        <IconTooltipButton ref={chatButton} variant="ghost" aria-label={open ? 'Hide chat' : 'Show chat'}
           aria-expanded={open} aria-controls={chatId} onClick={() => open ? closeChat() : setOpen(true)}>
           <ChatRoundDotsIcon size={17} aria-hidden="true" />
-        </IconTooltipButton>
-        <div id={chatId} className="screening-chat" hidden={!open} onKeyDown={event => {
+        </IconTooltipButton>}
+      chatPanel={<div id={chatId} className="screening-chat" hidden={!open} onKeyDown={event => {
           if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
           event.stopPropagation()
           closeChat()
-        }}>{open && <ChatPane chat={chat} />}</div>
-      </>} />
+        }}>{open && <ChatPane chat={chat} />}</div>} />
   </section>
 }

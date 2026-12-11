@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { MonitorIcon } from '@solar-icons/react/linear'
-import { Button } from '@ui-sdk/react/button'
+import { Button } from '../../components/ui/button'
 import { appIds, apps, type AppId } from './apps'
 import type { DesktopBarProps } from './bars'
 
@@ -32,7 +32,7 @@ export function Taskbar({ windows }: DesktopBarProps) {
         const { name, icon, filled } = apps[id]
         const Icon = active ? filled : icon
         const label = action + name
-        return <Button key={id} type="button" title={label} aria-label={label}
+        return <Button variant="unstyled" key={id} type="button" title={label} aria-label={label}
           aria-current={active || undefined} data-minimized={item.minimized || undefined}
           onClick={() => {
             visibleBeforeHide.current = []
@@ -46,8 +46,7 @@ export function Taskbar({ windows }: DesktopBarProps) {
         </Button>
       })}
     </nav>
-    <Button type="button" onClick={toggleDesktop} aria-label={toggleLabel} title={toggleLabel}
-      className="shiba-button" data-variant="ghost">
+    <Button type="button" onClick={toggleDesktop} aria-label={toggleLabel} title={toggleLabel} variant="ghost">
       <MonitorIcon size={14} aria-hidden="true" /><span className="max-sm:hidden">{toggleLabel}</span>
     </Button>
   </footer>

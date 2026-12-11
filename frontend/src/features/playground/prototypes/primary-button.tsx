@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
-import { Field, FieldLabel } from '@ui-sdk/react/field'
-import { Input } from '@ui-sdk/react/input'
-import { TicketButton } from '../../../shared/ui/ticket-button'
+import { Checkbox } from '../../../components/ui/checkbox'
+import { Field } from '../../../components/ui/field'
+import { Input } from '../../../components/ui/input'
+import { TicketButton } from '../../../components/ui/ticket-button'
 
 export const title = 'Primary button'
 
@@ -34,16 +34,10 @@ export function Preview() {
         [&_input]:min-w-0 [@media(max-width:580px)]:[border-inline-start:0]
         [@media(max-width:580px)]:[border-top:1px_solid_var(--rim)]">
         <h2 className="mb-4 font-semibold">Controls</h2>
-        <Field className="grid gap-1.5">
-          <FieldLabel>Button label</FieldLabel>
+        <Field label="Button label" className="gap-1.5">
           <Input value={label} onValueChange={setLabel} />
         </Field>
-        <label className="mt-4 inline-flex items-center gap-2">
-          <Checkbox checked={disabled} onCheckedChange={checked => setDisabled(checked === true)}>
-            <CheckboxIndicator />
-          </Checkbox>
-          Disabled
-        </label>
+        <Checkbox className="mt-4" checked={disabled} onCheckedChange={checked => setDisabled(checked === true)}>Disabled</Checkbox>
       </section>
     </div>
   )

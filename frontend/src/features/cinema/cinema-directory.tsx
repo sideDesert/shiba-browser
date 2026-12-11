@@ -1,0 +1,60 @@
+import { Toolbar } from '../../components/ui/toolbar'
+import { useState } from 'react'
+import { AltArrowLeftIcon, CopyIcon, MagnifierIcon } from '@solar-icons/react/linear'
+import { Button } from '../../components/ui/button'
+import { Feedback } from '../../components/ui/feedback'
+import { IconTooltipButton } from '../../components/ui/icon-tooltip-button'
+import { SearchField } from '../../components/ui/search-field'
+import { cinemaSearchKey } from './cinema-data'
+import type { CinemaHomeProps } from './cinema-room'
+import { Highlights } from './highlights'
+import { Roster } from './roster'
+import './cinema.css'
+
+export function CinemaTitleActions({ onBack, onInvite }: { onBack: () => void; onInvite?: () => void }) {
+  return <>
+    <IconTooltipButton aria-label="Back to Cinema" tooltipSide="bottom" onClick={onBack}><AltArrowLeftIcon size={15} /></IconTooltipButton>
+    {onInvite && <IconTooltipButton aria-label="Invite" tooltipSide="bottom" onClick={onInvite}><CopyIcon size={14} /></IconTooltipButton>}
+  </>
+}
+
+type DirectoryProps = Omit<CinemaHomeProps, 'rooms' | 'searchTerm'> & {
+  rooms?: CinemaHomeProps['rooms']
+  hidden?: boolean
+  loadError?: boolean
+  retry?: () => void
+  onOpenRooms?: () => void
+  onReturn?: () => void
+}
+
+export function CinemaDirectory({ rooms, hidden, loadError, retry, onOpenRooms, onReturn, ...actions }: DirectoryProps) {
+  const [query, setQuery] = useState('')
+  const [searchFocused, setSearchFocused] = useState(false)
+  const term = cinemaSearchKey(query)
+  const visible = term && rooms ? rooms.filter(room => cinemaSearchKey(room.name).includes(term)) : rooms
+  const View = searchFocused || term ? Roster : Highlights
+  const empty = rooms && !rooms.length
+  return <div className="cinema-app" hidden={hidden} onBlur={event => {
+    if (!event.currentTarget.contains(event.relatedTarget)) setSearchFocused(false)
+  }}>
+    <Toolbar as="header" className="cinema-toolbar">
+      {empty && !onOpenRooms ? <h1>Cinema</h1> : <SearchField className="cinema-search" value={query}
+        aria-label="Search your rooms" onFocus={() => setSearchFocused(true)} onValueChange={setQuery} />}
+      {onReturn && <div className="cinema-toolbar-actions"><Button onClick={onReturn}>Return to screening</Button></div>}
+    </Toolbar>
+    {rooms && loadError && <Feedback className="cinema-refresh-status">Room activity may be out of date.</Feedback>}
+    {empty ? <section className="cinema-empty" aria-label="Cinema rooms">
+      <div className="cinema-room-art" data-wallpaper="rain-garden" />
+      <h2>No rooms yet</h2><p>Create or join a room to watch together.</p>
+      {onOpenRooms && <Button onClick={onOpenRooms}>Open Rooms</Button>}
+    </section> : <div className="cinema-directory"><div className="cinema-directory-main">
+      {visible && visible.length > 0 ? <View rooms={visible} searchTerm={term} {...actions} />
+        : <section className="cinema-no-results" aria-label={rooms ? 'No matching rooms' : 'Cinema rooms'}>
+          {!rooms ? loadError ? <Feedback tone="error" onRetry={retry}>Couldn’t load your rooms.</Feedback>
+            : <Feedback>Loading your rooms…</Feedback>
+            : <><MagnifierIcon size={24} aria-hidden="true" /><h2>No matching rooms</h2>
+              <p>Try another room name.</p><Button onClick={() => setQuery('')}>Clear search</Button></>}
+        </section>}
+    </div></div>}
+  </div>
+}

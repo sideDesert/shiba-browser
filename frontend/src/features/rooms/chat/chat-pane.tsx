@@ -1,45 +1,32 @@
-import { useId, useRef, useState, useSyncExternalStore } from 'react'
+import { ChatMessage } from '../../../components/ui/chat-message'
+import { MessageComposer, MessageLog } from '../../../components/ui/message-composer'
+import { Feedback } from '../../../components/ui/feedback'
+import { isInvitePath } from '../../../lib/identifiers'
+import { useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createStickToBottom } from '@ui-sdk/core'
-import { Button } from '@ui-sdk/react/button'
-import { Textarea } from '@ui-sdk/react/textarea'
-import { ArrowDownIcon, ArrowUpIcon, ChatRoundLineIcon } from '@solar-icons/react/linear'
+import { Avatar } from '../../../components/ui/avatar'
+import { Button } from '../../../components/ui/button'
+import { ArrowDownIcon, ChatRoundLineIcon } from '@solar-icons/react/linear'
 import type { LiveMessage } from '../live-api'
 import { exceedsMessageLimit, type RoomChat } from './room-chat'
 
 const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
 const calendar = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
-function ChatMessage({ message, day, own }: { message: LiveMessage; day: string | null; own: boolean }) {
-  const [failedImage, setFailedImage] = useState<string>()
+function MessageEntry({ message, day, own, bubble }: { message: LiveMessage; day: string | null; own: boolean; bubble: boolean }) {
   const author = message.author.trim() || 'Room member'
-  const initials = Array.from(author).filter((letter, index, letters) => letter.trim() && (index === 0 || !letters[index - 1].trim())).slice(0, 2).join('')
-  const hue = Array.from(message.userId).reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % 4
+  const invite = URL.parse(message.content)
+  const isRoomInvite = typeof window !== 'undefined' && invite && invite.origin === window.location.origin && isInvitePath(invite.pathname) && invite.href === invite.origin + invite.pathname
   const time = new Date(message.createdAt)
   return (
     <li data-own={own || undefined} className="room-chat-entry [&+.room-chat-entry]:mt-[13px]">
       {day && <div className="room-chat-date flex items-center gap-[9px] m-[12px_0] [color:var(--muted)] text-[10px] tracking-[.025em]
         [&::after]:[content:''] [&::after]:h-[1px] [&::after]:[flex:1] [&::after]:[background:var(--rim)]
         [&::after]:opacity-60">{day}</div>}
-      <div className="room-chat-message grid grid-cols-[28px_minmax(0,_1fr)] gap-2">
-        <span aria-hidden="true" className="room-chat-avatar grid place-items-center w-7 h-7 rounded-[var(--room-radius)] text-[10px] font-bold
-        tracking-[.02em] [background:#f5ceb3] [color:#51382e] [&[data-hue='1']]:[color:#473a56]
-        [&[data-hue='1']]:[background:#dfcde6] [&[data-hue='2']]:[color:#354943]
-        [&[data-hue='2']]:[background:#c8dbcb] [&[data-hue='3']]:[color:#35475d]
-        [&[data-hue='3']]:[background:#c9d8ed]" data-hue={hue}>
-          {message.portrait && message.portrait !== failedImage
-            ? <img className="size-full rounded-[inherit] object-cover" src={message.portrait} alt="" referrerPolicy="no-referrer"
-                loading="lazy" onError={() => setFailedImage(message.portrait)} /> : initials}
-        </span>
-        <div className="room-chat-message-body min-w-0 [&_p]:m-[2px_0_0] [&_p]:max-w-[70ch] [&_p]:leading-[1.45]
-        [&_p]:whitespace-pre-wrap [&_p]:[overflow-wrap:anywhere]">
-          <div className="room-chat-byline flex items-baseline gap-2 leading-[1.25] [&_time]:[flex:none] [&_time]:text-[10px]
-        [&_time]:[color:var(--muted)] [&_time]:tabular-nums">
-            <span className="room-chat-author [overflow-wrap:anywhere] font-[650] text-[12px]">{author}</span>
-            <time dateTime={message.createdAt}>{clock.format(time)}</time>
-          </div>
-          <p>{message.content}</p>
-        </div>
-      </div>
+      <ChatMessage variant={bubble ? 'bubble' : 'plain'} author={author} time={clock.format(time)} dateTime={message.createdAt}
+        own={own} avatar={(!bubble || !own) && <Avatar variant="message" name={author} src={message.portrait} colorKey={message.userId} />}>
+        {isRoomInvite ? <a className="underline" href={invite.pathname}>Open room invitation</a> : message.content}
+      </ChatMessage>
     </li>
   )
 }
@@ -51,7 +38,7 @@ function connectionLabel(chat: RoomChat) {
   return chat.connected ? 'Live' : 'Polling'
 }
 
-export function ChatPane({ chat, compact, ownUserId }: { chat: RoomChat; compact?: boolean; ownUserId?: string }) {
+export function ChatPane({ chat, compact, ownUserId, action }: { chat: RoomChat; action?: ReactNode; compact?: boolean; ownUserId?: string }) {
   const title = useId()
   const hint = useId()
   const lengthError = useId()
@@ -78,25 +65,23 @@ export function ChatPane({ chat, compact, ownUserId }: { chat: RoomChat; compact
         [border-bottom:1px_solid_var(--rim)] [&_h2]:flex [&_h2]:items-center [&_h2]:gap-[7px] [&_h2]:m-0
         [&_h2]:text-[13px] [&_h2]:font-[650] [&_svg]:[color:var(--muted)]">
         <h2 id={title}><ChatRoundLineIcon size={17} aria-hidden="true" />Room chat</h2>
-        <span className="room-chat-status flex items-center gap-[7px] [color:var(--muted)] text-[11px]
+        {action}
+        <Feedback className="room-chat-status flex items-center gap-[7px] [color:var(--muted)] text-[11px]
         [&[data-live='true']::before]:w-[6px] [&[data-live='true']::before]:h-[6px]
         [&[data-live='true']::before]:rounded-[50%]
         [&[data-live='true']::before]:[background:light-dark(#406c4d,_#a9d5aa)]
-        [&[data-live='true']::before]:[content:'']" data-live={chat.connected && !chat.loadError} role="status">
+        [&[data-live='true']::before]:[content:'']" data-live={chat.connected && !chat.loadError} as="span">
           {connectionLabel(chat)}
-        </span>
+        </Feedback>
       </header>}
       <div className="room-chat-thread [flex:1] relative min-h-0">
-        <div
+        <MessageLog
           ref={connectScroll}
           className="room-chat-scroll h-full overflow-auto [overscroll-behavior:contain] [scrollbar-width:thin]
         [scrollbar-color:var(--rim)_transparent] p-[0_13px_14px]
         [&:focus-visible]:[outline:2px_solid_var(--muted)] [&:focus-visible]:[outline-offset:-2px] [&_ol]:m-0
         [&_ol]:p-0 [&_ol]:[list-style:none]"
-          role="log"
-          aria-label="Room messages"
-          aria-live="polite"
-          aria-relevant="additions"
+          label="Room messages"
           tabIndex={0}
         >
           {chat.messages.length > 0 ? (
@@ -105,7 +90,7 @@ export function ChatPane({ chat, compact, ownUserId }: { chat: RoomChat; compact
                 const day = calendar.format(new Date(message.createdAt))
                 const previous = chat.messages[index - 1]
                 const showDay = !previous || day !== calendar.format(new Date(previous.createdAt))
-                return <ChatMessage key={message.id} message={message} day={showDay ? day : null} own={ownUserId === message.userId} />
+                return <MessageEntry bubble={Boolean(compact)} key={message.id} message={message} day={showDay ? day : null} own={ownUserId === message.userId} />
               })}
             </ol>
           ) : (
@@ -113,31 +98,21 @@ export function ChatPane({ chat, compact, ownUserId }: { chat: RoomChat; compact
               {chat.loaded ? 'No messages yet. Say hello.' : chat.loadError ? 'Chat history unavailable.' : 'Loading messages…'}
             </p>
           )}
-        </div>
+        </MessageLog>
         {scroll.unseen && (
-          <Button type="button" className="shiba-button absolute bottom-[2px] [inset-inline-end:10px]" onClick={() => follow.scrollToBottom()}>
+          <Button type="button" className="absolute bottom-[2px] [inset-inline-end:10px]" onClick={() => follow.scrollToBottom()}>
             <ArrowDownIcon size={14} aria-hidden="true" />Latest messages
           </Button>
         )}
       </div>
       {chat.loadError && (
-        <div className="room-chat-error m-0 p-[5px_10px] [color:var(--text)] text-xs wrap-anywhere flex items-center gap-2" role="status">
+        <Feedback className="room-chat-error m-0 p-[5px_10px] [color:var(--text)] text-xs wrap-anywhere flex items-center gap-2" as="div">
           <span>{chat.loadError}</span>
-          <Button type="button" className="shiba-button" onClick={chat.retry}>Retry</Button>
-        </div>
+          <Button type="button" onClick={chat.retry}>Retry</Button>
+        </Feedback>
       )}
       <form className="room-chat-footer [flex:none] m-0 p-[8px_10px_10px]" onSubmit={event => { event.preventDefault(); void submit() }}>
-        <div className="room-chat-composer flex items-end gap-[6px]
-        rounded-control-group border-[color-mix(in_srgb,_var(--rim)_76%,_var(--text))] [--surface-padding:--spacing(1)]
-        [background:color-mix(in_srgb,_var(--workbench)_95%,_var(--secondary))]
-        [&:focus-within]:[outline:2px_solid_var(--muted)] [&:focus-within]:[outline-offset:1px]
-        [&_textarea]:[flex:1] [&_textarea]:w-full [&_textarea]:min-w-0 [&_textarea]:min-h-[28px]
-        [&_textarea]:max-h-[96px] [&_textarea]:[border:0]
-        [&_textarea]:[background:transparent] [&_textarea]:[box-shadow:none] [&_textarea]:[outline:none]
-        [&_textarea]:[color:var(--text)] [&_textarea]:p-[5px_4px] [&_textarea]:[resize:none]
-        [&_textarea]:[font:inherit] [&_textarea]:leading-[18px] [&_textarea::placeholder]:[color:var(--muted)]
-        [@media(pointer:coarse)]:[&_textarea]:text-[16px]">
-          <Textarea
+        <MessageComposer multiline
             ref={composer}
             autoResize
             rows={1}
@@ -153,14 +128,10 @@ export function ChatPane({ chat, compact, ownUserId }: { chat: RoomChat; compact
               event.preventDefault()
               if (canSend && event.currentTarget.form) event.currentTarget.form.requestSubmit()
             }}
-          />
-          <Button type="submit" className="shiba-button shiba-icon-button room-chat-send rounded-inset [@media(pointer:coarse)]:[--button-size:36px]" data-variant="primary" disabled={!canSend} aria-label="Send message" title="Send message">
-            <ArrowUpIcon size={17} aria-hidden="true" />
-          </Button>
-        </div>
+          canSend={canSend} />
         <span className="sr-only" id={hint}>Enter to send. Shift and Enter for a new line.</span>
-        {tooLong && <p className="room-chat-feedback m-0 p-[5px_10px] [color:var(--text)] text-[12px] [overflow-wrap:anywhere]" role="alert" id={lengthError}>Shorten your message to 4,000 UTF-8 bytes.</p>}
-        {chat.sendError && <p className="room-chat-feedback m-0 p-[5px_10px] [color:var(--text)] text-[12px] [overflow-wrap:anywhere]" role="alert">{chat.sendError}</p>}
+        {tooLong && <Feedback className="room-chat-feedback m-0 p-[5px_10px] [color:var(--text)] text-[12px] [overflow-wrap:anywhere]" tone="error" id={lengthError}>Shorten your message to 4,000 UTF-8 bytes.</Feedback>}
+        {chat.sendError && <Feedback className="room-chat-feedback m-0 p-[5px_10px] [color:var(--text)] text-[12px] [overflow-wrap:anywhere]" tone="error">{chat.sendError}</Feedback>}
       </form>
     </section>
   )

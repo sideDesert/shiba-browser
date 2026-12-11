@@ -1,3 +1,4 @@
+import { previewPortrait } from '../portrait'
 import type { CinemaPerson, CinemaRoom, PersonId } from '../../cinema/cinema-data'
 
 const demoPeople: Record<PersonId, CinemaPerson> = {
@@ -22,14 +23,14 @@ const festivalPeople = Object.fromEntries(highVolumeViewers.map((id, index) => {
 
 export const people: Record<PersonId, CinemaPerson> = {
   ...Object.fromEntries(Object.entries(demoPeople).map(([id, person]) => [
-    id, { ...person, portrait: '/assets/prototypes/room-layouts/' + id + '.webp' },
+    id, { ...person, portrait: previewPortrait(id) },
   ])),
   ...festivalPeople,
   aleksandra: { name: 'Aleksandra Maria Wiśniewska-Oberhauser Kowalczyk de la Cruz', online: true },
-  rania: { name: 'نور الهدى عبد الرحمن', online: true, portrait: '/assets/prototypes/room-layouts/archived-avatar.webp' },
-  jo: { name: 'J', online: true, portrait: '/assets/prototypes/room-layouts/jordan.webp' },
-  priya: { name: '👩🏽‍💻 Priya', online: true, portrait: '/assets/prototypes/room-layouts/leena.webp' },
-  dang: { name: 'Đặng Thị Ngọc Hân', online: true, portrait: '/assets/prototypes/room-layouts/nina.webp' },
+  rania: { name: 'نور الهدى عبد الرحمن', online: true, portrait: previewPortrait('archived-avatar') },
+  jo: { name: 'J', online: true, portrait: previewPortrait('jordan') },
+  priya: { name: '👩🏽‍💻 Priya', online: true, portrait: previewPortrait('leena') },
+  dang: { name: 'Đặng Thị Ngọc Hân', online: true, portrait: previewPortrait('nina') },
   wang: { name: '王秀英', online: false },
 }
 
@@ -86,6 +87,6 @@ export const largeCinemaLibrary = [
 ]
 
 export function participantPortrait(id: PersonId) {
-  return id === 'you' ? '/assets/prototypes/room-layouts/you.webp' : people[id].portrait
+  return id === 'you' ? previewPortrait('you') : people[id].portrait
 }
 

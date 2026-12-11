@@ -1,29 +1,5 @@
 .rooms-app { display: flex; flex-direction: column; height: 100%; background: var(--workbench); }
-.rooms-app-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; border-bottom: 1px solid var(--rim); }
-.rooms-app-toolbar .shiba-search { flex: 1; min-inline-size: min(150px, 100%); }
-.rooms-app-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .rooms-app-grid { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 8px; padding: 10px; }
-.rooms-app-card[data-slot='button'] {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0;
-  min-width: 0; height: auto; overflow: hidden; padding: 0;
-  border: 1px solid var(--rim); border-radius: var(--radius-lg);
-  background: var(--chrome); color: var(--text); text-align: start;
-  white-space: normal; font-size: var(--text-sm); font-weight: 500;
-}
-.rooms-app-card[data-featured] {
-  position: relative; isolation: isolate; grid-column: 1 / -1; align-content: end;
-  min-height: 126px; background: var(--color-stone-950); color: var(--color-stone-50);
-}
-.rooms-app-card[data-featured]::before { position: absolute; inset: 0; z-index: -1; content: ''; background: linear-gradient(0deg, rgb(16 11 19 / .94), transparent 90%); }
-.rooms-app-art { background: var(--wall-harbor) center / cover; min-height: 52px; grid-column: 1 / -1; }
-.rooms-app-art[data-cover='hillside'] { background-image: var(--wall-hillside); }
-.rooms-app-art[data-cover='rain-garden'] { background-image: var(--wall-rain-garden); }
-.rooms-app-card[data-featured] .rooms-app-art { position: absolute; inset: 0; z-index: -2; }
-.rooms-app-card-label { display: grid; padding: 8px 10px; gap: 3px; overflow-wrap: anywhere; }
-.rooms-app-card[data-featured] .rooms-app-card-label > span { font-size: var(--text-lg); }
-.rooms-app-card small { color: var(--muted); font-size: var(--text-xs); }
-.rooms-app-card[data-featured] small { color: var(--color-stone-100); }
-.rooms-app-card svg { margin-inline-end: 8px; }
 .rooms-app-grid:has(.rooms-app-empty) { align-content: center; }
 .rooms-app-empty { grid-column: 1 / -1; padding: 20px 2px; color: var(--muted); text-align: center; }
 .rooms-app-detail { height: 100%; overflow: auto; overscroll-behavior: contain; }
@@ -39,9 +15,11 @@
 .rooms-app-members-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-block-end: 6px; }
 .rooms-app-add { display: grid; justify-items: start; gap: 8px; padding: 10px; margin-block-start: 8px; border: 1px solid var(--rim); border-radius: var(--room-radius); font-size: var(--text-xs); }
 .rooms-app-add fieldset { width: 100%; max-height: 160px; overflow: auto; display: grid; gap: 6px; }
-.rooms-app-add label { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
-.rooms-app-people { display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; }
-.rooms-app-people li { min-width: 0; display: flex; gap: 5px; align-items: center; overflow-wrap: anywhere; font-size: var(--text-xs); }
-.rooms-app-invite { display: flex; align-items: end; gap: 6px; }
-.rooms-app-invite label { display: grid; gap: 4px; min-width: 0; flex: 1; font-size: var(--text-xs); }
-.rooms-app-dialog form label { display: grid; gap: 4px; }
+
+.rooms-app-settings { border-block: 1px solid var(--rim); padding-block: 10px; }
+.rooms-app-settings summary { cursor: pointer; font-weight: 600; }
+.rooms-app-settings form { font-size: var(--text-xs); }
+
+@media (pointer: coarse) {
+  .rooms-app-details { padding-block-end: 34px; }
+}

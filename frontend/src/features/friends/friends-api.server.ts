@@ -3,10 +3,10 @@ import { authorizedBackend, isSameOrigin } from '../auth/server/identity.server'
 import { friendAction, type Contacts } from './friends-schema'
 
 const headers = { 'Cache-Control': 'private, no-store' }
-const user = z.object({ id: z.uuid(), display_name: z.string(), avatar_url: z.string().nullish() })
-  .transform(({ id, display_name, avatar_url }) => {
+const user = z.object({ id: z.uuid(), display_name: z.string(), friend_number: z.number().int().positive().optional(), avatar_url: z.string().nullish() })
+  .transform(({ id, display_name, friend_number, avatar_url }) => {
     const portrait = avatar_url && URL.parse(avatar_url)
-    return { id, name: display_name, portrait: portrait && portrait.protocol === 'https:' ? portrait.href : undefined }
+    return { id, name: display_name, friendNumber: friend_number, portrait: portrait && portrait.protocol === 'https:' ? portrait.href : undefined }
   })
 const searchResults = z.object({ users: z.array(user) })
 const accepted = z.object({ friends: z.array(z.object({ friend: user })) })
@@ -40,7 +40,9 @@ async function get(request: Request) {
   }
   const { friends } = await backend('/api/friends', accepted)
   const { sent, received } = await backend('/api/friends/requests', requests)
+  const me = await backend('/api/users/me', z.object({ friend_number: z.number().int().positive().optional() }))
   const data: Contacts = {
+    myFriendNumber: me.friend_number,
     friends: friends.map(({ friend }) => friend),
     received: received.map(({ id, from_user }) => ({ id, person: from_user })),
     sent: sent.map(({ id, to_user }) => ({ id, person: to_user })),
@@ -57,7 +59,7 @@ async function post(request: Request) {
   if (action === 'invite') {
     await backend('/api/friends/request', z.object({ id: z.uuid() }), { method: 'POST', body: JSON.stringify({ to_user_id: id }) })
   } else {
-    await backend('/api/friends/requests/' + id + '/accept', z.object({ message: z.string() }), { method: 'POST' })
+    await backend('/api/friends/requests/' + id + '/' + action, z.object({ message: z.string() }), { method: 'POST' })
   }
   return new Response(null, { status: 204, headers })
 }

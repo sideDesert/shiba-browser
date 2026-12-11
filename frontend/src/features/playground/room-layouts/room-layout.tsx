@@ -1,15 +1,18 @@
+import { ChatMessage } from '../../../components/ui/chat-message'
+import { createResizableController, SplitPane } from '../../../components/ui/split-pane'
+import { Feedback } from '../../../components/ui/feedback'
+import { MessageComposer, MessageLog } from '../../../components/ui/message-composer'
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
-import { Button } from '@ui-sdk/react/button'
-import { Input } from '@ui-sdk/react/input'
-import { createResizableController, Resizable, ResizableHandle, ResizablePanel } from '@ui-sdk/react/resizable'
-import { IconTooltipButton } from '../../../shared/ui/icon-tooltip-button'
+import { Button } from '../../../components/ui/button'
+import { Avatar } from '../../../components/ui/avatar'
+import { IconTooltipButton } from '../../../components/ui/icon-tooltip-button'
 import { ChatRoundDotsIcon as ChatRoundDotsBoldIcon } from '@solar-icons/react/bold'
-import {
-  AddIcon, ChatRoundDotsIcon, CheckIcon, ClapperboardIcon,
-  CloseIcon, GamepadMinimalisticIcon, MapArrowRightIcon, EndCallIcon, FullScreenIcon, LinkIcon, MaximizeIcon, MicrophoneIcon, MicrophoneOffIcon,
-  MinimizeIcon, MinusIcon, MonitorIcon, PanelRightCloseIcon, PanelRightOpenIcon, PlayIcon, ScreenShareIcon,
-  SoundwaveIcon, UsersGroupRoundedIcon, VideocameraIcon, VideocameraOffIcon,
-} from '@solar-icons/react/linear'
+import { ChatRoundDotsIcon, ClapperboardIcon, CloseIcon, GamepadMinimalisticIcon, MicrophoneOffIcon, PanelRightCloseIcon, PanelRightOpenIcon, PlayIcon, ScreenShareIcon, SoundwaveIcon, UsersGroupRoundedIcon } from '@solar-icons/react/linear'
+import { ParticipantHeading, ScreeningActions, ScreeningPlaceholder } from '../../rooms/media/screening-controls'
+import { ParticipantTile } from '../../rooms/media/participant-tile'
+import { WindowControls } from '../../../components/ui/window'
+import { previewPortrait } from '../portrait'
+import { CopyCodeButton } from '../../../components/ui/copy-code-button'
 import './room-layout.css'
 import './room-window-controls.css'
 import './room-chat.css'
@@ -24,7 +27,7 @@ const demoParticipants = [
   { id: 'sam', name: 'Sam', initials: 'SA' },
   { id: 'imani', name: 'Imani', initials: 'IM' },
   { id: 'theo', name: 'Theo', initials: 'TH' },
-].map(person => ({ ...person, portrait: '/assets/prototypes/room-layouts/' + person.id + '.webp' }))
+].map(person => ({ ...person, portrait: previewPortrait(person.id) }))
 const initialMessages = [
   { id: 1, author: 'Maya', authorId: 'maya', time: '4:12 PM', text: 'Is this the short with the harbor scene?' },
   { id: 2, author: 'Jordan', authorId: 'jordan', time: '4:13 PM', text: 'Yep! Give me a second to grab my headphones.' },
@@ -49,40 +52,22 @@ function CameraTile({ person, isFeatured, isMinimized, cameraEnabled, microphone
   const portrait = cameraEnabled && person.portrait !== failedPortrait ? person.portrait : undefined
   const isLocalParticipant = person.id === 'you'
   const isSpeaking = person.id === 'maya' && !isMinimized
-  const CameraIcon = cameraEnabled ? VideocameraIcon : VideocameraOffIcon
-  const MicIcon = microphoneEnabled ? MicrophoneIcon : MicrophoneOffIcon
-  const SizeIcon = isFeatured ? MinimizeIcon : MaximizeIcon
-  const CollapseIcon = isMinimized ? AddIcon : MinusIcon
-
-  return <article className="room-concept-tile" aria-label={person.name} data-person={person.id}
-    data-featured={isFeatured || undefined} data-minimized={isMinimized || undefined}
-    data-speaking={isSpeaking || undefined}>
-    {!isMinimized && (portrait
-      ? <img src={portrait} alt="" draggable={false} onError={() => setFailedPortrait(portrait)} />
-      : <span className="room-concept-avatar" aria-hidden="true">{person.initials}</span>)}
-    <span className="room-concept-person">
-      {person.name}
+  return <ParticipantTile name={person.name} className="room-concept-tile" data-person={person.id}
+    featured={isFeatured} minimized={isMinimized} data-speaking={isSpeaking || undefined}
+    deviceIconSize={16} resizeIconSize={16} onToggleFeatured={onToggleFeatured} onToggleMinimized={onToggleMinimized}
+    initials={person.initials} media={portrait ? <img src={portrait} alt="" draggable={false} onError={() => setFailedPortrait(portrait)} /> : undefined}
+    status={<>
       {isSpeaking && <SoundwaveIcon aria-label="Speaking" size={14} />}
       {isLocalParticipant && !microphoneEnabled && <MicrophoneOffIcon aria-label="Microphone muted" size={13} />}
-    </span>
-    <div className="room-concept-tile-actions">
-      {!isMinimized && onGiveBrowserControl && <IconTooltipButton className="shiba-button shiba-icon-button" data-variant="ghost"
-        aria-label={'Give browser control to ' + person.name}
-        onClick={onGiveBrowserControl}><GamepadMinimalisticIcon size={16} /></IconTooltipButton>}
-      {!isMinimized && isLocalParticipant && <>
-        <IconTooltipButton className="shiba-button shiba-icon-button" data-variant="ghost" aria-label={microphoneEnabled ? 'Mute microphone' : 'Unmute microphone'} onClick={onToggleMicrophone}><MicIcon size={16} /></IconTooltipButton>
-        <IconTooltipButton className="shiba-button shiba-icon-button" data-variant="ghost" aria-label={cameraEnabled ? 'Turn camera off' : 'Turn camera on'} onClick={onToggleCamera}><CameraIcon size={16} /></IconTooltipButton>
-      </>}
-      {!isMinimized && <IconTooltipButton className="shiba-button shiba-icon-button" data-variant="ghost" aria-label={(isFeatured ? 'Reduce ' : 'Enlarge ') + person.name + ' video'}
-        onClick={onToggleFeatured}><SizeIcon size={16} /></IconTooltipButton>}
-      <IconTooltipButton className="shiba-button shiba-icon-button" data-variant="ghost" aria-label={(isMinimized ? 'Restore ' : 'Minimize ') + person.name + ' video'}
-        onClick={event => {
-          const button = event.currentTarget
-          onToggleMinimized()
-          if (event.detail === 0) requestAnimationFrame(() => button.focus())
-        }}><CollapseIcon size={16} /></IconTooltipButton>
-    </div>
-  </article>
+    </>}
+    devices={!isMinimized && isLocalParticipant ? {
+      camera: cameraEnabled, microphone: microphoneEnabled,
+      microphoneLabel: microphoneEnabled ? 'Mute microphone' : 'Unmute microphone',
+      onToggleMicrophone, onToggleCamera,
+    } : undefined}
+    extraAction={!isMinimized && onGiveBrowserControl && <IconTooltipButton
+      aria-label={'Give browser control to ' + person.name} onClick={onGiveBrowserControl}><GamepadMinimalisticIcon size={16} /></IconTooltipButton>}
+  />
 }
 
 export function RoomLayout({ direction, defaultRosterWidth, roomName = 'Film Club', embedded = false, onCallChange, screening }: {
@@ -105,7 +90,6 @@ export function RoomLayout({ direction, defaultRosterWidth, roomName = 'Film Clu
   const [messages, setMessages] = useState(screening ? [] : initialMessages)
   const [isSharingTab, setSharingTab] = useState(false)
   const [hasJoinedCall, setHasJoinedCall] = useState(true)
-  const [inviteCopied, setInviteCopied] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const [windowDisplay, setWindowDisplay] = useState<'open' | 'minimized' | 'closed'>('open')
   const [browserController, setBrowserController] = useState<PreviewParticipant | null>(null)
@@ -140,12 +124,6 @@ export function RoomLayout({ direction, defaultRosterWidth, roomName = 'Film Clu
     if (isChatOpen && chatLog.current) chatLog.current.scrollTop = chatLog.current.scrollHeight
   }, [isChatOpen, messages])
 
-  useEffect(() => {
-    if (!inviteCopied) return
-    const timer = window.setTimeout(() => setInviteCopied(false), 1600)
-    return () => window.clearTimeout(timer)
-  }, [inviteCopied])
-
   function toggleChat() {
     setChatOpen(!isChatOpen)
     if (isChatOpen) {
@@ -173,24 +151,15 @@ export function RoomLayout({ direction, defaultRosterWidth, roomName = 'Film Clu
         toggleChat()
       }
     }}>
-      <header><h2>Room chat</h2><IconTooltipButton className="shiba-button shiba-icon-button" data-variant="ghost" aria-label="Close chat" onClick={toggleChat}><CloseIcon size={15} /></IconTooltipButton></header>
-      <div className="concept-chat-log" role="log" ref={chatLog}>
-        {messages.map(message => <div className="concept-message" data-own={message.authorId === 'you' || undefined} key={message.id}>
-          <img className="concept-chat-avatar" src={'/assets/prototypes/room-layouts/' + message.authorId + '.webp'} alt="" />
-          <div className="concept-message-content">
-            <span>{message.author} <time>{message.time}</time></span>
-            <p>{message.text}</p>
-          </div>
-        </div>)}
-      </div>
+      <header><h2>Room chat</h2><IconTooltipButton aria-label="Close chat" onClick={toggleChat}><CloseIcon size={15} /></IconTooltipButton></header>
+      <MessageLog className="concept-chat-log" label="Messages" ref={chatLog}>
+        {messages.map(message => <ChatMessage key={message.id} time={message.time} author={message.author} own={message.authorId === 'you'}
+          avatar={<Avatar size="small" name={message.author} src={previewPortrait(message.authorId)} />}>
+          {message.text}
+        </ChatMessage>)}
+      </MessageLog>
       <form onSubmit={sendMessage}>
-        <div className="concept-chat-composer">
-          <Input ref={chatInput} value={messageDraft} onValueChange={setMessageDraft} maxLength={500} placeholder="Message the room…" aria-label="Message the room" />
-          <IconTooltipButton type="submit" className="shiba-button shiba-icon-button concept-send" data-variant="primary" aria-label="Send message"
-            disabled={!messageDraft.trim()} focusableWhenDisabled>
-            <MapArrowRightIcon size={14} />
-          </IconTooltipButton>
-        </div>
+        <MessageComposer ref={chatInput} value={messageDraft} onValueChange={setMessageDraft} maxLength={500} placeholder="Message the room…" aria-label="Message the room" canSend={Boolean(messageDraft.trim())} focusableWhenDisabled />
       </form>
     </section>
   }
@@ -220,35 +189,30 @@ export function RoomLayout({ direction, defaultRosterWidth, roomName = 'Film Clu
   return <section ref={roomWindow} className="room-concept" data-direction={direction}
     data-window-hidden={windowDisplay !== 'open' || undefined} data-embedded={embedded || undefined}
     aria-label={roomName + (embedded ? ' screening' : ' window')}>
-    {windowDisplay !== 'open' && <Button className="shiba-button concept-reopen" data-variant="ghost" onClick={() => setWindowDisplay('open')}>
+    {windowDisplay !== 'open' && <Button className="concept-reopen" variant="ghost" onClick={() => setWindowDisplay('open')}>
       {(windowDisplay === 'closed' ? 'Open ' : 'Restore ') + roomName}
     </Button>}
     {!screening && <header className="room-concept-titlebar">
       <div className="concept-identity">
-        {!embedded && <div className="desk-lights concept-window-lights" aria-label="Window controls">
-          <IconTooltipButton tooltipSide="bottom" aria-label="Close window" onClick={async () => {
+        {!embedded && <WindowControls mode="fullscreen" className="concept-window-lights" maximized={fullscreen}
+          onClose={async () => {
             if (document.fullscreenElement === roomWindow.current) await document.exitFullscreen()
             leaveCall()
             setWindowDisplay('closed')
-          }}><CloseIcon size={8} /></IconTooltipButton>
-          <IconTooltipButton tooltipSide="bottom" aria-label="Minimize window" onClick={async () => {
+          }}
+          onMinimize={async () => {
             if (document.fullscreenElement === roomWindow.current) await document.exitFullscreen()
             setWindowDisplay('minimized')
-          }}><MinusIcon size={8} /></IconTooltipButton>
-          <IconTooltipButton tooltipSide="bottom"
-            aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'} onClick={toggleFullscreen}>
-            {fullscreen ? <MinimizeIcon size={8} /> : <FullScreenIcon size={8} />}
-          </IconTooltipButton>
-        </div>}
+          }} onMaximize={toggleFullscreen} />}
         <ClapperboardIcon size={13} aria-hidden="true" /><h1>{roomName}</h1>
       </div>
       <div className="concept-window-actions">
         {hasJoinedCall && <>
-          <IconTooltipButton className="shiba-button concept-share" data-variant="ghost" tooltipClassName="concept-share-tooltip" tooltipSide="bottom" aria-label={shareLabel}
+          <IconTooltipButton className="concept-share" iconOnly={false} variant="ghost" tooltipClassName="concept-share-tooltip" tooltipSide="bottom" aria-label={shareLabel}
             aria-pressed={isSharingTab} onClick={() => setSharingTab(!isSharingTab)}>
             <ScreenShareIcon size={13} /><span>{shareLabel}</span>
           </IconTooltipButton>
-          <IconTooltipButton tooltipSide="bottom" className="shiba-button shiba-icon-button" data-variant="ghost"
+          <IconTooltipButton tooltipSide="bottom"
             aria-label={videosHidden ? 'Restore all videos' : 'Minimize all videos'} aria-controls={hasRoster ? rosterId : undefined}
             aria-pressed={videosHidden} onClick={() => {
               if (videosHidden) rosterLayout.expand(rosterId)
@@ -257,60 +221,54 @@ export function RoomLayout({ direction, defaultRosterWidth, roomName = 'Film Clu
             {videosHidden ? <PanelRightOpenIcon size={13} /> : <PanelRightCloseIcon size={13} />}
           </IconTooltipButton>
         </>}
-        <IconTooltipButton className="shiba-button concept-invite" data-variant="ghost" tooltipClassName="concept-invite-tooltip" tooltipSide="bottom" aria-label={inviteCopied ? 'Copied' : 'Copy invite code'} onClick={async () => {
-          await navigator.clipboard.writeText(roomName.toUpperCase().replaceAll(' ', '-'))
-          setInviteCopied(true)
-        }}>{inviteCopied ? <CheckIcon size={13} /> : <LinkIcon size={13} />}<span>{inviteCopied ? 'Copied' : 'Copy invite code'}</span></IconTooltipButton>
+        <CopyCodeButton value={roomName.toUpperCase().replaceAll(' ', '-')} variant="toolbar" />
       </div>
     </header>}
-    <Resizable className="room-concept-layout" controller={rosterLayout}
-      onLayoutChange={layout => { if (layout.length === 2) setVideosHidden(layout[1] === 0) }}>
-      <ResizablePanel className="room-concept-stream-pane" minSize={hasJoinedCall ? 16 : undefined}>
-        <div className="room-concept-stage" data-remote-controlled={Boolean(browserController) || undefined}>
-          {hasJoinedCall ? (screening ? screening.media : <img className="room-concept-stream" src="/assets/wallpapers/harbor-light.webp"
-            alt="An illustrated harbor at sunset on the shared screen" />)
-          : <div className="concept-stream-idle">
-            <MonitorIcon size={32} /><p>You left the call</p>
-            <Button className="shiba-button" data-variant="primary" onClick={() => {
-              setHasJoinedCall(true)
-              if (onCallChange) onCallChange(true)
-              setSharingTab(false)
-            }}><PlayIcon size={16} />Rejoin call</Button>
-          </div>}
-          {browserController && <div className="concept-control-status">
-            <span role="status"><GamepadMinimalisticIcon size={13} />{browserController.name} has control</span>
-            <Button className="shiba-button" data-variant="ghost" onClick={() => setBrowserController(null)}>Take back</Button>
-          </div>}
-          {hasJoinedCall && <div className="concept-floating">
-            <IconTooltipButton className="shiba-button shiba-icon-button" data-variant="ghost" data-tone="danger" aria-label="Leave call" onClick={leaveCall}><EndCallIcon size={17} /></IconTooltipButton>
-            <IconTooltipButton className="shiba-button shiba-icon-button concept-chat-trigger" data-variant="ghost" ref={chatButton} aria-label="Chat"
-              aria-expanded={isChatOpen} aria-controls={isChatOpen ? chatId : undefined} onClick={toggleChat}>
-              <ChatIcon size={17} />{hasUnreadMessages && <i aria-hidden="true" />}
-            </IconTooltipButton>
-            {isChatOpen && renderChat()}
-          </div>}
-        </div>
-      </ResizablePanel>
-      {hasJoinedCall && <>
-        <ResizableHandle className="room-concept-divider" aria-label="Resize participant videos" onKeyDown={event => event.stopPropagation()}><span /></ResizableHandle>
-        <ResizablePanel id={rosterId} className="room-concept-roster-pane" defaultSize={`${defaultRosterWidth}px`} minSize="216px" maxSize="480px" collapsible>
-          <aside className="room-concept-roster" aria-label="Participants">
-            <div ref={videoList} className="concept-video-grid" data-few-videos={hasFewVisibleVideos || undefined}
-              style={{ '--concept-video-height-multiplier': videoHeightMultiplier } as CSSProperties}
-              tabIndex={0} role="region" aria-label="Participant videos"
-              onKeyDown={event => { if (event.key.startsWith('Arrow')) event.stopPropagation() }}>
-              <h2><UsersGroupRoundedIcon size={18} />People <span>{participants.length}</span></h2>
-              {orderedParticipants.map(person => <CameraTile key={person.id} person={person}
-                isFeatured={featuredParticipantId === person.id} isMinimized={minimizedParticipantIds.includes(person.id)}
-                cameraEnabled={person.id !== 'you' || cameraEnabled}
-                onGiveBrowserControl={person.id !== 'you' && !browserController ? () => setBrowserController(person) : undefined}
-                microphoneEnabled={microphoneEnabled} onToggleMicrophone={() => setMicrophoneEnabled(!microphoneEnabled)} onToggleCamera={() => setCameraEnabled(!cameraEnabled)}
-                onToggleFeatured={() => toggleFeatured(person.id)}
-                onToggleMinimized={() => setMinimizedParticipantIds(previous => previous.includes(person.id) ? previous.filter(id => id !== person.id) : [...previous, person.id])} />)}
-            </div>
-          </aside>
-        </ResizablePanel>
-      </>}
-    </Resizable>
+    <SplitPane dividerLabel="Resize participant videos" className="room-concept-layout" controller={rosterLayout}
+      onLayoutChange={layout => { if (layout.length === 2) setVideosHidden(layout[1] === 0) }}
+      primaryClassName="room-concept-stream-pane" primaryMinSize={hasJoinedCall ? 16 : undefined}
+      secondaryClassName="room-concept-roster-pane" secondaryId={rosterId}
+      secondarySize={{ initial: `${defaultRosterWidth}px`, min: '216px', max: '480px' }}
+      onDividerKeyDown={event => event.stopPropagation()}
+      secondary={hasJoinedCall &&
+        <aside className="room-concept-roster" aria-label="Participants">
+          <div ref={videoList} className="concept-video-grid" data-few-videos={hasFewVisibleVideos || undefined}
+            style={{ '--concept-video-height-multiplier': videoHeightMultiplier } as CSSProperties}
+            tabIndex={0} role="region" aria-label="Participant videos"
+            onKeyDown={event => { if (event.key.startsWith('Arrow')) event.stopPropagation() }}>
+            <ParticipantHeading count={participants.length} icon={<UsersGroupRoundedIcon size={18} />} />
+            {orderedParticipants.map(person => <CameraTile key={person.id} person={person}
+              isFeatured={featuredParticipantId === person.id} isMinimized={minimizedParticipantIds.includes(person.id)}
+              cameraEnabled={person.id !== 'you' || cameraEnabled}
+              onGiveBrowserControl={person.id !== 'you' && !browserController ? () => setBrowserController(person) : undefined}
+              microphoneEnabled={microphoneEnabled} onToggleMicrophone={() => setMicrophoneEnabled(!microphoneEnabled)} onToggleCamera={() => setCameraEnabled(!cameraEnabled)}
+              onToggleFeatured={() => toggleFeatured(person.id)}
+              onToggleMinimized={() => setMinimizedParticipantIds(previous => previous.includes(person.id) ? previous.filter(id => id !== person.id) : [...previous, person.id])} />)}
+          </div>
+        </aside>}
+    >
+      <div className="room-concept-stage" data-remote-controlled={Boolean(browserController) || undefined}>
+        {hasJoinedCall ? (screening ? screening.media : <img className="room-concept-stream" src="/assets/wallpapers/harbor-light.webp"
+          alt="An illustrated harbor at sunset on the shared screen" />)
+        : <ScreeningPlaceholder className="concept-stream-idle" iconSize={32} status="You left the call">
+          <Button variant="primary" onClick={() => {
+            setHasJoinedCall(true)
+            if (onCallChange) onCallChange(true)
+            setSharingTab(false)
+          }}><PlayIcon size={16} />Rejoin call</Button>
+        </ScreeningPlaceholder>}
+        {browserController && <div className="concept-control-status">
+          <Feedback as="span"><GamepadMinimalisticIcon size={13} />{browserController.name} has control</Feedback>
+          <Button variant="ghost" onClick={() => setBrowserController(null)}>Take back</Button>
+        </div>}
+        {hasJoinedCall && <ScreeningActions className="concept-floating" iconSize={17} onLeave={leaveCall} chat={<>
+          <IconTooltipButton className="concept-chat-trigger" ref={chatButton} aria-label="Chat"
+            aria-expanded={isChatOpen} aria-controls={isChatOpen ? chatId : undefined} onClick={toggleChat}>
+            <ChatIcon size={17} />{hasUnreadMessages && <i aria-hidden="true" />}
+          </IconTooltipButton>
+          {isChatOpen && renderChat()}
+        </>} />}
+      </div>
+    </SplitPane>
   </section>
 }

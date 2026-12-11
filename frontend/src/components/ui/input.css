@@ -1,0 +1,17 @@
+[data-shiba-field] {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid var(--rim);
+  border-radius: var(--room-radius);
+  background: var(--raised);
+  color: var(--text);
+}
+[data-shiba-field]:focus-visible { outline: 2px solid var(--field-focus); outline-offset: 2px; box-shadow: none; }
+
+.shiba-input-action { --action-padding: 3px; --inset-radius: max(0px, calc(var(--room-radius) - 1px - var(--action-padding))); display: flex; align-items: flex-end; flex: 1; min-width: 0; gap: 6px; padding: var(--action-padding) 4px var(--action-padding) 10px; border: 1px solid var(--rim); border-radius: var(--room-radius); background: var(--raised); }
+.shiba-input-action:focus-within { border-color: var(--field-focus); box-shadow: 0 0 0 1px var(--field-focus); }
+.shiba-input-action > :is(input, textarea) { flex: 1; width: 100%; min-width: 0; min-height: 28px; max-height: 96px; padding: 4px 0; border: 0; background: transparent; color: var(--text); font: inherit; line-height: 20px; resize: none; }
+.shiba-input-action > :is(input, textarea):is(:focus, :focus-visible) { outline: none; box-shadow: none; }
+@media (pointer: coarse) { .shiba-input-action > :is(input, textarea) { font-size: 16px; } }

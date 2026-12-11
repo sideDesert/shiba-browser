@@ -10,20 +10,12 @@ export type CinemaRoom = {
   invite: string
   members: PersonId[]
   memberCount?: number
+  presenceUnavailable?: boolean
   canStart: boolean
   screening: Screening | null
 }
 
-const wordSegmenter = new Intl.Segmenter('en', { granularity: 'word' })
-const graphemeSegmenter = new Intl.Segmenter('en')
-
-export function participantInitials(name: string) {
-  const words = Array.from(wordSegmenter.segment(name)).filter(word => word.isWordLike)
-  const letters = words.length > 1
-    ? words.slice(0, 2).map(word => Array.from(graphemeSegmenter.segment(word.segment))[0].segment)
-    : Array.from(graphemeSegmenter.segment(words.length ? words[0].segment : name), letter => letter.segment).slice(0, 2)
-  return letters.join('').toLocaleUpperCase() || '?'
-}
+export { participantInitials } from '../../shared/initials'
 
 const numberFormat = new Intl.NumberFormat('en')
 const pluralRules = new Intl.PluralRules('en')
@@ -39,6 +31,7 @@ export function cinemaSearchKey(value: string) {
 
 export function callSummary(room: CinemaRoom, activeRoomId: string | null) {
   if (room.id === activeRoomId) return 'You’re in this screening'
+  if (room.presenceUnavailable) return 'Screening status unavailable'
   if (room.screening) return formatCount(room.screening.viewerCount ?? room.screening.viewers.length, 'watching')
   return room.canStart ? 'No screening' : 'Waiting for a host'
 }

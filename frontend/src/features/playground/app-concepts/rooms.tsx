@@ -1,13 +1,15 @@
-import { CopyCodeButton } from '../../../shared/ui/copy-code-button'
-import { SearchField } from '../../../shared/ui/search-field'
-import { useRef, useState, type FormEvent } from 'react'
-import { Button } from '@ui-sdk/react/button'
-import { Input } from '@ui-sdk/react/input'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog'
-import { AddIcon, AltArrowRightIcon, ClapperboardIcon, LinkIcon, UsersGroupRoundedIcon } from '@solar-icons/react/linear'
-import { cinemaSearchKey, type CinemaRoom, type Wallpaper } from '../../cinema/cinema-data'
+import { Feedback } from '../../../components/ui/feedback'
+import { ScreeningButton } from '../../rooms/screening-button'
+import { RoomCard, RoomDirectoryToolbar } from '../../rooms/room-directory'
+import { Dialog, DialogClose, DialogHeading } from '../../../components/ui/dialog'
+import { RoomEntryForm } from '../../rooms/room-dialogs'
+import { InviteCodeField } from '../../../components/ui/invite-code-field'
+import { MemberList } from '../../../components/ui/person-row'
+import { useRef, useState } from 'react'
+import { UsersGroupRoundedIcon } from '@solar-icons/react/linear'
+import { cinemaSearchKey, formatCount, type CinemaRoom, type Wallpaper } from '../../cinema/cinema-data'
 import { sampleRooms } from '../cinema/cinema-data'
-import { Avatar } from './app-concept'
+import { previewPortrait } from '../portrait'
 
 type Room = {
   id: string; name: string; description: string; cover: Wallpaper; members: string[]; code: string; owned?: boolean
@@ -26,7 +28,6 @@ export function RoomsConcept({ variant, onScreening }: { variant: 'cards' | 'dir
   const [query, setQuery] = useState('')
   const [selection, setSelection] = useState(seed[0].id)
   const [dialog, setDialog] = useState<'create' | 'join' | 'details' | null>(null)
-  const [value, setValue] = useState('')
   const [error, setError] = useState('')
   const openingCinema = useRef(false)
   const visible = rooms.filter(room => cinemaSearchKey(room.name).includes(cinemaSearchKey(query)))
@@ -36,7 +37,6 @@ export function RoomsConcept({ variant, onScreening }: { variant: 'cards' | 'dir
 
   function open(mode: typeof dialog) {
     openingCinema.current = false
-    setValue('')
     setError('')
     setDialog(mode)
   }
@@ -46,10 +46,7 @@ export function RoomsConcept({ variant, onScreening }: { variant: 'cards' | 'dir
     if (variant !== 'directory') open('details')
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const text = value.trim()
-    if (!text) return
+  function submit(text: string) {
     const next: Room | undefined = dialog === 'create'
       ? { id: crypto.randomUUID(), name: text, cover: 'hillside', description: '', members: ['You'], code: crypto.randomUUID().slice(0, 8), owned: true }
       : [...rooms, guestRoom].find(room => room.code.toUpperCase() === text.toUpperCase())
@@ -61,13 +58,9 @@ export function RoomsConcept({ variant, onScreening }: { variant: 'cards' | 'dir
   }
 
   function card(selected: Room, prominent = false) {
-    return <Button key={selected.id} className="rooms-concept-card" data-featured={prominent || undefined}
-      aria-pressed={variant === 'directory' ? room && room.id === selected.id : undefined}
-      aria-label={'Open ' + selected.name} onClick={() => choose(selected)}>
-      <span className="rooms-concept-cover" data-cover={selected.cover} />
-      <span className="rooms-concept-card-body"><span>{selected.name}</span><small>{selected.members.length} {selected.members.length === 1 ? 'member' : 'members'}</small></span>
-      <AltArrowRightIcon size={15} aria-hidden="true" />
-    </Button>
+    return <RoomCard key={selected.id} name={selected.name} cover={selected.cover} featured={prominent}
+      selected={variant === 'directory' ? room && room.id === selected.id : undefined}
+      description={formatCount(selected.members.length, 'member', 'members')} onOpen={() => choose(selected)} />
   }
 
   function details(selected: Room) {
@@ -81,27 +74,17 @@ export function RoomsConcept({ variant, onScreening }: { variant: 'cards' | 'dir
       {selected.description && <p>{selected.description}</p>}
       <div className="rooms-concept-screening">
         <span className="rooms-concept-access">{selected.owned ? 'You manage this room' : 'Room member'}</span>
-        {(cinemaRoom.canStart || cinemaRoom.screening) && <Button className="shiba-button" data-variant="primary"
-          onClick={() => { openingCinema.current = dialog === 'details'; setDialog(null); onScreening(cinemaRoom) }}><ClapperboardIcon size={15} aria-hidden="true" />
-          {cinemaRoom.screening ? 'Join screening' : 'Start screening'}
-        </Button>}
+        {(cinemaRoom.canStart || cinemaRoom.screening) && <ScreeningButton live={Boolean(cinemaRoom.screening)} variant="primary" onClick={() => { openingCinema.current = dialog === 'details'; setDialog(null); onScreening(cinemaRoom) }} />}
       </div>
       <h3><UsersGroupRoundedIcon size={16} aria-hidden="true" />Members</h3>
-      <ul>{selected.members.map(name => <li key={name}><Avatar name={name} portrait={name === 'You' ? 'you' : name.toLowerCase()} />{name}</li>)}</ul>
-      <div className="rooms-concept-invite">
-        <label>Invite code<Input readOnly value={selected.code} /></label>
-        <CopyCodeButton key={selected.code} value={selected.code} />
-      </div>
-      {error && <p role="alert">{error}</p>}
+      <MemberList avatarSize="small" members={selected.members.map(name => ({ id: name, name, portrait: previewPortrait(name.toLowerCase()) }))} />
+      <InviteCodeField code={selected.code} />
+      {error && <Feedback tone="error">{error}</Feedback>}
     </div>
   }
 
   return <section className="rooms-concept" data-variant={variant} aria-label="Rooms directory">
-    <header className="app-concept-toolbar shiba-toolbar">
-      <SearchField aria-label="Find a room" placeholder="Find a room" value={query} onValueChange={setQuery} />
-      <div><Button className="shiba-button" onClick={() => open('join')}><LinkIcon size={15} aria-hidden="true" />Join by invite</Button>
-        <Button className="shiba-button" data-variant="primary" onClick={() => open('create')}><AddIcon size={16} aria-hidden="true" />New room</Button></div>
-    </header>
+    <RoomDirectoryToolbar query={query} onSearch={setQuery} onJoin={() => open('join')} onCreate={() => open('create')} />
     {visible.length > 0 ? <div className="rooms-concept-browser">
       <div className="rooms-concept-list">
         {variant === 'featured' && card(featured, true)}
@@ -109,25 +92,15 @@ export function RoomsConcept({ variant, onScreening }: { variant: 'cards' | 'dir
       </div>
       {variant === 'directory' && room && <section className="rooms-concept-inspector" aria-label={room.name}>{details(room)}</section>}
     </div> : <p className="app-concept-empty">No rooms match “{query}”.</p>}
-    <Dialog open={dialog !== null} onOpenChange={visible => { if (!visible) setDialog(null) }}>
-      <DialogContent className="app-concept-dialog" finalFocus={() =>
-        openingCinema.current ? document.querySelector<HTMLElement>('.app-concept-cinema .window-move') : undefined}>
-        <DialogTitle>{dialog === 'details' && room ? room.name : dialog === 'create' ? 'Create a room' : 'Join by invite'}</DialogTitle>
-        {dialog === 'details' && room ? <>{details(room)}<DialogClose className="shiba-button">Done</DialogClose></> : <>
-          <DialogDescription>{dialog === 'create' ? 'Give people a name to recognize.' : 'Enter a room’s invite code. Try MIDNIGHT in this preview.'}</DialogDescription>
-          <form onSubmit={submit}>
-            <label>{dialog === 'create' ? 'Room name' : 'Invite code'}
-              <Input value={value} onValueChange={setValue} maxLength={100} required /></label>
-            {error && <p role="alert">{error}</p>}
-            <div className="app-concept-dialog-actions">
-              <DialogClose className="shiba-button">Cancel</DialogClose>
-              <Button className="shiba-button" data-variant="primary" type="submit" disabled={!value.trim()}>
-                {dialog === 'create' ? 'Create room' : 'Join room'}
-              </Button>
-            </div>
-          </form>
-        </>}
-      </DialogContent>
+    <Dialog open={dialog !== null} onOpenChange={visible => { if (!visible) setDialog(null) }}
+      finalFocus={() => openingCinema.current ? document.querySelector<HTMLElement>('.app-concept-cinema .window-move') : undefined}>
+      {dialog === 'details' && room && <>
+        <DialogHeading title={room.name} />
+        {details(room)}
+        <DialogClose>Done</DialogClose>
+      </>}
+      {(dialog === 'create' || dialog === 'join') && <RoomEntryForm key={dialog} mode={dialog} error={error} onSubmit={submit}
+        maxLength={100} description={dialog === 'create' ? 'Give people a name to recognize.' : 'Enter a room’s invite code. Try MIDNIGHT in this preview.'} />}
     </Dialog>
   </section>
 }

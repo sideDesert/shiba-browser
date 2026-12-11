@@ -13,8 +13,6 @@
   color: var(--text);
 }
 
-.cinema-app :is(button, input):focus-visible,
-.cinema-dialog :is(button, input):focus-visible,
 .cinema-launcher:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -67,8 +65,7 @@
   overscroll-behavior: contain;
 }
 
-.cinema-directory-main h2,
-.cinema-people [data-slot='popover-title'] {
+.cinema-directory-main h2 {
   font-size: var(--text-sm);
 }
 
@@ -170,11 +167,6 @@
 .cinema-highlight-card[data-featured] .cinema-highlight-content { padding: clamp(12px, 2.5cqi, 23px); }
 .cinema-highlight-card[data-featured] h3 { font-size: clamp(21px, 3.1cqi, 34px); line-height: 1.05; }
 .cinema-highlight-card[data-featured] :is(p, .cinema-room-activity) { color: var(--color-stone-100); }
-.cinema-highlight-card[data-featured] .shiba-icon-button {
-  color: var(--color-stone-50);
-  background: rgb(18 12 22 / .7);
-  border-color: rgb(255 255 255 / .34);
-}
 
 .cinema-room-activity {
   display: inline-flex;
@@ -189,16 +181,8 @@
 .cinema-room-activity i { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--cinema-live); }
 .cinema-room-activity[data-live] { color: var(--cinema-live); }
 .cinema-viewer-faces { display: flex; align-items: center; flex: none; }
-.cinema-portrait { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; flex: none; }
-span.cinema-portrait {
-  display: grid;
-  place-items: center;
-  background: var(--raised);
-  color: var(--text);
-  font-size: 10px;
-}
-.cinema-viewer-faces .cinema-portrait { width: 21px; height: 21px; border: 1px solid var(--workbench); }
-.cinema-viewer-faces .cinema-portrait + .cinema-portrait { margin-inline-start: -5px; }
+.cinema-viewer-faces .shiba-avatar { width: 21px; height: 21px; border: 1px solid var(--workbench); }
+.cinema-viewer-faces .shiba-avatar + .shiba-avatar { margin-inline-start: -5px; }
 
 .cinema-roster section > ul { margin: 0; padding: 0; list-style: none; }
 .cinema-roster section > ul > li {
@@ -210,41 +194,9 @@ span.cinema-portrait {
 }
 .cinema-roster section > ul > li + li { border-top: 1px solid var(--rim); }
 .cinema-roster li > .cinema-room-art { aspect-ratio: 1.35; border-radius: var(--room-radius); }
-.cinema-roster-pagination [data-slot='pagination-list'] {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.cinema-roster-pagination .shiba-button::before { content: none; }
-
-.cinema-people[data-slot='popover-content'] {
-  display: flex;
-  flex-direction: column;
-  width: min(254px, calc(100vw - 20px));
-  max-height: min(330px, var(--available-height, 330px));
-  min-height: 0;
-  padding: 0;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  border: 1px solid var(--rim);
-  border-radius: var(--radius-lg);
-  background: var(--workbench);
-  color: var(--text);
-  box-shadow: var(--shadow-xl);
-  transform-origin: var(--transform-origin);
-}
-.cinema-people[data-slot='popover-content'][hidden] { display: none; }
-.cinema-people > header { flex: none; padding: 9px 10px; background: var(--chrome); border-bottom: 1px solid var(--rim); }
 .cinema-people-list { flex: 1; overflow: auto; padding: 10px 11px; }
 .cinema-people-list section + section { margin-top: 10px; }
-.cinema-people[data-slot='popover-content'] .cinema-people-list h3 {
+.cinema-people-list h3 {
   color: var(--muted);
   font-size: var(--text-xs);
   font-weight: 500;
@@ -297,22 +249,6 @@ span.cinema-portrait {
 }
 
 .cinema-session video.room-concept-stream { object-fit: contain; }
-
-.cinema-dialog[data-slot='dialog-content'] {
-  width: min(350px, calc(100vw - 28px));
-  padding: 16px;
-  border: 1px solid var(--rim);
-  border-radius: var(--radius-lg);
-  background: var(--workbench);
-  color: var(--text);
-  box-shadow: var(--shadow-xl);
-}
-.cinema-dialog [data-slot='dialog-title'] { font-size: var(--text-base); }
-.cinema-dialog [data-slot='dialog-description'] { margin-block: 4px 12px; font-size: var(--text-sm); color: var(--muted); }
-.cinema-dialog form { display: grid; gap: 7px; }
-.cinema-dialog [data-slot='input'] { width: 100%; min-height: 34px; border: 1px solid var(--rim); border-radius: var(--room-radius); background: var(--raised); color: var(--text); }
-.cinema-dialog [role='alert'] { font-size: var(--text-xs); color: light-dark(var(--color-red-700), var(--color-red-200)); }
-.cinema-dialog-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 7px; }
 
 @container (width < 450px) {
   .cinema-live-grid,

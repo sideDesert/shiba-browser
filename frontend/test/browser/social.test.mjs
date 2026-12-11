@@ -1,0 +1,298 @@
+import { configureImageStore } from '../image-store-fixture.mjs'
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { after, before, test } from 'node:test'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { QRCodeSVG } from 'qrcode.react'
+import { chromium } from 'playwright-core'
+import { preview } from 'vite'
+
+const host = { id: 'fab5b3bb-6d21-4f59-86b4-33d38c803bc8', display_name: 'Rowan', friend_number: 100001 }
+const friend = { id: '019cab19-338a-4bb5-9ce8-55d08e6656a2', display_name: 'Aya' }
+const match = { id: '37cd8df0-6282-4ba5-9bf8-c8936f94661c', display_name: 'Mika', friend_number: 100007 }
+const requestId = '94318f13-b877-4808-9b41-b36c224628bf'
+const roomId = '507da48a-6177-406f-ad92-3ecfcc84e89b'
+const roomPath = '/api/chatrooms/' + roomId
+const code = 'Tr7_9ysWLqe54P'
+let backend
+let server
+let browser
+let origin
+let fixture
+let previous
+let previousBucket
+
+function reset() {
+  return {
+    room: { id: roomId, name: 'Film club', my_role: 'master', invite_code: code, member_count: 2 },
+    members: [{ user: host, role: 'master' }, { user: match, role: 'member' }],
+    accepted: false, sent: false, joined: false, messages: [],
+  }
+}
+
+async function respond(request, response) {
+  const url = new URL(request.url, 'http://localhost')
+  const path = url.pathname
+  const method = request.method
+  const chunks = []
+  for await (const chunk of request) chunks.push(chunk)
+  const body = chunks.length ? JSON.parse(Buffer.concat(chunks)) : {}
+  function json(value, status = 200) {
+    response.writeHead(status, { 'Content-Type': 'application/json' })
+    response.end(JSON.stringify(value))
+  }
+  if (request.headers.authorization !== 'Bearer test-session') return json({}, 401)
+  if (path === '/api/users/me') return json(host)
+  if (path === '/api/users/search') {
+    const query = url.searchParams.get('q')
+    return json({ users: query === 'Mika' ? [match, { ...match, id: '65ebfef0-a6e4-4071-8b12-9271aec852aa', friend_number: 100008 }]
+      : query === '#100007' ? [match] : [] })
+  }
+  if (path === '/api/friends') return json({ friends: fixture.accepted ? [{ friend }] : [] })
+  if (path === '/api/friends/requests') return json({
+    received: fixture.accepted ? [] : [{ id: requestId, from_user: friend }],
+    sent: fixture.sent ? [{ id: requestId, to_user: match }] : [],
+  })
+  if (path === '/api/friends/requests/' + requestId + '/accept' && method === 'POST') {
+    fixture.accepted = true
+    return json({ message: 'accepted' })
+  }
+  if (path === '/api/friends/requests/' + requestId + '/withdraw' && method === 'POST') {
+    fixture.sent = false
+    return json({ message: 'withdrawn' })
+  }
+  if (path === '/api/friends/request' && method === 'POST' && body.to_user_id === match.id) {
+    fixture.sent = true
+    return json({ id: requestId })
+  }
+  if (path === '/api/chatrooms') return json({ chatrooms: [fixture.room] })
+  if (path === roomPath && method === 'PATCH') fixture.room.name = body.name
+  if (path === roomPath) return json(fixture.room)
+  if (path === roomPath + '/members') return json({ members: fixture.members })
+  if (path === roomPath + '/members/' + match.id && method === 'DELETE') {
+    fixture.members = fixture.members.filter(member => member.user.id !== match.id)
+    return json({})
+  }
+  if (path === roomPath + '/call') return json({ error: 'no_active_call' }, 404)
+  if (path === roomPath + '/messages') return json({ messages: [] })
+  if (path === '/api/chatrooms/join/' + code && method === 'POST') {
+    fixture.joined = true
+    return json(fixture.room)
+  }
+  if (path === '/api/friends/' + friend.id + '/messages') {
+    if (method === 'GET') return json(fixture.messages)
+    const message = { id: 'invite', author: host.display_name, userId: host.id, createdAt: new Date().toISOString(), content: body.content }
+    fixture.messages.push(message)
+    return json(message, 201)
+  }
+  return json({}, 404)
+}
+
+before(async () => {
+  previousBucket = process.env.SHIBA_IMAGE_BUCKET
+  delete process.env.SHIBA_IMAGE_BUCKET
+  backend = createServer((request, response) => void respond(request, response))
+  backend.listen(0, '127.0.0.1')
+  await once(backend, 'listening')
+  previous = process.env.SHIBA_API_URL
+  process.env.SHIBA_API_URL = 'http://127.0.0.1:' + backend.address().port
+  server = await preview({ preview: { host: '127.0.0.1', port: 0, open: false } })
+  origin = 'http://127.0.0.1:' + server.httpServer.address().port
+  browser = await chromium.launch()
+})
+
+after(async () => {
+  if (previousBucket !== undefined) process.env.SHIBA_IMAGE_BUCKET = previousBucket
+  if (browser) await browser.close()
+  if (server) await server.close()
+  if (backend) backend.close()
+  if (previous === undefined) delete process.env.SHIBA_API_URL
+  else process.env.SHIBA_API_URL = previous
+})
+
+for (const width of [1320, 390]) {
+  test('Friends, group management and a QR invitation at ' + width + 'px', async t => {
+    fixture = reset()
+    const page = await browser.newPage({ viewport: { width, height: 840 }, hasTouch: width === 390 })
+    page.setDefaultTimeout(7000)
+    t.after(() => page.close())
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    const cookie = { name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }
+    await page.context().addCookies([cookie])
+    await page.goto(origin)
+    await page.getByRole('button', { name: '1 friend request' }).click()
+    const friends = page.getByRole('region', { name: 'Friends window' })
+    await friends.getByRole('button', { name: 'Accept request from Aya' }).click()
+    await page.getByRole('button', { name: '1 friend request' }).waitFor({ state: 'detached' })
+    await friends.getByRole('button', { name: 'Friends', exact: true }).click()
+    const search = friends.getByRole('searchbox', { name: 'Find a friend' })
+    await search.fill('Mika')
+    await friends.getByRole('button', { name: 'Send friend request to Mika #100008' }).waitFor()
+    await search.fill('#100007')
+    const add = friends.getByRole('button', { name: 'Send friend request to Mika #100007' })
+    await friends.getByRole('button', { name: 'Send friend request to Mika #100008' }).waitFor({ state: 'detached' })
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
+    await friends.getByRole('button', { name: 'Copy friend ID #100001' }).click()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), '#100001')
+    await add.waitFor()
+    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await page.screenshot({ path: '/tmp/shiba-friends-' + width + '.png' })
+    await add.click()
+    await friends.getByText('Request sent to Mika #100007.').waitFor()
+    assert.equal(fixture.sent, true)
+    await friends.getByRole('button', { name: 'Requests', exact: true }).click()
+    await friends.getByRole('button', { name: 'Withdraw request to Mika #100007' }).click()
+    await friends.getByText('No sent requests.').waitFor()
+    assert.equal(fixture.sent, false)
+    await friends.getByRole('button', { name: 'Close Friends' }).click()
+
+    const rooms = page.getByRole('region', { name: 'Rooms window' })
+    await rooms.getByRole('button', { name: 'Open Film club' }).click()
+    await rooms.getByRole('button', { name: 'Open chat' }).click()
+    const chat = page.getByRole('region', { name: 'Chat window' })
+    const gear = chat.getByRole('button', { name: 'Group settings', exact: true })
+    await gear.click()
+    const settings = chat.getByRole('dialog', { name: 'Group settings' })
+    await settings.getByText('Owner', { exact: true }).waitFor()
+    assert.equal(await settings.getByLabel('Group photo').count(), 0)
+    const frame = await chat.locator('.chat-inbox').boundingBox()
+    const panel = await settings.boundingBox()
+    assert.ok(Math.abs((frame.x + frame.width / 2) - (panel.x + panel.width / 2)) < 2)
+    assert.ok(Math.abs((frame.y + frame.height / 2) - (panel.y + panel.height / 2)) < 2)
+    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await settings.screenshot({ path: '/tmp/shiba-live-settings-' + width + '.png' })
+    await settings.getByRole('button', { name: 'Chat background' }).click()
+    await settings.getByRole('button', { name: 'Harbor', exact: true }).click()
+    await settings.getByLabel('Choose photo').setInputFiles('public/assets/wallpapers/harbor-light.webp')
+    await settings.getByRole('button', { name: 'My photo', pressed: true }).waitFor()
+    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await settings.screenshot({ path: '/tmp/shiba-live-wallpaper-' + width + '.png' })
+    await settings.getByRole('button', { name: 'Back to group settings' }).click()
+    await settings.getByRole('textbox', { name: 'Group name' }).fill('Friday films')
+    await settings.getByRole('button', { name: 'Save', exact: true }).click()
+    await settings.getByText('Group name saved.').waitFor()
+    await settings.getByRole('button', { name: 'Remove Mika' }).click()
+    await settings.getByRole('button', { name: 'Confirm removal' }).click()
+    await settings.getByText('Member removed.').waitFor()
+    assert.deepEqual(fixture.members.map(member => member.user.id), [host.id])
+    await settings.getByRole('button', { name: 'Invite friends' }).click()
+    const inviteSearch = settings.getByRole('searchbox', { name: 'Search friends' })
+    await inviteSearch.fill('Nobody')
+    await inviteSearch.press('Tab')
+    await page.keyboard.press('Enter')
+    assert.equal(await inviteSearch.inputValue(), '')
+    assert.equal(await inviteSearch.evaluate(field => field === document.activeElement), true)
+    await inviteSearch.fill('Aya')
+    await settings.getByRole('button', { name: 'Send invite' }).click()
+    await settings.getByText('Invitation sent to Aya.').waitFor()
+    const invite = origin + '/join/' + code
+    assert.equal(fixture.messages[0].content, invite)
+    const reference = renderToStaticMarkup(createElement(QRCodeSVG, { value: invite, size: 144, marginSize: 4 }))
+    const qr = settings.locator('figure svg')
+    assert.equal(await qr.evaluate((element, markup) => {
+      const expected = new DOMParser().parseFromString(markup, 'image/svg+xml')
+      return element.querySelector('path:last-of-type').getAttribute('d') === expected.querySelector('path:last-of-type').getAttribute('d')
+    }, reference), true)
+    await qr.scrollIntoViewIfNeeded()
+    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await page.screenshot({ path: '/tmp/shiba-room-qr-' + width + '.png' })
+
+    await settings.getByRole('button', { name: 'Back to group settings' }).click()
+    await settings.getByRole('button', { name: 'Back to chat' }).click()
+    await chat.getByRole('heading', { name: 'Friday films' }).waitFor()
+    assert.ok(await chat.locator('.room-chat-thread').evaluate(node => getComputedStyle(node).backgroundImage.includes('data:image/webp;')))
+    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await chat.screenshot({ path: '/tmp/shiba-live-applied-' + width + '.png' })
+    const back = chat.getByRole('button', { name: 'Back to conversations' })
+    if (await back.isVisible()) await back.click()
+    await chat.getByRole('button', { name: 'Aya', exact: true }).click()
+    const invitation = chat.getByRole('link', { name: 'Open room invitation' })
+    await invitation.waitFor()
+    assert.equal(await invitation.getAttribute('href'), '/join/' + code)
+    await page.context().clearCookies()
+    await invitation.click()
+    await page.waitForURL(url => url.pathname === '/login')
+    assert.equal(await page.locator('form[action="/auth/google"] input[name=next]').inputValue(), '/join/' + code)
+    await page.context().addCookies([cookie])
+    await page.reload()
+    await page.waitForURL(invite)
+    assert.equal(fixture.joined, false)
+    await page.getByRole('button', { name: 'Join room' }).click()
+    await page.waitForURL(url => url.pathname === '/rooms/' + roomId)
+    assert.equal(fixture.joined, true)
+    assert.deepEqual(errors, [])
+  })
+}
+
+test('a failed chat portrait shows the same initials in the list and message, then recovers', async t => {
+  fixture = reset()
+  fixture.accepted = true
+  const portrait = 'https://images.example.test/aya.png'
+  const message = { id: 'portrait-test', author: friend.display_name, userId: friend.id,
+    content: 'Hello', createdAt: '2026-01-01T00:00:00Z', portrait }
+  fixture.messages.push(message)
+  const page = await browser.newPage({ viewport: { width: 1320, height: 840 } })
+  t.after(() => page.close())
+  await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
+  await page.route(portrait, route => route.fulfill({ status: 404, body: '' }))
+  await page.goto(origin)
+  await page.getByRole('button', { name: 'Open Chat', exact: true }).click()
+  const entry = page.getByRole('button', { name: friend.display_name, exact: true })
+  assert.equal(await entry.locator('[data-slot="avatar-fallback"]').innerText(), 'AY')
+  await entry.click()
+  const avatar = page.locator('.room-chat-entry [data-slot="avatar"]')
+  await avatar.locator('[data-slot="avatar-fallback"][data-loading-status="error"]').waitFor()
+  assert.equal(await avatar.innerText(), 'AY')
+  const updatedPortrait = 'https://images.example.test/updated.png'
+  await page.route(updatedPortrait, route => route.fulfill({ contentType: 'image/png', body: Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jhAAAAABJRU5ErkJggg==', 'base64') }))
+  message.portrait = updatedPortrait
+  await avatar.locator('img[data-loading-status="loaded"]').waitFor({ timeout: 15000 })
+  assert.equal(await avatar.locator('[data-slot="avatar-fallback"]').isVisible(), false)
+})
+
+test('finishing a group edit after switching conversations keeps the direct chat open', async t => {
+  fixture = reset()
+  fixture.accepted = true
+  const page = await browser.newPage({ viewport: { width: 1320, height: 840 } })
+  t.after(() => page.close())
+  await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
+  await page.goto(origin)
+  const rooms = page.getByRole('region', { name: 'Rooms window' })
+  await rooms.getByRole('button', { name: 'Open Film club' }).click()
+  await rooms.getByRole('button', { name: 'Group settings', exact: true }).click()
+  const chat = page.getByRole('region', { name: 'Chat window' })
+  const settings = chat.getByRole('dialog', { name: 'Group settings' })
+  await settings.getByRole('textbox', { name: 'Group name' }).fill('Movie night')
+  const pendingRequest = new Promise(resolve => page.route('**/api/rooms?action=update-room&**', resolve))
+  await settings.getByRole('button', { name: 'Save', exact: true }).click()
+  const route = await pendingRequest
+  await page.keyboard.press('Escape')
+  await chat.getByRole('button', { name: 'Aya', exact: true }).click()
+  await route.continue()
+  await chat.getByRole('button', { name: 'Movie night', exact: true }).waitFor()
+  assert.ok(await chat.getByRole('heading', { name: 'Aya', exact: true }).isVisible())
+})
+
+for (const configured of [false, true]) {
+  test('account and group file pickers follow storage configuration: ' + configured, async t => {
+    fixture = reset()
+    if (configured) configureImageStore(t)
+    const page = await browser.newPage({ viewport: { width: 1320, height: 840 } })
+    t.after(() => page.close())
+    await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
+    await page.goto(origin)
+    await page.getByRole('button', { name: 'Open Settings', exact: true }).click()
+    const account = page.getByRole('region', { name: 'Settings window' })
+    await account.getByRole('button', { name: 'Account', exact: true }).click()
+    await account.getByRole('textbox', { name: 'Profile picture URL' }).waitFor()
+    assert.equal(await account.getByLabel('Upload profile picture').count(), Number(configured))
+    await account.getByRole('button', { name: 'Close Settings' }).click()
+    const rooms = page.getByRole('region', { name: 'Rooms window' })
+    await rooms.getByRole('button', { name: 'Open Film club' }).click()
+    await rooms.getByRole('button', { name: 'Group settings', exact: true }).click()
+    const group = page.getByRole('dialog', { name: 'Group settings' })
+    await group.getByRole('textbox', { name: 'Group name' }).waitFor()
+    assert.equal(await group.getByLabel('Group photo').count(), Number(configured))
+    await group.getByRole('button', { name: 'Chat background' }).click()
+    await group.getByLabel('Choose photo').waitFor({ state: 'attached' })
+  })
+}

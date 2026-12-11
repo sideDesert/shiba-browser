@@ -1,0 +1,23 @@
+.shiba-image-choice[data-slot='button'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
+  height: auto;
+  padding: 3px 3px 5px;
+  border: 1px solid var(--rim);
+  border-radius: var(--room-radius);
+  background: var(--chrome);
+  color: var(--text);
+  font-size: var(--text-xs);
+  white-space: normal;
+}
+.shiba-image-choice > span {
+  width: 100%;
+  aspect-ratio: 2;
+  max-height: var(--image-choice-height);
+  border-radius: 3px;
+  background: var(--workbench) center / cover;
+}
+.shiba-image-choice[aria-pressed='true'] { border-color: var(--field-focus); background: color-mix(in srgb, var(--raised) 86%, var(--accent)); }
+.shiba-image-choice:focus-visible { outline: 2px solid var(--field-focus); outline-offset: 1px; }

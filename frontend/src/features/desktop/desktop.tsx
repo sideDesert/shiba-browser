@@ -1,13 +1,12 @@
-import { CopyCodeButton } from '../../shared/ui/copy-code-button'
+import { CinemaTitleActions } from '../cinema/cinema-directory'
+import { RoomInviteDialog } from '../rooms/room-dialogs'
+import { RoomInviteQR } from '../rooms/room-invite-qr'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { Outlet, useNavigate } from '@tanstack/react-router'
-import { Button } from '@ui-sdk/react/button'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog'
-import { Input } from '@ui-sdk/react/input'
-import { AltArrowLeftIcon, CopyIcon } from '@solar-icons/react/linear'
-import { IconTooltipButton } from '../../shared/ui/icon-tooltip-button'
 import type { AppId } from './apps'
 import { useWindows } from './windows'
+import { useFriends } from '../friends/use-friends'
+import type { FriendsSection } from '../friends/friends-directory'
 import { FriendsApp } from '../friends/friends-app'
 import { LiveRooms } from '../rooms/live-rooms'
 import type { LiveRoom } from '../rooms/live-api'
@@ -23,7 +22,14 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
   const [titlebar, setTitlebar] = useState<HTMLSpanElement | null>(null)
   const [intent, setIntent] = useState<{ roomId: string; action: ScreeningAction }>()
   const [conversation, setConversation] = useState<Conversation>()
-  const [contactsOpen, setContactsOpen] = useState(false)
+  const [friendsSection, setFriendsSection] = useState<FriendsSection>('Friends')
+  function openFriends(section: FriendsSection) {
+    setFriendsSection(section)
+    windows.open('friends')
+  }
+  const friends = useFriends()
+  const contactsOpen = windows.active === 'friends'
+  const [chatSettingsOpen, setChatSettingsOpen] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
   const showRoom = useEffectEvent(() => {
     windows.open('browser')
@@ -35,7 +41,8 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
 
   function close(id: AppId) {
     windows.close(id)
-    if (id === 'chat') { setContactsOpen(false); setConversation(undefined) }
+    if (id === 'friends') setFriendsSection('Friends')
+    if (id === 'chat') { setConversation(undefined); setChatSettingsOpen(false) }
     if (id === 'browser') {
       setIntent(undefined)
       setShowDirectory(true)
@@ -51,7 +58,8 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
     void navigate({ to: '/rooms/$roomId', params: { roomId: id }, search: previous => id === roomId ? previous : {} })
   }
 
-  function openGroupChat(selected: LiveRoom) {
+  function openGroupChat(selected: LiveRoom, settings = false) {
+    setChatSettingsOpen(settings)
     setConversation({ kind: 'group', room: selected })
     windows.open('chat')
   }
@@ -59,14 +67,11 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
   const screening = !showDirectory && room
   const cinemaWindow = windows.windows.find(window => window.id === 'browser')
   const directoryVisible = showDirectory || !roomId
-  return <Workspace windows={{ ...windows, close }} 
+  return <Workspace openRequests={() => openFriends('Requests')} requestCount={friends.contacts && friends.contacts.received.length} windows={{ ...windows, close }}
     cinemaTitle={screening ? screening.name : undefined}
     cinemaActions={!directoryVisible && <>
       <span className="contents" ref={setTitlebar} />
-      <IconTooltipButton data-variant="ghost" className="shiba-button shiba-icon-button" aria-label="Back to Cinema" tooltipSide="bottom"
-        onClick={() => setShowDirectory(true)}><AltArrowLeftIcon size={15} aria-hidden="true" /></IconTooltipButton>
-      {screening && <IconTooltipButton data-variant="ghost" className="shiba-button shiba-icon-button" aria-label="Invite" tooltipSide="bottom"
-        onClick={() => setInviteOpen(true)}><CopyIcon size={14} aria-hidden="true" /></IconTooltipButton>}
+      <CinemaTitleActions onBack={() => setShowDirectory(true)} onInvite={screening ? () => setInviteOpen(true) : undefined} />
     </>}
     renderApp={id => {
       if (id === 'browser') return <>
@@ -79,29 +84,15 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
             consume: () => setIntent(pending => pending === intent ? undefined : pending) }}><Outlet /></ScreeningIntent>
           </CinemaTitlebar>
         </div>}
-        {room && <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
-          <DialogContent className="cinema-dialog">
-            <DialogTitle>Invite to {room.name}</DialogTitle>
-            <DialogDescription>Share this code with someone you want to watch with.</DialogDescription>
-            <Input aria-label="Screening invite code" value={room.inviteCode} readOnly />
-            <div className="cinema-dialog-actions">
-              <DialogClose className="shiba-button">Done</DialogClose>
-              <CopyCodeButton key={room.inviteCode} value={room.inviteCode} />
-            </div>
-          </DialogContent>
-        </Dialog>}
+        {room && <RoomInviteDialog open={inviteOpen} onOpenChange={setInviteOpen} name={room.name} code={room.inviteCode}>
+          <RoomInviteQR code={room.inviteCode} />
+        </RoomInviteDialog>}
       </>
-      if (id === 'rooms') return <LiveRooms onOpen={openGroupChat} onScreening={openScreening} />
-      return <>
-        <ChatInbox selected={conversation} select={setConversation} userId={userId}
-          contactsOpen={contactsOpen} openContacts={() => setContactsOpen(true)} onScreening={openScreening} />
-        <Dialog open={contactsOpen} onOpenChange={setContactsOpen}>
-          <DialogContent className="cinema-dialog">
-            <DialogTitle>Contacts</DialogTitle>
-            <FriendsApp />
-            <div className="cinema-dialog-actions"><DialogClose className="shiba-button">Done</DialogClose></div>
-          </DialogContent>
-        </Dialog>
-      </>
+      if (id === 'rooms') return <LiveRooms onOpen={openGroupChat} onScreening={openScreening}
+        updatedRoom={conversation && conversation.kind === 'group' ? conversation.room : undefined} />
+      if (id === 'friends') return <FriendsApp {...friends} section={friendsSection} selectSection={setFriendsSection} />
+      return <ChatInbox selected={conversation} select={setConversation} userId={userId}
+        settingsOpen={chatSettingsOpen} setSettingsOpen={setChatSettingsOpen}
+        contactsOpen={contactsOpen} openContacts={() => openFriends('Friends')} onScreening={openScreening} />
     }} />
 }

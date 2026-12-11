@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Button } from "@ui-sdk/react/button";
-import { AltArrowLeftIcon, AltArrowRightIcon, CompassIcon, MoonIcon, SunIcon } from "@solar-icons/react/linear";
+import { Button } from '../../../components/ui/button';
+import { CompassIcon, MoonIcon, SunIcon } from "@solar-icons/react/linear";
+import { PageNavigation } from "../../../components/ui/pagination";
 import { RoomView } from "../../rooms/screening-room";
 import { BrowserPane } from "../../rooms/media/browser-pane";
 import { useRoomChat, type ChatPreview } from "../../rooms/chat/room-chat";
@@ -50,9 +51,9 @@ const chatPreview: ChatPreview = {
 };
 
 function FieldNotes() {
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(1);
   const [night, setNight] = useState(false);
-  const note = notes[page];
+  const note = notes[page - 1];
   return (
     <>
       <div className="stream-toolbar min-w-0 flex [flex:none] items-center gap-2 p-[5px_10px] justify-between min-h-[32px]">
@@ -61,7 +62,7 @@ function FieldNotes() {
           fieldnotes.local/{note.slug}
         </span>
         <Button
-          className="shiba-button shiba-icon-button" data-variant="ghost"
+          iconOnly variant="ghost"
           aria-label={
             night ? "View daylight illustration" : "View evening illustration"
           }
@@ -97,27 +98,8 @@ function FieldNotes() {
         <span className="stream-caption [color:var(--muted)] text-[12px] overflow-hidden [text-overflow:ellipsis] whitespace-nowrap">
           {note.section}
         </span>
-        <div className="stream-page-controls flex min-w-0 items-center gap-[6px] text-[11px] tabular-nums [color:var(--muted)]">
-          <Button
-            className="shiba-button shiba-icon-button" data-variant="ghost"
-            aria-label="Previous field note"
-            disabled={page === 0}
-            onClick={() => setPage(page - 1)}
-          >
-            <AltArrowLeftIcon size={16} />
-          </Button>
-          <span aria-label={`Page ${page + 1} of ${notes.length}`}>
-            {note.number} / 03
-          </span>
-          <Button
-            className="shiba-button shiba-icon-button" data-variant="ghost"
-            aria-label="Next field note"
-            disabled={page === notes.length - 1}
-            onClick={() => setPage(page + 1)}
-          >
-            <AltArrowRightIcon size={16} />
-          </Button>
-        </div>
+        <PageNavigation label="Field notes" page={page} pageCount={notes.length} onPageChange={setPage}
+          compact={{ previousLabel: "Previous field note", nextLabel: "Next field note" }} />
       </div>
     </>
   );

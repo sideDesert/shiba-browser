@@ -78,8 +78,7 @@
 .room-concept .concept-window-actions { --button-size: 28px; }
 
 .room-concept button:focus-visible,
-.room-concept input:focus-visible,
-.room-concept-divider:focus-visible,
+.room-concept .shiba-splitter:focus-visible,
 .concept-video-grid:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -133,28 +132,20 @@
 }
 
 .concept-stream-idle {
-  display: grid;
-  justify-items: center;
   align-content: center;
   gap: 10px;
   height: 100%;
   color: var(--muted);
   padding: 14px;
-  text-align: center;
 }
 
 .concept-floating {
-  position: absolute;
   z-index: 1;
-  bottom: 8px;
-  right: 8px;
-  display: flex;
-  align-items: center;
   gap: 6px;
 }
 
 .room-concept .concept-floating,
-.room-concept-tile:not([data-minimized]) .room-concept-tile-actions {
+.room-concept-tile:not([data-minimized]) .participant-actions {
   --button-color: var(--concept-media-ink);
   --button-danger-color: var(--color-red-200);
 }
@@ -178,22 +169,14 @@
   background: var(--concept-media-hover);
 }
 
-.room-concept-divider[data-slot='resizable-handle'] {
-  width: 14px;
-  background: transparent;
-  display: grid;
-  place-items: center;
-  flex: 0 0 14px;
+.room-concept-layout {
+  --splitter-width: 14px;
+  --splitter-radius: var(--radius-sm);
 }
 
-.room-concept-divider > span {
-  width: 3px;
-  height: 32px;
-  border-radius: var(--radius-sm);
-  background: var(--rim);
-}
+.room-concept-layout > .shiba-splitter { flex: 0 0 var(--splitter-width); }
 
-.room-concept-divider:is(:hover, :focus-visible) > span {
+.room-concept .shiba-splitter:is(:hover, :focus-visible) > span {
   background: var(--accent);
 }
 
@@ -245,13 +228,9 @@
   --tile-overlay-offset: 5px;
   --tile-radius: calc(var(--radius-sm) + var(--tile-overlay-offset));
   --minimized-tile-height: 34px;
-  position: relative;
   isolation: isolate;
-  display: grid;
-  place-items: center;
   height: calc(var(--concept-tile-height) * var(--concept-video-height-multiplier));
   min-width: 0;
-  overflow: hidden;
   border-radius: var(--tile-radius);
   background: var(--concept-control);
   container-type: inline-size;
@@ -276,14 +255,6 @@
   grid-column: 1 / -1;
 }
 
-.room-concept-tile img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
 .room-concept-tile[data-speaking]::after {
   position: absolute;
   inset: 0;
@@ -293,21 +264,17 @@
   content: '';
 }
 
-.room-concept-avatar {
-  display: grid;
-  place-items: center;
+.room-concept-tile .participant-initials {
   width: 37px;
   height: 37px;
-  border-radius: 50%;
   color: var(--text);
   background: var(--workbench);
   font-size: var(--text-xs);
   font-weight: var(--font-weight-semibold);
 }
 
-.room-concept-person {
+:where(.room-concept-tile) > .participant-name {
   --person-offset: 6px;
-  position: absolute;
   bottom: var(--person-offset);
   left: var(--person-offset);
   max-width: calc(100% - 2 * var(--person-offset));
@@ -323,29 +290,26 @@
   line-height: 1;
 }
 
-.room-concept-person svg[aria-label='Speaking'] {
+:where(.room-concept-tile) > .participant-name svg[aria-label='Speaking'] {
   color: var(--concept-speaking);
 }
 
-.room-concept-tile[data-minimized] .room-concept-person {
+.room-concept-tile[data-minimized] .participant-name {
   background: transparent;
   color: var(--text);
   bottom: 8px;
 }
 
-.room-concept-tile-actions {
+:where(.room-concept-tile) > .participant-actions {
   --actions-padding: 2px;
   --tile-action-height: 28px;
   --actions-offset-inline: var(--tile-overlay-offset);
   --actions-offset-block: var(--tile-overlay-offset);
   --actions-end-radius-x: max(0px, calc(var(--tile-radius) - var(--actions-offset-inline)));
   --actions-end-radius-y: max(0px, calc(var(--tile-radius) - var(--actions-offset-block)));
-  position: absolute;
   z-index: 1;
   inset-block-start: var(--actions-offset-block);
   inset-inline-end: var(--actions-offset-inline);
-  display: flex;
-  gap: 1px;
   padding: var(--actions-padding);
   border-radius: var(--radius-sm);
   border-start-end-radius: var(--actions-end-radius-x) var(--actions-end-radius-y);
@@ -353,18 +317,18 @@
   background: var(--concept-media-surface);
 }
 
-.room-concept .room-concept-tile-actions .shiba-icon-button {
+.room-concept .participant-actions .shiba-icon-button {
   --button-size: var(--tile-action-height);
   border-radius: max(0px, calc(var(--radius-sm) - var(--actions-padding)));
 }
 
-.room-concept-tile-actions > .shiba-icon-button:last-of-type {
+:where(.room-concept-tile) > .participant-actions > .shiba-icon-button:last-of-type {
   --action-end-radius-x: max(0px, calc(var(--actions-end-radius-x) - var(--actions-padding)));
   --action-end-radius-y: max(0px, calc(var(--actions-end-radius-y) - var(--actions-padding)));
   border-start-end-radius: var(--action-end-radius-x) var(--action-end-radius-y);
 }
 
-.room-concept-tile[data-minimized] .room-concept-tile-actions {
+.room-concept-tile[data-minimized] .participant-actions {
   --actions-offset-block: calc((var(--minimized-tile-height) - var(--tile-action-height)) / 2 - var(--actions-padding));
   --actions-offset-inline: 3px;
   border-end-end-radius: var(--actions-end-radius-x) var(--actions-end-radius-y);
@@ -372,24 +336,24 @@
   background: var(--concept-control);
 }
 
-.room-concept-tile[data-minimized] .room-concept-tile-actions > .shiba-icon-button:last-of-type {
+.room-concept-tile[data-minimized] .participant-actions > .shiba-icon-button:last-of-type {
   border-end-end-radius: var(--action-end-radius-x) var(--action-end-radius-y);
 }
 
 @container (max-width: 135px) {
-  .room-concept-tile-actions {
+  :where(.room-concept-tile) > .participant-actions {
     --tile-action-height: 26px;
   }
 
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .room-concept-tile:not([data-minimized]) .room-concept-tile-actions {
+  .room-concept-tile:not([data-minimized]) .participant-actions {
     opacity: 0;
     pointer-events: none;
   }
 
-  .room-concept-tile:is(:hover, :focus-within) .room-concept-tile-actions {
+  .room-concept-tile:is(:hover, :focus-within) .participant-actions {
     opacity: 1;
     pointer-events: auto;
   }
@@ -403,7 +367,7 @@
     height: auto;
   }
 
-  .room-concept .room-concept-divider[data-slot='resizable-handle'] {
+  .room-concept .shiba-splitter[data-slot='resizable-handle'] {
     display: none;
   }
 
@@ -451,20 +415,15 @@
   }
 }
 
-@media (max-width: 350px) {
-  .room-concept .concept-window-actions .concept-invite {
-    width: var(--button-size);
-    padding: 0;
-  }
-
-  .concept-invite > span {
-    display: none;
-  }
-}
-
 @container (max-width: 280px) {
   .room-concept[data-direction] .concept-video-grid {
     --concept-tile-height: clamp(88px, 42cqi, 146px);
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width > 460px) {
+  .shiba-tooltip[data-slot='tooltip-content'].concept-share-tooltip {
+    display: none;
   }
 }

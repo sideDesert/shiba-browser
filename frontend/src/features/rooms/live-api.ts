@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { api } from '../../lib/api'
-import { addFriendsSchema, callSchema, cinemaPeopleSchema, cinemaPersonSchema, messageSchema, roomSchema } from './room-contracts'
+import { addFriendsSchema, callSchema, cinemaPeopleSchema, roomMemberSchema, messageSchema, roomSchema } from './room-contracts'
 
 export { ApiError as LiveApiError } from '../../lib/api'
 
@@ -17,7 +17,9 @@ function endpoint(action: string, roomId?: string) {
 export const liveApi = {
   listRooms: (signal?: AbortSignal) => api.get(endpoint('rooms'), z.array(roomSchema), { signal }),
   cinemaPeople: (roomId: string, signal: AbortSignal) => api.get(endpoint('cinema-people', roomId), cinemaPeopleSchema, { signal }),
-  roomMembers: (roomId: string, signal: AbortSignal) => api.get(endpoint('members', roomId), z.array(cinemaPersonSchema), { signal }),
+  roomMembers: (roomId: string, signal: AbortSignal) => api.get(endpoint('members', roomId), z.array(roomMemberSchema), { signal }),
+  updateRoom: (roomId: string, changes: { name: string } | { portrait: string }) => api.post(endpoint('update-room', roomId), changes, z.void()),
+  removeMember: (roomId: string, memberId: string) => api.post(endpoint('remove-member', roomId), { memberId }, z.void()),
   addFriends: (roomId: string, friendIds: string[]) => api.post(endpoint('add-friends', roomId), { friendIds }, addFriendsSchema),
   createRoom: (name: string) => api.post(endpoint('create'), { name }, roomSchema),
   joinRoom: (inviteCode: string) => api.post(endpoint('join'), { inviteCode }, roomSchema),

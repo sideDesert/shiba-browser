@@ -1,0 +1,17 @@
+.shiba-copy-code { min-inline-size: 8.5em; }
+.shiba-copy-code[data-copied] svg { color: light-dark(var(--color-emerald-700), var(--color-emerald-300)); }
+
+@media (max-width: 350px) {
+  .shiba-button.shiba-copy-invite {
+    width: var(--button-size);
+    padding: 0;
+  }
+
+  .shiba-copy-invite > span { display: none; }
+}
+
+@media (width > 350px) {
+  .shiba-tooltip[data-slot='tooltip-content'].shiba-copy-invite-tooltip {
+    display: none;
+  }
+}

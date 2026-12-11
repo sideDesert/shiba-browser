@@ -8,86 +8,37 @@
 .app-concept-stage > .app-concept-window[data-zoom='true'] { inset: 0; }
 .app-concept-window .desk-window-content { overflow: hidden; container-type: inline-size; }
 .app-concept-empty { padding: 20px; color: var(--muted); }
-.app-concept-avatar { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; background: var(--raised); color: var(--text); font-size: var(--text-xs); }
-.app-concept-avatar img { width: 100%; height: 100%; object-fit: cover; }
 
 .rooms-concept, .chat-concept { height: 100%; min-width: 0; min-height: 0; color: var(--text); background: var(--workbench); }
 .rooms-concept { display: flex; flex-direction: column; }
-.app-concept-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--rim); }
-.app-concept-toolbar > div { display: flex; align-items: center; gap: 6px; }
-.app-concept-toolbar .shiba-search { flex: 1; max-width: 240px; min-width: min(140px, 100%); font-size: var(--text-xs); }
 .rooms-concept-browser { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
 .rooms-concept-list, .rooms-concept-inspector { overflow: auto; overscroll-behavior: contain; padding: 15px; }
 .rooms-concept-entries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.rooms-concept-card[data-slot] {
-  display: grid;
-  position: relative;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0;
-  width: 100%;
-  height: auto;
-  overflow: hidden;
-  padding: 0;
-  border: 1px solid var(--rim);
-  border-radius: var(--radius-lg);
-  background: var(--workbench);
-  color: var(--text);
-  text-align: start;
-  white-space: normal;
-  font-weight: 500;
-}
-.rooms-concept-card:focus-visible, .chat-concept-thread:focus-visible { outline-offset: -2px; }
-.rooms-concept-card > svg { align-self: center; margin-inline-end: 10px; color: var(--muted); }
 .rooms-concept-cover { display: block; min-height: 78px; background: var(--room-cover, var(--wall-harbor)) center 55% / cover; }
 .rooms-concept-cover[data-cover='hillside'] { --room-cover: var(--wall-hillside); }
 .rooms-concept-cover[data-cover='rain-garden'] { --room-cover: var(--wall-rain-garden); }
-.rooms-concept-card > .rooms-concept-cover { grid-column: 1 / -1; }
-.rooms-concept-card-body { display: grid; gap: 2px; padding: 10px 12px; overflow-wrap: anywhere; }
-.rooms-concept-card-body small, .rooms-concept-details p, .rooms-concept-access { color: var(--muted); font-size: var(--text-xs); }
+.rooms-concept-details p, .rooms-concept-access { color: var(--muted); font-size: var(--text-xs); }
 .rooms-concept[data-variant='directory'] .rooms-concept-browser { grid-template-columns: minmax(160px, 1fr) 1.6fr; }
 .rooms-concept[data-variant='directory'] .rooms-concept-entries { grid-template-columns: 1fr; gap: 4px; }
-.rooms-concept[data-variant='directory'] .rooms-concept-card[data-slot] { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 5px; align-items: center; border-color: transparent; padding-inline-start: 5px; }
-.rooms-concept[data-variant='directory'] .rooms-concept-card[aria-pressed='true'] { background: var(--raised); border-color: var(--rim); }
-.rooms-concept[data-variant='directory'] .rooms-concept-card > .rooms-concept-cover { grid-column: auto; min-height: 36px; border-radius: var(--room-radius); }
-.rooms-concept[data-variant='directory'] .rooms-concept-card-body { padding-inline: 2px; }
+.rooms-concept[data-variant='directory'] .rooms-app-card[data-slot] { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 5px; align-items: center; border-color: transparent; padding-inline-start: 5px; }
+.rooms-concept[data-variant='directory'] .rooms-app-card[aria-pressed='true'] { background: var(--raised); border-color: var(--rim); }
+.rooms-concept[data-variant='directory'] .rooms-app-card > .rooms-app-art { grid-column: auto; min-height: 36px; border-radius: var(--room-radius); }
+.rooms-concept[data-variant='directory'] .rooms-app-card-label { padding-inline: 2px; }
 .rooms-concept-inspector { border-inline-start: 1px solid var(--rim); background: var(--chrome); }
-.rooms-concept-card[data-featured] { min-height: 156px; align-content: end; isolation: isolate; margin-bottom: 12px; color: var(--color-stone-50); background: var(--color-stone-950); }
-.rooms-concept-card[data-featured] .rooms-concept-cover { position: absolute; inset: 0; z-index: -2; }
-.rooms-concept-card[data-featured]::before { position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg, rgb(16 11 19 / .9), transparent 80%); content: ''; }
-.rooms-concept-card[data-featured] .rooms-concept-card-body { font-size: var(--text-xl); }
-.rooms-concept-card[data-featured] :is(small, svg) { color: var(--color-stone-100); }
-.rooms-concept[data-variant='featured'] .rooms-concept-entries .rooms-concept-cover { min-height: 50px; }
+.rooms-concept[data-variant='featured'] .rooms-concept-entries .rooms-app-art { min-height: 50px; }
 .rooms-concept-details { display: grid; gap: 9px; min-width: 0; }
 .rooms-concept-details .rooms-concept-cover { min-height: 104px; border-radius: var(--room-radius); }
 .rooms-concept-details h2 { font-size: var(--text-lg); font-weight: 500; }
 .rooms-concept-details h3 { display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); font-weight: 500; }
-.rooms-concept-details ul { display: flex; flex-wrap: wrap; gap: 8px 12px; list-style: none; }
-.rooms-concept-details li { display: flex; align-items: center; gap: 6px; font-size: var(--text-xs); }
-.rooms-concept-details .app-concept-avatar { width: 24px; height: 24px; }
-.rooms-concept-invite { display: flex; gap: 6px; align-items: flex-end; }
-.rooms-concept-invite label { display: grid; flex: 1; min-width: 0; gap: 3px; font-size: var(--text-xs); }
-.rooms-concept-invite input { width: 100%; }
-.app-concept-dialog[data-slot='dialog-content'] { width: min(390px, calc(100dvw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 15px; border: 1px solid var(--rim); border-radius: var(--radius-lg); background: var(--workbench); color: var(--text); }
-.app-concept-dialog [data-slot='dialog-title'] { font-size: var(--text-base); font-weight: 500; }
-.app-concept-dialog [data-slot='dialog-description'] { margin-block: 6px 10px; color: var(--muted); font-size: var(--text-sm); }
-.app-concept-dialog form label { display: grid; gap: 5px; font-size: var(--text-xs); }
-.app-concept-dialog [role='alert'] { margin-top: 5px; font-size: var(--text-xs); }
-.app-concept-dialog > [data-slot='dialog-close'] { margin-top: 10px; }
-.app-concept-dialog-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+.rooms-concept { --dialog-width: 390px; }
 
 .chat-concept { display: grid; grid-template-columns: minmax(185px, 32%) minmax(0, 1fr); }
 .chat-concept-inbox, .chat-concept-conversation { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .chat-concept-inbox { border-inline-end: 1px solid var(--rim); }
-.chat-concept-find { display: grid; gap: 7px; padding: 10px; border-bottom: 1px solid var(--rim); }
-.chat-concept-composer > div { display: flex; align-items: center; gap: 7px; padding-inline: 8px; border: 1px solid var(--rim); border-radius: var(--room-radius); background: var(--raised); }
-.chat-concept-composer input { width: 100%; min-width: 0; border: 0; box-shadow: none; background: transparent; font-size: var(--text-xs); }
-.chat-concept-find [data-slot='segmented-control'] { justify-self: start; max-width: 100%; font-size: var(--text-xs); }
+.chat-inbox-toolbar [data-slot='segmented-control'] { justify-self: center; max-width: 100%; font-size: var(--text-xs); }
 .chat-concept-list { min-height: 0; overflow: auto; overscroll-behavior: contain; }
-.chat-concept-thread[data-slot] { display: flex; align-items: center; gap: 8px; width: 100%; height: auto; min-height: 54px; padding: 7px 9px; border: 0; border-bottom: 1px solid var(--rim); border-radius: 0; background: transparent; color: var(--text); text-align: start; font-size: var(--text-sm); }
-.chat-concept-thread[aria-pressed='true'] { background: var(--raised); }
-.chat-concept-summary { display: grid; flex: 1; gap: 2px; min-width: 0; }
-.chat-concept-summary > *, .chat-concept-header p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.chat-concept-summary small, .chat-concept-metadata time { color: var(--muted); font-size: var(--text-xs); }
+.chat-concept-header p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chat-concept-metadata time { color: var(--muted); font-size: var(--text-xs); }
 .chat-concept-metadata { display: grid; justify-items: end; align-self: start; gap: 3px; }
 .chat-concept-metadata > span { padding: 0 5px; border-radius: 20px; background: var(--accent); color: var(--color-stone-950); font-size: 10px; }
 .chat-concept-header { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--rim); background: var(--chrome); }
@@ -95,28 +46,19 @@
 .chat-concept-header h2 { font-size: var(--text-sm); font-weight: 500; }
 .chat-concept-header p { color: var(--muted); font-size: var(--text-xs); }
 .chat-concept-header .chat-concept-back[data-slot] { display: none; }
-.chat-concept-log { display: flex; flex-direction: column; flex: 1; gap: 10px; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 14px; background: linear-gradient(color-mix(in srgb, var(--workbench) 67%, transparent), color-mix(in srgb, var(--workbench) 67%, transparent)), var(--wall-rain-garden) center / cover; }
+.chat-concept-log { display: flex; flex-direction: column; flex: 1; gap: 10px; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 14px; background: linear-gradient(color-mix(in srgb, var(--workbench) 67%, transparent), color-mix(in srgb, var(--workbench) 67%, transparent)), var(--chat-art,var(--wall-rain-garden)) center / cover; }
 .chat-concept-date { align-self: center; padding: 2px 6px; border-radius: var(--room-radius); background: var(--workbench); color: var(--muted); font-size: var(--text-xs); }
-.chat-concept-message { display: flex; align-self: flex-start; align-items: end; gap: 5px; max-width: min(94%, 490px); }
-.chat-concept-message[data-own] { align-self: flex-end; }
-.chat-concept-message .app-concept-avatar { width: 25px; height: 25px; }
-.chat-concept-message > div { min-width: 0; padding: 6px 8px; border: 1px solid var(--rim); border-radius: var(--room-radius); background: var(--workbench); }
-.chat-concept-message[data-own] > div { background: color-mix(in srgb, var(--workbench) 77%, var(--accent)); }
-.chat-concept-message > div > span, .chat-concept-message time { display: block; color: var(--muted); font-size: var(--text-xs); }
-.chat-concept-message time { text-align: end; }
-.chat-concept-message p { font-size: var(--text-sm); overflow-wrap: anywhere; }
 .chat-concept-composer { padding: 8px 10px; border-top: 1px solid var(--rim); }
-.chat-concept-composer > div { padding: 3px 4px 3px 8px; border-radius: 24px; }
 .chat-concept[data-variant='queue'] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .chat-concept[data-variant='queue'] .chat-concept-inbox { border-inline-end: 0; }
-.chat-concept[data-variant='queue'] .chat-concept-find { grid-template-columns: minmax(0, 250px) auto; align-items: center; }
+.chat-concept[data-variant='queue'] .chat-inbox-toolbar { grid-template-columns: minmax(0, 250px) auto; align-items: center; }
 .chat-concept[data-variant='queue'] .chat-concept-list { display: flex; padding: 4px 7px; border-bottom: 1px solid var(--rim); }
-.chat-concept[data-variant='queue'] .chat-concept-thread { flex: 0 0 130px; min-height: 40px; border: 0; border-radius: var(--room-radius); }
-.chat-concept[data-variant='queue'] :is(.chat-concept-summary small, .chat-concept-metadata time) { display: none; }
+.chat-concept[data-variant='queue'] .chat-inbox-entry { flex: 0 0 130px; min-height: 40px; border: 0; border-radius: var(--room-radius); }
+.chat-concept[data-variant='queue'] :is(.conversation-summary small, .chat-concept-metadata time) { display: none; }
 .chat-concept[data-variant='compact'] { grid-template-columns: minmax(0, 1fr); }
 .chat-concept[data-variant='compact']:not([data-thread]) .chat-concept-conversation, .chat-concept[data-variant='compact'][data-thread] .chat-concept-inbox { display: none; }
 .chat-concept[data-variant='compact'] .chat-concept-back[data-slot] { display: inline-flex; }
-.chat-concept[data-variant='compact'] .chat-concept-thread { min-height: 62px; padding-inline: 16px; }
+.chat-concept[data-variant='compact'] .chat-inbox-entry { min-height: 62px; padding-inline: 16px; }
 @container (width < 570px) {
   .chat-concept[data-variant='inbox'] { grid-template-columns: minmax(0, 1fr); }
   .chat-concept[data-variant='inbox']:not([data-thread]) .chat-concept-conversation, .chat-concept[data-variant='inbox'][data-thread] .chat-concept-inbox { display: none; }
@@ -125,11 +67,11 @@
 @container (width < 430px) {
   .rooms-concept[data-variant='directory'] .rooms-concept-browser { grid-template-columns: 1fr; overflow: auto; display: block; }
   .rooms-concept-inspector { border-inline-start: 0; border-top: 1px solid var(--rim); }
-  .rooms-concept-card-body { padding: 7px; }
-  .chat-concept[data-variant='queue'] .chat-concept-find { grid-template-columns: 1fr; }
+  .rooms-app-card-label { padding: 7px; }
+  .chat-concept[data-variant='queue'] .chat-inbox-toolbar { grid-template-columns: 1fr; }
 }
 
-.chat-concept-screening { margin-inline-start: auto; }
+.chat-concept-header > div { flex: 1; }
 
 .app-concept-switcher {
   display: flex;
@@ -154,3 +96,10 @@
   .app-concept-switcher + .app-concept-stage { height: clamp(352px, calc(100dvh - 308px), 522px); }
   .app-concept-cinema { inset: 10px 0 0; }
 }
+
+.chat-concept-header { flex-wrap: wrap; }
+.chat-concept-body { position: relative; display: flex; flex: 1; min-height: 0; overflow: hidden; }
+.chat-concept { position: relative; }
+.chat-settings-panel .people-pane { padding: 12px 0; }
+
+.playground[data-surface="chat"]:has(.chat-settings-overlay, .chat-concept-composer:focus-within) .proto-picker { display: none; }

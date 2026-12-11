@@ -1,0 +1,23 @@
+.rooms-app-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; border-bottom: 1px solid var(--rim); }
+.rooms-app-toolbar .shiba-search { flex: 1; min-inline-size: min(150px, 100%); }
+.rooms-app-card[data-slot='button'] {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0;
+  min-width: 0; height: auto; overflow: hidden; padding: 0;
+  border: 1px solid var(--rim); border-radius: var(--radius-lg);
+  background: var(--chrome); color: var(--text); text-align: start;
+  white-space: normal; font-size: var(--text-sm); font-weight: 500;
+}
+.rooms-app-card[data-featured] {
+  position: relative; isolation: isolate; grid-column: 1 / -1; align-content: end;
+  min-height: 126px; background: var(--color-stone-950); color: var(--color-stone-50);
+}
+.rooms-app-card[data-featured]::before { position: absolute; inset: 0; z-index: -1; content: ''; background: linear-gradient(0deg, rgb(16 11 19 / .94), transparent 90%); }
+.rooms-app-art { background: var(--wall-harbor) center / cover; min-height: 52px; grid-column: 1 / -1; }
+.rooms-app-art[data-cover='hillside'] { background-image: var(--wall-hillside); }
+.rooms-app-art[data-cover='rain-garden'] { background-image: var(--wall-rain-garden); }
+.rooms-app-card[data-featured] .rooms-app-art { position: absolute; inset: 0; z-index: -2; }
+.rooms-app-card-label { display: grid; padding: 8px 10px; gap: 3px; overflow-wrap: anywhere; }
+.rooms-app-card[data-featured] .rooms-app-card-label > span { font-size: var(--text-lg); }
+.rooms-app-card small { color: var(--muted); font-size: var(--text-xs); }
+.rooms-app-card[data-featured] small { color: var(--color-stone-100); }
+.rooms-app-card svg { margin-inline-end: 8px; }

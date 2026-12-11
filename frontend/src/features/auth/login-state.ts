@@ -1,4 +1,4 @@
-import { isRoomId } from '../../lib/identifiers'
+import { isInvitePath, isRoomId } from '../../lib/identifiers'
 
 const loginMessages = {
   cancelled: 'Google sign-in was cancelled. You can try again.',
@@ -11,6 +11,7 @@ export type LoginSearch = { error?: LoginIssue; next?: string }
 
 export function roomDestination(value: unknown) {
   if (typeof value !== 'string') return undefined
+  if (isInvitePath(value)) return value
   const prefix = '/rooms/'
   const chat = '?chat=true'
   const path = value.toLowerCase()

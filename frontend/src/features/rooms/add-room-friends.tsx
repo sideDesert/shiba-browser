@@ -1,18 +1,24 @@
+import { Feedback } from '../../components/ui/feedback'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Button } from '@ui-sdk/react/button'
+import { SearchField } from '../../components/ui/search-field'
+import { Button } from '../../components/ui/button'
 import { friendsApi } from '../friends/friends-api'
 import type { Person } from '../friends/friends-schema'
-import { ConversationAvatar } from './chat/conversation-avatar'
+import { Checkbox } from '../../components/ui/checkbox'
+import { PersonIdentity, PersonRow } from '../../components/ui/person-row'
+import { roomInviteUrl } from './room-invite-url'
 import { liveApi } from './live-api'
 
-export function AddRoomFriends({ roomId, members, onAdded }: {
-  roomId: string; members: Set<string>; onAdded: () => void
+export function AddRoomFriends({ roomId, members, inviteCode, onAdded }: {
+  roomId: string; inviteCode?: string; members: Set<string>; onAdded: () => void
 }) {
   const [friends, setFriends] = useState<Person[]>()
   const [selected, setSelected] = useState<string[]>([])
   const [status, setStatus] = useState('')
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [query, setQuery] = useState('')
+  const [invited, setInvited] = useState<string[]>([])
 
   useEffect(() => {
     const request = new AbortController()
@@ -38,17 +44,33 @@ export function AddRoomFriends({ roomId, members, onAdded }: {
   }
 
   const available = friends && friends.filter(friend => !members.has(friend.id))
+  const matches = (available ?? []).filter(friend => friend.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+  async function invite(friend: Person) {
+    if (!inviteCode || busy) return
+    setBusy(true)
+    try {
+      await liveApi.directSend(friend.id, roomInviteUrl(inviteCode))
+      setInvited(current => [...current, friend.id])
+      setStatus('Invitation sent to ' + friend.name + '.')
+    } catch (issue) { setStatus(issue instanceof Error ? issue.message : 'Couldn’t send invitation.') }
+    finally { setBusy(false) }
+  }
   return <form className="rooms-app-add" onSubmit={submit}>
-    {failed ? <p role="alert">Couldn’t load friends.</p> : !available ? <p role="status">Loading friends…</p> : available.length > 0 ? <>
-      <fieldset disabled={busy} aria-label="Friends to add">
-        {available.map(friend => <label key={friend.id}>
-          <input type="checkbox" checked={selected.includes(friend.id)} disabled={selected.length >= 50 && !selected.includes(friend.id)}
-            onChange={event => setSelected(event.currentTarget.checked ? [...selected, friend.id] : selected.filter(id => id !== friend.id))} />
-          <ConversationAvatar name={friend.name} portrait={friend.portrait} />{friend.name}
-        </label>)}
+    {failed ? <Feedback tone="error">Couldn’t load friends.</Feedback> : !available ? <Feedback>Loading friends…</Feedback> : available.length > 0 ? <>
+      <SearchField aria-label="Search friends" value={query} onValueChange={setQuery} />
+      {!matches.length && <p>No matching friends.</p>}
+      {inviteCode ? <ul>{matches.map(friend => <PersonRow person={friend} divided={false} key={friend.id}>
+        <Button type="button" disabled={busy || invited.includes(friend.id)} onClick={() => void invite(friend)}>
+          {invited.includes(friend.id) ? 'Sent' : 'Send invite'}
+        </Button>
+      </PersonRow>)}</ul> : <><fieldset disabled={busy} aria-label="Friends to add">
+        {matches.map(friend => <Checkbox key={friend.id} checked={selected.includes(friend.id)} disabled={busy || (selected.length >= 50 && !selected.includes(friend.id))}
+            onCheckedChange={checked => setSelected(checked === true ? [...selected, friend.id] : selected.filter(id => id !== friend.id))}>
+          <PersonIdentity person={friend} />
+        </Checkbox>)}
       </fieldset>
-      <Button className="shiba-button" type="submit" disabled={!selected.length || busy}>{busy ? 'Adding…' : 'Add selected'}</Button>
+      <Button type="submit" disabled={!selected.length || busy}>{busy ? 'Adding…' : 'Add selected'}</Button></>}
     </> : <p>No friends available to add.</p>}
-    {status && <p role="status">{status}</p>}
+    {status && <Feedback>{status}</Feedback>}
   </form>
 }

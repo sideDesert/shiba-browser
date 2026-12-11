@@ -1,5 +1,5 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
+import { SegmentedControl, SegmentedControlItem } from '../../../components/ui/segmented-control'
 import { Cinema } from '../cinema/cinema'
 import { largeCinemaLibrary, sampleRooms, worstCaseRooms } from '../cinema/cinema-data'
 
@@ -12,7 +12,7 @@ export function Preview() {
   const navigate = useNavigate({ from: '/playground' })
   return <>
     <div className="cinema-harness-controls">
-      <SegmentedControl aria-label="Cinema test data" value={data} onValueChange={next => {
+      <SegmentedControl variant="compact" aria-label="Cinema test data" value={data} onValueChange={next => {
         if (next !== 'demo' && next !== 'worst' && next !== 'empty' && next !== 'one' && next !== 'large') return
         void navigate({ search: previous => ({ ...previous, data: next === 'demo' ? undefined : next }), replace: true, resetScroll: false })
       }}>

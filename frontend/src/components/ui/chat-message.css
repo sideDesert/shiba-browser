@@ -1,0 +1,19 @@
+.shiba-chat-message { display: flex; align-items: end; gap: 8px; min-width: 0; max-width: min(96%, 500px); }
+.shiba-chat-message[data-own][data-variant='bubble'] { align-self: end; justify-content: end; margin-inline-start: auto; }
+.shiba-message-body { min-width: 0; overflow-wrap: anywhere; }
+.shiba-chat-message[data-variant='bubble'] .shiba-message-body {
+  padding: 6px 8px;
+  border: 1px solid var(--rim);
+  border-radius: var(--room-radius);
+  background: var(--workbench);
+}
+.shiba-chat-message[data-own][data-variant='bubble'] .shiba-message-body {
+  --bubble-fill: color-mix(in srgb, var(--workbench) 77%, var(--accent));
+  background: var(--bubble-fill);
+  border-color: color-mix(in srgb, var(--bubble-fill) 80%, var(--accent));
+}
+.shiba-message-byline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; line-height: 1.25; }
+.shiba-message-byline strong { font-size: 12px; font-weight: 650; }
+.shiba-message-byline time { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.shiba-message-body p { margin-block-start: 2px; max-width: 70ch; font-size: 13px; line-height: 1.45; white-space: pre-wrap; }
+.shiba-chat-message[data-variant='plain'] { align-items: start; max-width: 100%; }
