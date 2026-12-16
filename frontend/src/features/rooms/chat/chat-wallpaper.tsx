@@ -52,8 +52,7 @@ export function useChatWallpaper(conversationId: string, userId?: string) {
       const wallpaper = saved ? JSON.parse(saved) || {} : {}
       const legacyPhoto = readPhoto(localStorage.getItem(prefix + '-photo'))
       const photo = readPhoto(wallpaper.photo ?? legacyPhoto)
-      const selected = saved ? wallpaper.selected : localStorage.getItem(prefix + '-background')
-      setState({ ...readWallpaper(selected, photo), key, legacyPhoto, uploading: false, feedback: '' })
+      setState({ ...readWallpaper(wallpaper.selected, photo), key, legacyPhoto, uploading: false, feedback: '' })
     } catch {
       setState({ ...defaultWallpaper, key, legacyPhoto: '', uploading: false, feedback: 'This browser cannot load saved backgrounds.' })
     }
