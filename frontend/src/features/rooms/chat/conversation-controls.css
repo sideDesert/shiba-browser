@@ -1,5 +1,5 @@
 .chat-inbox-toolbar { display: grid; gap: 7px; padding: 9px; border-bottom: 1px solid var(--rim); }
-.chat-inbox-filters { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
+.chat-inbox-filters { display: flex; flex-wrap: nowrap; gap: 6px; }
 .chat-inbox-entry[data-slot='button'] {
   display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 53px; height: auto; padding: 7px 9px;
   border: 0; border-bottom: 1px solid var(--rim); border-radius: 0; background: transparent; color: var(--text);
@@ -10,3 +10,47 @@
 .chat-inbox-entry .conversation-summary > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-inbox-entry small { color: var(--muted); font-size: var(--text-xs); }
 .conversation-summary { flex: 1; }
+
+.chat-inbox-filters .shiba-segments[data-slot] {
+  flex:1;
+  min-width:0;
+  --segment-item-padding:3px;
+}
+.chat-inbox-filters .shiba-segments[data-slot] > [data-slot="segmented-control-item"] {
+  flex:1 0 auto;
+}
+
+.chat-inbox-toolbar .shiba-search {
+  position:relative;
+  height:var(--toolbar-control-height);
+  padding:0;
+  gap:0;
+}
+.chat-inbox-toolbar .shiba-search-icon {
+  position:absolute;
+  inset-inline-start:10px;
+  width:15px;
+  height:15px;
+  pointer-events:none;
+}
+.chat-inbox-toolbar .shiba-search [data-slot="input"] {
+  height:100%;
+  align-self:stretch;
+  padding-inline:32px 8px;
+  font-size:13px;
+}
+.chat-inbox-toolbar .shiba-search:has(.shiba-search-clear) [data-slot="input"] { padding-inline-end:0; }
+.chat-inbox-toolbar .shiba-search-clear[data-slot] {
+  --button-size:calc(var(--toolbar-control-height) - 2px);
+  border:5px solid transparent;
+  border-radius:10px;
+  background-clip:padding-box;
+  outline-offset:-5px;
+}
+@media (pointer:coarse) {
+  .chat-inbox-toolbar { --toolbar-control-height:50px; }
+  .chat-inbox-toolbar .shiba-search [data-slot="input"] { font-size:16px; }
+  .chat-inbox-toolbar .shiba-search-icon { width:17px; height:17px; }
+  .chat-inbox-filters .shiba-segments[data-slot] { --segment-padding:2px; }
+  .chat-inbox-filters .shiba-segments[data-slot] > [data-slot="segmented-control-item"] { min-block-size:44px; }
+}

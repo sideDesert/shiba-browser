@@ -8,6 +8,8 @@ import { ConversationFilters, ConversationRow, type ConversationFilter } from '.
 import { useScreeningPresence } from '../use-screening-presence'
 import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
 import { Button } from '../../../components/ui/button'
+import { IconTooltipButton } from '../../../components/ui/icon-tooltip-button'
+import { UserPlusIcon } from '@solar-icons/react/linear'
 import { AltArrowLeftIcon, SettingsIcon } from '@solar-icons/react/linear'
 import { cinemaSearchKey, formatCount } from '../../cinema/cinema-data'
 import { friendsApi } from '../../friends/friends-api'
@@ -129,7 +131,9 @@ export function ChatInbox({ selected, select, openContacts, contactsOpen, onScre
   return <section className="chat-inbox" data-selected={selected ? '' : undefined} aria-label="Chat inbox">
     <aside className="chat-inbox-list" aria-label="Conversations">
       <ConversationFilters query={query} onSearch={setQuery} filter={filter} onFilter={setFilter}
-        action={<Button onClick={openContacts}>Find friends</Button>} />
+        action={<IconTooltipButton aria-label="Find friends" variant="secondary" size="toolbar" onClick={openContacts}>
+          <UserPlusIcon size={18} aria-hidden="true" />
+        </IconTooltipButton>} />
       <div className="chat-inbox-entries">
         {shown.map(conversation => {
           const name = conversation.kind === 'group' ? conversation.room.name : conversation.person.name

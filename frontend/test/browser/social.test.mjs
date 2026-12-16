@@ -648,3 +648,34 @@ test('chat follows a panned mobile keyboard and restores the workspace on dismis
   assert.equal(await box.inputValue(), 'Testing the keyboard')
   assert.ok((await box.boundingBox()).y > 708)
 })
+
+for (const width of [320, 632, 1320]) {
+  test('Conversation search and filters fit at ' + width, async t => {
+    fixture = { ...reset(), accepted: true }
+    const page = await browser.newPage({ viewport: { width, height: 760 }, hasTouch: width === 320 })
+    t.after(() => page.close())
+    await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
+    await page.goto(origin)
+    await page.getByRole('button', { name: 'Open Chat', exact: true }).click()
+    const toolbar = page.locator('.chat-inbox-toolbar')
+    const field = page.getByLabel('Search conversations')
+    await toolbar.locator('.shiba-search').click({ position: { x: 14, y: 15 } })
+    assert.ok(await field.evaluate(node => node === document.activeElement))
+    await field.fill('Aya')
+    const clear = page.getByRole('button', { name: 'Clear search' })
+    if (width === 320) {
+      assert.ok((await clear.boundingBox()).height >= 44)
+      assert.ok(await field.evaluate(node => parseFloat(getComputedStyle(node).fontSize) >= 16))
+      await clear.tap()
+    } else await clear.click()
+    assert.equal(await field.inputValue(), '')
+    const filters = await toolbar.locator('.shiba-segments').boundingBox()
+    const friends = await toolbar.getByRole('button', { name: 'Find friends' }).boundingBox()
+    assert.ok(Math.abs(filters.y - friends.y) < 1)
+    const groups = toolbar.getByText('Groups', { exact: true })
+    if (width === 320) assert.ok((await groups.boundingBox()).height >= 44)
+    await groups.click()
+    await page.getByRole('button', { name: 'Film club', exact: true }).waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Aya', exact: true }).count(), 0)
+  })
+}
