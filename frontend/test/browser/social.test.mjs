@@ -659,8 +659,17 @@ for (const width of [320, 632, 1320]) {
     await page.getByRole('button', { name: 'Open Chat', exact: true }).click()
     const toolbar = page.locator('.chat-inbox-toolbar')
     const field = page.getByLabel('Search conversations')
+    const matchesBorder = input => input.evaluate(node => {
+      const border = getComputedStyle(node.parentElement).borderTopColor
+      const placeholder = getComputedStyle(node, '::placeholder')
+      return placeholder.color === border && placeholder.opacity === '1'
+    })
+    await field.waitFor()
+    await page.emulateMedia({ colorScheme: width === 632 ? 'light' : 'dark' })
+    assert.ok(await matchesBorder(field))
     await toolbar.locator('.shiba-search').click({ position: { x: 14, y: 15 } })
     assert.ok(await field.evaluate(node => node === document.activeElement))
+    assert.ok(await matchesBorder(field))
     await field.fill('Aya')
     const clear = page.getByRole('button', { name: 'Clear search' })
     if (width === 320) {
@@ -677,5 +686,11 @@ for (const width of [320, 632, 1320]) {
     await groups.click()
     await page.getByRole('button', { name: 'Film club', exact: true }).waitFor()
     assert.equal(await page.getByRole('button', { name: 'Aya', exact: true }).count(), 0)
+    await page.getByRole('button', { name: 'Film club', exact: true }).click()
+    const composer = page.getByRole('textbox', { name: 'Message', exact: true })
+    await composer.waitFor()
+    assert.ok(await matchesBorder(composer))
+    await composer.focus()
+    assert.ok(await matchesBorder(composer))
   })
 }

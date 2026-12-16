@@ -53,6 +53,19 @@
   border-radius: var(--inset-radius);
 }
 
+input::placeholder, textarea::placeholder {
+  color: var(--field-border, var(--rim));
+  opacity: 1;
+}
+
+:is(.shiba-search, .shiba-input-action) {
+  --field-border: var(--rim);
+}
+
+:is(.shiba-search, .shiba-input-action):focus-within {
+  --field-border: var(--field-focus);
+}
+
 @layer base {
   html:has(.shiba-desktop:not([data-preview])),
   body:has(.shiba-desktop:not([data-preview])) {

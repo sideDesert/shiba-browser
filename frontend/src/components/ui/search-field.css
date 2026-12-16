@@ -5,13 +5,12 @@
   min-inline-size: 0;
   min-block-size: var(--toolbar-control-height);
   padding: 2px 4px 2px 8px;
-  border: 1px solid var(--rim);
+  border: 1px solid var(--field-border);
   border-radius: var(--room-radius);
   background: var(--raised);
   color: var(--muted);
 }
 
-.shiba-search:focus-within { border-color: var(--field-focus); }
 .shiba-search-icon { flex: none; }
 
 .shiba-search [data-slot='input'] {
