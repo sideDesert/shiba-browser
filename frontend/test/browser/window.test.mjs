@@ -129,6 +129,21 @@ test('nested control corners follow the border and padding of their surface', as
   await checkRadius(send)
 })
 
+test('touch resize indicator sits inside the bottom right corner', async t => {
+  const page = await browser.newPage({ viewport: { width: 1194, height: 834 }, hasTouch: true })
+  t.after(() => page.close())
+  const frame = await openWindow(page, 'window')
+  const corner = frame.locator('[data-resize-handle="se"]')
+  const offsets = await corner.evaluate(handle => {
+    const icon = getComputedStyle(handle, '::after')
+    return [
+      handle.clientWidth - parseFloat(icon.left) - parseFloat(icon.width),
+      handle.clientHeight - parseFloat(icon.top) - parseFloat(icon.height),
+    ]
+  })
+  assert.deepEqual(offsets, [3, 3])
+})
+
 async function openWindow(page, component) {
   await page.goto(devOrigin + '/playground?component=' + component)
   await page.waitForLoadState('networkidle')

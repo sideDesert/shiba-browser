@@ -53,7 +53,7 @@
     border-radius: 2px; background: var(--text);
   }
   .window-grip[data-resize-handle="se"]::after {
-    content: ''; position: absolute; bottom: 3px; right: 3px; width: 7px; height: 7px;
+    content: ''; position: absolute; inset: auto 3px 3px auto; width: 7px; height: 7px;
     background: repeating-linear-gradient(135deg, transparent 0 2px, currentColor 2px 3px);
     clip-path: polygon(0 100%, 100% 0, 100% 100%); color: var(--muted);
   }
