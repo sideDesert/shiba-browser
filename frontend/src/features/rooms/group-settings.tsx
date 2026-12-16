@@ -92,7 +92,7 @@ export function GroupSettings({ room, onSaved, background, inviting, onInvite }:
     setConfirm('')
     try {
       await liveApi.promoteMember(room.id, person.id)
-      setMembers(current => current?.map(member => member.id === person.id ? { ...member, role: 'admin' } : member))
+      setMembers(current => current && current.map(member => member.id === person.id ? { ...member, role: 'admin' } : member))
       setStatus(person.name + ' can now host screenings.')
     } catch (issue) { setStatus(issue instanceof Error ? issue.message : 'Couldn’t make this member an admin.') }
     finally { setPending(undefined) }
