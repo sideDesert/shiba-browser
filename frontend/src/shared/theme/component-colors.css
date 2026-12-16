@@ -1,4 +1,6 @@
 :root {
+  --app-icon-badge-background: var(--color-red-600);
+  --app-icon-badge-text: var(--color-white);
   --conversation-row-selected-background: light-dark(
     color-mix(in srgb, var(--workbench) 62%, var(--secondary)),
     color-mix(in srgb, var(--workbench) 84%, var(--secondary))

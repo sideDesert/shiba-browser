@@ -121,6 +121,10 @@ func main() {
 	r.Route("/api", func(r chi.Router) {
 		r.Use(authMiddleware.Authenticate)
 
+		notifications := handler.Notifications(repository.Notifications{Pool: db.Pool})
+		r.Get("/notifications", notifications)
+		r.Post("/notifications", notifications)
+
 		r.Route("/users", func(r chi.Router) {
 			r.Get("/me", userHandler.GetMe)
 			r.Patch("/me", userHandler.UpdateMe)

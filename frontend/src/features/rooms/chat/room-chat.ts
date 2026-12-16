@@ -140,7 +140,8 @@ export function useRoomChat(source: ChatSource) {
   if (session.source !== source) setSession(chatSession(source))
   const state = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot)
   useEffect(session.connect, [session])
-  return { ...state, preview: typeof source !== 'string' && 'messages' in source, send: session.send, retry: session.retry, setDraft: session.setDraft }
+  const key = typeof source === 'string' ? 'group:' + source : 'peerId' in source ? 'direct:' + source.peerId : undefined
+  return { ...state, key, preview: typeof source !== 'string' && 'messages' in source, send: session.send, retry: session.retry, setDraft: session.setDraft }
 }
 
 export type RoomChat = ReturnType<typeof useRoomChat>

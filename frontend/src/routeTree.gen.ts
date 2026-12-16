@@ -14,6 +14,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as PlaygroundRouteImport } from './routes/playground'
 import { Route as DesktopIndexRouteImport } from './routes/_desktop.index'
 import { Route as ApiFriendsRouteImport } from './routes/api.friends'
+import { Route as ApiNotificationsRouteImport } from './routes/api.notifications'
 import { Route as ApiPicturesRouteImport } from './routes/api.pictures'
 import { Route as ApiProfileRouteImport } from './routes/api.profile'
 import { Route as ApiRoomsRouteImport } from './routes/api.rooms'
@@ -45,6 +46,11 @@ const DesktopIndexRoute = DesktopIndexRouteImport.update({
 const ApiFriendsRoute = ApiFriendsRouteImport.update({
   id: '/api/friends',
   path: '/api/friends',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiNotificationsRoute = ApiNotificationsRouteImport.update({
+  id: '/api/notifications',
+  path: '/api/notifications',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPicturesRoute = ApiPicturesRouteImport.update({
@@ -93,6 +99,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/playground': typeof PlaygroundRoute
   '/api/friends': typeof ApiFriendsRoute
+  '/api/notifications': typeof ApiNotificationsRoute
   '/api/pictures': typeof ApiPicturesRoute
   '/api/profile': typeof ApiProfileRoute
   '/api/rooms': typeof ApiRoomsRoute
@@ -106,6 +113,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/playground': typeof PlaygroundRoute
   '/api/friends': typeof ApiFriendsRoute
+  '/api/notifications': typeof ApiNotificationsRoute
   '/api/pictures': typeof ApiPicturesRoute
   '/api/profile': typeof ApiProfileRoute
   '/api/rooms': typeof ApiRoomsRoute
@@ -122,6 +130,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/playground': typeof PlaygroundRoute
   '/api/friends': typeof ApiFriendsRoute
+  '/api/notifications': typeof ApiNotificationsRoute
   '/api/pictures': typeof ApiPicturesRoute
   '/api/profile': typeof ApiProfileRoute
   '/api/rooms': typeof ApiRoomsRoute
@@ -139,6 +148,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/playground'
     | '/api/friends'
+    | '/api/notifications'
     | '/api/pictures'
     | '/api/profile'
     | '/api/rooms'
@@ -152,6 +162,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/playground'
     | '/api/friends'
+    | '/api/notifications'
     | '/api/pictures'
     | '/api/profile'
     | '/api/rooms'
@@ -167,6 +178,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/playground'
     | '/api/friends'
+    | '/api/notifications'
     | '/api/pictures'
     | '/api/profile'
     | '/api/rooms'
@@ -183,6 +195,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   PlaygroundRoute: typeof PlaygroundRoute
   ApiFriendsRoute: typeof ApiFriendsRoute
+  ApiNotificationsRoute: typeof ApiNotificationsRoute
   ApiPicturesRoute: typeof ApiPicturesRoute
   ApiProfileRoute: typeof ApiProfileRoute
   ApiRoomsRoute: typeof ApiRoomsRoute
@@ -226,6 +239,13 @@ declare module '@tanstack/react-router' {
       path: '/api/friends'
       fullPath: '/api/friends'
       preLoaderRoute: typeof ApiFriendsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/notifications': {
+      id: '/api/notifications'
+      path: '/api/notifications'
+      fullPath: '/api/notifications'
+      preLoaderRoute: typeof ApiNotificationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/pictures': {
@@ -317,6 +337,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   PlaygroundRoute: PlaygroundRoute,
   ApiFriendsRoute: ApiFriendsRoute,
+  ApiNotificationsRoute: ApiNotificationsRoute,
   ApiPicturesRoute: ApiPicturesRoute,
   ApiProfileRoute: ApiProfileRoute,
   ApiRoomsRoute: ApiRoomsRoute,

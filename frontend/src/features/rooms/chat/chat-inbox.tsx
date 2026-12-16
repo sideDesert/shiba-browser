@@ -71,7 +71,8 @@ function InboxThread({ conversation, userId, onBack, onScreening, onSaved, setti
   </section>
 }
 
-export function ChatInbox({ selected, select, openContacts, contactsOpen, onScreening, settingsOpen, setSettingsOpen, userId }: {
+export function ChatInbox({ unread, selected, select, openContacts, contactsOpen, onScreening, settingsOpen, setSettingsOpen, userId }: {
+  unread?: Map<string, number>
   selected?: Conversation
   select: Dispatch<SetStateAction<Conversation | undefined>>
   openContacts: () => void
@@ -121,6 +122,7 @@ export function ChatInbox({ selected, select, openContacts, contactsOpen, onScre
           const name = conversation.kind === 'group' ? conversation.room.name : conversation.person.name
           const id = conversationId(conversation)
           return <ConversationRow key={id} name={name} selected={Boolean(selected && conversationId(selected) === id)}
+            metadata={unread && unread.has(id) && <span className="text-xs tabular-nums">{unread.get(id)} unread</span>}
             onSelect={() => select(conversation)}
             avatar={<Avatar name={name} src={conversation.kind === 'direct' ? conversation.person.portrait : conversation.room.portrait} group={conversation.kind === 'group'} colorKey={conversation.kind === 'group' ? conversation.room.id : undefined} />}
             description={conversation.kind === 'direct' ? 'Direct message' : conversation.room.memberCount === undefined

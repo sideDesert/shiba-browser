@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import { friendsApi } from './friends-api'
 import type { Contacts } from './friends-schema'
 
-export function useFriends() {
+export function useFriends(requestIds: string | undefined, active: boolean) {
   const [contacts, setContacts] = useState<Contacts>()
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
   useEffect(() => {
+    if (!active && requestIds !== undefined) return
     const controller = new AbortController()
     let loading = false
     async function load() {
@@ -20,9 +21,8 @@ export function useFriends() {
       } finally { loading = false }
     }
     void load()
-    const timer = window.setInterval(load, 30000)
     document.addEventListener('visibilitychange', load)
-    return () => { controller.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', load) }
-  }, [revision])
+    return () => { controller.abort(); document.removeEventListener('visibilitychange', load) }
+  }, [revision, requestIds, active])
   return { contacts, error, refresh: () => { setError(''); setRevision(n => n + 1) } }
 }

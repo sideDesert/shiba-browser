@@ -9,7 +9,7 @@ export function Spotlight({ windows }: DesktopBarProps) {
       items={appIds.map(id => {
         const running = windows.windows.find(item => item.id === id)
         const active = id === windows.active
-        return { value: id, label: apps[id].name, icon: <AppIcon id={id} selected={active} />,
+        return { value: id, label: apps[id].name, icon: <AppIcon id={id} />,
           detail: active ? 'Active' : running && (running.minimized ? 'Minimized' : 'Open'), onSelect: () => windows.open(id) }
       })} />
   </header>

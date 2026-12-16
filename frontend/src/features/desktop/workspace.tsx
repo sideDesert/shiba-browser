@@ -15,6 +15,7 @@ export type WorkspaceBars = {
 type Props = WorkspaceBars & {
   windows: Windows
   openRequests?: () => void
+  chatCount?: number
   requestCount?: number
   preview?: boolean
   cinemaTitle?: string
@@ -22,7 +23,7 @@ type Props = WorkspaceBars & {
   renderApp: (id: Exclude<AppId, 'settings'>, open: (id: AppId) => void) => ReactNode
 }
 
-export function Workspace({ windows, renderApp, requestCount, openRequests, preview = false, cinemaTitle, cinemaActions, Top = TopBar, Bottom = Taskbar }: Props) {
+export function Workspace({ windows, renderApp, chatCount, requestCount, openRequests, preview = false, cinemaTitle, cinemaActions, Top = TopBar, Bottom = Taskbar }: Props) {
   const [wallpaper, setWallpaper] = useState<Wallpaper>('hillside')
   useEffect(() => {
     if (preview) return
@@ -84,7 +85,7 @@ export function Workspace({ windows, renderApp, requestCount, openRequests, prev
         [@media(max-width:660px)]:[&_.desk-window[data-zoom='true']]:h-auto">
       <Top windows={windows} requestCount={requestCount} openRequests={openRequests} />
       <div className="relative isolate grid min-h-0 min-w-0 grid-cols-[76px_minmax(0,1fr)] max-[660px]:grid-cols-1 max-[660px]:grid-rows-[auto_minmax(0,1fr)]">
-        <DesktopShortcuts windows={windows} />
+        <DesktopShortcuts chatCount={chatCount} windows={windows} requestCount={requestCount} />
         <div className="desk-stage pointer-events-none absolute inset-0 overflow-hidden">
           {appIds.map(id => {
             const position = windows.windows.findIndex(item => item.id === id)

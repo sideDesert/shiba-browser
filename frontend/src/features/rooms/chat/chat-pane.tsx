@@ -1,3 +1,4 @@
+import { useReadingChat } from '../../desktop/use-notifications'
 import { ChatMessage } from '../../../components/ui/chat-message'
 import { MessageComposer, MessageLog } from '../../../components/ui/message-composer'
 import { Skeleton, SkeletonBlock } from '../../../components/ui/skeleton'
@@ -64,6 +65,7 @@ export function ChatPane({ chat, compact, ownUserId, action }: { chat: RoomChat;
     if (element) return follow.connect(element)
   })
   const scroll = useSyncExternalStore(follow.subscribe, follow.get, follow.get)
+  useReadingChat(chat, scroll.atBottom)
   const tooLong = exceedsMessageLimit(chat.draft)
   const canSend = !!chat.draft.trim() && !tooLong && !chat.sending
 

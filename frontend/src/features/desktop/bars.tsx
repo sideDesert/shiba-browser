@@ -3,7 +3,7 @@ import { Button } from '../../components/ui/button'
 import { AppIcon, apps, shortcutAppIds } from './apps'
 import type { Windows } from './windows'
 
-export type DesktopBarProps = { windows: Windows; requestCount?: number; openRequests?: () => void }
+export type DesktopBarProps = { windows: Windows; chatCount?: number; requestCount?: number; openRequests?: () => void }
 
 export function TopBar({ windows, requestCount = 0, openRequests }: DesktopBarProps) {
   return <header className="desk-topbar flex h-(--desktop-bar-height) items-center gap-2 whitespace-nowrap border-b border-[var(--rim)]
@@ -15,20 +15,22 @@ export function TopBar({ windows, requestCount = 0, openRequests }: DesktopBarPr
   </header>
 }
 
-export function DesktopShortcuts({ windows }: DesktopBarProps) {
+export function DesktopShortcuts({ windows, chatCount = 0, requestCount = 0 }: DesktopBarProps) {
   return <nav aria-label="Desktop shortcuts" className="grid min-h-0 content-start justify-items-center gap-y-3 overflow-y-auto
         px-1 pt-3 pb-2 max-[660px]:grid-cols-5 max-[660px]:px-1 max-[660px]:py-1.5">
     {shortcutAppIds.map(id => {
       const active = windows.active === id
+      const badgeCount = id === 'friends' ? requestCount : id === 'chat' ? chatCount : 0
       return <Button variant="unstyled" key={id} onClick={() => windows.open(id)}
         aria-label={'Open ' + apps[id].name} aria-current={active || undefined}
+        aria-description={badgeCount > 0 ? id === 'chat' ? badgeCount + ' unread' : badgeCount + ' pending friend ' + (badgeCount === 1 ? 'request' : 'requests') : undefined}
         className="group flex h-auto min-h-12 min-w-0 w-full max-w-16 flex-col items-center justify-center gap-1.5 border-0
           bg-transparent px-0 py-1 shadow-none hover:bg-white/15 focus-visible:bg-white/20
           [&_.desk-icon]:size-12 [&_.desk-icon]:rounded-xl [&_.desk-icon_svg]:size-6
           max-[660px]:[&_.desk-icon]:size-10 max-[660px]:[&_.desk-icon_svg]:size-5
           [&_.desk-icon]:transition-transform [&_.desk-icon]:duration-150 [&_.desk-icon]:ease-out
           active:[&_.desk-icon]:scale-95 motion-reduce:[&_.desk-icon]:transition-none">
-        <AppIcon id={id} selected={active} />
+        <AppIcon id={id} badgeCount={badgeCount} />
         <span className="rounded-[var(--room-radius)] bg-[#251b29]/80 px-1.5 py-0.5 text-[11px] leading-[14px] max-[660px]:px-1
           whitespace-nowrap font-medium text-white group-aria-[current=true]:bg-[var(--workbench)] group-aria-[current=true]:text-[var(--text)]">{apps[id].name}</span>
       </Button>
