@@ -1,3 +1,4 @@
+import { checkChatControls } from './chat-controls.mjs'
 import { configureImageStore } from '../image-store-fixture.mjs'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
@@ -8,7 +9,6 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { QRCodeSVG } from 'qrcode.react'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
-
 const host = { id: 'fab5b3bb-6d21-4f59-86b4-33d38c803bc8', display_name: 'Rowan', friend_number: 100001 }
 const friend = { id: '019cab19-338a-4bb5-9ce8-55d08e6656a2', display_name: 'Aya' }
 const match = { id: '37cd8df0-6282-4ba5-9bf8-c8936f94661c', display_name: 'Mika', friend_number: 100007 }
@@ -183,8 +183,9 @@ for (const width of [1320, 390]) {
     await rooms.getByRole('button', { name: 'Open Film club' }).click()
     await rooms.getByRole('button', { name: 'Open chat' }).click()
     const chat = page.getByRole('region', { name: 'Chat window' })
-    const gear = chat.getByRole('button', { name: 'Group settings', exact: true })
-    await gear.click()
+    const trigger = chat.getByRole('button', { name: 'Open group settings for Film club' })
+    await checkChatControls(chat, trigger)
+    await trigger.press('Enter')
     const settings = chat.getByRole('dialog', { name: 'Group settings' })
     await settings.getByText('Owner', { exact: true }).waitFor()
     const ownerRow = settings.getByRole('listitem').filter({ hasText: 'Rowan' })

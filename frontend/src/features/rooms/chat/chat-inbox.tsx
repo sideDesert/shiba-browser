@@ -49,16 +49,29 @@ function InboxThread({ drafts, conversation, userId, onBack, onScreening, onSave
   }
 
   return <section className="chat-inbox-thread" style={{'--chat-art': wallpaper.image} as CSSProperties} aria-label={name + (room ? ' group chat' : ' conversation')}>
-    <header className="chat-inbox-header">
+    <header className="chat-inbox-header" data-group={room ? '' : undefined}>
       <Button variant="ghost" iconOnly className="chat-inbox-back" aria-label="Back to conversations"
         onClick={onBack}><AltArrowLeftIcon size={20} aria-hidden="true" /></Button>
-      <Avatar name={name} src={conversation.kind === 'direct' ? conversation.person.portrait : conversation.room.portrait} group={conversation.kind === 'group'} colorKey={conversation.kind === 'group' ? conversation.room.id : undefined} />
-      <div className="min-w-0 flex-1"><h2 className="truncate text-sm">{name}</h2>
-        <p className="truncate text-xs text-[var(--muted)]">{room ? 'Group chat' : 'Direct message'}</p>
-      </div>
-      {room && (live || (live === false && room.role !== 'member')) && <ScreeningButton live={Boolean(live)} size="toolbar" onClick={() => onScreening(room.id, live ? 'join' : 'start')} />}
-      <Button ref={trigger} variant="ghost" className="chat-settings-button" iconOnly aria-label={room ? 'Group settings' : 'Chat settings'}
-        aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => openSettings(true)}><SettingsIcon size={19}/></Button>
+      {conversation.kind === 'group' ? <>
+        <h2 className="min-w-0 flex-1" aria-label={name}>
+          <Button ref={trigger} variant="unstyled" className="chat-inbox-group-trigger" aria-label={'Open group settings for ' + name}
+            aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => openSettings(true)}>
+            <Avatar name={name} src={conversation.room.portrait} group colorKey={conversation.room.id} />
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-semibold">{name}</span>
+              <span className="block truncate text-xs text-(--muted)">Group chat</span>
+            </span>
+          </Button>
+        </h2>
+        {room && (live || (live === false && room.role !== 'member')) && <ScreeningButton live={Boolean(live)} size="toolbar" onClick={() => onScreening(room.id, live ? 'join' : 'start')} />}
+      </> : <>
+        <Avatar name={name} src={conversation.person.portrait} />
+        <div className="min-w-0 flex-1"><h2 className="truncate text-sm">{name}</h2>
+          <p className="truncate text-xs text-[var(--muted)]">Direct message</p>
+        </div>
+        <Button ref={trigger} variant="ghost" className="chat-settings-button" iconOnly aria-label="Chat settings"
+          aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => openSettings(true)}><SettingsIcon size={19}/></Button>
+      </>}
     </header>
     <ChatPane chat={chat} compact ownUserId={userId} />
     <ChatSettingsDialog title={room ? 'Group settings' : 'Chat settings'} open={settingsOpen}

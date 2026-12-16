@@ -15,8 +15,8 @@ export function MessageComposer({ canSend, showSendLabel, focusableWhenDisabled,
   const action = showSendLabel
     ? <Button variant="primary" type="submit" disabled={!canSend}>Send</Button>
     : <IconTooltipButton variant="primary" type="submit" disabled={!canSend} focusableWhenDisabled={focusableWhenDisabled}
-        className="room-chat-send [@media(pointer:coarse)]:[--button-size:36px]" aria-label="Send message">
-        <PlaneIcon size={19} aria-hidden="true" />
+        tooltipOffset={10} className="room-chat-send" aria-label="Send message">
+        <PlaneIcon aria-hidden="true" />
       </IconTooltipButton>
   return <Input {...input} trailingAction={action} />
 }
