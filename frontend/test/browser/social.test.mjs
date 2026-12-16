@@ -84,13 +84,24 @@ async function respond(request, response) {
     return json({})
   }
   if (path === roomPath + '/call') return json({ error: 'no_active_call' }, 404)
-  if (path === roomPath + '/messages') return json({ messages: [] })
+  if (path === roomPath + '/messages') {
+    if (method === 'GET') return json({ messages: fixture.groupMessages ?? [] })
+    if (fixture.failSend) return json({ error: 'temporarily_unavailable', message: 'Try again.' }, 409)
+    fixture.groupSend = body
+    const original = fixture.groupMessages[0]
+    const message = { id: crypto.randomUUID(), user_id: host.id, user: host, content: body.content,
+      created_at: new Date().toISOString(), mentions: body.mentions,
+      reply: { id: original.id, userId: match.id, author: match.display_name, content: original.content } }
+    fixture.groupMessages.unshift(message)
+    return json(message, 201)
+  }
   if (path === '/api/chatrooms/join/' + code && method === 'POST') {
     fixture.joined = true
     return json(fixture.room)
   }
   if (path === '/api/friends/' + friend.id + '/messages') {
     if (method === 'GET') return json(fixture.messages)
+    fixture.directSend = body
     const message = { id: 'invite', author: host.display_name, userId: host.id, createdAt: new Date().toISOString(), content: body.content }
     fixture.messages.push(message)
     return json(message, 201)
@@ -485,4 +496,107 @@ test('the Google handoff shows pending feedback and resets on page restore', asy
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
   await original.waitFor()
   assert.equal(await original.isEnabled(), true)
+})
+
+for (const width of [1320, 390]) {
+  test('Chat replies, mentions, actions and drafts at ' + width, async t => {
+    const parent = { id: crypto.randomUUID(), user_id: match.id, user: match, content: 'What time?', created_at: '2026-01-01T00:00:00Z' }
+    fixture = { ...reset(), accepted: true, groupMessages: [parent],
+      messages: [{ id: crypto.randomUUID(), userId: friend.id, author: 'Aya', content: 'Tonight?', createdAt: parent.created_at }] }
+    const page = await browser.newPage({ viewport: { width, height: 840 }, hasTouch: width === 390 })
+    page.setDefaultTimeout(4500)
+    t.after(() => page.close())
+    await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
+    await page.goto(origin)
+    await page.getByRole('button', { name: 'Open Chat', exact: true }).click()
+    const chat = page.getByRole('region', { name: 'Chat window' })
+    const button = name => chat.getByRole('button', { name, exact: true })
+    const back = async () => {
+      if (await button('Back to conversations').isVisible()) await button('Back to conversations').click()
+    }
+    const box = chat.getByRole('textbox', { name: 'Message' })
+    await button('Film club').click()
+    const bubble = chat.locator('.shiba-message-body').first()
+    if (width === 390) {
+      const touch = await page.context().newCDPSession(page)
+      const bounds = await bubble.boundingBox()
+      const point = { x: bounds.x + 12, y: bounds.y + 12 }
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+      await page.waitForTimeout(550)
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    } else await bubble.click({ button: 'right' })
+    const reply = page.getByRole('menuitem', { name: 'Reply' })
+    await reply.waitFor()
+    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await page.screenshot({ path: '/tmp/shiba-action-' + width + '.png' })
+    await reply.click()
+    await button('Cancel reply').waitFor()
+    await box.fill('🍿 @Mi')
+    await chat.getByRole('option', { name: 'Mika' }).waitFor()
+    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await chat.screenshot({ path: '/tmp/shiba-mention-' + width + '.png' })
+    if (width === 390) await chat.getByRole('option', { name: 'Mika' }).tap()
+    else await box.press('Enter')
+    assert.equal(await box.inputValue(), '🍿 @Mika ')
+    await back()
+    await button('Aya').click()
+    await button('Reply to Aya').click()
+    await box.fill('Yes')
+    await back()
+    await button('Film club').click()
+    assert.equal(await box.inputValue(), '🍿 @Mika ')
+    fixture.failSend = true
+    await box.press('Enter')
+    await chat.getByText('Try again.', { exact: true }).waitFor()
+    assert.equal(await box.inputValue(), '🍿 @Mika ')
+    await button('Cancel reply').waitFor()
+    fixture.failSend = false
+    await box.press('Enter')
+    await chat.locator('.quoted-message').waitFor()
+    assert.equal(fixture.groupSend.replyToId, parent.id)
+    assert.deepEqual(fixture.groupSend.mentions, [{ userId: match.id, name: 'Mika', start: 3 }])
+    assert.equal(await chat.locator('mark').innerText(), '@Mika')
+    const own = chat.locator('.room-chat-entry[data-own]').last()
+    const arrow = await own.locator('.message-reply').boundingBox()
+    const body = await own.locator('.shiba-message-body').boundingBox()
+    assert.ok(Math.abs(body.x - arrow.x - arrow.width) < 9)
+    if (width === 390) assert.ok(arrow.width >= 44 && arrow.height >= 44)
+    await chat.locator('.quoted-message').click()
+    await chat.locator('[data-highlight]').waitFor()
+    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await chat.screenshot({ path: '/tmp/shiba-sent-' + width + '.png' })
+    await back()
+    await button('Aya').click()
+    assert.equal(await box.inputValue(), 'Yes')
+    await button('Send message').click()
+    await chat.getByText('Yes', { exact: true }).waitFor()
+    assert.equal(fixture.directSend.replyToId, fixture.messages[0].id)
+  })
+}
+
+test('mobile chat keeps the composer and reading position when the viewport shrinks', async t => {
+  fixture = { ...reset(), accepted: true, messages: Array.from({ length: 45 }, (_, i) => ({
+    id: crypto.randomUUID(), author: 'Aya', userId: friend.id, content: 'Message ' + i,
+    createdAt: new Date(1700000000000 + i * 1000).toISOString(),
+  })) }
+  const page = await browser.newPage({ viewport: { width: 390, height: 840 }, hasTouch: true })
+  page.setDefaultTimeout(4000)
+  t.after(() => page.close())
+  await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
+  await page.goto(origin)
+  await page.getByRole('button', { name: 'Open Chat', exact: true }).click()
+  await page.getByRole('button', { name: 'Aya', exact: true }).click()
+  const log = page.getByRole('log', { name: 'Room messages' })
+  await log.getByText('Message 44').waitFor()
+  const box = page.getByRole('textbox', { name: 'Message', exact: true })
+  await box.focus()
+  await page.setViewportSize({ width: 390, height: 460 })
+  await page.waitForFunction(() => {
+    const log = document.querySelector('.room-chat-scroll')
+    return log.clientHeight < 320 && log.scrollHeight - log.scrollTop - log.clientHeight < 3
+  }, null, { timeout: 3000 })
+  const field = await box.boundingBox()
+  assert.ok(field.y + field.height <= 460)
+  await log.evaluate(node => { node.scrollTop = 200 })
+  await page.waitForFunction(() => document.querySelector('.room-chat-scroll').scrollTop === 200)
+  await page.setViewportSize({ width: 390, height: 840 })
+  await page.waitForFunction(() => document.querySelector('.room-chat-scroll').clientHeight > 400)
+  assert.equal(await log.evaluate(node => node.scrollTop), 200)
 })

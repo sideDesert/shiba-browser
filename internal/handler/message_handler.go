@@ -104,9 +104,11 @@ func (h *MessageHandler) SendMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	message, err := h.messageService.SendMessage(r.Context(), chatroomID, uid, input.Content)
+	message, err := h.messageService.SendMessage(r.Context(), chatroomID, uid, input)
 	if err != nil {
 		switch err {
+		case repository.ErrMessageContext:
+			Error(w, http.StatusBadRequest, "invalid_message_context", "Check the reply or mentioned members.")
 		case repository.ErrMemberNotFound:
 			Error(w, http.StatusForbidden, "not_member", "you are not a member of this chatroom")
 		default:

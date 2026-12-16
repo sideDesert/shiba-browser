@@ -1,7 +1,7 @@
 import { isRoomId, tokenCharacters } from '../../lib/identifiers'
 import { authorizedBackend, isSameOrigin, requestBackend } from '../auth/server/identity.server'
 import { z } from 'zod'
-import { addFriendsSchema, callSchema, messageSchema, roomSchema, type LiveMessage, type LiveRoom } from './room-contracts'
+import { contextSchema, addFriendsSchema, callSchema, messageSchema, roomSchema, type LiveMessage, type LiveRoom } from './room-contracts'
 import { roomEventStream } from './live-api-events.server'
 
 class RoomFailure extends Error {
@@ -36,6 +36,7 @@ const backendMessage = z.object({
   user: z.object({ display_name: messageSchema.shape.author, avatar_url: z.string().nullish() }),
   created_at: messageSchema.shape.createdAt,
   content: messageSchema.shape.content,
+  reply: messageSchema.shape.reply, mentions: messageSchema.shape.mentions,
 })
 const activeCall = z.object({ call: z.object({ id: callSchema.shape.callId }) })
 const admission = activeCall.extend({ token: callSchema.shape.token, livekit_url: callSchema.shape.url })
@@ -60,7 +61,7 @@ function readMessage(message: z.infer<typeof backendMessage>): LiveMessage {
   const portrait = message.user.avatar_url && URL.parse(message.user.avatar_url)
   return {
     id: message.id, userId: message.user_id, author: message.user.display_name,
-    content: message.content, createdAt: message.created_at,
+    content: message.content, reply: message.reply, mentions: message.mentions, createdAt: message.created_at,
     portrait: portrait && portrait.protocol === 'https:' ? portrait.href : undefined,
   }
 }
@@ -85,7 +86,7 @@ async function authorized(path: string, options: RequestInit = {}, verifiedAcces
   return { response, access }
 }
 
-function posted(body?: Record<string, string | string[]>): RequestInit {
+function posted(body?: Record<string, unknown>): RequestInit {
   return { method: 'POST', body: body ? JSON.stringify(body) : undefined }
 }
 
@@ -123,6 +124,13 @@ function textInput(value: unknown, limit: number, label: string) {
   return value.trim()
 }
 
+function messageInput(values: Record<string, unknown>, direct = false) {
+  const content = textInput(values.content, 4000, 'message')
+  const context = contextSchema.safeParse(values)
+  if (!context.success || (direct && context.data.mentions?.length)) throw invalid('Invalid reply or mention.')
+  return posted({ content, ...context.data })
+}
+
 async function dispatch(request: Request) {
   const url = new URL(request.url)
   const action = url.searchParams.get('action')
@@ -148,8 +156,7 @@ async function dispatch(request: Request) {
     const path = '/api/friends/' + peer + '/messages'
     if (action === 'direct-history' && !values) return json(await backend(path, z.array(messageSchema)))
     if (action === 'direct-send' && values) {
-      const content = textInput(values.content, 4000, 'message')
-      return json(await backend(path, messageSchema, posted({ content })), 201)
+      return json(await backend(path, messageSchema, messageInput(values, true)), 201)
     }
     throw invalid('Unknown chat operation.')
   }
@@ -209,8 +216,7 @@ async function dispatch(request: Request) {
     ])
   }
   if (action === 'send' && values) {
-    const content = textInput(values.content, 4000, 'message')
-    return json(readMessage(await backend(room + '/messages', backendMessage, posted({ content }))), 201)
+    return json(readMessage(await backend(room + '/messages', backendMessage, messageInput(values))), 201)
   }
   if (action === 'events' && !values) {
     const { access, response } = await authorized(room)

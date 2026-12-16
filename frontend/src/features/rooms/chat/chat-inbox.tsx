@@ -9,7 +9,6 @@ import { useScreeningPresence } from '../use-screening-presence'
 import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
 import { Button } from '../../../components/ui/button'
 import { AltArrowLeftIcon, SettingsIcon } from '@solar-icons/react/linear'
-import { IconTooltipButton } from '../../../components/ui/icon-tooltip-button'
 import { cinemaSearchKey, formatCount } from '../../cinema/cinema-data'
 import { friendsApi } from '../../friends/friends-api'
 import type { Person } from '../../friends/friends-schema'
@@ -17,7 +16,7 @@ import { liveApi, type LiveRoom } from '../live-api'
 import type { ScreeningAction } from '../screening-intent'
 import { Avatar } from '../../../components/ui/avatar'
 import { ChatPane } from './chat-pane'
-import { useRoomChat } from './room-chat'
+import { useRoomChat, type DraftSessions } from './room-chat'
 import './chat-inbox.css'
 
 export type Conversation = { kind: 'group'; room: LiveRoom } | { kind: 'direct'; person: Person }
@@ -26,7 +25,8 @@ function conversationId(conversation: Conversation) {
   return conversation.kind === 'group' ? 'group:' + conversation.room.id : 'direct:' + conversation.person.id
 }
 
-function InboxThread({ conversation, userId, onBack, onScreening, onSaved, settingsOpen, setSettingsOpen }: {
+function InboxThread({ drafts, conversation, userId, onBack, onScreening, onSaved, settingsOpen, setSettingsOpen }: {
+  drafts: DraftSessions
   conversation: Conversation
   userId?: string
   onBack: () => void
@@ -38,7 +38,7 @@ function InboxThread({ conversation, userId, onBack, onScreening, onSaved, setti
   const room = conversation.kind === 'group' ? conversation.room : undefined
   const name = conversation.kind === 'group' ? conversation.room.name : conversation.person.name
   const [source] = useState(() => conversation.kind === 'group' ? conversation.room.id : { peerId: conversation.person.id })
-  const chat = useRoomChat(source)
+  const chat = useRoomChat(source, drafts)
   const live = useScreeningPresence(room)
   const wallpaper = useChatWallpaper(conversationId(conversation), userId)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -50,15 +50,15 @@ function InboxThread({ conversation, userId, onBack, onScreening, onSaved, setti
 
   return <section className="chat-inbox-thread" style={{'--chat-art': wallpaper.image} as CSSProperties} aria-label={name + (room ? ' group chat' : ' conversation')}>
     <header className="chat-inbox-header">
-      <IconTooltipButton variant="ghost" iconOnly className="chat-inbox-back" aria-label="Back to conversations"
-        tooltipSide="bottom" onClick={onBack}><AltArrowLeftIcon size={16} aria-hidden="true" /></IconTooltipButton>
+      <Button variant="ghost" iconOnly className="chat-inbox-back" aria-label="Back to conversations"
+        onClick={onBack}><AltArrowLeftIcon size={20} aria-hidden="true" /></Button>
       <Avatar name={name} src={conversation.kind === 'direct' ? conversation.person.portrait : conversation.room.portrait} group={conversation.kind === 'group'} colorKey={conversation.kind === 'group' ? conversation.room.id : undefined} />
       <div className="min-w-0 flex-1"><h2 className="truncate text-sm">{name}</h2>
         <p className="truncate text-xs text-[var(--muted)]">{room ? 'Group chat' : 'Direct message'}</p>
       </div>
       {room && (live || (live === false && room.role !== 'member')) && <ScreeningButton live={Boolean(live)} size="toolbar" onClick={() => onScreening(room.id, live ? 'join' : 'start')} />}
-      <IconTooltipButton ref={trigger} variant="secondary" size="toolbar" iconOnly aria-label={room ? 'Group settings' : 'Chat settings'}
-        aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => openSettings(true)}><SettingsIcon size={16}/></IconTooltipButton>
+      <Button ref={trigger} variant="ghost" className="chat-settings-button" iconOnly aria-label={room ? 'Group settings' : 'Chat settings'}
+        aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => openSettings(true)}><SettingsIcon size={19}/></Button>
     </header>
     <ChatPane chat={chat} compact ownUserId={userId} />
     <ChatSettingsDialog title={room ? 'Group settings' : 'Chat settings'} open={settingsOpen}
@@ -81,6 +81,7 @@ export function ChatInbox({ selected, select, openContacts, contactsOpen, onScre
   onScreening: (id: string, action: ScreeningAction) => void
   userId?: string
 }) {
+  const [drafts] = useState<DraftSessions>(() => new Map())
   const [rooms, setRooms] = useState<LiveRoom[]>()
   const [friends, setFriends] = useState<Person[]>()
   const [roomsFailed, setRoomsFailed] = useState(false)
@@ -120,7 +121,7 @@ export function ChatInbox({ selected, select, openContacts, contactsOpen, onScre
         {shown.map(conversation => {
           const name = conversation.kind === 'group' ? conversation.room.name : conversation.person.name
           const id = conversationId(conversation)
-          return <ConversationRow key={id} name={name} selected={Boolean(selected && conversationId(selected) === id)}
+          return <ConversationRow key={id} metadata={(!selected || conversationId(selected) !== id) && drafts.get(id)?.snapshot().draft && <small>Draft</small>} name={name} selected={Boolean(selected && conversationId(selected) === id)}
             onSelect={() => select(conversation)}
             avatar={<Avatar name={name} src={conversation.kind === 'direct' ? conversation.person.portrait : conversation.room.portrait} group={conversation.kind === 'group'} colorKey={conversation.kind === 'group' ? conversation.room.id : undefined} />}
             description={conversation.kind === 'direct' ? 'Direct message' : conversation.room.memberCount === undefined
@@ -137,7 +138,7 @@ export function ChatInbox({ selected, select, openContacts, contactsOpen, onScre
         </Feedback>}
       </div>
     </aside>
-    {selected ? <InboxThread key={conversationId(selected)} conversation={selected} userId={userId} settingsOpen={settingsOpen} setSettingsOpen={setSettingsOpen}
+    {selected ? <InboxThread drafts={drafts} key={conversationId(selected)} conversation={selected} userId={userId} settingsOpen={settingsOpen} setSettingsOpen={setSettingsOpen}
       onSaved={(id, changes) => {
         setRooms(current => current && current.map(entry => entry.id === id ? { ...entry, ...changes } : entry))
         select(current => current && current.kind === 'group' && current.room.id === id

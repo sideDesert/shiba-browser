@@ -1,5 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { liveApi, type LiveMessage } from '../live-api'
+import type { Mention } from '../room-contracts'
+import { moveMentions } from './mentions'
 
 export type ChatPreview = {
   messages: LiveMessage[]
@@ -11,6 +13,8 @@ type ChatSource = string | ChatPreview | { peerId: string }
 type ChatState = {
   messages: LiveMessage[]
   draft: string
+  reply?: LiveMessage
+  mentions: Mention[]
   sending: boolean
   loaded: boolean
   connected: boolean
@@ -33,7 +37,7 @@ export function exceedsMessageLimit(text: string) {
 function chatSession(source: ChatSource) {
   const preview = typeof source !== 'string' && 'messages' in source
   let state: ChatState = {
-    messages: preview ? source.messages : [], draft: '', sending: false,
+    messages: preview ? source.messages : [], draft: '', mentions: [], sending: false,
     loaded: preview, connected: false, loadError: '', sendError: '',
   }
   const listeners = new Set<() => void>()
@@ -93,6 +97,7 @@ function chatSession(source: ChatSource) {
     document.addEventListener('visibilitychange', resume)
     return () => {
       controller.abort()
+      update({ connected: false, loaded: false, messages: [] })
       refresh = undefined
       if (stop) stop()
       window.clearInterval(poll)
@@ -101,17 +106,23 @@ function chatSession(source: ChatSource) {
   }
 
   async function send() {
-    const draft = state.draft
+    const { draft, reply, mentions } = state
+    const trim = draft.length - draft.trimStart().length
+    const context = {
+      replyToId: reply?.id,
+      mentions: mentions.length ? mentions.map(m => ({ ...m, start: m.start - trim })) : undefined,
+    }
     const content = draft.trim()
     if (!content || exceedsMessageLimit(content) || state.sending) return false
     update({ sending: true, sendError: '' })
     try {
       const message = preview
-        ? source.send(content, state.messages.at(-1))
-        : await (typeof source === 'string' ? liveApi.send(source, content) : liveApi.directSend(source.peerId, content))
+        ? { ...source.send(content, state.messages.at(-1)), reply, mentions }
+        : await (typeof source === 'string' ? liveApi.send(source, content, context) : liveApi.directSend(source.peerId, content, context))
       update({
         messages: mergeMessages(state.messages, [message]),
-        draft: state.draft === draft ? '' : state.draft,
+        ...(state.draft === draft && state.mentions === mentions ? { draft: '', mentions: [] } : {}),
+        ...(state.reply === reply ? { reply: undefined } : {}),
         sending: false,
       })
       return true
@@ -121,7 +132,7 @@ function chatSession(source: ChatSource) {
     }
   }
 
-  return {
+  const session = {
     source,
     connect,
     snapshot: () => state,
@@ -129,18 +140,33 @@ function chatSession(source: ChatSource) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    setDraft: (draft: string) => update({ draft, sendError: '' }),
+    setReply: (reply?: LiveMessage) => update({ reply, sendError: '' }),
+    setDraft(draft: string, added?: Mention) {
+      const mentions = moveMentions(state.draft, draft, state.mentions)
+      update({ draft, mentions: added ? [...mentions, added].sort((a, b) => a.start - b.start) : mentions, sendError: '' })
+    },
     retry: () => { if (refresh) { update({ loadError: '' }); return refresh() } },
     send,
   }
+  return session
 }
 
-export function useRoomChat(source: ChatSource) {
-  const [session, setSession] = useState(() => chatSession(source))
-  if (session.source !== source) setSession(chatSession(source))
+export type DraftSessions = Map<string, ReturnType<typeof chatSession>>
+
+export function useRoomChat(source: ChatSource, drafts?: DraftSessions) {
+  const key = typeof source === 'string' ? 'group:' + source : 'peerId' in source ? 'direct:' + source.peerId : undefined
+  const [session, setSession] = useState(() => (key && drafts?.get(key)) || chatSession(source))
+  if (session.source !== source && !drafts) setSession(chatSession(source))
   const state = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot)
   useEffect(session.connect, [session])
-  return { ...state, preview: typeof source !== 'string' && 'messages' in source, send: session.send, retry: session.retry, setDraft: session.setDraft }
+  useEffect(() => {
+    if (!drafts || !key) return
+    if ((!state.draft && !state.reply && !state.sending)) drafts.delete(key)
+    else drafts.set(key, session)
+  }, [drafts, key, session, state.draft, state.reply, state.sending])
+  return { ...state, key, roomId: typeof source === 'string' ? source : undefined,
+    preview: typeof source !== 'string' && 'messages' in source, send: session.send, retry: session.retry,
+    setDraft: session.setDraft, setReply: session.setReply }
 }
 
 export type RoomChat = ReturnType<typeof useRoomChat>

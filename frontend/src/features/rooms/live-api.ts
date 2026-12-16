@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { api } from '../../lib/api'
-import { addFriendsSchema, callSchema, cinemaPeopleSchema, roomMemberSchema, messageSchema, roomSchema } from './room-contracts'
+import { type MessageContext, addFriendsSchema, callSchema, cinemaPeopleSchema, roomMemberSchema, messageSchema, roomSchema } from './room-contracts'
 
 export { ApiError as LiveApiError } from '../../lib/api'
 
@@ -25,9 +25,9 @@ export const liveApi = {
   createRoom: (name: string) => api.post(endpoint('create'), { name }, roomSchema),
   joinRoom: (inviteCode: string) => api.post(endpoint('join'), { inviteCode }, roomSchema),
   directHistory: (peer: string, signal: AbortSignal) => api.get('/api/rooms?' + new URLSearchParams({ action: 'direct-history', peer }), z.array(messageSchema), { signal }),
-  directSend: (peer: string, content: string) => api.post('/api/rooms?' + new URLSearchParams({ action: 'direct-send', peer }), { content }, messageSchema),
+  directSend: (peer: string, content: string, context?: MessageContext) => api.post('/api/rooms?' + new URLSearchParams({ action: 'direct-send', peer }), { content, ...context }, messageSchema),
   history: (roomId: string, signal?: AbortSignal) => api.get(endpoint('history', roomId), z.array(messageSchema), { signal }),
-  send: (roomId: string, content: string) => api.post(endpoint('send', roomId), { content }, messageSchema),
+  send: (roomId: string, content: string, context?: MessageContext) => api.post(endpoint('send', roomId), { content, ...context }, messageSchema),
   activeCall: (roomId: string, signal?: AbortSignal) => api.get(endpoint('call', roomId), z.string().nullable(), { signal }),
   joinCall: (roomId: string) => api.post(endpoint('join-call', roomId), {}, callSchema),
   startCall: (roomId: string) => api.post(endpoint('start-call', roomId), {}, callSchema),

@@ -25,7 +25,7 @@ func NewMessageService(
 	}
 }
 
-func (s *MessageService) SendMessage(ctx context.Context, chatroomID, userID uuid.UUID, content string) (*models.Message, error) {
+func (s *MessageService) SendMessage(ctx context.Context, chatroomID, userID uuid.UUID, input models.SendMessageInput) (*models.Message, error) {
 	// Verify user is a member
 	isMember, err := s.chatroomRepo.IsMember(ctx, chatroomID, userID)
 	if err != nil {
@@ -38,7 +38,9 @@ func (s *MessageService) SendMessage(ctx context.Context, chatroomID, userID uui
 	message := &models.Message{
 		ChatroomID: chatroomID,
 		UserID:     userID,
-		Content:    content,
+		Content:    input.Content,
+		ReplyToID:  input.ReplyToID,
+		Mentions:   input.Mentions,
 	}
 
 	if err := s.messageRepo.Create(ctx, message); err != nil {

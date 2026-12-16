@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { Window } from '../../components/ui/window'
 import { apps, appIds, type AppId } from './apps'
 import { DesktopShortcuts, TopBar, type DesktopBarProps } from './bars'
@@ -23,6 +23,17 @@ type Props = WorkspaceBars & {
 }
 
 export function Workspace({ windows, renderApp, requestCount, openRequests, preview = false, cinemaTitle, cinemaActions, Top = TopBar, Bottom = Taskbar }: Props) {
+  const shell = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const viewport = window.visualViewport
+    if (preview || !viewport) return
+    const fitKeyboard = () => {
+      if (viewport.scale === 1 && shell.current) shell.current.style.setProperty('--visible-height', viewport.height + 'px')
+    }
+    fitKeyboard()
+    viewport.addEventListener('resize', fitKeyboard)
+    return () => viewport.removeEventListener('resize', fitKeyboard)
+  }, [preview])
   const [wallpaper, setWallpaper] = useState<Wallpaper>('hillside')
   useEffect(() => {
     if (preview) return
@@ -46,7 +57,7 @@ export function Workspace({ windows, renderApp, requestCount, openRequests, prev
         [&[data-wallpaper='rain-garden']]:[--desk-art:var(--wall-rain-garden)]
         [&[data-preview]_.desk-shell]:h-[var(--desk-preview-height,clamp(480px,_calc(100dvh_-_140px),_840px))]
         [@media(max-width:660px)]:[&[data-preview]_.desk-shell]:h-[var(--desk-preview-height,max(510px,calc(100dvh_-_198px)))]" data-preview={preview || undefined} data-wallpaper={wallpaper}>
-    <div className="desk-shell desk-spatial relative grid grid-rows-[auto_minmax(0,1fr)_auto] min-h-0 h-[100dvh]
+    <div ref={shell} className="desk-shell desk-spatial relative grid grid-rows-[auto_minmax(0,1fr)_auto] min-h-0 h-[var(--visible-height,100dvh)]
         [&_.desk-window-content]:overscroll-contain
         [&_button]:cursor-pointer
         [&_button:disabled]:opacity-50 [&_button:disabled]:cursor-default

@@ -15,7 +15,15 @@ export const cinemaPersonSchema = z.object({ id: z.string(), name: z.string(), p
 export const roomMemberSchema = cinemaPersonSchema.extend({ role: roomSchema.shape.role.optional() })
 export const cinemaPeopleSchema = z.array(z.object({ label: z.string(), members: z.array(cinemaPersonSchema) }))
 export const addFriendsSchema = z.object({ added: z.number().int().nonnegative() })
+export const contextSchema = z.object({
+  replyToId: z.uuid().optional(),
+  mentions: z.array(z.object({ userId: z.uuid(), name: z.string().min(1).max(200), start: z.number().int().min(0).max(4000) })).max(32).optional(),
+})
+export type MessageContext = z.infer<typeof contextSchema>
+export type Mention = NonNullable<MessageContext['mentions']>[number]
 export const messageSchema = z.object({
+  reply: z.object({ id: z.string(), userId: z.string(), author: z.string(), content: z.string(), deleted: z.boolean().optional() }).optional(),
+  mentions: contextSchema.shape.mentions,
   id: z.string(), userId: z.string(), author: z.string(), portrait: z.url().refine(value => value.startsWith('https://')).optional(), content: z.string(), createdAt: z.iso.datetime({ offset: true }),
 })
 export const callSchema = z.object({ callId: z.string(), token: z.string(), url: z.string() })

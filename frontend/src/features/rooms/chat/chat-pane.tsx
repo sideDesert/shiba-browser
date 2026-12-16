@@ -7,27 +7,41 @@ import { useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'r
 import { createStickToBottom } from '@ui-sdk/core'
 import { Avatar } from '../../../components/ui/avatar'
 import { Button } from '../../../components/ui/button'
-import { ArrowDownIcon, ChatRoundLineIcon } from '@solar-icons/react/linear'
+import { CloseIcon, ReplyIcon, ArrowDownIcon, ChatRoundLineIcon } from '@solar-icons/react/linear'
 import type { LiveMessage } from '../live-api'
 import { exceedsMessageLimit, type RoomChat } from './room-chat'
+
+import { ActionRow, MessageText, useMessageActions } from './message-actions'
+import { useMentionPicker } from './mention-picker'
+import './chat-interactions.css'
 
 const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
 const calendar = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
-function MessageEntry({ message, day, own, bubble }: { message: LiveMessage; day: string | null; own: boolean; bubble: boolean }) {
+function MessageEntry({ message, day, own, bubble, actions }: { actions: ReturnType<typeof useMessageActions>; message: LiveMessage; day: string | null; own: boolean; bubble: boolean }) {
   const author = message.author.trim() || 'Room member'
   const invite = URL.parse(message.content)
   const isRoomInvite = typeof window !== 'undefined' && invite && invite.origin === window.location.origin && isInvitePath(invite.pathname) && invite.href === invite.origin + invite.pathname
   const time = new Date(message.createdAt)
   return (
-    <li data-own={own || undefined} className="room-chat-entry [&+.room-chat-entry]:mt-[13px]">
+    <li data-message-id={message.id} data-own={own || undefined} className="room-chat-entry [&+.room-chat-entry]:mt-[13px]">
       {day && <div className="room-chat-date flex items-center gap-[9px] m-[12px_0] [color:var(--muted)] text-[10px] tracking-[.025em]
         [&::after]:[content:''] [&::after]:h-[1px] [&::after]:[flex:1] [&::after]:[background:var(--rim)]
         [&::after]:opacity-60">{day}</div>}
+      <ActionRow actions={actions} message={message} own={own}>
       <ChatMessage variant={bubble ? 'bubble' : 'plain'} author={author} time={clock.format(time)} dateTime={message.createdAt}
         own={own} avatar={(!bubble || !own) && <Avatar variant="message" name={author} src={message.portrait} colorKey={message.userId} />}>
-        {isRoomInvite ? <a className="underline" href={invite.pathname}>Open room invitation</a> : message.content}
+        {message.reply && (message.reply.deleted ? <span className="quoted-message">Message deleted</span> :
+          <Button className="quoted-message" variant="unstyled" onClick={event => {
+            const original = event.currentTarget.closest('ol')?.querySelector<HTMLElement>('[data-message-id="' + CSS.escape(message.reply!.id) + '"]')
+            if (!original) { actions.notify('Original message is outside loaded history.'); return }
+            original.scrollIntoView({ block: 'center' })
+            original.setAttribute('data-highlight', '')
+            window.setTimeout(() => original.removeAttribute('data-highlight'), 1200)
+          }}>{message.reply.author} · {message.reply.content}</Button>)}
+        {isRoomInvite ? <a className="underline" href={invite.pathname}>Open room invitation</a> : <MessageText message={message}/> }
       </ChatMessage>
+      </ActionRow>
     </li>
   )
 }
@@ -59,6 +73,11 @@ export function ChatPane({ chat, compact, ownUserId, action }: { chat: RoomChat;
   const hint = useId()
   const lengthError = useId()
   const composer = useRef<HTMLTextAreaElement>(null)
+  const picker = useMentionPicker(chat, composer, ownUserId)
+  const actions = useMessageActions(message => {
+    chat.setReply(message)
+    composer.current?.focus({ preventScroll: true })
+  })
   const [follow] = useState(() => createStickToBottom())
   const [connectScroll] = useState(() => (element: HTMLDivElement | null) => {
     if (element) return follow.connect(element)
@@ -106,7 +125,7 @@ export function ChatPane({ chat, compact, ownUserId, action }: { chat: RoomChat;
                 const day = calendar.format(new Date(message.createdAt))
                 const previous = chat.messages[index - 1]
                 const showDay = !previous || day !== calendar.format(new Date(previous.createdAt))
-                return <MessageEntry bubble={Boolean(compact)} key={message.id} message={message} day={showDay ? day : null} own={ownUserId === message.userId} />
+                return <MessageEntry actions={actions} bubble={Boolean(compact)} key={message.id} message={message} day={showDay ? day : null} own={ownUserId === message.userId} />
               })}
             </ol>
           ) : chat.loaded ? <p className="room-chat-empty m-[16px_0] [color:var(--muted)]">No messages yet. Say hello.</p>
@@ -124,7 +143,19 @@ export function ChatPane({ chat, compact, ownUserId, action }: { chat: RoomChat;
           <Button type="button" onClick={chat.retry}>Retry</Button>
         </Feedback>
       )}
+      {actions.menu}
+      {actions.notice && <div className="text-center text-xs" role="status">{actions.notice}</div>}
       <form className="room-chat-footer [flex:none] m-0 p-[8px_10px_10px]" onSubmit={event => { event.preventDefault(); void submit() }}>
+        {chat.reply && <div className="reply-preview">
+          <ReplyIcon size={20} strokeWidth={2} aria-hidden="true"/>
+          <strong>{chat.reply.userId === ownUserId ? 'Replying to yourself' : 'Replying to ' + chat.reply.author}</strong>
+          <span>· {chat.reply.content}</span>
+          <Button type="button" variant="ghost" iconOnly aria-label="Cancel reply" onClick={() => {
+            chat.setReply()
+            composer.current?.focus({ preventScroll: true })
+          }}><CloseIcon size={16} aria-hidden="true"/></Button>
+        </div>}
+        {picker.popup}
         <MessageComposer multiline
             ref={composer}
             autoResize
@@ -134,10 +165,21 @@ export function ChatPane({ chat, compact, ownUserId, action }: { chat: RoomChat;
             aria-describedby={tooLong ? lengthError : hint}
             aria-invalid={tooLong || undefined}
             value={chat.draft}
-            onValueChange={chat.setDraft}
+            onValueChange={value => { chat.setDraft(value); picker.update() }}
+            onClick={picker.update}
+            onBlur={picker.dismiss}
+            aria-controls={picker.controls}
+            aria-activedescendant={picker.selected}
             placeholder="Write a message…"
             onKeyDown={event => {
-              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+              if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || picker.keyDown(event)) return
+              if (event.key === 'Escape' && chat.reply) {
+                event.preventDefault()
+                event.stopPropagation()
+                chat.setReply()
+                return
+              }
+              if (event.key !== 'Enter' || event.shiftKey) return
               event.preventDefault()
               if (canSend && event.currentTarget.form) event.currentTarget.form.requestSubmit()
             }}

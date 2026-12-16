@@ -39,7 +39,8 @@ func DirectMessages(messages *repository.DirectMessageRepository) http.HandlerFu
 		}
 
 		var body struct {
-			Content string `json:"content"`
+			ReplyToID *uuid.UUID `json:"replyToId"`
+			Content   string     `json:"content"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 25_000)).Decode(&body); err != nil {
 			Error(w, http.StatusBadRequest, "invalid_message", "Enter a valid message.")
@@ -50,8 +51,12 @@ func DirectMessages(messages *repository.DirectMessageRepository) http.HandlerFu
 			Error(w, http.StatusBadRequest, "invalid_message", "Enter a message up to 4,000 bytes.")
 			return
 		}
-		message, err := messages.Send(r.Context(), user, peer, content)
+		message, err := messages.SendReply(r.Context(), user, peer, content, body.ReplyToID)
 		if errors.Is(err, pgx.ErrNoRows) {
+			if body.ReplyToID != nil {
+				Error(w, http.StatusBadRequest, "invalid_reply", "Cannot reply to this message.")
+				return
+			}
 			Error(w, http.StatusForbidden, "not_friends", "You can only message accepted friends.")
 			return
 		}

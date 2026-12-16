@@ -3,7 +3,9 @@ package repository
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
+	"unicode/utf16"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -13,6 +15,7 @@ import (
 )
 
 var (
+	ErrMessageContext  = errors.New("invalid reply or mention")
 	ErrMessageNotFound = errors.New("message not found")
 	ErrNotMessageOwner = errors.New("not the message owner")
 )
@@ -26,16 +29,50 @@ func NewMessageRepository(pool *pgxpool.Pool) *MessageRepository {
 }
 
 func (r *MessageRepository) Create(ctx context.Context, message *models.Message) error {
+	if len(message.Mentions) > 32 {
+		return ErrMessageContext
+	}
+	if len(message.Mentions) > 0 {
+		text := utf16.Encode([]rune(message.Content))
+		end := 0
+		for _, m := range message.Mentions {
+			token := utf16.Encode([]rune("@" + m.Name))
+			if m.Start < end || m.Start > len(text)-len(token) || !slices.Equal(text[m.Start:m.Start+len(token)], token) {
+				return ErrMessageContext
+			}
+			end = m.Start + len(token)
+		}
+	}
 	err := r.pool.QueryRow(ctx, `
-		INSERT INTO chat_messages (chatroom_id, user_id, content)
-		VALUES ($1, $2, $3)
+		INSERT INTO chat_messages (chatroom_id, user_id, content, reply_to_id, mentions)
+		SELECT $1, $2, $3, $4, $5
+		WHERE ($4::uuid IS NULL OR EXISTS (
+			SELECT 1 FROM chat_messages WHERE id=$4 AND chatroom_id=$1 AND NOT is_deleted
+		)) AND NOT EXISTS (
+			SELECT 1 FROM jsonb_array_elements(NULLIF($5::jsonb,'null'::jsonb)) AS mention
+			WHERE NOT EXISTS (
+				SELECT 1 FROM chatroom_members cm JOIN users u ON u.id=cm.user_id
+				WHERE cm.chatroom_id=$1 AND NOT cm.is_banned AND cm.user_id=(mention->>'userId')::uuid
+				AND u.display_name=mention->>'name'
+			)
+		)
 		RETURNING id, is_edited, is_deleted, created_at, updated_at
-	`, message.ChatroomID, message.UserID, message.Content).Scan(
+	`, message.ChatroomID, message.UserID, message.Content, message.ReplyToID, message.Mentions).Scan(
 		&message.ID, &message.IsEdited, &message.IsDeleted,
 		&message.CreatedAt, &message.UpdatedAt,
 	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrMessageContext
+	}
 	return err
 }
+
+const messageContext = `m.mentions, (
+ SELECT json_build_object('id',p.id,'userId',p.user_id,'author',a.display_name,
+ 'content',CASE WHEN p.is_deleted THEN '' ELSE left(p.content,180) END,'deleted',p.is_deleted)
+ FROM chat_messages p JOIN users a ON a.id=p.user_id
+ WHERE p.id=m.reply_to_id AND p.chatroom_id=m.chatroom_id
+)`
 
 func (r *MessageRepository) GetByID(ctx context.Context, id uuid.UUID) (*models.Message, error) {
 	message := &models.Message{}
@@ -61,7 +98,7 @@ func (r *MessageRepository) GetByID(ctx context.Context, id uuid.UUID) (*models.
 func (r *MessageRepository) GetByIDWithUser(ctx context.Context, id uuid.UUID) (*models.Message, error) {
 	message := &models.Message{User: &models.User{}}
 	err := r.pool.QueryRow(ctx, `
-		SELECT m.id, m.chatroom_id, m.user_id, m.content, m.is_edited, m.is_deleted, m.created_at, m.updated_at,
+		SELECT m.id, m.chatroom_id, m.user_id, m.content, m.is_edited, m.is_deleted, m.created_at, m.updated_at, `+messageContext+`,
 		       u.id, u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
 		FROM chat_messages m
 		JOIN users u ON u.id = m.user_id
@@ -69,7 +106,7 @@ func (r *MessageRepository) GetByIDWithUser(ctx context.Context, id uuid.UUID) (
 	`, id).Scan(
 		&message.ID, &message.ChatroomID, &message.UserID, &message.Content,
 		&message.IsEdited, &message.IsDeleted, &message.CreatedAt, &message.UpdatedAt,
-		&message.User.ID, &message.User.GoogleID, &message.User.Email,
+		&message.Mentions, &message.Reply, &message.User.ID, &message.User.GoogleID, &message.User.Email,
 		&message.User.DisplayName, &message.User.AvatarURL,
 		&message.User.CreatedAt, &message.User.UpdatedAt,
 	)
@@ -90,7 +127,7 @@ func (r *MessageRepository) GetMessages(ctx context.Context, chatroomID uuid.UUI
 
 	if before != nil {
 		rows, err = r.pool.Query(ctx, `
-			SELECT m.id, m.chatroom_id, m.user_id, m.content, m.is_edited, m.is_deleted, m.created_at, m.updated_at,
+			SELECT m.id, m.chatroom_id, m.user_id, m.content, m.is_edited, m.is_deleted, m.created_at, m.updated_at, `+messageContext+`,
 			       u.id, u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
 			FROM chat_messages m
 			JOIN users u ON u.id = m.user_id
@@ -100,7 +137,7 @@ func (r *MessageRepository) GetMessages(ctx context.Context, chatroomID uuid.UUI
 		`, chatroomID, before, limit+1) // +1 to check if there are more
 	} else {
 		rows, err = r.pool.Query(ctx, `
-			SELECT m.id, m.chatroom_id, m.user_id, m.content, m.is_edited, m.is_deleted, m.created_at, m.updated_at,
+			SELECT m.id, m.chatroom_id, m.user_id, m.content, m.is_edited, m.is_deleted, m.created_at, m.updated_at, `+messageContext+`,
 			       u.id, u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
 			FROM chat_messages m
 			JOIN users u ON u.id = m.user_id
@@ -121,7 +158,7 @@ func (r *MessageRepository) GetMessages(ctx context.Context, chatroomID uuid.UUI
 		err := rows.Scan(
 			&m.ID, &m.ChatroomID, &m.UserID, &m.Content,
 			&m.IsEdited, &m.IsDeleted, &m.CreatedAt, &m.UpdatedAt,
-			&m.User.ID, &m.User.GoogleID, &m.User.Email,
+			&m.Mentions, &m.Reply, &m.User.ID, &m.User.GoogleID, &m.User.Email,
 			&m.User.DisplayName, &m.User.AvatarURL,
 			&m.User.CreatedAt, &m.User.UpdatedAt,
 		)
@@ -138,7 +175,7 @@ func (r *MessageRepository) Update(ctx context.Context, id uuid.UUID, content st
 	message := &models.Message{}
 	err := r.pool.QueryRow(ctx, `
 		UPDATE chat_messages
-		SET content = $2, is_edited = true
+		SET content = $2, mentions = NULL, is_edited = true
 		WHERE id = $1 AND is_deleted = false
 		RETURNING id, chatroom_id, user_id, content, is_edited, is_deleted, created_at, updated_at
 	`, id, content).Scan(
@@ -159,7 +196,7 @@ func (r *MessageRepository) Update(ctx context.Context, id uuid.UUID, content st
 func (r *MessageRepository) SoftDelete(ctx context.Context, id uuid.UUID) error {
 	result, err := r.pool.Exec(ctx, `
 		UPDATE chat_messages
-		SET is_deleted = true, content = '[deleted]'
+		SET is_deleted = true, content = '[deleted]', mentions = NULL
 		WHERE id = $1 AND is_deleted = false
 	`, id)
 
@@ -172,8 +209,6 @@ func (r *MessageRepository) SoftDelete(ctx context.Context, id uuid.UUID) error 
 
 	return nil
 }
-
-// Read Receipts
 
 func (r *MessageRepository) MarkAsRead(ctx context.Context, messageID, userID uuid.UUID) error {
 	_, err := r.pool.Exec(ctx, `

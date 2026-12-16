@@ -468,3 +468,43 @@ func TestMessageRepository_GetUnreadCount(t *testing.T) {
 		t.Errorf("expected 1 unread, got %d", count)
 	}
 }
+
+func TestReplyAndMentionScope(t *testing.T) {
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	testutil.CleanupDB(t, pool)
+	ctx := context.Background()
+	alice := testutil.CreateTestUser(t, pool, "Alice")
+	other := testutil.CreateTestUser(t, pool, "Other")
+	room := createTestChatroom(t, pool, alice.ID, "Film")
+	second := createTestChatroom(t, pool, alice.ID, "Games")
+	repo := NewMessageRepository(pool)
+	parent := &models.Message{ChatroomID: room.ID, UserID: alice.ID, Content: "Friday?"}
+	if err := repo.Create(ctx, parent); err != nil {
+		t.Fatal(err)
+	}
+	reply := &models.Message{ChatroomID: second.ID, UserID: alice.ID, Content: "🍿 @Alice", ReplyToID: &parent.ID}
+	if err := repo.Create(ctx, reply); err != ErrMessageContext {
+		t.Fatalf("cross-room reply: %v", err)
+	}
+	reply.ChatroomID = room.ID
+	reply.Mentions = []models.Mention{{UserID: other.ID, Name: "Alice", Start: 3}}
+	if err := repo.Create(ctx, reply); err != ErrMessageContext {
+		t.Fatalf("invalid mention: %v", err)
+	}
+	reply.Mentions[0].UserID = alice.ID
+	if err := repo.Create(ctx, reply); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.GetByIDWithUser(ctx, reply.ID)
+	if err != nil || got.Reply == nil || got.Reply.Content != "Friday?" || len(got.Mentions) != 1 || got.Mentions[0] != reply.Mentions[0] {
+		t.Fatalf("reply: %+v, %v", got, err)
+	}
+	if err := repo.SoftDelete(ctx, parent.ID); err != nil {
+		t.Fatal(err)
+	}
+	history, err := repo.GetMessages(ctx, room.ID, 10, nil)
+	if err != nil || len(history) == 0 || history[0].Reply == nil || !history[0].Reply.Deleted || history[0].Reply.Content != "" {
+		t.Fatalf("deleted quote: %v %v", history, err)
+	}
+}

@@ -6,14 +6,23 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"shiba/internal/models"
 )
 
+const directReply = `(
+ SELECT json_build_object('id',p.id,'userId',p.sender_id,'author',a.display_name,'content',left(p.content,180))
+ FROM direct_messages p JOIN users a ON a.id=p.sender_id WHERE p.id=m.reply_to_id
+ AND (p.sender_id,p.recipient_id) IN (($1,$2),($2,$1))
+)`
+
 type DirectMessage struct {
-	ID        uuid.UUID `json:"id"`
-	UserID    uuid.UUID `json:"userId"`
-	Author    string    `json:"author"`
-	Content   string    `json:"content"`
-	CreatedAt time.Time `json:"createdAt"`
+	Reply     *models.Reply `json:"reply,omitempty"`
+	ID        uuid.UUID     `json:"id"`
+	UserID    uuid.UUID     `json:"userId"`
+	Author    string        `json:"author"`
+	Content   string        `json:"content"`
+	CreatedAt time.Time     `json:"createdAt"`
 }
 
 type DirectMessageRepository struct {
@@ -26,9 +35,9 @@ func NewDirectMessageRepository(pool *pgxpool.Pool) *DirectMessageRepository {
 
 func (r *DirectMessageRepository) History(ctx context.Context, user, peer uuid.UUID) ([]DirectMessage, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT m.id, m.sender_id, u.display_name, m.content, m.created_at
+		SELECT m.id, m.sender_id, u.display_name, m.content, m.created_at, `+directReply+`
 		FROM (
-			SELECT id, sender_id, content, created_at
+			SELECT id, sender_id, content, created_at, reply_to_id
 			FROM direct_messages
 			WHERE (sender_id = $1 AND recipient_id = $2) OR (sender_id = $2 AND recipient_id = $1)
 			ORDER BY created_at DESC, id DESC
@@ -44,7 +53,7 @@ func (r *DirectMessageRepository) History(ctx context.Context, user, peer uuid.U
 	messages := []DirectMessage{}
 	for rows.Next() {
 		var message DirectMessage
-		if err := rows.Scan(&message.ID, &message.UserID, &message.Author, &message.Content, &message.CreatedAt); err != nil {
+		if err := rows.Scan(&message.ID, &message.UserID, &message.Author, &message.Content, &message.CreatedAt, &message.Reply); err != nil {
 			return nil, err
 		}
 		messages = append(messages, message)
@@ -53,17 +62,23 @@ func (r *DirectMessageRepository) History(ctx context.Context, user, peer uuid.U
 }
 
 func (r *DirectMessageRepository) Send(ctx context.Context, user, peer uuid.UUID, content string) (DirectMessage, error) {
+	return r.SendReply(ctx, user, peer, content, nil)
+}
+
+func (r *DirectMessageRepository) SendReply(ctx context.Context, user, peer uuid.UUID, content string, reply *uuid.UUID) (DirectMessage, error) {
 	var message DirectMessage
 	err := r.pool.QueryRow(ctx, `
 		WITH message AS (
-			INSERT INTO direct_messages (sender_id, recipient_id, content)
-			SELECT $1, $2, $3
+			INSERT INTO direct_messages (sender_id, recipient_id, content, reply_to_id)
+			SELECT $1, $2, $3, $4
 			FROM friendships
-			WHERE user_id = $1 AND friend_id = $2
-			RETURNING id, sender_id, content, created_at
+			WHERE user_id = $1 AND friend_id = $2 AND ($4::uuid IS NULL OR EXISTS (
+				SELECT 1 FROM direct_messages WHERE id = $4 AND (sender_id,recipient_id) IN (($1,$2),($2,$1))
+			))
+			RETURNING id, sender_id, content, created_at, reply_to_id
 		)
-		SELECT m.id, m.sender_id, u.display_name, m.content, m.created_at
+		SELECT m.id, m.sender_id, u.display_name, m.content, m.created_at, `+directReply+`
 		FROM message m JOIN users u ON u.id = m.sender_id
-	`, user, peer, content).Scan(&message.ID, &message.UserID, &message.Author, &message.Content, &message.CreatedAt)
+	`, user, peer, content, reply).Scan(&message.ID, &message.UserID, &message.Author, &message.Content, &message.CreatedAt, &message.Reply)
 	return message, err
 }
