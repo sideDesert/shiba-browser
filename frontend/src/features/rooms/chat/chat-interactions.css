@@ -34,11 +34,27 @@
 .reply-preview strong { max-width:65%; font-weight:600; }
 .reply-preview span { color:var(--muted); flex:1; }
 .reply-preview svg, .reply-preview button { flex:none; }
-.room-chat-footer .reply-preview button { margin-inline-end:-8px; --button-size:44px; border:7px solid transparent; background-clip:padding-box; }
+.room-chat-footer .reply-preview button[data-slot] {
+  --button-size:44px;
+  margin-inline-end:-3px;
+  border:8px solid transparent;
+  border-radius:14px;
+  background-clip:padding-box;
+  outline-offset:-8px;
+}
 @media (pointer:coarse) {
+  .room-chat-footer .reply-preview button[data-slot] { margin-inline-end:5px; }
   .room-chat-pane .message-reply, .room-chat-footer .room-chat-send { --button-size:44px; }
   .chat-action-row .shiba-message-body { user-select:none; -webkit-user-select:none; }
   .room-chat-footer .shiba-input-action textarea { padding-block:12px; }
+  .room-chat-pane .message-reply[data-slot] {
+    border:8px solid transparent;
+    background-clip:padding-box;
+  }
+  .room-chat-pane .message-reply:active { background-color:var(--chrome); }
+  .desk-window[data-app="chat"]:has(.window-grip[data-resize-handle="se"]) .room-chat-footer {
+    padding-inline-end:28px;
+  }
 }
 .chat-inbox-header { padding:6px; }
 .chat-inbox-header h2 { flex:1; min-width:0; }
@@ -46,3 +62,36 @@
   --button-size:44px; border:6px solid transparent; border-radius:15px; background-clip:padding-box;
 }
 .chat-inbox-entry[data-slot]:active { transform:none; scale:1; }
+
+@container (width < 390px) {
+  .chat-inbox-header button:has(.screening-label) {
+    width:44px;
+    height:44px;
+    padding:0;
+    background:transparent;
+    border-color:transparent;
+  }
+  .chat-inbox-header .screening-label {
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip-path:inset(50%);
+    white-space:nowrap;
+  }
+}
+
+@media (max-width: 660px) {
+  .desk-shell[data-keyboard]:has(.desk-window[data-app="chat"][data-focused="true"] .chat-inbox-thread) {
+    grid-template-rows: minmax(0, 1fr);
+    > .desk-topbar, > footer, nav[aria-label="Desktop shortcuts"] { display:none; }
+    .desk-window[data-app="chat"] {
+      inset:0;
+      width:auto;
+      height:auto;
+      grid-template-rows:minmax(0, 1fr);
+      > .desk-window-title, > .window-grip { display:none; }
+      .room-chat-footer { padding-inline-end:10px; }
+    }
+  }
+}

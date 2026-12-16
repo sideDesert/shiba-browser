@@ -27,12 +27,24 @@ export function Workspace({ windows, renderApp, requestCount, openRequests, prev
   useEffect(() => {
     const viewport = window.visualViewport
     if (preview || !viewport) return
+    const element = shell.current
+    if (!element) return
+    // iOS can pan the visual viewport after the keyboard has finished resizing it.
     const fitKeyboard = () => {
-      if (viewport.scale === 1 && shell.current) shell.current.style.setProperty('--visible-height', viewport.height + 'px')
+      if (viewport.scale !== 1) return
+      element.style.setProperty('--visible-height', viewport.height + 'px')
+      element.style.setProperty('--visible-top', Math.max(0, viewport.offsetTop) + 'px')
+      element.toggleAttribute('data-keyboard', window.innerHeight - viewport.height > 120)
     }
     fitKeyboard()
     viewport.addEventListener('resize', fitKeyboard)
-    return () => viewport.removeEventListener('resize', fitKeyboard)
+    viewport.addEventListener('scroll', fitKeyboard)
+    window.addEventListener('resize', fitKeyboard)
+    return () => {
+      viewport.removeEventListener('resize', fitKeyboard)
+      viewport.removeEventListener('scroll', fitKeyboard)
+      window.removeEventListener('resize', fitKeyboard)
+    }
   }, [preview])
   const [wallpaper, setWallpaper] = useState<Wallpaper>('hillside')
   useEffect(() => {

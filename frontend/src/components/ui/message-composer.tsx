@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react'
-import { ArrowUpIcon } from '@solar-icons/react/linear'
+import { PlaneIcon } from '@solar-icons/react/linear'
 import { Button } from './button'
 import { Input } from './input'
 import { IconTooltipButton } from './icon-tooltip-button'
@@ -16,7 +16,7 @@ export function MessageComposer({ canSend, showSendLabel, focusableWhenDisabled,
     ? <Button variant="primary" type="submit" disabled={!canSend}>Send</Button>
     : <IconTooltipButton variant="primary" type="submit" disabled={!canSend} focusableWhenDisabled={focusableWhenDisabled}
         className="room-chat-send [@media(pointer:coarse)]:[--button-size:36px]" aria-label="Send message">
-        <ArrowUpIcon size={17} aria-hidden="true" />
+        <PlaneIcon size={19} aria-hidden="true" />
       </IconTooltipButton>
   return <Input {...input} trailingAction={action} />
 }
