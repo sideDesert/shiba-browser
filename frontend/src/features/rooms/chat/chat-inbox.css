@@ -15,6 +15,20 @@
 }
 .chat-inbox-placeholder { display: grid; place-content: center; color: var(--muted); background: var(--chrome); }
 
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) and (max-width: 960px) {
+  .shiba-desktop:not([data-preview]) .desk-stage .desk-window[data-app="chat"] {
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    transform: none !important;
+    > .window-grip { display: none; }
+    &:has(.mobile-window-title) {
+      grid-template-rows: minmax(0, 1fr);
+      > .desk-window-title { display: none; }
+    }
+  }
+}
+
 @container (width < 560px) {
   .chat-inbox { grid-template-columns: minmax(0, 1fr); }
   .chat-inbox-placeholder, .chat-inbox[data-selected] .chat-inbox-list { display: none; }
