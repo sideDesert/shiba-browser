@@ -120,7 +120,7 @@ export function GroupSettings({ room, onSaved, background, inviting, onInvite }:
     {members && <ul>{members && members.map(person => <PersonRow key={person.id} person={person}>
       {person.role === 'master' ? <small>Owner</small> : person.role === 'admin' && <small>Admin</small>}
       {(person.role === 'master' || person.role === 'admin') &&
-        <span className="whitespace-nowrap rounded-sm bg-(--accent) px-1.5 py-0.5 text-[11px] font-medium text-(--button-primary-default-text)">Can host</span>}
+        <span className="whitespace-nowrap rounded-sm bg-black px-1.5 py-0.5 text-[11px] font-medium text-white">Can host</span>}
       {room.role === 'master' && person.role === 'member' && confirm !== person.id &&
         <Button size="compact" aria-label={'Make admin: ' + person.name} disabled={busy} onClick={() => void promote(person)}>Make admin</Button>}
       {editable && (person.role === 'member' || (person.role === 'admin' && room.role === 'master')) &&
