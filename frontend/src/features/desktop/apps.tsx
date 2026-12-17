@@ -1,18 +1,19 @@
 import { ChatRoundDotsIcon, ClapperboardIcon, FolderWithFilesIcon, UsersGroupRoundedIcon, SettingsIcon } from '@solar-icons/react/linear'
+import * as Duotone from '@solar-icons/react/line-duotone'
 
 export const apps = {
-  chat: { name: 'Chat', icon: ChatRoundDotsIcon },
-  browser: { name: 'Cinema', icon: ClapperboardIcon },
-  rooms: { name: 'Rooms', icon: FolderWithFilesIcon },
-  friends: { name: 'Friends', icon: UsersGroupRoundedIcon },
-  settings: { name: 'Settings', icon: SettingsIcon },
+  chat: { name: 'Chat', icon: ChatRoundDotsIcon, selectedIcon: Duotone.ChatRoundDotsIcon },
+  browser: { name: 'Cinema', icon: ClapperboardIcon, selectedIcon: Duotone.ClapperboardIcon },
+  rooms: { name: 'Rooms', icon: FolderWithFilesIcon, selectedIcon: Duotone.FolderWithFilesIcon },
+  friends: { name: 'Friends', icon: UsersGroupRoundedIcon, selectedIcon: Duotone.UsersGroupRoundedIcon },
+  settings: { name: 'Settings', icon: SettingsIcon, selectedIcon: Duotone.SettingsIcon },
 }
 export type AppId = keyof typeof apps
 export const appIds = Object.keys(apps) as AppId[]
 export const shortcutAppIds = ['rooms', 'chat', 'browser', 'friends', 'settings'] as const satisfies readonly AppId[]
 
-export function AppIcon({ id, badgeCount = 0 }: { id: AppId; badgeCount?: number }) {
-  const Icon = apps[id].icon
+export function AppIcon({ id, selected = false, badgeCount = 0 }: { id: AppId; selected?: boolean; badgeCount?: number }) {
+  const Icon = selected ? apps[id].selectedIcon : apps[id].icon
   return <span className="desk-icon relative inline-grid place-items-center w-[30px] h-[30px] [flex:0_0_auto] rounded-md
         [border:1px_solid_var(--app-icon-default-border)] [background-image:linear-gradient(155deg,var(--app-icon-default-highlight),transparent_55%,var(--app-icon-default-shade))]
         shadow-[inset_0_2px_5px_var(--app-icon-default-inner-highlight),inset_0_-2px_5px_var(--app-icon-default-inner-shadow),0_2px_4px_var(--app-icon-default-shadow)] [color:var(--app-icon-default-text)] [background-color:var(--app-icon-default-background)]

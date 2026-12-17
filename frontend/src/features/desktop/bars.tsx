@@ -15,7 +15,7 @@ export function TopBar({ windows, requestCount = 0, openRequests }: DesktopBarPr
   </header>
 }
 
-export function DesktopShortcuts({ windows, chatCount = 0, requestCount = 0 }: DesktopBarProps) {
+export function DesktopShortcuts({ windows, mobile, chatCount = 0, requestCount = 0 }: DesktopBarProps & { mobile: boolean }) {
   return <nav aria-label="Desktop shortcuts" className="grid min-h-0 content-start justify-items-center gap-y-3 overflow-y-auto
         px-1 pt-3 pb-2 max-[660px]:grid-cols-5 max-[660px]:px-1 max-[660px]:py-1.5">
     {shortcutAppIds.map(id => {
@@ -30,7 +30,7 @@ export function DesktopShortcuts({ windows, chatCount = 0, requestCount = 0 }: D
           max-[660px]:[&_.desk-icon]:size-10 max-[660px]:[&_.desk-icon_svg]:size-5
           [&_.desk-icon]:transition-transform [&_.desk-icon]:duration-150 [&_.desk-icon]:ease-out
           active:[&_.desk-icon]:scale-95 motion-reduce:[&_.desk-icon]:transition-none">
-        <AppIcon id={id} badgeCount={badgeCount} />
+        <AppIcon id={id} selected={mobile && active} badgeCount={badgeCount} />
         <span className="rounded-md bg-(--desktop-shortcut-default-label-background) px-1.5 py-0.5 text-[11px] leading-[14px] max-[660px]:px-1
           whitespace-nowrap font-medium text-(--desktop-shortcut-default-label-text) group-aria-[current=true]:bg-[var(--workbench)] group-aria-[current=true]:text-[var(--text)]">{apps[id].name}</span>
       </Button>

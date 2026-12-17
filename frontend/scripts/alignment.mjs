@@ -69,14 +69,14 @@ export function composer(reply) {
     elements: {
       field: '.shiba-input-action',
       send: '.room-chat-send',
-      ...(reply && { cancel: '.reply-preview button' }),
+      ...(reply && { reply: '.reply-preview', cancel: '.reply-preview button' }),
     },
     icons: reply ? ['send', 'cancel'] : ['send'],
     rules: [
       ...corners.flatMap((corner) => [
-        ['send.radius' + corner, 4],
-        ['field.radius' + corner, 8],
-        ...(reply ? [['cancel.radius' + corner, 'send.radius' + corner]] : []),
+        ['send.radius' + corner, 'send.halfHeight'],
+        ['field.radius' + corner, 'send.outerRadius'],
+        ...(reply ? [['cancel.radius' + corner, 4]] : []),
       ]),
       ['field.leftInset', 12],
       ['send.rightInset', 4],
@@ -85,12 +85,14 @@ export function composer(reply) {
       ['sendInk.cy', 'send.cy', 0.5],
       ...(reply
         ? [
-            ['cancel.cx', 'send.cx'],
-            ['cancelInk.cx', 'sendInk.cx', 0.5],
+            ['reply.leftInset', 0],
+            ['reply.rightInset', 0],
+            ['cancel.rightInset', 0],
+            ['cancelInk.cx', 'cancel.cx', 0.5],
             ['cancelInk.cy', 'cancel.cy', 0.5],
             ['cancel.width', 44],
             ['cancel.height', 44],
-            ['cancel.y', 'root.y'],
+            ['cancel.y', 'reply.y'],
             ['cancel.bottom', 'field.y'],
           ]
         : []),
@@ -122,6 +124,9 @@ export async function captureAlignment(page, spec, prefix) {
   const root = page.locator(spec.root + ':visible')
   await root.waitFor()
   await page.evaluate(() => document.fonts.ready)
+  if (spec.elements.reply) {
+    await root.locator('.reply-preview').evaluate(node => Promise.all(node.getAnimations().map(a => a.finished)))
+  }
   const boxes = {}
   const icons = {}
   for (const [name, selector] of Object.entries({ root: null, ...spec.elements })) {
@@ -150,6 +155,10 @@ export async function captureAlignment(page, spec, prefix) {
         )
       }, corners)
       Object.assign(boxes[name], radii)
+      if (name === 'send') {
+        boxes.send.halfHeight = height / 2
+        boxes.send.outerRadius = height / 2 + boxes.send.rightInset
+      }
     }
     if (spec.rules.some(([actual]) => actual === name + '.textOverflow')) {
       boxes[name].textOverflow = await node.evaluate((el) => {

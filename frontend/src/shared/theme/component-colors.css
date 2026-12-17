@@ -1,4 +1,10 @@
 :root {
+  --selection-ink: light-dark(color-mix(in oklab, var(--color-purple-800) 70%, var(--muted)), var(--color-purple-300));
+  --chat-reply-background: light-dark(var(--color-orange-300), color-mix(in srgb, var(--color-orange-500) 38%, var(--workbench)));
+  --chat-composer-background: color-mix(in srgb, var(--muted) 16%, var(--workbench));
+  --chat-action: #e76a3c;
+  --chat-send-text: var(--color-stone-950);
+
   --conversation-row-default-background: transparent;
   --conversation-row-default-border: var(--rim);
   --conversation-row-default-text: var(--text);

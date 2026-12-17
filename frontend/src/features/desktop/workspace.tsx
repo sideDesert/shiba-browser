@@ -108,7 +108,7 @@ export function Workspace({ windows, renderApp, chatCount, requestCount, openReq
         [@media(max-width:660px)]:[&_.desk-window[data-zoom='true']]:h-auto">
       <Top windows={windows} requestCount={requestCount} openRequests={openRequests} />
       <div className="desk-main relative isolate grid min-h-0 min-w-0 grid-cols-[76px_minmax(0,1fr)] max-[660px]:grid-cols-1 max-[660px]:grid-rows-[auto_minmax(0,1fr)]">
-        <DesktopShortcuts chatCount={chatCount} windows={windows} requestCount={requestCount} />
+        <DesktopShortcuts mobile={mobile} chatCount={chatCount} windows={windows} requestCount={requestCount} />
         <div className="desk-stage pointer-events-none absolute inset-0 overflow-hidden">
           {appIds.map(id => {
             const position = windows.windows.findIndex(item => item.id === id)

@@ -13,3 +13,5 @@ For app-wide shared-control audits run `npm run --silent verify:components` from
 Run `npm run --silent verify:borders` from frontend for static field border and focus checks. Compare reported CSS declarations against the focus measurements in verify:components before editing styles.
 
 Run `npm run --silent lint:primitives` from frontend. Each native control and React SDK entry has one owner in `src/components/ui`. Use Input for text, multiline, file, hidden, command and keyboard inputs. Keep field border and focus styling in `input.css`.
+
+For chat and mobile navigation color changes, run `npm run --silent verify:colors` from frontend. Inspect the JSON report and screenshots in the printed directory. Compare both themes and interaction states. Surface coverage and state separation are Shiba design thresholds. Extend the fixtures for uncovered surfaces before claiming coverage.

@@ -12,6 +12,8 @@
     "lint:primitives": "node scripts/lint.mjs --primitives",
     "lint": "node scripts/lint.mjs",
     "test:window": "npm run build && node --test test/browser/*.test.mjs",
+    "lint:colors": "node scripts/lint-colors.mjs",
+    "verify:colors": "npm run --silent lint:colors >&2 && npm run --silent build >&2 && node scripts/verify-colors.mjs",
     "verify:borders": "node scripts/field-borders.mjs",
     "verify:components": "npm run --silent build >&2 && node scripts/verify-alignment.mjs --components",
     "verify:alignment": "npm run --silent build >&2 && node scripts/verify-alignment.mjs",
