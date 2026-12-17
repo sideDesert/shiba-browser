@@ -66,7 +66,7 @@
   .mobile-chat-back { display: inline-flex; min-height: 44px; }
   .room-chat-footer { --composer-action-size: 2.75rem; }
   .room-chat-footer textarea { font-size: 16px; }
-  .room-chat-footer button { min-width: 44px; min-height: 44px; }
+  :where(.room-chat-footer) button { min-width: 44px; min-height: 44px; }
   .desk-main:has(.desk-window[data-focused="true"] .screening-chat:not([hidden])) > nav { display: none; }
   .screening-chat .room-chat-footer { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
 }

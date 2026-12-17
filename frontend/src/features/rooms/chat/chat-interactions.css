@@ -27,6 +27,9 @@
 .message-actions [data-highlighted], .message-actions [role=menuitem]:focus, .mention-picker [aria-selected=true][data-slot] {
   background:var(--conversation-row-selected-background);
 }
+.room-chat-pane { --reply-height: 44px; }
+/* Keep the newest message clear of the overlay without moving it on reply. */
+.room-chat-scroll { padding-bottom: var(--reply-height); }
 .room-chat-footer {
   --composer-action-size: 1.75rem;
   --accent: var(--chat-action);
@@ -53,8 +56,12 @@
 }
 .reply-slot {
   --reply-overlap: 8px;
-  margin-inline: 12px;
-  margin-bottom: calc(-1 * var(--reply-overlap));
+  --reply-strip-height: 34px;
+  --reply-hit-extension: calc(var(--reply-height) - var(--reply-strip-height));
+  padding-top: var(--reply-hit-extension);
+  position: absolute;
+  inset-inline: 12px;
+  bottom: calc(-1 * var(--reply-overlap));
   padding-bottom: var(--reply-overlap);
   overflow: clip;
 }
@@ -64,11 +71,11 @@
   grid-template-columns: auto fit-content(65%) minmax(0, 1fr) 44px;
   align-items: center;
   gap: 4px;
-  padding-inline-start: 12px;
+  padding-inline-start: 10px;
   position: relative;
   isolation: isolate;
   min-width: 0;
-  font-size: 13px;
+  font-size: 12px;
 }
 .reply-preview::before {
   content: "";
@@ -85,16 +92,27 @@
   }
 }
 .reply-preview strong, .reply-preview span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.reply-preview strong { font-weight:600; }
+.reply-preview strong { font-weight:400; }
 .reply-preview span { color:color-mix(in srgb, var(--text) 55%, var(--muted)); }
 .room-chat-footer .reply-preview button[data-slot] {
-  --button-size:44px;
+  --button-size: var(--reply-strip-height);
+  position: relative;
+  min-height: var(--reply-strip-height);
+  inline-size: var(--reply-height);
   justify-self:center;
-  --hit-padding: 8px;
+  --hit-padding: 5px;
+  padding-inline: 5px;
   border: var(--hit-padding) solid transparent;
   border-radius: calc(var(--radius-sm) + var(--hit-padding));
   background-clip:padding-box;
   outline-offset: calc(-1 * var(--hit-padding));
+}
+/* Extend the close target upward without covering the message input. */
+.reply-preview button::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * (var(--reply-hit-extension) + var(--hit-padding))) calc(-1 * var(--hit-padding)) auto;
+  height: var(--reply-height);
 }
 @media (pointer:coarse) {
   .room-chat-footer { --composer-action-size: 2.75rem; }

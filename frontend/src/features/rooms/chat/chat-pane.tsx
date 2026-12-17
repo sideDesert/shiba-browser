@@ -117,7 +117,7 @@ export function ChatPane({ chat, compact, ownUserId, action }: { chat: RoomChat;
         <MessageLog
           ref={connectScroll}
           className="room-chat-scroll h-full overflow-auto [overscroll-behavior:contain] [scrollbar-width:thin]
-        [scrollbar-color:var(--rim)_transparent] px-(--window-content-padding) pb-(--window-content-padding)
+        [scrollbar-color:var(--rim)_transparent] px-(--window-content-padding)
         [&:focus-visible]:[outline:2px_solid_var(--muted)] [&:focus-visible]:[outline-offset:-2px] [&_ol]:m-0
         [&_ol]:p-0 [&_ol]:[list-style:none]"
           label="Room messages"
@@ -136,7 +136,7 @@ export function ChatPane({ chat, compact, ownUserId, action }: { chat: RoomChat;
             : !chat.loadError && <ChatHistorySkeleton />}
         </MessageLog>
         {scroll.unseen && (
-          <Button type="button" className="absolute bottom-[2px] [inset-inline-end:10px]" onClick={() => follow.scrollToBottom()}>
+          <Button type="button" className="absolute bottom-(--reply-height) [inset-inline-end:10px]" onClick={() => follow.scrollToBottom()}>
             <ArrowDownIcon size={14} aria-hidden="true" />Latest messages
           </Button>
         )}
@@ -149,15 +149,17 @@ export function ChatPane({ chat, compact, ownUserId, action }: { chat: RoomChat;
       )}
       {actions.menu}
       <form className="room-chat-footer [flex:none] m-0 pt-2 px-(--window-content-padding) pb-(--window-content-padding)" onSubmit={event => { event.preventDefault(); void submit() }}>
-        {chat.reply && <div className="reply-slot">
-          <div className="reply-preview">
-            <ReplyIcon size={20} strokeWidth={2} aria-hidden="true"/>
-            <strong>{chat.reply.userId === ownUserId ? 'Replying to yourself' : 'Replying to ' + chat.reply.author}</strong>
-            <span>· {chat.reply.content}</span>
-            <Button type="button" variant="ghost" iconOnly aria-label="Cancel reply" onClick={() => {
-              chat.setReply()
-              if (composer.current) composer.current.focus({ preventScroll: true })
-            }}><CloseIcon size={16} aria-hidden="true"/></Button>
+        {chat.reply && <div className="relative">
+          <div className="reply-slot">
+            <div className="reply-preview">
+              <ReplyIcon size={20} aria-hidden="true"/>
+              <strong>{chat.reply.userId === ownUserId ? 'Replying to yourself' : 'Replying to ' + chat.reply.author}</strong>
+              <span>· {chat.reply.content}</span>
+              <Button type="button" variant="ghost" iconOnly aria-label="Cancel reply" onClick={() => {
+                chat.setReply()
+                if (composer.current) composer.current.focus({ preventScroll: true })
+              }}><CloseIcon size={16} aria-hidden="true"/></Button>
+            </div>
           </div>
         </div>}
         {picker.popup}

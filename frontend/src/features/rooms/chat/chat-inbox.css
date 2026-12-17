@@ -26,7 +26,7 @@
   background: linear-gradient(var(--chat-inbox-thread-default-tint), var(--chat-inbox-thread-default-tint)),
     var(--chat-art, var(--wall-rain-garden)) center / cover;
 }
-.chat-inbox-thread :is(.room-chat-footer, .room-chat-error) { background: var(--workbench); }
+.chat-inbox-thread .room-chat-error { background: var(--workbench); }
 .chat-inbox-placeholder { display: grid; place-content: center; color: var(--muted); background: var(--chrome); }
 
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) and (max-width: 960px) {

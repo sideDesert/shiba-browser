@@ -30,6 +30,7 @@
 }
 
 :root {
+  --solar-stroke-width: 2;
   color-scheme: light dark;
   --workbench: light-dark(#fffaf9, #272128);
   --rim: light-dark(#d6cad9, #564856);

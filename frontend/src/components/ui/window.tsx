@@ -22,7 +22,7 @@ const controlMarks = {
 function WindowControl({ action, title, onClick }: { action: keyof typeof controlMarks; title: string; onClick: () => void }) {
   return <Button variant="unstyled" type="button" title={action} aria-label={action + ' ' + title} onClick={onClick}>
     <svg width="8" height="8" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor"
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={controlMarks[action]} /></svg>
+      strokeWidth="var(--solar-stroke-width, 2)" strokeLinecap="round" strokeLinejoin="round"><path d={controlMarks[action]} /></svg>
   </Button>
 }
 

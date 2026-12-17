@@ -91,7 +91,8 @@ export function composer(reply) {
             ['cancelInk.cx', 'cancel.cx', 0.5],
             ['cancelInk.cy', 'cancel.cy', 0.5],
             ['cancel.width', 44],
-            ['cancel.height', 44],
+            ['reply.height', 34],
+            ['cancel.height', 34],
             ['cancel.y', 'reply.y'],
             ['cancel.bottom', 'field.y'],
           ]
@@ -187,6 +188,10 @@ export async function captureAlignment(page, spec, prefix) {
     })
     const [a, b] = await Promise.all([raw(png), raw(hidden)])
     for (const [name, box] of Object.entries(icons)) boxes[name + 'Ink'] = inkBounds(a, b, box, scale)
+  }
+  if (boxes.reply && boxes.reply.y < boxes.root.y) {
+    const { x, width, bottom } = boxes.root
+    boxes.root = rect(x, boxes.reply.y, width, bottom - boxes.reply.y)
   }
   const checks = measure(boxes, spec.rules)
   const { x, y, width, height } = boxes.root
