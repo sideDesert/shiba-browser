@@ -1,3 +1,4 @@
+import { checkChatControls } from './chat-controls.mjs'
 import { checkAppLayout } from './window-layout.mjs'
 import { configureImageStore } from '../image-store-fixture.mjs'
 import assert from 'node:assert/strict'
@@ -170,6 +171,7 @@ for (const width of [1320, 390]) {
     await rooms.getByRole('button', { name: 'Open Film club' }).click()
     await rooms.getByRole('button', { name: 'Open chat' }).click()
     const groupHeader = chat.getByRole('button', { name: 'Open group settings for Film club', exact: true })
+    await checkChatControls(chat, groupHeader)
     assert.equal(await chat.getByRole('button', { name: 'Group settings', exact: true }).count(), 0)
     if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await chat.screenshot({ path: '/tmp/shiba-group-header-' + width + '.png' })
     await groupHeader.press('Enter')
