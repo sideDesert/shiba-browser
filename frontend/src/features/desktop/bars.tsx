@@ -10,7 +10,9 @@ export function TopBar({ windows, requestCount = 0, openRequests }: DesktopBarPr
     bg-(--desktop-bar-default-background) py-1 px-2.5 text-xs leading-none text-[var(--text)] [--desktop-bar-height:--spacing(8)]">
     <span className="truncate">{windows.active ? apps[windows.active].name : 'Desktop'}</span>
     <span className="ms-auto" />
-    {requestCount > 0 && <Button onClick={openRequests}>{requestCount} friend request{requestCount > 1 ? 's' : ''}</Button>}
+    {requestCount > 0 && <Button variant="ghost" className="[--button-size:--spacing(6)]" onClick={openRequests}>
+      {requestCount} friend request{requestCount > 1 ? 's' : ''}
+    </Button>}
     <Clock className="tabular-nums" />
   </header>
 }

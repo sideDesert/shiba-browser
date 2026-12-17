@@ -1,3 +1,4 @@
+import { CountBadge } from '../../components/ui/count-badge'
 import { ChatRoundDotsIcon, ClapperboardIcon, FolderWithFilesIcon, UsersGroupRoundedIcon, SettingsIcon } from '@solar-icons/react/linear'
 import * as Duotone from '@solar-icons/react/line-duotone'
 
@@ -21,9 +22,6 @@ export function AppIcon({ id, selected = false, badgeCount = 0 }: { id: AppId; s
         [&[data-app='browser']]:[background-color:var(--app-icon-browser-background)] [&[data-app='browser']]:[color:var(--app-icon-browser-text)]
         [&[data-app='settings']]:[background-color:var(--app-icon-settings-background)] [&[data-app='settings']]:[color:var(--app-icon-settings-text)]" data-app={id} aria-hidden="true">
     <Icon size={20} />
-    {badgeCount > 0 && <span className="desk-icon-badge pointer-events-none absolute -end-1 -top-1 grid h-4 min-w-4 place-items-center
-        rounded-(--radius-full) bg-(--app-icon-badge-background) px-1 text-[10px] leading-none font-semibold text-(--app-icon-badge-text) tabular-nums">
-      {badgeCount > 99 ? '99+' : badgeCount}
-    </span>}
+    <CountBadge count={badgeCount} className="desk-icon-badge pointer-events-none absolute -end-1 -top-1" />
   </span>
 }

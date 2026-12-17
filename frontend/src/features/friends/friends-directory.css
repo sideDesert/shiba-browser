@@ -1,5 +1,4 @@
 .people-settings .desk-window-content { scrollbar-gutter: stable; }
-.people-settings .settings-nav > span { font-variant-numeric: tabular-nums; }
 @container settings (width >= 440px) {
   .people-settings .settings-nav > span { margin-inline-start: auto; }
 }

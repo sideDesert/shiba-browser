@@ -1,3 +1,4 @@
+import { CountBadge } from '../../components/ui/count-badge'
 import { WindowContent, WindowHeader } from '../../components/ui/window'
 import type { ReactNode } from 'react'
 import { UsersGroupRoundedIcon, LetterIcon } from '@solar-icons/react/linear'
@@ -24,7 +25,7 @@ export function FriendsDirectory({ section, select, incoming, userId, children }
 }) {
   const items = sections.map(({ page, icon: Icon }) => ({
     value: page, icon: <Icon size={16} aria-hidden="true" />,
-    detail: page === 'Requests' && incoming > 0 && <span>{incoming}</span>,
+    detail: page === 'Requests' && <CountBadge count={incoming} />,
   }))
   return <SectionLayout label="People sections" className="people-settings" items={items} value={section} onSelect={select}>
     <WindowHeader>{section === 'Friends' ? <FriendsHeading userId={userId} /> : <h2>{section}</h2>}</WindowHeader>

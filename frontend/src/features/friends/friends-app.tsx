@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { FriendsDirectory, type FriendsSection } from './friends-directory'
+import { toast } from '../../components/ui/toast'
 import { Feedback } from '../../components/ui/feedback'
 import { useEffect, useState } from "react";
 import { Button } from '../../components/ui/button';
@@ -21,7 +22,6 @@ export function FriendsApp({ contacts: directory, error: loadError, refresh, sec
     mutationFn: ([action, id]: Parameters<typeof friendsApi.act>) => friendsApi.act(action, id),
   })
   const [working, setWorking] = useState<{ id: string; action: "invite" | "accept" | "reject" | "withdraw" }>();
-  const [notice, setNotice] = useState("");
   const query = input.trim();
   const searching = section === "Friends" && query.length >= 2;
 
@@ -38,17 +38,13 @@ export function FriendsApp({ contacts: directory, error: loadError, refresh, sec
   async function act(action: "invite" | "accept" | "reject" | "withdraw", id: string, name: string) {
     if (working) return;
     setWorking({ id, action });
-    setNotice("");
     try {
       await mutateAsync([action, id]);
 
-      setNotice(
-        action === "invite"
-          ? "Request sent to " + name + "."
-          : action === "accept" ? name + " added to friends." : action === "withdraw" ? "Request withdrawn." : "Request declined.",
-      );
+      const title = { invite: 'Friend request sent', accept: 'Friend added', withdraw: 'Request withdrawn', reject: 'Request declined' }
+      toast.success(title[action], { description: name })
     } catch (issue) {
-      setNotice(describe(issue));
+      toast.error(describe(issue));
     } finally {
       refresh();
       setWorking(undefined);
@@ -62,10 +58,6 @@ export function FriendsApp({ contacts: directory, error: loadError, refresh, sec
   const outgoing = directory ? directory.sent : []
   const friends = directory ? directory.friends : []
 
-  function select(next: FriendsSection) {
-    selectSection(next)
-    setNotice("")
-  }
   function personLabel(person: Person) {
     return person.name + (person.friendNumber ? " #" + person.friendNumber : "")
   }
@@ -77,10 +69,10 @@ export function FriendsApp({ contacts: directory, error: loadError, refresh, sec
     </>
   }
 
-  return <FriendsDirectory section={section} select={select} incoming={incoming.length} userId={directory && directory.myFriendNumber}>
+  return <FriendsDirectory section={section} select={selectSection} incoming={incoming.length} userId={directory && directory.myFriendNumber}>
     {section === "Friends" && <>
       <SearchField aria-label="Find a friend" placeholder="Search name, email, or #ID…" maxLength={100} value={input}
-        onValueChange={value => { setInput(value); setNotice("") }} />
+        onValueChange={setInput} />
       <h3 className="mt-4 mb-1 text-sm">{searching ? "Search results" : "Your friends"}</h3>
       {searching ? <>
         {!current && <PersonRowsSkeleton label="Searching…" className="[--skeleton-delay:430ms]" />}
@@ -111,6 +103,5 @@ export function FriendsApp({ contacts: directory, error: loadError, refresh, sec
     </>}
     {loadError && <Feedback tone="error" onRetry={refresh}>{loadError}</Feedback>}
     {!directory && !loadError && !searching && <PersonRowsSkeleton label={section === "Requests" ? "Loading friend requests…" : "Loading friends…"} />}
-    {notice && <Feedback>{notice}</Feedback>}
   </FriendsDirectory>
 }

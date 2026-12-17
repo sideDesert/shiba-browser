@@ -103,10 +103,30 @@ test('Notification polling, chimes, badges and conversation reads', async t => {
       assert.equal(actionBox.y + actionBox.height / 2, dismissBox.y + dismissBox.height / 2)
       assert.ok(dismissBox.x + dismissBox.width < width)
       if (width < 660) assert.ok(actionBox.height >= 44 && dismissBox.height >= 44 && dismissBox.width >= 44)
+      if (width === 1320) {
+        const top = page.locator('.desk-topbar')
+        const shortcut = top.getByRole('button', { name: '2 friend requests' })
+        const bar = await top.boundingBox()
+        const box = await shortcut.boundingBox()
+        assert.ok(box.y >= bar.y + 3 && box.y + box.height <= bar.y + bar.height - 3)
+        if (process.env.SHIBA_SOCIAL_SCREENSHOTS) {
+          await shortcut.hover()
+          await top.screenshot({ path: '/tmp/shiba-requests-hover.png' })
+          await page.mouse.move(100, 100)
+        }
+      }
       if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await page.screenshot({ path: '/tmp/shiba-banner-' + width + '.png' })
       await view.click()
       await page.getByRole('button', { name: 'Accept request from Mika', exact: true }).waitFor()
       await notifications.waitFor({ state: 'hidden' })
+      const requests = page.getByRole('navigation', { name: 'People sections' }).getByRole('button', { name: 'Requests 2' })
+      const badgeStyle = element => {
+        const { backgroundColor, color, height, borderRadius, boxShadow } = getComputedStyle(element)
+        return { backgroundColor, color, height, borderRadius, boxShadow }
+      }
+      const requestBadge = requests.getByText('2', { exact: true })
+      assert.deepEqual(await requestBadge.evaluate(badgeStyle), await page.locator('[aria-label="Open Friends"] .desk-icon-badge').evaluate(badgeStyle))
+      if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await page.screenshot({ path: '/tmp/shiba-requests-' + width + '.png' })
       assert.equal(await page.evaluate(() => window.appBadge), 2)
 
       received = []
