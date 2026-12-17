@@ -4,13 +4,12 @@
 .shiba-chat-message[data-variant='bubble'] .shiba-message-body {
   padding: 6px 8px;
   border: 1px solid var(--rim);
-  border-radius: var(--room-radius);
+  border-radius: var(--radius-md);
   background: var(--workbench);
 }
 .shiba-chat-message[data-own][data-variant='bubble'] .shiba-message-body {
-  --bubble-fill: color-mix(in srgb, var(--workbench) 77%, var(--accent));
-  background: var(--bubble-fill);
-  border-color: color-mix(in srgb, var(--bubble-fill) 80%, var(--accent));
+  background: var(--chat-message-own-background);
+  border-color: var(--chat-message-own-border);
 }
 .shiba-message-byline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; line-height: 1.25; }
 .shiba-message-byline strong { font-size: 12px; font-weight: 650; }

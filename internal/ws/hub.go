@@ -12,53 +12,43 @@ import (
 	"shiba/internal/repository"
 )
 
-// SubscribeRequest represents a request to subscribe to a chatroom
 type SubscribeRequest struct {
 	client     *Client
 	chatroomID uuid.UUID
 }
 
-// UnsubscribeRequest represents a request to unsubscribe from a chatroom
 type UnsubscribeRequest struct {
 	client     *Client
 	chatroomID uuid.UUID
 }
 
-// TypingRequest represents a typing indicator request
 type TypingRequest struct {
 	client     *Client
 	chatroomID uuid.UUID
 }
 
-// Hub maintains the set of active clients and broadcasts messages
 type Hub struct {
-	// Registered clients by user ID
 	clients map[uuid.UUID]map[*Client]bool
 	mu      sync.RWMutex
 
-	// Chatroom subscriptions: chatroomID -> set of clients
 	chatrooms  map[uuid.UUID]map[*Client]bool
 	chatroomMu sync.RWMutex
 
-	// Channels for client operations
 	register    chan *Client
 	unregister  chan *Client
 	subscribe   chan *SubscribeRequest
 	unsubscribe chan *UnsubscribeRequest
 	typing      chan *TypingRequest
 
-	// Dependencies
 	natsClient     *nats.Client
 	natsSubscriber *nats.Subscriber
 	publisher      *nats.Publisher
 	chatroomRepo   *repository.ChatroomRepository
 	logger         *log.Logger
 
-	// Shutdown
 	done chan struct{}
 }
 
-// NewHub creates a new WebSocket hub
 func NewHub(natsClient *nats.Client, publisher *nats.Publisher, chatroomRepo *repository.ChatroomRepository, logger *log.Logger) *Hub {
 	return &Hub{
 		clients:      make(map[uuid.UUID]map[*Client]bool),
@@ -76,9 +66,7 @@ func NewHub(natsClient *nats.Client, publisher *nats.Publisher, chatroomRepo *re
 	}
 }
 
-// Run starts the hub's main loop
 func (h *Hub) Run() {
-	// Create NATS subscriber for receiving messages
 	h.natsSubscriber = nats.NewSubscriber(h.natsClient, h.logger)
 
 	for {
@@ -105,17 +93,14 @@ func (h *Hub) Run() {
 	}
 }
 
-// Stop gracefully shuts down the hub
 func (h *Hub) Stop() {
 	close(h.done)
 }
 
-// Register adds a client to the hub
 func (h *Hub) Register(client *Client) {
 	h.register <- client
 }
 
-// registerClient adds a client to the registry
 func (h *Hub) registerClient(client *Client) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -128,7 +113,6 @@ func (h *Hub) registerClient(client *Client) {
 	h.logger.Printf("client registered: user=%s", client.userID)
 }
 
-// unregisterClient removes a client from the registry
 func (h *Hub) unregisterClient(client *Client) {
 	h.mu.Lock()
 	if clients, ok := h.clients[client.userID]; ok {
@@ -142,7 +126,6 @@ func (h *Hub) unregisterClient(client *Client) {
 	}
 	h.mu.Unlock()
 
-	// Remove from all chatroom subscriptions
 	h.chatroomMu.Lock()
 	for chatroomID := range client.subscriptions {
 		if clients, ok := h.chatrooms[chatroomID]; ok {
@@ -157,19 +140,16 @@ func (h *Hub) unregisterClient(client *Client) {
 	h.logger.Printf("client unregistered: user=%s", client.userID)
 }
 
-// handleSubscribe processes a subscription request
 func (h *Hub) handleSubscribe(req *SubscribeRequest) {
 	client := req.client
 	chatroomID := req.chatroomID
 
-	// Check if user is a member of the chatroom
 	_, err := h.chatroomRepo.GetMember(context.Background(), chatroomID, client.userID)
 	if err != nil {
 		client.Send(NewErrorMessage("not_member", "you are not a member of this chatroom"))
 		return
 	}
 
-	// Add to chatroom subscriptions
 	h.chatroomMu.Lock()
 	if h.chatrooms[chatroomID] == nil {
 		h.chatrooms[chatroomID] = make(map[*Client]bool)
@@ -191,7 +171,6 @@ func (h *Hub) handleSubscribe(req *SubscribeRequest) {
 	h.logger.Printf("client subscribed: user=%s, chatroom=%s", client.userID, chatroomID)
 }
 
-// handleUnsubscribe processes an unsubscription request
 func (h *Hub) handleUnsubscribe(req *UnsubscribeRequest) {
 	client := req.client
 	chatroomID := req.chatroomID
@@ -213,24 +192,20 @@ func (h *Hub) handleUnsubscribe(req *UnsubscribeRequest) {
 	h.logger.Printf("client unsubscribed: user=%s, chatroom=%s", client.userID, chatroomID)
 }
 
-// handleTyping processes a typing indicator
 func (h *Hub) handleTyping(req *TypingRequest) {
 	client := req.client
 	chatroomID := req.chatroomID
 
-	// Check if subscribed
 	if !client.IsSubscribed(chatroomID) {
 		client.Send(NewErrorMessage("not_subscribed", "not subscribed to this chatroom"))
 		return
 	}
 
-	// Publish typing event to NATS
 	if h.publisher != nil {
 		h.publisher.PublishTyping(chatroomID, client.userID)
 	}
 }
 
-// broadcastToChatroom sends a NATS event to all clients subscribed to a chatroom
 func (h *Hub) broadcastToChatroom(chatroomID uuid.UUID, event *nats.Event) {
 	h.chatroomMu.RLock()
 	clients := h.chatrooms[chatroomID]
@@ -240,7 +215,6 @@ func (h *Hub) broadcastToChatroom(chatroomID uuid.UUID, event *nats.Event) {
 		return
 	}
 
-	// Convert NATS event to server message
 	msg := &ServerMessage{
 		Type:      event.Type,
 		Data:      event.Data,
@@ -257,13 +231,11 @@ func (h *Hub) broadcastToChatroom(chatroomID uuid.UUID, event *nats.Event) {
 		select {
 		case client.send <- data:
 		default:
-			// Client buffer full, skip
 			h.logger.Printf("client %s buffer full, skipping message", client.userID)
 		}
 	}
 }
 
-// BroadcastToUser sends a message to all connections of a specific user
 func (h *Hub) BroadcastToUser(userID uuid.UUID, msg *ServerMessage) {
 	h.mu.RLock()
 	clients := h.clients[userID]
@@ -274,7 +246,6 @@ func (h *Hub) BroadcastToUser(userID uuid.UUID, msg *ServerMessage) {
 	}
 }
 
-// GetOnlineUsers returns a list of online user IDs
 func (h *Hub) GetOnlineUsers() []uuid.UUID {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
@@ -286,21 +257,18 @@ func (h *Hub) GetOnlineUsers() []uuid.UUID {
 	return users
 }
 
-// IsUserOnline checks if a user has any active connections
 func (h *Hub) IsUserOnline(userID uuid.UUID) bool {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	return len(h.clients[userID]) > 0
 }
 
-// GetChatroomSubscriberCount returns the number of clients subscribed to a chatroom
 func (h *Hub) GetChatroomSubscriberCount(chatroomID uuid.UUID) int {
 	h.chatroomMu.RLock()
 	defer h.chatroomMu.RUnlock()
 	return len(h.chatrooms[chatroomID])
 }
 
-// shutdown cleans up all connections
 func (h *Hub) shutdown() {
 	h.mu.Lock()
 	for _, clients := range h.clients {

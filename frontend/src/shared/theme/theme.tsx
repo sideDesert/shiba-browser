@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 
 const storageKey = 'shiba.theme'
+export const browserThemeColors = { light: '#fffaf9', dark: '#272128' }
 export type Theme = 'system' | 'light' | 'dark'
 type ThemeState = { theme: Theme; selectTheme: (value: Theme) => void }
 export const ThemeContext = createContext<ThemeState | null>(null)

@@ -6,12 +6,12 @@ import { ClapperboardIcon } from '@solar-icons/react/linear'
 import { Window } from '../../../components/ui/window'
 import { RoomLayout } from '../room-layouts/room-layout'
 import { participantInitials, type CinemaRoom } from '../../cinema/cinema-data'
-import { participantPortrait, people } from './cinema-data'
+import { participantPortrait, people, type PreviewRoom } from './cinema-data'
 import '../../cinema/cinema.css'
 import './cinema-preview.css'
 
 export function Cinema({ initialRooms, initialRoomId = null, active = true, onFocus, onClose, onMinimize }: {
-  initialRooms: CinemaRoom[]
+  initialRooms: PreviewRoom[]
   initialRoomId?: string | null
   active?: boolean
   onFocus?: () => void

@@ -9,8 +9,14 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test test/*.test.mjs",
+    "lint:primitives": "node scripts/lint.mjs --primitives",
     "lint": "node scripts/lint.mjs",
-    "test:window": "npm run build && node --test test/browser/*.test.mjs"
+    "test:window": "npm run build && node --test test/browser/*.test.mjs",
+    "verify:borders": "node scripts/field-borders.mjs",
+    "verify:components": "npm run --silent build >&2 && node scripts/verify-alignment.mjs --components",
+    "verify:alignment": "npm run --silent build >&2 && node scripts/verify-alignment.mjs",
+    "verify:mobile": "npm run build && node scripts/verify-mobile.mjs",
+    "test:mobile": "npm run build && node --test test/browser/mobile.test.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
@@ -27,6 +33,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sharp": "^0.35.6",
+    "unicode-segmenter": "^0.17.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -38,6 +45,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "playwright-core": "1.57.0",
     "postcss": "8.5.34",
+    "postcss-selector-parser": "^7.1.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.1"

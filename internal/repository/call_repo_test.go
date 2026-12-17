@@ -153,13 +153,11 @@ func TestCallRepository_EndCall(t *testing.T) {
 			t.Fatalf("expected no error, got %v", err)
 		}
 
-		// Call should no longer be active
 		_, err = callRepo.GetActiveByID(context.Background(), call.ID)
 		if err != repository.ErrCallNotFound {
 			t.Errorf("expected ErrCallNotFound for ended call, got %v", err)
 		}
 
-		// Call should still exist in history
 		result, err := callRepo.GetByID(context.Background(), call.ID)
 		if err != nil {
 			t.Fatalf("expected call to exist in history, got %v", err)
@@ -228,7 +226,6 @@ func TestCallRepository_Participants(t *testing.T) {
 			t.Errorf("expected 2 participants, got %d", len(participants))
 		}
 
-		// Verify user info is populated
 		for _, p := range participants {
 			if p.User == nil {
 				t.Error("expected user to be populated")

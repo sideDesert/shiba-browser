@@ -7,7 +7,7 @@ export type DesktopBarProps = { windows: Windows; chatCount?: number; requestCou
 
 export function TopBar({ windows, requestCount = 0, openRequests }: DesktopBarProps) {
   return <header className="desk-topbar flex h-(--desktop-bar-height) items-center gap-2 whitespace-nowrap border-b border-[var(--rim)]
-    bg-[var(--bar-fill)] py-1 px-2.5 text-xs leading-none text-[var(--text)] [--desktop-bar-height:--spacing(8)]">
+    bg-(--desktop-bar-default-background) py-1 px-2.5 text-xs leading-none text-[var(--text)] [--desktop-bar-height:--spacing(8)]">
     <span className="truncate">{windows.active ? apps[windows.active].name : 'Desktop'}</span>
     <span className="ms-auto" />
     {requestCount > 0 && <Button onClick={openRequests}>{requestCount} friend request{requestCount > 1 ? 's' : ''}</Button>}
@@ -25,14 +25,14 @@ export function DesktopShortcuts({ windows, chatCount = 0, requestCount = 0 }: D
         aria-label={'Open ' + apps[id].name} aria-current={active || undefined}
         aria-description={badgeCount > 0 ? id === 'chat' ? badgeCount + ' unread' : badgeCount + ' pending friend ' + (badgeCount === 1 ? 'request' : 'requests') : undefined}
         className="group flex h-auto min-h-12 min-w-0 w-full max-w-16 flex-col items-center justify-center gap-1.5 border-0
-          bg-transparent px-0 py-1 shadow-none hover:bg-white/15 focus-visible:bg-white/20
+          bg-transparent px-0 py-1 shadow-none hover:bg-(--desktop-shortcut-hover-background) focus-visible:bg-(--desktop-shortcut-focus-background)
           [&_.desk-icon]:size-12 [&_.desk-icon]:rounded-xl [&_.desk-icon_svg]:size-6
           max-[660px]:[&_.desk-icon]:size-10 max-[660px]:[&_.desk-icon_svg]:size-5
           [&_.desk-icon]:transition-transform [&_.desk-icon]:duration-150 [&_.desk-icon]:ease-out
           active:[&_.desk-icon]:scale-95 motion-reduce:[&_.desk-icon]:transition-none">
         <AppIcon id={id} badgeCount={badgeCount} />
-        <span className="rounded-[var(--room-radius)] bg-[#251b29]/80 px-1.5 py-0.5 text-[11px] leading-[14px] max-[660px]:px-1
-          whitespace-nowrap font-medium text-white group-aria-[current=true]:bg-[var(--workbench)] group-aria-[current=true]:text-[var(--text)]">{apps[id].name}</span>
+        <span className="rounded-md bg-(--desktop-shortcut-default-label-background) px-1.5 py-0.5 text-[11px] leading-[14px] max-[660px]:px-1
+          whitespace-nowrap font-medium text-(--desktop-shortcut-default-label-text) group-aria-[current=true]:bg-[var(--workbench)] group-aria-[current=true]:text-[var(--text)]">{apps[id].name}</span>
       </Button>
     })}
   </nav>

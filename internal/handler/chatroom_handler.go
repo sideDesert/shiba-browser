@@ -28,15 +28,8 @@ func NewChatroomHandler(chatroomService *service.ChatroomService, publisher *nat
 }
 
 func (h *ChatroomHandler) List(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
-		return
-	}
-
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
 		return
 	}
 
@@ -57,21 +50,13 @@ func (h *ChatroomHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ChatroomHandler) Create(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
-		return
-	}
-
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
 		return
 	}
 
 	var input models.CreateChatroomInput
-	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-		Error(w, http.StatusBadRequest, "invalid_request", "invalid JSON body")
+	if !decodeJSON(w, r, &input) {
 		return
 	}
 
@@ -95,21 +80,13 @@ func (h *ChatroomHandler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ChatroomHandler) Get(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
-		return
-	}
-
-	chatroomID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_chatroom_id", "invalid chatroom ID format")
+	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	if !ok {
 		return
 	}
 
@@ -130,27 +107,18 @@ func (h *ChatroomHandler) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ChatroomHandler) Update(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
-		return
-	}
-
-	chatroomID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_chatroom_id", "invalid chatroom ID format")
+	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	if !ok {
 		return
 	}
 
 	var input models.UpdateChatroomInput
-	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-		Error(w, http.StatusBadRequest, "invalid_request", "invalid JSON body")
+	if !decodeJSON(w, r, &input) {
 		return
 	}
 
@@ -176,25 +144,17 @@ func (h *ChatroomHandler) Update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ChatroomHandler) Delete(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
+	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	if !ok {
 		return
 	}
 
-	chatroomID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_chatroom_id", "invalid chatroom ID format")
-		return
-	}
-
-	err = h.chatroomService.Delete(r.Context(), chatroomID, uid)
+	err := h.chatroomService.Delete(r.Context(), chatroomID, uid)
 	if err != nil {
 		switch err {
 		case repository.ErrChatroomNotFound, repository.ErrMemberNotFound:
@@ -207,19 +167,15 @@ func (h *ChatroomHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if h.publisher != nil {
+		h.publisher.PublishChatroomDeleted(chatroomID, "deleted by the host")
+	}
 	JSON(w, http.StatusOK, map[string]string{"message": "chatroom deleted"})
 }
 
 func (h *ChatroomHandler) Join(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
-		return
-	}
-
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
 		return
 	}
 
@@ -234,8 +190,6 @@ func (h *ChatroomHandler) Join(w http.ResponseWriter, r *http.Request) {
 		switch err {
 		case repository.ErrInvalidInviteCode:
 			Error(w, http.StatusNotFound, "invalid_code", "invalid invite code")
-		case repository.ErrAlreadyMember:
-			Error(w, http.StatusConflict, "already_member", "you are already a member")
 		case repository.ErrUserBanned:
 			Error(w, http.StatusForbidden, "banned", "you are banned from this chatroom")
 		default:
@@ -248,25 +202,17 @@ func (h *ChatroomHandler) Join(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ChatroomHandler) Leave(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
+	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	if !ok {
 		return
 	}
 
-	chatroomID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_chatroom_id", "invalid chatroom ID format")
-		return
-	}
-
-	err = h.chatroomService.Leave(r.Context(), chatroomID, uid)
+	err := h.chatroomService.Leave(r.Context(), chatroomID, uid)
 	if err != nil {
 		switch err {
 		case repository.ErrMemberNotFound:
@@ -282,22 +228,38 @@ func (h *ChatroomHandler) Leave(w http.ResponseWriter, r *http.Request) {
 	JSON(w, http.StatusOK, map[string]string{"message": "left chatroom"})
 }
 
-func (h *ChatroomHandler) RegenerateInvite(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+func (h *ChatroomHandler) GetInvite(w http.ResponseWriter, r *http.Request) {
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
+		return
+	}
+	id, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	if !ok {
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
+	w.Header().Set("Cache-Control", "private, no-store")
+	code, err := h.chatroomService.GetInviteCode(r.Context(), id, uid)
+	if errors.Is(err, repository.ErrInsufficientRole) {
+		Error(w, http.StatusForbidden, "forbidden", "insufficient permissions")
+		return
+	}
 	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
+		Error(w, http.StatusInternalServerError, "internal_error", "could not fetch invite")
+		return
+	}
+	JSON(w, http.StatusOK, map[string]string{"invite_code": code})
+}
+
+func (h *ChatroomHandler) RegenerateInvite(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	uid, ok := authenticatedUser(w, r)
+	if !ok {
 		return
 	}
 
-	chatroomID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_chatroom_id", "invalid chatroom ID format")
+	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	if !ok {
 		return
 	}
 
@@ -316,8 +278,6 @@ func (h *ChatroomHandler) RegenerateInvite(w http.ResponseWriter, r *http.Reques
 
 	JSON(w, http.StatusOK, map[string]string{"invite_code": code})
 }
-
-// Member Management
 
 func (h *ChatroomHandler) AddFriends(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.GetUserID(r.Context())
@@ -350,21 +310,13 @@ func (h *ChatroomHandler) AddFriends(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ChatroomHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
-		return
-	}
-
-	chatroomID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_chatroom_id", "invalid chatroom ID format")
+	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	if !ok {
 		return
 	}
 
@@ -390,33 +342,23 @@ func (h *ChatroomHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ChatroomHandler) UpdateMemberRole(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
+	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	if !ok {
 		return
 	}
 
-	chatroomID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_chatroom_id", "invalid chatroom ID format")
-		return
-	}
-
-	targetUID, err := uuid.Parse(chi.URLParam(r, "uid"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_user_id", "invalid user ID format")
+	targetUID, ok := routeID(w, r, "uid", "invalid_user_id", "invalid user ID format")
+	if !ok {
 		return
 	}
 
 	var input models.UpdateMemberRoleInput
-	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-		Error(w, http.StatusBadRequest, "invalid_request", "invalid JSON body")
+	if !decodeJSON(w, r, &input) {
 		return
 	}
 
@@ -425,7 +367,7 @@ func (h *ChatroomHandler) UpdateMemberRole(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	err = h.chatroomService.UpdateMemberRole(r.Context(), chatroomID, targetUID, uid, input.Role)
+	err := h.chatroomService.UpdateMemberRole(r.Context(), chatroomID, targetUID, uid, input.Role)
 	if err != nil {
 		switch err {
 		case repository.ErrMemberNotFound:
@@ -444,31 +386,22 @@ func (h *ChatroomHandler) UpdateMemberRole(w http.ResponseWriter, r *http.Reques
 }
 
 func (h *ChatroomHandler) KickMember(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
+	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	if !ok {
 		return
 	}
 
-	chatroomID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_chatroom_id", "invalid chatroom ID format")
+	targetUID, ok := routeID(w, r, "uid", "invalid_user_id", "invalid user ID format")
+	if !ok {
 		return
 	}
 
-	targetUID, err := uuid.Parse(chi.URLParam(r, "uid"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_user_id", "invalid user ID format")
-		return
-	}
-
-	err = h.chatroomService.KickMember(r.Context(), chatroomID, targetUID, uid)
+	err := h.chatroomService.KickMember(r.Context(), chatroomID, targetUID, uid)
 	if err != nil {
 		switch err {
 		case repository.ErrMemberNotFound:
@@ -487,31 +420,22 @@ func (h *ChatroomHandler) KickMember(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ChatroomHandler) BanMember(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
+	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	if !ok {
 		return
 	}
 
-	chatroomID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_chatroom_id", "invalid chatroom ID format")
+	targetUID, ok := routeID(w, r, "uid", "invalid_user_id", "invalid user ID format")
+	if !ok {
 		return
 	}
 
-	targetUID, err := uuid.Parse(chi.URLParam(r, "uid"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_user_id", "invalid user ID format")
-		return
-	}
-
-	err = h.chatroomService.BanMember(r.Context(), chatroomID, targetUID, uid)
+	err := h.chatroomService.BanMember(r.Context(), chatroomID, targetUID, uid)
 	if err != nil {
 		switch err {
 		case repository.ErrMemberNotFound:
@@ -529,29 +453,19 @@ func (h *ChatroomHandler) BanMember(w http.ResponseWriter, r *http.Request) {
 	JSON(w, http.StatusOK, map[string]string{"message": "member banned"})
 }
 
-// TransferMaster transfers chatroom ownership to another member
 func (h *ChatroomHandler) TransferMaster(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
-		return
-	}
-
-	chatroomID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_chatroom_id", "invalid chatroom ID format")
+	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	if !ok {
 		return
 	}
 
 	var input models.TransferMasterInput
-	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-		Error(w, http.StatusBadRequest, "invalid_request", "invalid JSON body")
+	if !decodeJSON(w, r, &input) {
 		return
 	}
 
@@ -560,10 +474,10 @@ func (h *ChatroomHandler) TransferMaster(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	err = h.chatroomService.TransferMaster(r.Context(), chatroomID, input.NewMasterID, uid)
+	err := h.chatroomService.TransferMaster(r.Context(), chatroomID, input.NewMasterID, uid)
 	if err != nil {
 		switch {
-		case errors.Is(err, service.ErrNotMaster):
+		case errors.Is(err, service.ErrNotMaster), errors.Is(err, repository.ErrInsufficientRole):
 			Error(w, http.StatusForbidden, "forbidden", "only the master can transfer ownership")
 		case errors.Is(err, service.ErrCannotTransferToSelf):
 			Error(w, http.StatusBadRequest, "invalid_request", "cannot transfer to yourself")
@@ -577,7 +491,6 @@ func (h *ChatroomHandler) TransferMaster(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// Publish master transferred event
 	if h.publisher != nil {
 		h.publisher.PublishMasterTransferred(chatroomID, uid, input.NewMasterID)
 	}
@@ -585,31 +498,48 @@ func (h *ChatroomHandler) TransferMaster(w http.ResponseWriter, r *http.Request)
 	JSON(w, http.StatusOK, map[string]string{"message": "master transferred"})
 }
 
-// LeaveWithReconciliation handles leaving a chatroom with master succession
 func (h *ChatroomHandler) LeaveWithReconciliation(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	h.leave(w, r, false)
+}
+
+func (h *ChatroomHandler) LeaveWithHost(w http.ResponseWriter, r *http.Request) {
+	h.leave(w, r, true)
+}
+
+func (h *ChatroomHandler) leave(w http.ResponseWriter, r *http.Request, explicitHandoff bool) {
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
+	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	if !ok {
 		return
 	}
 
-	chatroomID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_chatroom_id", "invalid chatroom ID format")
-		return
+	var result *models.ReconciliationResult
+	var err error
+	if explicitHandoff {
+		var input models.TransferMasterInput
+		if !decodeJSON(w, r, &input) {
+			return
+		}
+		result, err = h.chatroomService.LeaveWithHost(r.Context(), chatroomID, uid, input.NewMasterID)
+	} else {
+		result, err = h.chatroomService.LeaveWithReconciliation(r.Context(), chatroomID, uid)
 	}
-
-	result, err := h.chatroomService.LeaveWithReconciliation(r.Context(), chatroomID, uid)
 	if err != nil {
 		switch {
 		case errors.Is(err, repository.ErrMemberNotFound):
-			Error(w, http.StatusNotFound, "not_found", "you are not a member")
+			message := "you are not a member"
+			if explicitHandoff {
+				message = "The group or selected member is no longer available."
+			}
+			Error(w, http.StatusNotFound, "not_found", message)
+		case errors.Is(err, repository.ErrCannotLeaveMaster):
+			Error(w, http.StatusConflict, "handoff_required", "Choose another member as host before leaving.")
+		case errors.Is(err, repository.ErrInsufficientRole):
+			Error(w, http.StatusForbidden, "forbidden", "Only the current host can choose a new host.")
 		case errors.Is(err, repository.ErrUserBanned):
 			Error(w, http.StatusForbidden, "banned", "you are banned from this chatroom")
 		default:
@@ -618,7 +548,6 @@ func (h *ChatroomHandler) LeaveWithReconciliation(w http.ResponseWriter, r *http
 		return
 	}
 
-	// Publish appropriate events based on result
 	if h.publisher != nil {
 		switch result.Action {
 		case "left":

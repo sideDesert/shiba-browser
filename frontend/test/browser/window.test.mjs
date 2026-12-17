@@ -1,3 +1,4 @@
+import { checkBox, checkRadius, checkSendAlignment, checkRoomsReopen, checkToolbarHeights, checkPreviewLayout } from './window-layout.mjs'
 import { configureImageStore } from '../image-store-fixture.mjs'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
@@ -11,18 +12,6 @@ let browser
 let origin
 let devServer
 let devOrigin
-
-async function checkToolbarHeights(toolbar) {
-  const mismatches = await toolbar.locator('.shiba-search, .shiba-segments[data-slot], .shiba-button')
-    .evaluateAll(controls => controls.filter(control => control.getClientRects().length > 0).flatMap(control => {
-      const height = parseFloat(getComputedStyle(control).height)
-      const expected = control.closest('.shiba-search') && control.tagName === 'BUTTON'
-        ? control.getBoundingClientRect().width
-        : parseFloat(getComputedStyle(control).getPropertyValue('--toolbar-control-height'))
-      return height === expected ? [] : [{ control: control.textContent || control.className, height, expected }]
-    }))
-  assert.deepEqual(mismatches, [])
-}
 
 before(async () => {
   devServer = await createViteServer({ server: { host: '127.0.0.1', port: 0 } })
@@ -39,7 +28,7 @@ after(async () => {
   if (server) await server.close()
 })
 
-test('the signed-in desktop stays at the viewport while a long Rooms list scrolls', async t => {
+test('Rooms reopens from cache, refreshes in place and scrolls inside the desktop', async t => {
   const identity = createServer((request, response) => {
     response.writeHead(request.url === '/api/users/me' ? 200 : 404, { 'Content-Type': 'application/json' })
     response.end(JSON.stringify({ display_name: 'Window tester' }))
@@ -68,13 +57,17 @@ test('the signed-in desktop stays at the viewport while a long Rooms list scroll
   assert.ok(await content.evaluate(el => el.scrollHeight <= el.clientHeight + 1), 'four room cards fit on first open')
   const poster = await frame.locator('.rooms-app-card[data-featured] .rooms-app-art').evaluate(el => getComputedStyle(el).backgroundImage)
   assert.ok(poster.includes('harbor-'))
+  await checkRoomsReopen(page, frame, rooms)
   roomCount = rooms.length
   await page.setViewportSize({ width: 844, height: 360 })
   await page.reload()
   await frame.getByRole('button', { name: 'Open Room 39' }).waitFor({ state: 'attached' })
+  const header = frame.locator('.desk-window-header')
+  const initialHeader = await header.boundingBox()
   await content.hover()
   await page.mouse.wheel(0, 800)
   await page.waitForFunction(() => document.querySelector('[data-app="rooms"] .rooms-app-grid').scrollTop > 0)
+  assert.deepEqual(await header.boundingBox(), initialHeader)
   await page.evaluate(() => window.scrollTo(0, 800))
   assert.equal(await page.evaluate(() => scrollY), 0)
   assert.equal(await page.evaluate(() => document.scrollingElement.scrollHeight), 360)
@@ -91,28 +84,9 @@ test('the signed-in desktop stays at the viewport while a long Rooms list scroll
   assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY), 'auto')
 })
 
-function checkBox(actual, expected) {
-  for (const key of ['x', 'y', 'width', 'height']) {
-    assert.ok(Math.abs(actual[key] - expected[key]) <= 1, key + ': expected ' + expected[key] + ', got ' + actual[key])
-  }
-}
-
 test('nested control corners follow the border and padding of their surface', async t => {
   const page = await browser.newPage({ viewport: { width: 390, height: 790 } })
   t.after(() => page.close())
-
-  async function checkRadius(control) {
-    const { parentRadius, border, padding, childRadius } = await control.evaluate(element => {
-      const parent = getComputedStyle(element.parentElement)
-      return {
-        parentRadius: parseFloat(parent.borderBottomRightRadius),
-        border: parseFloat(parent.borderBottomWidth),
-        padding: parseFloat(parent.paddingBottom),
-        childRadius: parseFloat(getComputedStyle(element).borderBottomRightRadius),
-      }
-    })
-    assert.equal(childRadius, Math.max(0, parentRadius - border - padding))
-  }
 
   await page.goto(devOrigin + '/playground?component=desktop')
   await page.locator('.desk-topbar time:not(:empty)').waitFor()
@@ -125,8 +99,8 @@ test('nested control corners follow the border and padding of their surface', as
   await page.waitForLoadState('networkidle')
   await page.getByRole('button', { name: 'Show chat' }).click()
   const send = page.locator('.room-chat-send')
-  await send.waitFor()
   await checkRadius(send)
+  await checkSendAlignment(send)
 })
 
 test('touch resize indicator sits inside the bottom right corner', async t => {
@@ -259,7 +233,9 @@ test('a live room stays mounted while its Cinema window is minimized and release
   let admissionRequests = 0
   const friendId = '28bd9033-f318-4cca-af48-aba4178d07b9'
   const actorId = '58c2e3f9-501f-4f92-aaf0-5f4a26901fb4'
-  let profile = { id: actorId, display_name: 'Window tester', avatar_url: '' }
+  const existingAvatar = 'https://example.test/portrait.png'
+  let profile = { id: actorId, display_name: 'Window tester', avatar_url: existingAvatar }
+  let profilePatch
   const directMessages = []
   const roomMembers = [{ user: { id: actorId, display_name: 'Window tester' } }]
   const api = createServer((req, res) => {
@@ -269,6 +245,7 @@ test('a live room stays mounted while its Cinema window is minimized and release
       '/api/friends/requests': { sent: [], received: [] },
       '/api/chatrooms': { chatrooms: [room, second] },
       ['/api/chatrooms/' + second.id]: second,
+      ['/api/chatrooms/' + second.id + '/invite']: { invite_code: second.invite_code },
       ['/api/chatrooms/' + second.id + '/messages']: { messages: [] },
       ['/api/chatrooms/' + second.id + '/members']: { members: [viewer, { user: { id: 'sample-member', display_name: 'Maya' } }] },
       ['/api/chatrooms/' + second.id + '/call']: { call: { id: 'active-call', participants: [viewer] } },
@@ -280,7 +257,8 @@ test('a live room stays mounted while its Cinema window is minimized and release
       let raw = ''
       req.on('data', chunk => { raw += chunk })
       req.on('end', () => {
-        profile = { ...profile, ...JSON.parse(raw) }
+        profilePatch = JSON.parse(raw)
+        profile = { ...profile, ...profilePatch }
         res.end(JSON.stringify(profile))
       })
       return
@@ -346,11 +324,11 @@ test('a live room stays mounted while its Cinema window is minimized and release
   const settings = page.getByRole('region', { name: 'Settings window' })
   await settings.getByRole('button', { name: 'Account', exact: true }).click()
   await settings.getByRole('textbox', { name: 'Display name' }).fill('Cinema tester')
-  await settings.getByRole('textbox', { name: 'Profile picture URL' }).fill('https://example.test/portrait.png')
   await settings.getByRole('button', { name: 'Save changes' }).click()
   await settings.getByRole('status').getByText('Profile saved.').waitFor()
   assert.equal(profile.display_name, 'Cinema tester')
-  assert.equal(profile.avatar_url, 'https://example.test/portrait.png')
+  assert.deepEqual(profilePatch, { display_name: 'Cinema tester' })
+  assert.equal(profile.avatar_url, existingAvatar)
   const picture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jhAAAAABJRU5ErkJggg==', 'base64')
   const uploadedUrl = 'https://images.example.test/pictures/profile.webp'
   await page.route('**/api/pictures', async route => {
@@ -408,7 +386,11 @@ test('a live room stays mounted while its Cinema window is minimized and release
   await search.fill('Game')
   await browserWindow.getByRole('region', { name: 'Search results' }).waitFor()
   await browserWindow.getByRole('button', { name: 'Join screening in Game Night' }).click()
-  await browserWindow.getByRole('alert').getByText('The room service is unavailable.').waitFor()
+  const notifications = page.getByRole('region', { name: 'Notifications' })
+  const unavailable = notifications.getByRole('listitem').filter({ has: page.getByText('The room service is unavailable.', { exact: true }) })
+  await unavailable.waitFor()
+  await unavailable.getByRole('button', { name: 'Dismiss notification' }).click()
+  await unavailable.waitFor({ state: 'hidden' })
   assert.equal(admissionRequests, 1)
   await browserWindow.getByRole('button', { name: 'Invite', exact: true }).click()
   const invite = page.getByRole('dialog', { name: 'Invite to Game Night' })
@@ -426,7 +408,7 @@ test('a live room stays mounted while its Cinema window is minimized and release
   await groupDraft.fill('Game draft')
   await groupChat.getByRole('button', { name: 'Join screening' }).click()
   await browserWindow.locator('.desk-window-title').getByText(second.name).waitFor()
-  await browserWindow.getByRole('alert').getByText('The room service is unavailable.').waitFor()
+  await unavailable.waitFor()
   assert.equal(admissionRequests, 2)
   assert.equal(await groupDraft.inputValue(), 'Game draft')
   await page.getByRole('button', { name: 'Open Rooms', exact: true }).click()
@@ -470,7 +452,7 @@ test('a live room stays mounted while its Cinema window is minimized and release
     await page.getByRole('button', { name: 'Open Cinema', exact: true }).click()
     await page.getByRole('button', { name: 'Join screening in Game Night' }).click()
     await browserWindow.locator('.desk-window-title').getByText(second.name).waitFor()
-    await browserWindow.getByRole('alert').getByText('The room service is unavailable.').waitFor({ timeout: 8000 })
+    await unavailable.waitFor({ timeout: 8000 })
     assert.equal(admissionRequests, beforeJoin + 1)
   })
 })
@@ -660,3 +642,9 @@ test('all room layout variants render directly and unknown prototypes return 404
   const missing = await fetch(devOrigin + '/playground?component=missing')
   assert.equal(missing.status, 404)
 })
+
+for (const width of [1320, 390]) {
+  test('playground windows keep headers outside the scrolling pane at ' + width + 'px', async t => {
+    await checkPreviewLayout(t, browser, devOrigin, width)
+  })
+}

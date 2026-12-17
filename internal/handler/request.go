@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
 	"shiba/internal/middleware"
@@ -18,6 +19,15 @@ func authenticatedUser(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool)
 	id, err := uuid.Parse(userID)
 	if err != nil {
 		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
+		return uuid.Nil, false
+	}
+	return id, true
+}
+
+func routeID(w http.ResponseWriter, r *http.Request, parameter, code, message string) (uuid.UUID, bool) {
+	id, err := uuid.Parse(chi.URLParam(r, parameter))
+	if err != nil {
+		Error(w, http.StatusBadRequest, code, message)
 		return uuid.Nil, false
 	}
 	return id, true

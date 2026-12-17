@@ -4,6 +4,7 @@ import { authorizedBackend, isSameOrigin } from '../features/auth/server/identit
 import { profileSchema } from '../features/desktop/profile'
 
 const backendProfile = z.object({ display_name: z.string(), avatar_url: z.string().nullish() })
+const profileUpdate = profileSchema.partial({ avatarUrl: true })
 
 function json(value: unknown, status = 200) {
   return Response.json(value, { status, headers: { 'Cache-Control': 'private, no-store' } })
@@ -15,8 +16,8 @@ async function profile(request?: Request) {
     if (!isSameOrigin(request)) {
       return json({ message: 'A same-origin request is required.' }, 403)
     }
-    const input = profileSchema.safeParse(await request.json().catch(() => null))
-    if (!input.success) return json({ message: 'Enter a display name and a valid HTTPS picture URL, or leave the URL blank.' }, 400)
+    const input = profileUpdate.safeParse(await request.json().catch(() => null))
+    if (!input.success) return json({ message: 'The display name or profile picture is invalid.' }, 400)
     options = {
       method: 'PATCH',
       body: JSON.stringify({ display_name: input.data.displayName, avatar_url: input.data.avatarUrl }),

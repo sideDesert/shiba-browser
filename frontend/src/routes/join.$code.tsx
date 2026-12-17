@@ -1,3 +1,4 @@
+import { useMutation } from '@tanstack/react-query'
 import { RoutePending } from '../features/auth/route-pending'
 import { BrandMark } from '../components/ui/brand-mark'
 import { Feedback } from '../components/ui/feedback'
@@ -6,13 +7,13 @@ import { Button } from '../components/ui/button'
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { requireDesktopSession } from '../features/auth/require-session'
 import { roomDestination } from '../features/auth/login-state'
-import { LiveApiError, liveApi } from '../features/rooms/live-api'
+import { liveApi } from '../features/rooms/live-api'
 
 export const Route = createFileRoute('/join/$code')({
-  beforeLoad: async ({ params }) => {
+  beforeLoad: async ({ params, context }) => {
     const path = roomDestination('/join/' + params.code)
     if (!path) throw notFound()
-    await requireDesktopSession(path)
+    await requireDesktopSession(context.queryClient, path)
   },
   headers: () => ({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' }),
   pendingMs: 180,
@@ -23,6 +24,7 @@ export const Route = createFileRoute('/join/$code')({
 
 function JoinRoom() {
   const { code } = Route.useParams()
+  const { mutateAsync } = useMutation({ mutationFn: liveApi.joinRoom })
   const navigate = Route.useNavigate()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -30,12 +32,7 @@ function JoinRoom() {
     setPending(true)
     setError('')
     try {
-      const room = await liveApi.joinRoom(code).catch(async issue => {
-        if (!(issue instanceof LiveApiError) || issue.code !== 'already_member') throw issue
-        const existing = (await liveApi.listRooms()).find(entry => entry.inviteCode === code)
-        if (!existing) throw issue
-        return existing
-      })
+      const room = await mutateAsync(code)
       await navigate({ to: '/rooms/$roomId', params: { roomId: room.id }, replace: true })
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : 'Couldn’t join this room.')

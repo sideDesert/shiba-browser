@@ -30,7 +30,6 @@ func generateTestToken(userID string, expiry time.Time) string {
 func TestAuthMiddleware_Authenticate(t *testing.T) {
 	authMiddleware := middleware.NewAuthMiddleware(testSecret)
 
-	// Create a simple handler that returns 200 OK if authenticated
 	nextHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		userID, ok := middleware.GetUserID(r.Context())
 		if !ok {
@@ -111,7 +110,7 @@ func TestAuthMiddleware_Authenticate(t *testing.T) {
 
 	t.Run("rejects expired token", func(t *testing.T) {
 		userID := uuid.New().String()
-		token := generateTestToken(userID, time.Now().Add(-time.Hour)) // Expired 1 hour ago
+		token := generateTestToken(userID, time.Now().Add(-time.Hour))
 
 		req := httptest.NewRequest("GET", "/api/test", nil)
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -162,7 +161,6 @@ func TestAuthMiddleware_Authenticate(t *testing.T) {
 			"type": "access",
 			"iat":  time.Now().Unix(),
 			"exp":  time.Now().Add(time.Hour).Unix(),
-			// Missing "sub" claim
 		}
 		token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 		tokenString, _ := token.SignedString([]byte(testSecret))
@@ -180,7 +178,7 @@ func TestAuthMiddleware_Authenticate(t *testing.T) {
 
 	t.Run("rejects token with non-string sub claim", func(t *testing.T) {
 		claims := jwt.MapClaims{
-			"sub":  12345, // Integer instead of string
+			"sub":  12345,
 			"type": "access",
 			"iat":  time.Now().Unix(),
 			"exp":  time.Now().Add(time.Hour).Unix(),
@@ -206,7 +204,6 @@ func TestAuthMiddleware_Authenticate(t *testing.T) {
 			"iat":  time.Now().Unix(),
 			"exp":  time.Now().Add(time.Hour).Unix(),
 		}
-		// Use a different algorithm (none) - this should be rejected
 		token := jwt.NewWithClaims(jwt.SigningMethodNone, claims)
 		tokenString, _ := token.SignedString(jwt.UnsafeAllowNoneSignatureType)
 

@@ -7,7 +7,6 @@ export type CinemaRoom = {
   id: string
   name: string
   wallpaper?: Wallpaper
-  invite: string
   members: PersonId[]
   memberCount?: number
   presenceUnavailable?: boolean

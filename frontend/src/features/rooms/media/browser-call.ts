@@ -1,7 +1,14 @@
+import { type QueryClient } from '@tanstack/react-query'
+import { runMutation } from '../../../lib/query'
+import { activeCall } from '../use-live-room-list'
 import type { ScreeningAction } from "../screening-intent";
 import type { Room, Track } from "livekit-client";
 import type { ControlPadInput } from "../../browser/use-control-pad";
 import { liveApi, LiveApiError } from "../live-api";
+
+function isViewer(person: { identity: string }) {
+  return !person.identity.startsWith("browser-") && !person.identity.startsWith("input-browser-");
+}
 
 type Phase = "idle" | "connecting" | "connected" | "reconnecting" | "leaving";
 
@@ -65,9 +72,11 @@ export class BrowserCall {
   };
 
   constructor(
+    private readonly client: QueryClient,
     readonly roomId: string | null,
     readonly canStartCall: boolean,
     readonly canStartBrowser: boolean,
+    private readonly playSound: (event: "join" | "leave") => void,
   ) {}
 
   getSnapshot = () => this.snapshot;
@@ -88,7 +97,7 @@ export class BrowserCall {
     if (!this.roomId || this.snapshot.phase !== "idle") return;
     const generation = this.generation;
     try {
-      const id = await liveApi.activeCall(this.roomId);
+      const id = await this.client.fetchQuery(activeCall(this.roomId));
       if (generation === this.generation && this.snapshot.phase === "idle") {
         this.update({ active: Boolean(id), error: this.snapshot.error === this.presenceError ? "" : this.snapshot.error });
         this.presenceError = "";
@@ -127,7 +136,8 @@ export class BrowserCall {
     try {
       if (room) await room.disconnect();
     } finally {
-      if (joined && this.roomId) await liveApi.leaveCall(this.roomId);
+      const roomId = this.roomId;
+      if (joined && roomId) await runMutation(this.client, () => liveApi.leaveCall(roomId));
     }
   }
 
@@ -147,21 +157,21 @@ export class BrowserCall {
     this.update({ error: "", phase: "connecting" });
     try {
       const sdk = await import("livekit-client");
-      const existing = await liveApi.activeCall(id);
+      const existing = await this.client.fetchQuery(activeCall(id));
       if (this.generation !== generation) return;
       if (!existing && (action === "join" || !this.canStartCall)) {
         this.update({ phase: "idle", active: false, error: action === "join" ? "This screening has ended." : "" });
         return;
       }
       const credentials = existing
-        ? await liveApi.joinCall(id)
-        : await liveApi.startCall(id).catch((error) => {
+        ? await runMutation(this.client, () => liveApi.joinCall(id))
+        : await runMutation(this.client, () => liveApi.startCall(id)).catch((error) => {
             if (error instanceof LiveApiError && error.status === 409)
-              return liveApi.joinCall(id);
+              return runMutation(this.client, () => liveApi.joinCall(id));
             throw error;
           });
       if (this.generation !== generation) {
-        await liveApi.leaveCall(id);
+        await runMutation(this.client, () => liveApi.leaveCall(id));
         return;
       }
       this.joined = true;
@@ -194,9 +204,7 @@ export class BrowserCall {
         const me = room.localParticipant;
         const cameras = [
           me,
-          ...participants.filter(
-            (person) => !person.identity.startsWith("browser-") && !person.identity.startsWith("input-browser-"),
-          ),
+          ...participants.filter(isViewer),
         ]
           .map((person) => {
             const camera = person.getTrackPublication(sdk.Track.Source.Camera);
@@ -237,6 +245,11 @@ export class BrowserCall {
           audioBlocked: !room.canPlaybackAudio,
         });
       };
+      const presence = (event: "join" | "leave") => (person: { identity: string }) => {
+        if (this.room !== room) return;
+        sync();
+        if (this.snapshot.phase === "connected" && isViewer(person)) this.playSound(event);
+      };
       const events = sdk.RoomEvent;
       room
         .on(events.TrackSubscribed, sync)
@@ -245,8 +258,8 @@ export class BrowserCall {
         .on(events.LocalTrackUnpublished, sync)
         .on(events.TrackMuted, sync)
         .on(events.TrackUnmuted, sync)
-        .on(events.ParticipantConnected, sync)
-        .on(events.ParticipantDisconnected, sync)
+        .on(events.ParticipantConnected, presence("join"))
+        .on(events.ParticipantDisconnected, presence("leave"))
         .on(events.AudioPlaybackStatusChanged, sync)
         .on(events.DataReceived, (payload, participant, _kind, topic) => {
           const copy = this.clipboardCopy;
@@ -400,7 +413,7 @@ export class BrowserCall {
       return;
     this.update({ error: "", browserStarted: true, browserBusy: "start" });
     try {
-      await liveApi.startBrowser(roomId, callId);
+      await runMutation(this.client, () => liveApi.startBrowser(roomId, callId));
     } catch (error) {
       if (this.room !== room) return;
       if (error instanceof LiveApiError && error.code === "browser_exists")
@@ -418,7 +431,7 @@ export class BrowserCall {
       snapshot.browserBusy || !(snapshot.browserOnline || snapshot.browserStarted)) return;
     this.update({ browserBusy: "stop", error: "" });
     try {
-      await liveApi.stopBrowser(roomId, callId);
+      await runMutation(this.client, () => liveApi.stopBrowser(roomId, callId));
       if (this.room === room) this.update({ browserStarted: false });
     } catch (error) {
       if (this.room === room) this.update({ error: message(error, "Could not stop the browser.") });

@@ -1,7 +1,7 @@
 .settings-theme { min-width: 0; }
 .settings-theme legend { margin-block-end: 6px; font-size: var(--text-xs); color: var(--muted); }
 .settings-wallpaper-preview {
-  aspect-ratio: 2.25; margin-block-end: 10px; border-radius: var(--room-radius);
+  aspect-ratio: 2.25; margin-block-end: 10px; border-radius: var(--radius-md);
   background-size: cover; background-position: center;
 }
 .settings-wallpapers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }

@@ -20,4 +20,5 @@ export function MenuItemGroup({ label, children }: { label: string; children: Re
   </>
 }
 
-export { MenuItem }
+export { Menu, MenuContent, MenuItem, MenuTrigger }
+export { createMenuController } from '@ui-sdk/react/menu'

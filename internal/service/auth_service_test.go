@@ -32,7 +32,6 @@ func TestAuthService_GenerateAndValidateToken(t *testing.T) {
 	user := testutil.CreateTestUser(t, pool, "Alice")
 
 	t.Run("validates access token successfully", func(t *testing.T) {
-		// Generate token pair manually using JWT
 		now := time.Now()
 		accessClaims := jwt.MapClaims{
 			"sub":  user.ID.String(),
@@ -62,7 +61,7 @@ func TestAuthService_GenerateAndValidateToken(t *testing.T) {
 			"sub":  user.ID.String(),
 			"type": "access",
 			"iat":  now.Add(-2 * time.Hour).Unix(),
-			"exp":  now.Add(-1 * time.Hour).Unix(), // Expired 1 hour ago
+			"exp":  now.Add(-1 * time.Hour).Unix(),
 		}
 		accessToken := jwt.NewWithClaims(jwt.SigningMethodHS256, accessClaims)
 		tokenString, _ := accessToken.SignedString([]byte("test-jwt-secret-key-32-chars-long!"))
@@ -77,7 +76,7 @@ func TestAuthService_GenerateAndValidateToken(t *testing.T) {
 		now := time.Now()
 		refreshClaims := jwt.MapClaims{
 			"sub":  user.ID.String(),
-			"type": "refresh", // Wrong type
+			"type": "refresh",
 			"iat":  now.Unix(),
 			"exp":  now.Add(time.Hour).Unix(),
 		}
@@ -120,7 +119,6 @@ func TestAuthService_GenerateAndValidateToken(t *testing.T) {
 			"type": "access",
 			"iat":  now.Unix(),
 			"exp":  now.Add(time.Hour).Unix(),
-			// Missing "sub" claim
 		}
 		accessToken := jwt.NewWithClaims(jwt.SigningMethodHS256, accessClaims)
 		tokenString, _ := accessToken.SignedString([]byte("test-jwt-secret-key-32-chars-long!"))
@@ -193,7 +191,6 @@ func TestAuthService_RefreshToken(t *testing.T) {
 			t.Error("expected positive expiry")
 		}
 
-		// Verify the new access token is valid
 		userID, err := authService.ValidateToken(tokenPair.AccessToken)
 		if err != nil {
 			t.Fatalf("new access token should be valid: %v", err)
@@ -207,7 +204,7 @@ func TestAuthService_RefreshToken(t *testing.T) {
 		now := time.Now()
 		accessClaims := jwt.MapClaims{
 			"sub":  user.ID.String(),
-			"type": "access", // Wrong type
+			"type": "access",
 			"iat":  now.Unix(),
 			"exp":  now.Add(time.Hour).Unix(),
 		}
@@ -226,7 +223,7 @@ func TestAuthService_RefreshToken(t *testing.T) {
 			"sub":  user.ID.String(),
 			"type": "refresh",
 			"iat":  now.Add(-8 * 24 * time.Hour).Unix(),
-			"exp":  now.Add(-1 * 24 * time.Hour).Unix(), // Expired
+			"exp":  now.Add(-1 * 24 * time.Hour).Unix(),
 		}
 		refreshToken := jwt.NewWithClaims(jwt.SigningMethodHS256, refreshClaims)
 		tokenString, _ := refreshToken.SignedString([]byte("test-jwt-secret-key-32-chars-long!"))
@@ -279,7 +276,6 @@ func TestAuthService_GetAuthURL(t *testing.T) {
 			t.Error("expected non-empty auth URL")
 		}
 
-		// Check that URL contains expected components
 		expectedParts := []string{
 			"accounts.google.com",
 			"client_id=test-client-id",

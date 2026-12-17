@@ -1,10 +1,9 @@
-import type { ComponentProps } from 'react'
-import { Input } from './input'
+import { Input, type TextInputProps } from './input'
 import { CloseIcon, MagnifierIcon } from '@solar-icons/react/linear'
 import { IconTooltipButton } from './icon-tooltip-button'
 import './search-field.css'
 
-type SearchProps = Pick<Extract<ComponentProps<typeof Input>, { multiline?: false }>, 'ref' | 'maxLength' | 'onFocus' | 'placeholder' | 'aria-label'> & {
+type SearchProps = Pick<Extract<TextInputProps, { multiline?: false }>, 'ref' | 'maxLength' | 'onFocus' | 'placeholder' | 'aria-label'> & {
   className?: string
   value: string
   onValueChange: (value: string) => void

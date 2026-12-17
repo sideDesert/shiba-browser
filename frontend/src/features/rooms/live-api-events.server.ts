@@ -48,6 +48,11 @@ export function roomEventStream(roomId: string, access: string, signal: AbortSig
               write('data: messages\n\n')
             } else if (subscribed && ['call_started', 'call_ended', 'browser_started', 'browser_stopped'].includes(event.type)) {
               write('data: browser\n\n')
+            } else if (subscribed && ['master_transferred', 'member_left'].includes(event.type)) {
+              write('data: membership\n\n')
+            } else if (subscribed && event.type === 'chatroom_deleted') {
+              write('data: room-deleted\n\n')
+              return close()
             }
           }
         } catch {

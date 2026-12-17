@@ -17,7 +17,7 @@ export function Playground({ prototypeId }: { prototypeId: string }) {
     <div className="playground
         [background:var(--canvas)_var(--desktop-art)_center_/_cover] [color:var(--text)] grid min-h-[100dvh]
         content-center justify-items-center p-[clamp(12px,_5vw,_64px)]
-        [&_:is([data-slot='checkbox'],_.ticket-button)]:rounded-[var(--room-radius)]
+        [&_:is([data-slot='checkbox'],_.ticket-button)]:rounded-md
         [&_.specimen-controls_[data-slot='checkbox']]:[background:var(--raised)]
         [&_.specimen-controls_[data-slot='checkbox']]:[color:var(--text)]
         [&_.specimen-controls_[data-slot='checkbox']]:[border:1px_solid_var(--rim)]
@@ -27,9 +27,9 @@ export function Playground({ prototypeId }: { prototypeId: string }) {
         data-[surface=desktop-bars]:p-0" data-theme={theme} data-surface={selected.id}>
       <div className={comparingBars
         ? 'playground-window grid h-[max(100dvh,480px)] w-full min-w-0 grid-rows-[auto_minmax(0,1fr)_72px] bg-[var(--workbench)] [&_.proto-picker]:whitespace-nowrap'
-        : 'playground-window w-[min(100%,_800px)] overflow-hidden [background:var(--workbench)] [border:1px_solid_var(--rim)] rounded-[var(--room-radius)] [box-shadow:0_14px_48px_#25142133]'}>
+        : 'playground-window w-[min(100%,_800px)] overflow-hidden [background:var(--workbench)] [border:1px_solid_var(--rim)] rounded-md [box-shadow:0_14px_48px_var(--playground-window-default-shadow)]'}>
         <header className="playground-bar flex flex-wrap items-center justify-between gap-[8px_12px] p-[10px_16px]
-        [background:color-mix(in_srgb,_var(--workbench)_84%,_var(--secondary))]
+        [background:var(--playground-bar-default-background)]
         [border-bottom:1px_solid_var(--rim)] text-[14px] [@media(max-width:680px)]:p-[8px_10px]">
           <div className="flex items-center gap-2">
             <BrandMark size={24} />
@@ -37,7 +37,7 @@ export function Playground({ prototypeId }: { prototypeId: string }) {
             <span aria-hidden="true" className="opacity-40">/</span>
             <span>Playground</span>
           </div>
-          <nav aria-label="Component prototypes" className="playground-nav flex flex-wrap gap-[3px] [&_a]:p-[5px_9px] [&_a]:rounded-[var(--room-radius)]
+          <nav aria-label="Component prototypes" className="playground-nav flex flex-wrap gap-[3px] [&_a]:p-[5px_9px] [&_a]:rounded-md
         [&_a]:[color:var(--muted)] [&_a]:text-[12px] [&_a[aria-current='page']]:[background:var(--workbench)]
         [&_a[aria-current='page']]:[color:var(--text)] [&_a:hover]:[text-decoration:underline]
         [&_a:hover]:[text-underline-offset:3px] [@media(max-width:680px)]:[order:1]

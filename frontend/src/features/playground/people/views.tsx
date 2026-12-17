@@ -37,11 +37,11 @@ function Row({ p, children }: { p: Person; children: React.ReactNode }) {
   return <PersonRow as="div" className="people-row" person={{ ...p, portrait: previewPortrait(p.id) }}>{children}</PersonRow>
 }
 
-function Friends({ m }: { m: Model }) {
+function Friends({ m, hideHeading }: PaneProps) {
   const query = m.query.trim().toLowerCase()
   const matches = people.filter(p => query.startsWith('#') ? '#' + p.friendNumber === query :
     query ? p.name.toLowerCase().includes(query) : m.friends.includes(p.id))
-  return <><FriendsHeading userId={100001} /><SearchField className="people-search" aria-label="Search by name or #ID" value={m.query} onValueChange={m.setQuery}/>
+  return <>{!hideHeading && <FriendsHeading userId={100001} />}<SearchField className="people-search" aria-label="Search by name or #ID" value={m.query} onValueChange={m.setQuery}/>
     <h3>{m.query.trim() ? 'Search results' : 'Your friends'}</h3>
     {!matches.length && <p>No people found.</p>}
     {matches.map(p => <Row key={p.id} p={p}>{m.friends.includes(p.id) ? <small>Friends</small> :
@@ -50,8 +50,8 @@ function Friends({ m }: { m: Model }) {
       <Button onClick={() => { m.setSent([...m.sent, p.id]); m.announce('Request sent to ' + p.name + '.') }}>Add friend</Button>}</Row>)}</>
 }
 
-function Requests({ m }: { m: Model }) {
-  return <><h2>Requests</h2><h3>Incoming · {m.incoming.length}</h3>
+function Requests({ m, hideHeading }: PaneProps) {
+  return <>{!hideHeading && <h2>Requests</h2>}<h3>Incoming · {m.incoming.length}</h3>
     {!m.incoming.length && <p>You're all caught up.</p>}
     {people.filter(p => m.incoming.includes(p.id)).map(p => <Row key={p.id} p={p}>
       <Button aria-label={'Decline ' + p.name} onClick={() => m.respond(p, false)}>Decline</Button>
@@ -60,7 +60,7 @@ function Requests({ m }: { m: Model }) {
       <Row key={p.id} p={p}><Button onClick={() => { m.setSent(m.sent.filter(id => id !== p.id)); m.announce('Request withdrawn.') }}>Withdraw</Button></Row>)}</>
 }
 
-type PaneProps = { m: Model; background?: { image: string; open: () => void } }
+type PaneProps = { m: Model; hideHeading?: boolean; background?: { image: string; open: () => void } }
 
 function GroupSettings({ m, background }: PaneProps) {
   const [name, setDraft] = useState(m.name)
@@ -104,11 +104,11 @@ function Invite({ m }: { m: Model }) {
     {share && invite && <InviteQR url={invite} size={140} title="Scan to join the demo room"><a href={invite} target="_blank" rel="noreferrer">Open invite link</a></InviteQR>}</>
 }
 
-export function Pane({ m, background }: PaneProps) {
+export function Pane({ m, background, hideHeading }: PaneProps) {
 
   return <section className="people-pane" aria-label={m.page}>
-    {m.page === 'Friends' && <Friends m={m}/>}
-    {m.page === 'Requests' && <Requests m={m}/>}
+    {m.page === 'Friends' && <Friends m={m} hideHeading={hideHeading}/>}
+    {m.page === 'Requests' && <Requests m={m} hideHeading={hideHeading}/>}
     {m.page === 'Group settings' && <GroupSettings m={m} background={background}/>}
     {m.page === 'Invite friends' && <Invite m={m}/>}
     <Feedback className="people-status">{m.message}</Feedback></section>

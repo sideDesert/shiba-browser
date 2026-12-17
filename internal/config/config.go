@@ -7,32 +7,25 @@ import (
 )
 
 type Config struct {
-	// Server
 	Port string
 	Env  string // development, production
 
-	// Database
 	DatabaseURL string
 
-	// JWT
 	JWTSecret            string
 	JWTExpiryHours       int
 	JWTRefreshExpiryDays int
 
-	// Google OAuth
 	GoogleClientID     string
 	GoogleClientSecret string
 	GoogleRedirectURL  string
 
-	// LiveKit
 	LiveKitURL       string
 	LiveKitAPIKey    string
 	LiveKitAPISecret string
 
-	// Docker
 	BrowserImage string
 
-	// NATS
 	NatsURL string
 }
 

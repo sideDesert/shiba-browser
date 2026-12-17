@@ -119,7 +119,6 @@ func TestMessageHandler_GetMessages(t *testing.T) {
 	messageService := service.NewMessageService(messageRepo, chatroomRepo)
 	handler := NewMessageHandler(messageService, nil)
 
-	// Create some messages
 	for i := 0; i < 5; i++ {
 		msg := &models.Message{
 			ChatroomID: chatroom.ID,
@@ -200,7 +199,6 @@ func TestMessageHandler_EditMessage(t *testing.T) {
 	bob := testutil.CreateTestUser(t, pool, "bob")
 	chatroom := testutil.CreateTestChatroom(t, pool, alice.ID, "Test Room")
 
-	// Add bob as member
 	chatroomRepo := repository.NewChatroomRepository(pool)
 	chatroomRepo.AddMember(context.Background(), chatroom.ID, bob.ID, models.RoleMember)
 
@@ -208,7 +206,6 @@ func TestMessageHandler_EditMessage(t *testing.T) {
 	messageService := service.NewMessageService(messageRepo, chatroomRepo)
 	handler := NewMessageHandler(messageService, nil)
 
-	// Alice creates a message
 	msg := &models.Message{
 		ChatroomID: chatroom.ID,
 		UserID:     alice.ID,
@@ -300,7 +297,6 @@ func TestMessageHandler_DeleteMessage(t *testing.T) {
 	messageService := service.NewMessageService(messageRepo, chatroomRepo)
 	handler := NewMessageHandler(messageService, nil)
 
-	// Alice creates a message
 	msg := &models.Message{
 		ChatroomID: chatroom.ID,
 		UserID:     alice.ID,
@@ -369,7 +365,6 @@ func TestMessageHandler_MarkAsRead(t *testing.T) {
 	messageService := service.NewMessageService(messageRepo, chatroomRepo)
 	handler := NewMessageHandler(messageService, nil)
 
-	// Alice creates a message
 	msg := &models.Message{
 		ChatroomID: chatroom.ID,
 		UserID:     alice.ID,
@@ -438,7 +433,6 @@ func TestMessageHandler_GetReadReceipts(t *testing.T) {
 	messageService := service.NewMessageService(messageRepo, chatroomRepo)
 	handler := NewMessageHandler(messageService, nil)
 
-	// Alice creates a message
 	msg := &models.Message{
 		ChatroomID: chatroom.ID,
 		UserID:     alice.ID,
@@ -446,7 +440,6 @@ func TestMessageHandler_GetReadReceipts(t *testing.T) {
 	}
 	messageRepo.Create(context.Background(), msg)
 
-	// Bob reads it
 	messageRepo.MarkAsRead(context.Background(), msg.ID, bob.ID)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/messages/"+msg.ID.String()+"/receipts", nil)

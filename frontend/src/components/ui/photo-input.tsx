@@ -1,19 +1,23 @@
+import { Label } from './field'
+import { Input } from './input'
 import type { ReactNode, Ref } from 'react'
 import { pictureError, pictureTypes } from '../../shared/picture'
+import './photo-input.css'
 
-export function PhotoInput({ label, children, className = '', ref, disabled, onFileChange, onInvalidFile }: {
+export function PhotoInput({ label, children, className = '', ref, disabled, overlay, onFileChange, onInvalidFile }: {
   label: string
   children?: ReactNode
   className?: string
   ref?: Ref<HTMLInputElement>
   disabled?: boolean
+  overlay?: boolean
   onFileChange: (file: File | undefined) => void
   onInvalidFile: (message: string) => void
 }) {
-  return <label className={'grid min-w-0 gap-1 ' + className}>
+  return <Label className={'grid min-w-0 gap-1 ' + (overlay ? 'shiba-photo-overlay ' : '') + className}>
     {children}
     <span>{label}</span>
-    <input ref={ref} type="file" accept={pictureTypes.join(',')} disabled={disabled} onChange={event => {
+    <Input ref={ref} kind="file" embedded={overlay} accept={pictureTypes.join(',')} disabled={disabled} onChange={event => {
       const input = event.currentTarget
       const file = input.files && input.files[0] || undefined
       const error = file && pictureError(file)
@@ -24,5 +28,5 @@ export function PhotoInput({ label, children, className = '', ref, disabled, onF
         onFileChange(file)
       }
     }} />
-  </label>
+  </Label>
 }

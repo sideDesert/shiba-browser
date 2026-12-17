@@ -40,7 +40,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     xvfb \
     && rm -rf /var/lib/apt/lists/*
 
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-noto-color-emoji \
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-noto-color-emoji xclip \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /out/ /usr/local/bin/

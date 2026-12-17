@@ -1,8 +1,11 @@
 .shiba-copy-code { min-inline-size: 8.5em; }
-:is(.shiba-copy-code, .shiba-copy-user-id)[data-copied] svg { color: light-dark(var(--color-emerald-700), var(--color-emerald-300)); }
+:is(.shiba-copy-code, .shiba-copy-reference)[data-copied] svg { color: var(--status-success-text); }
+
+.shiba-copy-reference.shiba-button { min-inline-size: 0; padding-inline: 6px; }
+.shiba-copy-reference > svg { flex: none; }
 
 @media (pointer: coarse) {
-  .shiba-copy-user-id { min-inline-size: 44px; min-block-size: 44px; }
+  .shiba-copy-reference.shiba-button { min-inline-size: 44px; min-block-size: 44px; }
 }
 
 @media (max-width: 350px) {

@@ -3,7 +3,7 @@
   max-width: 185px;
   padding: 4px 7px;
   border: 1px solid var(--rim);
-  border-radius: var(--room-radius);
+  border-radius: var(--radius-md);
   background: var(--workbench);
   color: var(--text);
   box-shadow: var(--shadow-md);

@@ -83,14 +83,12 @@ func TestCallService_PermissionChecks(t *testing.T) {
 		}
 	})
 
-	// Test call participant management at repository level
 	t.Run("call participant lifecycle", func(t *testing.T) {
 		testutil.CleanupDB(t, pool)
 		master := testutil.CreateTestUser(t, pool, "Master")
 		user1 := testutil.CreateTestUser(t, pool, "User1")
 		chatroom := testutil.CreateTestChatroom(t, pool, master.ID, "Test Room")
 
-		// Create call
 		call := &models.Call{
 			ChatroomID:  chatroom.ID,
 			LiveKitRoom: "test-room",
@@ -101,7 +99,6 @@ func TestCallService_PermissionChecks(t *testing.T) {
 			t.Fatalf("failed to create call: %v", err)
 		}
 
-		// Add participant
 		participant, err := callRepo.AddParticipant(context.Background(), call.ID, master.ID)
 		if err != nil {
 			t.Fatalf("failed to add participant: %v", err)
@@ -110,14 +107,12 @@ func TestCallService_PermissionChecks(t *testing.T) {
 			t.Errorf("expected user ID %s, got %s", master.ID, participant.UserID)
 		}
 
-		// Add second participant
 		chatroomRepo.AddMember(context.Background(), chatroom.ID, user1.ID, models.RoleMember)
 		_, err = callRepo.AddParticipant(context.Background(), call.ID, user1.ID)
 		if err != nil {
 			t.Fatalf("failed to add second participant: %v", err)
 		}
 
-		// Get count
 		count, err := callRepo.GetActiveParticipantCount(context.Background(), call.ID)
 		if err != nil {
 			t.Fatalf("failed to get count: %v", err)
@@ -126,7 +121,6 @@ func TestCallService_PermissionChecks(t *testing.T) {
 			t.Errorf("expected 2 participants, got %d", count)
 		}
 
-		// Check user in call
 		inCall, err := callRepo.IsUserInCall(context.Background(), call.ID, master.ID)
 		if err != nil {
 			t.Fatalf("failed to check if user in call: %v", err)
@@ -135,7 +129,6 @@ func TestCallService_PermissionChecks(t *testing.T) {
 			t.Error("expected master to be in call")
 		}
 
-		// Remove participant
 		err = callRepo.RemoveParticipant(context.Background(), call.ID, user1.ID)
 		if err != nil {
 			t.Fatalf("failed to remove participant: %v", err)
@@ -146,13 +139,11 @@ func TestCallService_PermissionChecks(t *testing.T) {
 			t.Errorf("expected 1 participant after removal, got %d", count)
 		}
 
-		// End call
 		err = callRepo.EndCall(context.Background(), call.ID)
 		if err != nil {
 			t.Fatalf("failed to end call: %v", err)
 		}
 
-		// Verify call ended
 		_, err = callRepo.GetActiveByID(context.Background(), call.ID)
 		if err != repository.ErrCallNotFound {
 			t.Errorf("expected ErrCallNotFound for ended call, got %v", err)
@@ -171,11 +162,9 @@ func TestCallService_MuteParticipant(t *testing.T) {
 	member := testutil.CreateTestUser(t, pool, "Member")
 	chatroom := testutil.CreateTestChatroom(t, pool, master.ID, "Test Room")
 
-	// Add member to chatroom
 	chatroomRepo := repository.NewChatroomRepository(pool)
 	chatroomRepo.AddMember(context.Background(), chatroom.ID, member.ID, models.RoleMember)
 
-	// Create call
 	call := &models.Call{
 		ChatroomID:  chatroom.ID,
 		LiveKitRoom: "test-room",
@@ -236,7 +225,6 @@ func TestCallService_AutoEndOnEmpty(t *testing.T) {
 	master := testutil.CreateTestUser(t, pool, "Master")
 	chatroom := testutil.CreateTestChatroom(t, pool, master.ID, "Test Room")
 
-	// Create call with one participant
 	call := &models.Call{
 		ChatroomID:  chatroom.ID,
 		LiveKitRoom: "test-room",
@@ -246,13 +234,11 @@ func TestCallService_AutoEndOnEmpty(t *testing.T) {
 	callRepo.AddParticipant(context.Background(), call.ID, master.ID)
 
 	t.Run("simulates auto-end check logic", func(t *testing.T) {
-		// Remove the last participant
 		err := callRepo.RemoveParticipant(context.Background(), call.ID, master.ID)
 		if err != nil {
 			t.Fatalf("failed to remove participant: %v", err)
 		}
 
-		// Check if call is empty
 		count, err := callRepo.GetActiveParticipantCount(context.Background(), call.ID)
 		if err != nil {
 			t.Fatalf("failed to get count: %v", err)
@@ -269,7 +255,6 @@ func TestCallService_AutoEndOnEmpty(t *testing.T) {
 			t.Fatalf("failed to end call: %v", err)
 		}
 
-		// Verify no active call
 		_, err = callRepo.GetActiveByChatroomID(context.Background(), chatroom.ID)
 		if err != repository.ErrCallNotFound {
 			t.Errorf("expected ErrCallNotFound, got %v", err)

@@ -36,16 +36,26 @@ func TestDirectMessagesBelongToThePair(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := messages.Send(ctx, bob.ID, alice.ID, "Yes"); err != nil {
+	if _, err := messages.SendReply(ctx, bob.ID, alice.ID, "Yes", &sent.ID); err != nil {
 		t.Fatal(err)
 	}
 	history, err := messages.History(ctx, bob.ID, alice.ID)
-	if err != nil || len(history) != 2 || history[0].ID != sent.ID || history[0].Author != "Alice" || history[1].Author != "Bob" {
+	if err != nil || len(history) != 2 || history[0].ID != sent.ID || history[0].Author != "Alice" || history[1].Author != "Bob" || history[1].Reply == nil || history[1].Reply.ID != sent.ID {
 		t.Fatalf("unexpected conversation: %v, %v", history, err)
 	}
 	unrelated, err := messages.History(ctx, other.ID, alice.ID)
 	if err != nil || len(unrelated) != 0 {
 		t.Fatalf("unrelated user saw messages: %v, %v", unrelated, err)
+	}
+	otherRequest, err := friends.CreateFriendRequest(ctx, alice.ID, other.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := friends.AcceptFriendRequest(ctx, otherRequest.ID, other.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := messages.SendReply(ctx, alice.ID, other.ID, "wrong thread", &sent.ID); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("cross-pair reply should fail: %v", err)
 	}
 	if err := friends.RemoveFriend(ctx, alice.ID, bob.ID); err != nil {
 		t.Fatal(err)

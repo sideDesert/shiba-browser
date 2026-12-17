@@ -153,6 +153,8 @@ func main() {
 				r.Patch("/", chatroomHandler.Update)
 				r.Delete("/", chatroomHandler.Delete)
 				r.Post("/leave", chatroomHandler.LeaveWithReconciliation)
+				r.Post("/leave-with-host", chatroomHandler.LeaveWithHost)
+				r.Get("/invite", chatroomHandler.GetInvite)
 				r.Post("/regenerate-invite", chatroomHandler.RegenerateInvite)
 				r.Post("/transfer-master", chatroomHandler.TransferMaster)
 

@@ -1,18 +1,18 @@
+import { skipToken, useQuery } from '@tanstack/react-query'
 import { Feedback } from '../../components/ui/feedback'
 import { PersonRowsSkeleton } from '../../components/ui/person-rows-skeleton'
 import { PersonIdentity } from '../../components/ui/person-row'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { InfoPopover } from '../../components/ui/popover'
 import { PlayIcon, UsersGroupRoundedIcon } from '@solar-icons/react/linear'
 import { Avatar } from '../../components/ui/avatar'
+import type { CinemaPeople } from '../rooms/room-contracts'
 import { callSummary, presenceGroups, type CinemaPerson, type CinemaRoom, type PersonId } from './cinema-data'
-
-type PeopleGroup = { label: string; members: Array<CinemaPerson & { id: string }> }
 
 type PeopleSource = {
   people?: Record<PersonId, CinemaPerson>
-  loadPeople?: (id: string, signal: AbortSignal) => Promise<PeopleGroup[]>
+  loadPeople?: (id: string, signal: AbortSignal) => Promise<CinemaPeople>
 }
 
 export type CinemaHomeProps = PeopleSource & {
@@ -70,26 +70,17 @@ function PeopleList({ room, activeRoomId, people, loadPeople }: {
   room: CinemaRoom
   activeRoomId: string | null
 } & PeopleSource) {
-  const [liveGroups, setLiveGroups] = useState<PeopleGroup[]>()
-  const [error, setError] = useState(false)
-  const [attempt, setAttempt] = useState(0)
-  useEffect(() => {
-    if (!loadPeople) return
-    const request = new AbortController()
-    loadPeople(room.id, request.signal).then(groups => {
-      if (!request.signal.aborted) setLiveGroups(groups)
-    }).catch(() => {
-      if (!request.signal.aborted) setError(true)
-    })
-    return () => request.abort()
-  }, [loadPeople, room.id, attempt])
+  const { data: liveGroups, isError: error, refetch } = useQuery({
+    queryKey: ['room', room.id, 'cinema-people'],
+    queryFn: loadPeople ? ({ signal }) => loadPeople(room.id, signal) : skipToken,
+  })
 
-  const groups = people ? presenceGroups(room, people).map(group => ({
+  const groups: CinemaPeople | undefined = people ? presenceGroups(room, people).map(group => ({
     label: group.label,
     members: group.members.map(id => ({ id, ...people[id] })),
   })) : liveGroups
   return <div className="cinema-people-list">
-    {error && <Feedback tone="error" onRetry={() => { setError(false); setAttempt(attempt + 1) }}>Couldn’t load people.</Feedback>}
+    {error && <Feedback tone="error" onRetry={() => { void refetch() }}>Couldn’t load people.</Feedback>}
     {!groups && !error && <PersonRowsSkeleton label="Loading people…" compact />}
     {groups && groups.map(group => {
       const isCurrent = Boolean(people) && group.label === 'In screening' && room.id === activeRoomId
@@ -98,7 +89,10 @@ function PeopleList({ room, activeRoomId, people, loadPeople }: {
         <h3>{group.label} <span>{(group.members.length + Number(isCurrent)).toLocaleString('en')}</span></h3>
         <ul data-offline={group.label === 'Offline' || undefined}>
           {isCurrent && <li><PersonIdentity person={{ name: 'You' }} avatarSize="small" /></li>}
-          {group.members.map(person => <li key={person.id}><PersonIdentity person={person} avatarSize="small" /></li>)}
+          {group.members.map(person => <li key={person.id}>
+            <PersonIdentity person={person} avatarSize="small" />
+            {(person.role === 'master' || person.role === 'admin') && <small className="cinema-host-label">Host</small>}
+          </li>)}
         </ul>
       </section>
     })}

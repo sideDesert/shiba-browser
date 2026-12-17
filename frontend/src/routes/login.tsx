@@ -2,15 +2,15 @@ import { RoutePending } from '../features/auth/route-pending'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { LoginPage } from '../features/auth/login-page'
 import { readLoginSearch, type LoginSearch } from '../features/auth/login-state'
-import { getAuthSession } from '../features/auth/server/session'
+import { checkSession } from '../features/auth/require-session'
 
 export const Route = createFileRoute('/login')({
   validateSearch: readLoginSearch,
   loaderDeps: ({ search }) => search,
-  loader: async ({ deps }): Promise<LoginSearch> => {
+  loader: async ({ deps, context }): Promise<LoginSearch> => {
     let session
     try {
-      session = await getAuthSession()
+      session = await checkSession(context.queryClient)
     } catch {
       return { ...deps, error: 'unavailable' }
     }

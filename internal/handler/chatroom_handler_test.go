@@ -58,14 +58,17 @@ func TestChatroomHandler_Create(t *testing.T) {
 			t.Errorf("expected status 201, got %d: %s", w.Code, w.Body.String())
 		}
 
+		bodyResponse := w.Body.Bytes()
 		var resp models.Chatroom
-		json.NewDecoder(w.Body).Decode(&resp)
+		if err := json.Unmarshal(bodyResponse, &resp); err != nil {
+			t.Fatal(err)
+		}
 
 		if resp.Name != "My Room" {
 			t.Errorf("expected name 'My Room', got %s", resp.Name)
 		}
-		if resp.InviteCode == "" {
-			t.Error("expected invite code to be generated")
+		if bytes.Contains(bodyResponse, []byte(`"invite_code"`)) {
+			t.Error("create exposed the invite code")
 		}
 		if resp.MasterID != user.ID {
 			t.Errorf("expected master_id %s, got %s", user.ID, resp.MasterID)
@@ -168,6 +171,76 @@ func TestChatroomHandler_Get(t *testing.T) {
 	})
 }
 
+func TestChatroomHandler_InviteAccess(t *testing.T) {
+	h, repo, cleanup := setupChatroomHandler(t)
+	defer cleanup()
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	ctx := context.Background()
+	host := testutil.CreateTestUser(t, pool, "Host")
+	room := testutil.CreateTestChatroom(t, pool, host.ID, "Movies")
+	router := chi.NewRouter()
+	router.Get("/", h.List)
+	router.Get("/{id}", h.Get)
+	router.Get("/{id}/invite", h.GetInvite)
+	unauthenticated := httptest.NewRecorder()
+	router.ServeHTTP(unauthenticated, httptest.NewRequest("GET", "/"+room.ID.String()+"/invite", nil))
+	if unauthenticated.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous invite request returned %d", unauthenticated.Code)
+	}
+	for _, tc := range []struct {
+		name    string
+		role    models.MemberRole
+		allowed bool
+	}{
+		{"Host", models.RoleMaster, true}, {"Admin", models.RoleAdmin, true},
+		{"Member", models.RoleMember, false}, {"Outsider", "", false}, {"Banned", models.RoleAdmin, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			user := host
+			if tc.role != models.RoleMaster {
+				user = testutil.CreateTestUser(t, pool, tc.name)
+				if tc.role != "" {
+					if err := repo.AddMember(ctx, room.ID, user.ID, tc.role); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if tc.name == "Banned" {
+				if _, err := pool.Exec(ctx, "UPDATE chatroom_members SET is_banned=true WHERE chatroom_id=$1 AND user_id=$2", room.ID, user.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			get := func(path string) *httptest.ResponseRecorder {
+				w := httptest.NewRecorder()
+				router.ServeHTTP(w, withUserContext(httptest.NewRequest("GET", path, nil), user.ID.String()))
+				return w
+			}
+			path := "/" + room.ID.String()
+			for _, url := range []string{"/", path} {
+				w := get(url)
+				if (tc.allowed || tc.role == models.RoleMember) && w.Code != http.StatusOK {
+					t.Fatalf("%s returned %d", url, w.Code)
+				}
+				if bytes.Contains(w.Body.Bytes(), []byte("invite_code")) || bytes.Contains(w.Body.Bytes(), []byte(room.InviteCode)) {
+					t.Fatalf("%s leaked code", url)
+				}
+			}
+			w := get(path + "/invite")
+			if !tc.allowed {
+				if w.Code != 403 || bytes.Contains(w.Body.Bytes(), []byte(room.InviteCode)) {
+					t.Fatalf("expected denial, got %d %s", w.Code, w.Body)
+				}
+				return
+			}
+			var response map[string]string
+			if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &response) != nil || response["invite_code"] != room.InviteCode || w.Header().Get("Cache-Control") != "private, no-store" {
+				t.Fatalf("unexpected invite %d %s", w.Code, w.Body)
+			}
+		})
+	}
+}
+
 func TestChatroomHandler_Join(t *testing.T) {
 	h, repo, cleanup := setupChatroomHandler(t)
 	defer cleanup()
@@ -181,20 +254,25 @@ func TestChatroomHandler_Join(t *testing.T) {
 
 	t.Run("joins chatroom by invite code", func(t *testing.T) {
 		r := httptest.NewRequest("POST", "/api/chatrooms/join/"+chatroom.InviteCode, nil)
-		r = withUserContext(r, joiner.ID.String())
-
 		rctx := chi.NewRouteContext()
 		rctx.URLParams.Add("code", chatroom.InviteCode)
 		r = r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, rctx))
 
-		w := httptest.NewRecorder()
-
-		h.Join(w, r)
-
-		if w.Code != http.StatusOK {
-			t.Errorf("expected status 200, got %d: %s", w.Code, w.Body.String())
+		for _, user := range []*models.User{joiner, joiner, creator} {
+			w := httptest.NewRecorder()
+			h.Join(w, withUserContext(r, user.ID.String()))
+			if w.Code != http.StatusOK || bytes.Contains(w.Body.Bytes(), []byte(`"invite_code"`)) {
+				t.Fatalf("join returned %d: %s", w.Code, w.Body)
+			}
+			var joined models.Chatroom
+			expected := models.RoleMember
+			if user.ID == creator.ID {
+				expected = models.RoleMaster
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &joined); err != nil || joined.ID != chatroom.ID || joined.MyRole != expected {
+				t.Fatalf("unexpected membership: %s", w.Body)
+			}
 		}
-
 		isMember, _ := repo.IsMember(context.Background(), chatroom.ID, joiner.ID)
 		if !isMember {
 			t.Error("expected user to be member after joining")

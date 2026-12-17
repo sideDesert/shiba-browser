@@ -15,7 +15,6 @@ import (
 	"shiba/internal/models"
 )
 
-// startTestNATSServer starts an embedded NATS server for testing
 func startTestNATSServer(t *testing.T) (*server.Server, string) {
 	t.Helper()
 
@@ -129,7 +128,6 @@ func TestPublisher_PublishNewMessage(t *testing.T) {
 		CreatedAt:  time.Now(),
 	}
 
-	// Subscribe to receive the message
 	var received *Event
 	var wg sync.WaitGroup
 	wg.Add(1)
@@ -143,10 +141,8 @@ func TestPublisher_PublishNewMessage(t *testing.T) {
 		t.Fatalf("failed to subscribe: %v", err)
 	}
 
-	// Publish the message
 	publisher.PublishNewMessage(chatroomID, message)
 
-	// Wait for message with timeout
 	done := make(chan struct{})
 	go func() {
 		wg.Wait()
@@ -726,7 +722,7 @@ func TestSubscriber_SubscribeToChatroom(t *testing.T) {
 	var received []*Event
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	wg.Add(3) // Expecting 3 events
+	wg.Add(3)
 
 	err = subscriber.SubscribeToChatroom(chatroomID, func(event *Event) {
 		mu.Lock()
@@ -738,7 +734,6 @@ func TestSubscriber_SubscribeToChatroom(t *testing.T) {
 		t.Fatalf("failed to subscribe: %v", err)
 	}
 
-	// Publish different event types
 	message := &models.Message{ID: uuid.New(), Content: "test"}
 	publisher.PublishNewMessage(chatroomID, message)
 	publisher.PublishTyping(chatroomID, uuid.New())
@@ -785,7 +780,6 @@ func TestSubscriber_UnsubscribeFromChatroom(t *testing.T) {
 		t.Fatalf("failed to subscribe: %v", err)
 	}
 
-	// Should have subscriptions
 	if len(subscriber.subscriptions) == 0 {
 		t.Error("expected subscriptions after subscribing")
 	}
@@ -795,7 +789,6 @@ func TestSubscriber_UnsubscribeFromChatroom(t *testing.T) {
 		t.Fatalf("failed to unsubscribe: %v", err)
 	}
 
-	// Should have no subscriptions for this chatroom
 	if len(subscriber.subscriptions) != 0 {
 		t.Errorf("expected 0 subscriptions after unsubscribe, got %d", len(subscriber.subscriptions))
 	}
@@ -815,7 +808,6 @@ func TestSubscriber_UnsubscribeAll(t *testing.T) {
 
 	subscriber := NewSubscriber(client, logger)
 
-	// Subscribe to multiple chatrooms
 	for i := 0; i < 3; i++ {
 		chatroomID := uuid.New()
 		err = subscriber.SubscribeToChatroom(chatroomID, func(event *Event) {})
@@ -824,14 +816,12 @@ func TestSubscriber_UnsubscribeAll(t *testing.T) {
 		}
 	}
 
-	// Should have multiple subscriptions
 	if len(subscriber.subscriptions) == 0 {
 		t.Error("expected subscriptions after subscribing")
 	}
 
 	subscriber.UnsubscribeAll()
 
-	// Should have no subscriptions
 	if subscriber.subscriptions != nil && len(subscriber.subscriptions) != 0 {
 		t.Errorf("expected nil or empty subscriptions, got %d", len(subscriber.subscriptions))
 	}

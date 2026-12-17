@@ -68,7 +68,7 @@ test('room and chat responses expose only public room fields and sort history ch
   })
   const rooms = await browser('rooms')
   assert.equal(rooms.headers.get('Cache-Control'), 'private, no-store')
-  assert.deepEqual(await rooms.json(), [{ id: room, name: 'Film Club', inviteCode: 'test-invite', role: 'admin' }])
+  assert.deepEqual(await rooms.json(), [{ id: room, name: 'Film Club', role: 'admin' }])
   const history = await (await browser('history')).json()
   assert.deepEqual(history.map(message => message.id), ['m1', 'm2'])
   assert.deepEqual(history[0], {
@@ -77,6 +77,20 @@ test('room and chat responses expose only public room fields and sort history ch
   const sent = await browser('send', { body: { content: 'Ready?' } })
   assert.equal(sent.status, 201)
   assert.deepEqual(await sent.json(), history[0])
+})
+
+test('only the dedicated invite request returns a code and preserves backend denials', async t => {
+  let allowed = true
+  backend(t, (path, options) => {
+    assert.equal(path, roomPath + '/invite')
+    assert.equal(options.headers.Authorization, 'Bearer ' + access)
+    return allowed ? Response.json({ invite_code: 'private-code' }) : Response.json({ error: 'forbidden' }, { status: 403 })
+  })
+  const response = await browser('invite')
+  assert.equal(response.headers.get('Cache-Control'), 'private, no-store')
+  assert.equal(await response.json(), 'private-code')
+  allowed = false
+  assert.equal((await browser('invite')).status, 403)
 })
 
 test('all deletion patterns in a six-message history preserve order and public fields', async t => {
@@ -251,4 +265,29 @@ test('room access distinguishes missing membership from service failures', async
   const unavailable = await openRoom()
   assert.ok(unavailable.status >= 500)
   assert.equal((await unavailable.text()).includes('Couldn’t load this room'), true)
+})
+
+test('group host controls validate and forward authenticated transfer, leave and delete requests', async t => {
+  const memberId = '9f7211ec-44a2-496f-ac88-ef89af252ee7'
+  const calls = []
+  backend(t, (path, options) => {
+    assert.equal(options.headers.Authorization, 'Bearer ' + access)
+    calls.push([path, options.method, options.body && JSON.parse(options.body)])
+    return Response.json({})
+  })
+
+  assert.equal((await browser('transfer-host', { body: { memberId: 'invalid' } })).status, 400)
+  assert.equal((await browser('leave-room', { body: { memberId: 'invalid' } })).status, 400)
+  assert.equal((await browser('delete-room', { body: {}, site: 'https://elsewhere.example' })).status, 403)
+  assert.equal((await browser('transfer-host', { body: { memberId } })).status, 204)
+  assert.equal((await browser('leave-room', { body: { memberId } })).status, 204)
+  assert.equal((await browser('leave-room', { body: {} })).status, 204)
+  assert.equal((await browser('delete-room', { body: {} })).status, 204)
+
+  assert.deepEqual(calls, [
+    [roomPath + '/transfer-master', 'POST', { new_master_id: memberId }],
+    [roomPath + '/leave-with-host', 'POST', { new_master_id: memberId }],
+    [roomPath + '/leave-with-host', 'POST', {}],
+    [roomPath, 'DELETE', undefined],
+  ])
 })

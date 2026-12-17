@@ -1,3 +1,4 @@
+import { WindowContent, WindowHeader } from '../../components/ui/window'
 import { ChatMessage } from '../../components/ui/chat-message'
 import { ScreeningButton } from '../rooms/screening-button'
 import { MessageComposer, MessageLog } from '../../components/ui/message-composer'
@@ -41,11 +42,11 @@ export function Conversation({ entries, activeId, select, messages, send, kind, 
         aria-pressed={entry.id === selected.id} onClick={() => { select(entry.id); setDraft('') }}>
         {kind === 'room' ? <FolderWithFilesIcon size={16} aria-hidden="true" />
           : <Avatar size="small" name={entry.name} />}
-        {entry.name}
+        <span className="min-w-0 whitespace-normal wrap-anywhere">{entry.name}</span>
       </Button>)}
     </nav>
     <section aria-label={kind === 'room' ? selected.name + ' room chat' : 'DM with ' + selected.name}>
-      <header><h2>{selected.name}</h2>{footer}</header>
+      <WindowHeader><h2>{selected.name}</h2>{footer}</WindowHeader>
       <MessageLog className="preview-app-messages" label="Messages">
         {selected.seed && <ChatMessage author={kind === 'room' ? 'Maya' : selected.name}>{selected.seed}</ChatMessage>}
         {messages.map((message, index) => <ChatMessage key={index} author="You" own>{message}</ChatMessage>)}
@@ -75,17 +76,19 @@ export function PreviewRooms({ rooms, activeId, select, messages, send, updateRo
   const [settingsOpen, setSettingsOpen] = useState(false)
   const selected = rooms.find(room => room.id === activeId) ?? rooms[0]
   if (settingsOpen) return <section className="preview-browser-app" aria-label="Room settings">
-    <header><h2>Room settings</h2><Button onClick={() => setSettingsOpen(false)}>Back to room</Button></header>
-    <Field label="Room name"><Input value={selected.name} maxLength={36}
-      onValueChange={name => { if (name.trim()) updateRoom({ ...selected, name }) }} /></Field>
-    <Field label="Room wallpaper"><Select options={wallpapers} value={selected.wallpaper}
-      onValueChange={wallpaper => updateRoom({ ...selected, wallpaper })} /></Field>
-    <div className="preview-room-wallpaper" data-wallpaper={selected.wallpaper} />
+    <WindowHeader><h2>Room settings</h2><Button onClick={() => setSettingsOpen(false)}>Back to room</Button></WindowHeader>
+    <WindowContent className="preview-browser-content">
+      <Field label="Room name"><Input value={selected.name} maxLength={36}
+        onValueChange={name => { if (name.trim()) updateRoom({ ...selected, name }) }} /></Field>
+      <Field label="Room wallpaper"><Select options={wallpapers} value={selected.wallpaper}
+        onValueChange={wallpaper => updateRoom({ ...selected, wallpaper })} /></Field>
+      <div className="preview-room-wallpaper" data-wallpaper={selected.wallpaper} />
+    </WindowContent>
   </section>
   return <Conversation kind="room" entries={rooms} activeId={activeId} select={select} messages={messages} send={send}
     footer={<div className="preview-room-actions">
       <Button onClick={() => setSettingsOpen(true)}>Room settings</Button>
-      <Button onClick={openBrowser}>Open Browser</Button>
+      <Button onClick={openBrowser}>Watch in Cinema</Button>
     </div>} />
 }
 
@@ -97,14 +100,16 @@ export function PreviewBrowser({ rooms, selected, select, join }: {
 }) {
   const selectedRoom = rooms.find(room => room.id === selected) ?? rooms[0]
   return <section className="preview-browser-app" aria-label="Choose a room to watch">
-    <header><h2>Screenings</h2></header>
-    <div className="preview-screening-rooms">
-      {rooms.map(room => <Button key={room.id} className="preview-app-row preview-screening-room" variant="ghost"
-        aria-pressed={room.id === selectedRoom.id} onClick={() => select(room.id)}>
-        <span className="preview-room-wallpaper" data-wallpaper={room.wallpaper} />
-        <span><strong>{room.name}</strong><small>{room.screening ? 'Screening in progress' : room.members + ' members'}</small></span>
-      </Button>)}
-    </div>
-    <ScreeningButton live={selectedRoom.screening} variant="primary" onClick={() => join(selectedRoom)} />
+    <WindowHeader><h2>Screenings</h2></WindowHeader>
+    <WindowContent className="preview-browser-content">
+      <div className="preview-screening-rooms">
+        {rooms.map(room => <Button key={room.id} className="preview-app-row preview-screening-room" variant="ghost"
+          aria-pressed={room.id === selectedRoom.id} onClick={() => select(room.id)}>
+          <span className="preview-room-wallpaper" data-wallpaper={room.wallpaper} />
+          <span><strong>{room.name}</strong><small>{room.screening ? 'Screening in progress' : room.members + ' members'}</small></span>
+        </Button>)}
+      </div>
+      <ScreeningButton live={selectedRoom.screening} variant="primary" onClick={() => join(selectedRoom)} />
+    </WindowContent>
   </section>
 }

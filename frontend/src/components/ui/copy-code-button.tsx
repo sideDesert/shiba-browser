@@ -6,8 +6,13 @@ import './copy-code-button.css'
 
 type CopyResult = { value: string; status: 'copied' | 'failed' }
 
-export function CopyCodeButton({ value, variant = 'regular' }: { value: string; variant?: 'regular' | 'toolbar' | 'friend-id' }) {
-  const friendId = variant === 'friend-id'
+type CopyCodeButtonProps = { value: string } & (
+  { variant?: 'regular' | 'toolbar' } | { variant: 'reference'; referenceLabel: string }
+)
+
+export function CopyCodeButton(props: CopyCodeButtonProps) {
+  const { value, variant } = props
+  const referenceLabel = props.variant === 'reference' ? props.referenceLabel : undefined
   const toolbar = variant === 'toolbar'
   const [result, setResult] = useState<CopyResult>()
   const inFlight = useRef(false)
@@ -33,18 +38,26 @@ export function CopyCodeButton({ value, variant = 'regular' }: { value: string; 
   }
 
   const Icon = status === 'copied' ? CheckIcon : toolbar ? LinkIcon : CopyIcon
-  const label = friendId ? 'Copy User ID ' + value : status === 'copied' ? 'Copied' : status === 'failed' ? 'Try again' : toolbar ? 'Copy invite code' : 'Copy code'
+  const label = referenceLabel ? `Copy ${referenceLabel} ${value}`
+    : status === 'copied' ? 'Copied' : status === 'failed' ? 'Try again' : toolbar ? 'Copy invite code' : 'Copy code'
   const icon = <Icon size={toolbar ? 13 : 15} aria-hidden="true" />
   const copied = status === 'copied' || undefined
+  const announcement = status === 'copied' ? (referenceLabel ?? 'Invite code') + ' copied.'
+    : status === 'failed' ? referenceLabel ? `Couldn’t copy. Try again or select the ${referenceLabel} to copy it manually.`
+      : toolbar ? 'Couldn’t copy the invite code.' : 'Couldn’t copy. Select the invite code to copy it manually.'
+    : ''
   return <>
-    {friendId
-      ? <IconTooltipButton className="shiba-copy-user-id" size="compact" aria-label={label} data-copied={copied} onClick={copy}>{icon}</IconTooltipButton>
+    {referenceLabel
+      ? <IconTooltipButton className="shiba-copy-reference" size="compact" iconOnly={false} aria-label={label}
+          data-copied={copied} onClick={copy}>
+          <span className="truncate font-normal tabular-nums select-text">{value}</span>{icon}
+        </IconTooltipButton>
       : toolbar
       ? <IconTooltipButton className="shiba-copy-invite" tooltipClassName="shiba-copy-invite-tooltip" tooltipSide="bottom"
           variant="ghost" iconOnly={false} aria-label={label} onClick={copy}>{icon}<span>{label}</span></IconTooltipButton>
       : <Button className="shiba-copy-code" data-copied={copied} type="button" onClick={copy}>{icon}<span>{label}</span></Button>}
-    <span className={friendId && status === 'failed' ? 'text-xs' : 'sr-only'} role="status">
-      {friendId ? (status === 'copied' ? 'User ID copied.' : status === 'failed' ? 'Couldn’t copy your User ID. Try again.' : '') : status === 'copied' ? 'Invite code copied.' : status === 'failed' ? (toolbar ? 'Couldn’t copy the invite code.' : 'Couldn’t copy. Select the invite code to copy it manually.') : ''}
+    <span className={referenceLabel && status === 'failed' ? 'text-xs' : 'sr-only'} role="status">
+      {announcement}
     </span>
   </>
 }

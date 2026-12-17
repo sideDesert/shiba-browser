@@ -6,7 +6,6 @@ import (
 )
 
 func TestLoad_AllRequiredEnvVars(t *testing.T) {
-	// Set all required environment variables
 	os.Setenv("JWT_SECRET", "test-secret")
 	os.Setenv("GOOGLE_CLIENT_ID", "test-client-id")
 	os.Setenv("GOOGLE_CLIENT_SECRET", "test-client-secret")
@@ -210,7 +209,6 @@ func TestLoad_MissingLiveKitAPISecret(t *testing.T) {
 }
 
 func TestLoad_DefaultValues(t *testing.T) {
-	// Set only required values
 	os.Setenv("JWT_SECRET", "test")
 	os.Setenv("GOOGLE_CLIENT_ID", "test")
 	os.Setenv("GOOGLE_CLIENT_SECRET", "test")
@@ -218,7 +216,6 @@ func TestLoad_DefaultValues(t *testing.T) {
 	os.Setenv("LIVEKIT_API_KEY", "test")
 	os.Setenv("LIVEKIT_API_SECRET", "test")
 
-	// Clear optional values to test defaults
 	os.Unsetenv("PORT")
 	os.Unsetenv("ENV")
 	os.Unsetenv("DATABASE_URL")
@@ -365,7 +362,6 @@ func TestConfig_IsDevelopment(t *testing.T) {
 }
 
 func TestGetEnv(t *testing.T) {
-	// Test with existing env var
 	os.Setenv("TEST_VAR", "test-value")
 	defer os.Unsetenv("TEST_VAR")
 
@@ -374,7 +370,6 @@ func TestGetEnv(t *testing.T) {
 		t.Errorf("expected 'test-value', got %s", got)
 	}
 
-	// Test with non-existing env var
 	got = getEnv("NON_EXISTING_VAR", "default")
 	if got != "default" {
 		t.Errorf("expected 'default', got %s", got)
@@ -382,7 +377,6 @@ func TestGetEnv(t *testing.T) {
 }
 
 func TestGetEnvInt(t *testing.T) {
-	// Test with valid int
 	os.Setenv("TEST_INT", "42")
 	defer os.Unsetenv("TEST_INT")
 
@@ -391,7 +385,6 @@ func TestGetEnvInt(t *testing.T) {
 		t.Errorf("expected 42, got %d", got)
 	}
 
-	// Test with invalid int
 	os.Setenv("TEST_INVALID_INT", "not-a-number")
 	defer os.Unsetenv("TEST_INVALID_INT")
 
@@ -400,7 +393,6 @@ func TestGetEnvInt(t *testing.T) {
 		t.Errorf("expected default 10, got %d", got)
 	}
 
-	// Test with non-existing env var
 	got = getEnvInt("NON_EXISTING_INT", 99)
 	if got != 99 {
 		t.Errorf("expected default 99, got %d", got)

@@ -6,7 +6,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// Call represents a video call in a chatroom
 type Call struct {
 	ID          uuid.UUID  `json:"id"`
 	ChatroomID  uuid.UUID  `json:"chatroom_id"`
@@ -24,7 +23,6 @@ type Call struct {
 	BrowserContainer *BrowserContainer  `json:"browser_container,omitempty"`
 }
 
-// CallParticipant represents a user in a call
 type CallParticipant struct {
 	ID       uuid.UUID  `json:"id"`
 	CallID   uuid.UUID  `json:"call_id"`
@@ -41,30 +39,25 @@ type BrowserContainer struct {
 	Phase   string    `json:"phase"`
 }
 
-// Response types for API
 type StartCallResponse struct {
 	Call  *Call  `json:"call"`
 	Token string `json:"token"` // LiveKit JWT token for the user
 }
 
-// JoinCallResponse is returned when joining an existing call
 type JoinCallResponse struct {
 	Call  *Call  `json:"call"`
 	Token string `json:"token"` // LiveKit JWT token for the user
 }
 
-// BrowserStatusResponse is returned for browser status queries
 type BrowserStatusResponse struct {
 	IsActive  bool              `json:"is_active"`
 	Container *BrowserContainer `json:"container,omitempty"`
 }
 
-// TransferMasterInput is the request body for transferring master ownership
 type TransferMasterInput struct {
 	NewMasterID uuid.UUID `json:"new_master_id"`
 }
 
-// ReconciliationResult describes what happened when a master left
 type ReconciliationResult struct {
 	Action      string     `json:"action"` // "left", "transferred", "deleted"
 	NewMasterID *uuid.UUID `json:"new_master_id,omitempty"`

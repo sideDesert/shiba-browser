@@ -2,10 +2,8 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
 	"shiba/internal/middleware"
@@ -65,8 +63,7 @@ func (h *FriendshipHandler) SendRequest(w http.ResponseWriter, r *http.Request) 
 	}
 
 	var input models.SendFriendRequestInput
-	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-		Error(w, http.StatusBadRequest, "invalid_request", "invalid JSON body")
+	if !decodeJSON(w, r, &input) {
 		return
 	}
 
@@ -146,25 +143,17 @@ func (h *FriendshipHandler) WithdrawRequest(w http.ResponseWriter, r *http.Reque
 }
 
 func (h *FriendshipHandler) changeRequest(w http.ResponseWriter, r *http.Request, apply func(context.Context, uuid.UUID, uuid.UUID) error, state string) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
+	requestID, ok := routeID(w, r, "id", "invalid_request_id", "invalid request ID format")
+	if !ok {
 		return
 	}
 
-	requestID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_request_id", "invalid request ID format")
-		return
-	}
-
-	err = apply(r.Context(), requestID, uid)
+	err := apply(r.Context(), requestID, uid)
 	if err != nil {
 		if err == repository.ErrFriendRequestNotFound {
 			Error(w, http.StatusNotFound, "not_found", "friend request not found")
@@ -178,25 +167,17 @@ func (h *FriendshipHandler) changeRequest(w http.ResponseWriter, r *http.Request
 }
 
 func (h *FriendshipHandler) RemoveFriend(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
+	friendID, ok := routeID(w, r, "id", "invalid_friend_id", "invalid friend ID format")
+	if !ok {
 		return
 	}
 
-	friendID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_friend_id", "invalid friend ID format")
-		return
-	}
-
-	err = h.friendshipService.RemoveFriend(r.Context(), uid, friendID)
+	err := h.friendshipService.RemoveFriend(r.Context(), uid, friendID)
 	if err != nil {
 		if err == repository.ErrFriendshipNotFound {
 			Error(w, http.StatusNotFound, "not_found", "friendship not found")

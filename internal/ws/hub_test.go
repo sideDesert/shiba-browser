@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// mockClient creates a mock client for testing
 func mockClient(userID uuid.UUID) *Client {
 	return &Client{
 		userID:        userID,
@@ -23,7 +22,6 @@ func TestHub_RegisterUnregister(t *testing.T) {
 	logger := log.New(os.Stdout, "test: ", log.LstdFlags)
 	hub := NewHub(nil, nil, nil, logger)
 
-	// Start hub in goroutine
 	go hub.Run()
 	defer hub.Stop()
 
@@ -34,7 +32,6 @@ func TestHub_RegisterUnregister(t *testing.T) {
 	t.Run("registers client", func(t *testing.T) {
 		hub.Register(client)
 
-		// Wait for registration to process
 		time.Sleep(10 * time.Millisecond)
 
 		if !hub.IsUserOnline(userID) {
@@ -45,7 +42,6 @@ func TestHub_RegisterUnregister(t *testing.T) {
 	t.Run("unregisters client", func(t *testing.T) {
 		hub.unregister <- client
 
-		// Wait for unregistration to process
 		time.Sleep(10 * time.Millisecond)
 
 		if hub.IsUserOnline(userID) {
@@ -67,7 +63,6 @@ func TestHub_MultipleConnections(t *testing.T) {
 	client2 := mockClient(userID)
 	client2.hub = hub
 
-	// Register both clients for same user
 	hub.Register(client1)
 	hub.Register(client2)
 	time.Sleep(10 * time.Millisecond)
@@ -126,7 +121,6 @@ func TestHub_GetOnlineUsers(t *testing.T) {
 			t.Errorf("expected 3 online users, got %d", len(onlineUsers))
 		}
 
-		// Verify all users are in the list
 		userMap := make(map[uuid.UUID]bool)
 		for _, u := range onlineUsers {
 			userMap[u] = true
@@ -137,7 +131,6 @@ func TestHub_GetOnlineUsers(t *testing.T) {
 		}
 	})
 
-	// Unregister one user
 	hub.unregister <- client2
 	time.Sleep(10 * time.Millisecond)
 
@@ -228,7 +221,6 @@ func TestHub_ChatroomSubscriberCount(t *testing.T) {
 	client2 := mockClient(user2)
 	client2.hub = hub
 
-	// Register clients
 	hub.Register(client1)
 	hub.Register(client2)
 	time.Sleep(10 * time.Millisecond)
@@ -344,30 +336,24 @@ func TestHub_BroadcastToUser(t *testing.T) {
 		msg := NewServerMessage("test", map[string]string{"hello": "world"})
 		hub.BroadcastToUser(userID, msg)
 
-		// Give time for broadcast
 		time.Sleep(10 * time.Millisecond)
 
-		// Check that both clients of userID received the message
 		select {
 		case <-client1.send:
-			// OK - message received
 		default:
 			t.Error("expected client1 to receive message")
 		}
 
 		select {
 		case <-client2.send:
-			// OK - message received
 		default:
 			t.Error("expected client2 to receive message")
 		}
 
-		// Check that other user's client did NOT receive the message
 		select {
 		case <-clientOther.send:
 			t.Error("expected clientOther to NOT receive message")
 		default:
-			// OK - no message
 		}
 	})
 }
@@ -385,21 +371,17 @@ func TestHub_Shutdown(t *testing.T) {
 	hub.Register(client)
 	time.Sleep(10 * time.Millisecond)
 
-	// Verify registered
 	if !hub.IsUserOnline(userID) {
 		t.Error("expected user to be online before shutdown")
 	}
 
-	// Stop the hub
 	hub.Stop()
 	time.Sleep(20 * time.Millisecond)
 
-	// Verify cleanup
 	if hub.IsUserOnline(userID) {
 		t.Error("expected user to be offline after shutdown")
 	}
 
-	// Verify client send channel is closed
 	select {
 	case _, ok := <-client.send:
 		if ok {

@@ -24,7 +24,7 @@
   position: absolute;
   z-index: 2;
   inset: 0;
-  border: 2px solid var(--color-sky-400);
+  border: 2px solid var(--room-concept-window-focus-border);
   border-radius: inherit;
   pointer-events: none;
   content: '';
@@ -42,18 +42,18 @@
   z-index: 1;
   inset: var(--concept-gap) auto auto var(--concept-gap);
   padding-inline-start: var(--concept-gap);
-  border-radius: var(--room-radius);
-  background: var(--concept-media-surface);
-  color: var(--concept-media-ink);
+  border-radius: var(--radius-md);
+  background: var(--room-concept-media-default-background);
+  color: var(--room-concept-media-default-text);
   font-size: var(--text-xs);
 }
 
 .room-concept .concept-control-status .shiba-button {
   --button-size: 28px;
-  --button-color: var(--concept-media-ink);
-  border-radius: 0;
-  border-start-end-radius: var(--room-radius);
-  border-end-end-radius: var(--room-radius);
+  --button-ghost-default-text: var(--room-concept-media-default-text);
+  border-radius: var(--radius-none);
+  border-start-end-radius: var(--radius-md);
+  border-end-end-radius: var(--radius-md);
 }
 
 .room-concept-roster-pane[data-collapsed] > .room-concept-roster {

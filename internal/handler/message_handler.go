@@ -1,14 +1,11 @@
 package handler
 
 import (
-	"encoding/json"
 	"net/http"
 	"strconv"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
-	"shiba/internal/middleware"
 	"shiba/internal/models"
 	"shiba/internal/nats"
 	"shiba/internal/repository"
@@ -28,21 +25,13 @@ func NewMessageHandler(messageService *service.MessageService, publisher *nats.P
 }
 
 func (h *MessageHandler) GetMessages(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
-		return
-	}
-
-	chatroomID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_chatroom_id", "invalid chatroom ID format")
+	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	if !ok {
 		return
 	}
 
@@ -70,43 +59,26 @@ func (h *MessageHandler) GetMessages(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *MessageHandler) SendMessage(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
+	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	if !ok {
 		return
 	}
 
-	chatroomID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_chatroom_id", "invalid chatroom ID format")
+	input, ok := messageContent(w, r)
+	if !ok {
 		return
 	}
 
-	var input models.SendMessageInput
-	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-		Error(w, http.StatusBadRequest, "invalid_request", "invalid JSON body")
-		return
-	}
-
-	if input.Content == "" {
-		Error(w, http.StatusBadRequest, "missing_content", "content is required")
-		return
-	}
-
-	if len(input.Content) > 4000 {
-		Error(w, http.StatusBadRequest, "content_too_long", "content must be 4000 characters or less")
-		return
-	}
-
-	message, err := h.messageService.SendMessage(r.Context(), chatroomID, uid, input.Content)
+	message, err := h.messageService.SendMessage(r.Context(), chatroomID, uid, input)
 	if err != nil {
 		switch err {
+		case repository.ErrMessageContext:
+			Error(w, http.StatusBadRequest, "invalid_message_context", "Check the reply or mentioned members.")
 		case repository.ErrMemberNotFound:
 			Error(w, http.StatusForbidden, "not_member", "you are not a member of this chatroom")
 		default:
@@ -115,7 +87,6 @@ func (h *MessageHandler) SendMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Publish to NATS for real-time delivery
 	if h.publisher != nil {
 		h.publisher.PublishNewMessage(chatroomID, message)
 	}
@@ -124,37 +95,18 @@ func (h *MessageHandler) SendMessage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *MessageHandler) EditMessage(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
+	messageID, ok := routeID(w, r, "id", "invalid_message_id", "invalid message ID format")
+	if !ok {
 		return
 	}
 
-	messageID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_message_id", "invalid message ID format")
-		return
-	}
-
-	var input models.EditMessageInput
-	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-		Error(w, http.StatusBadRequest, "invalid_request", "invalid JSON body")
-		return
-	}
-
-	if input.Content == "" {
-		Error(w, http.StatusBadRequest, "missing_content", "content is required")
-		return
-	}
-
-	if len(input.Content) > 4000 {
-		Error(w, http.StatusBadRequest, "content_too_long", "content must be 4000 characters or less")
+	input, ok := messageContent(w, r)
+	if !ok {
 		return
 	}
 
@@ -171,7 +123,6 @@ func (h *MessageHandler) EditMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Publish to NATS for real-time delivery
 	if h.publisher != nil {
 		h.publisher.PublishMessageEdit(message.ChatroomID, message)
 	}
@@ -180,25 +131,17 @@ func (h *MessageHandler) EditMessage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *MessageHandler) DeleteMessage(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
+	messageID, ok := routeID(w, r, "id", "invalid_message_id", "invalid message ID format")
+	if !ok {
 		return
 	}
 
-	messageID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_message_id", "invalid message ID format")
-		return
-	}
-
-	err = h.messageService.DeleteMessage(r.Context(), messageID, uid)
+	err := h.messageService.DeleteMessage(r.Context(), messageID, uid)
 	if err != nil {
 		switch err {
 		case repository.ErrMessageNotFound:
@@ -211,9 +154,7 @@ func (h *MessageHandler) DeleteMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get message for chatroom ID to publish
 	// Note: message is soft deleted so we can still get it
-	// Publish to NATS for real-time delivery
 	if h.publisher != nil {
 		// We need to get the chatroom ID somehow - for now, just use a simple approach
 		// In a real scenario, we'd get this before deleting or pass it through
@@ -224,25 +165,17 @@ func (h *MessageHandler) DeleteMessage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *MessageHandler) MarkAsRead(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
+	messageID, ok := routeID(w, r, "id", "invalid_message_id", "invalid message ID format")
+	if !ok {
 		return
 	}
 
-	messageID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_message_id", "invalid message ID format")
-		return
-	}
-
-	err = h.messageService.MarkAsRead(r.Context(), messageID, uid)
+	err := h.messageService.MarkAsRead(r.Context(), messageID, uid)
 	if err != nil {
 		switch err {
 		case repository.ErrMessageNotFound:
@@ -259,21 +192,13 @@ func (h *MessageHandler) MarkAsRead(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *MessageHandler) GetReadReceipts(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
-		return
-	}
-
-	messageID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_message_id", "invalid message ID format")
+	messageID, ok := routeID(w, r, "id", "invalid_message_id", "invalid message ID format")
+	if !ok {
 		return
 	}
 
@@ -298,4 +223,20 @@ func (h *MessageHandler) GetReadReceipts(w http.ResponseWriter, r *http.Request)
 		"receipts": receipts,
 		"count":    len(receipts),
 	})
+}
+
+func messageContent(w http.ResponseWriter, r *http.Request) (models.SendMessageInput, bool) {
+	var input models.SendMessageInput
+	if !decodeJSON(w, r, &input) {
+		return input, false
+	}
+	switch {
+	case input.Content == "":
+		Error(w, http.StatusBadRequest, "missing_content", "content is required")
+	case len(input.Content) > 4000:
+		Error(w, http.StatusBadRequest, "content_too_long", "content must be 4000 characters or less")
+	default:
+		return input, true
+	}
+	return input, false
 }

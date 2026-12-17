@@ -105,7 +105,6 @@ func TestUserService_Search(t *testing.T) {
 	userRepo := repository.NewUserRepository(pool)
 	userService := service.NewUserService(userRepo)
 
-	// Create test users
 	testutil.CreateTestUser(t, pool, "Alice")
 	testutil.CreateTestUser(t, pool, "Alicia")
 	testutil.CreateTestUser(t, pool, "Bob")
@@ -138,7 +137,6 @@ func TestUserService_Search(t *testing.T) {
 			t.Fatalf("expected no error, got %v", err)
 		}
 
-		// Should use default limit of 20
 		if len(results) > 20 {
 			t.Errorf("expected at most 20 results (default limit), got %d", len(results))
 		}
@@ -150,14 +148,12 @@ func TestUserService_Search(t *testing.T) {
 			t.Fatalf("expected no error, got %v", err)
 		}
 
-		// Should use default limit of 20
 		if len(results) > 20 {
 			t.Errorf("expected at most 20 results (default limit), got %d", len(results))
 		}
 	})
 
 	t.Run("caps limit at 50", func(t *testing.T) {
-		// Create 60 users to test cap
 		for i := 0; i < 60; i++ {
 			testutil.CreateTestUser(t, pool, "SearchUser"+string(rune('A'+i%26))+string(rune('0'+i/26)))
 		}

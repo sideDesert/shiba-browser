@@ -1,10 +1,15 @@
+import { type QueryClient } from '@tanstack/react-query'
 import { redirect } from '@tanstack/react-router'
 import { getAuthSession } from './server/session'
 import { roomDestination } from './login-state'
 
-export async function requireDesktopSession(next?: string) {
+export function checkSession(client: QueryClient) {
+  return client.fetchQuery({ queryKey: ['session'], queryFn: () => getAuthSession(), gcTime: 0 })
+}
+
+export async function requireDesktopSession(client: QueryClient, next?: string) {
   const destination = roomDestination(next)
-  const session = await getAuthSession().catch(() => {
+  const session = await checkSession(client).catch(() => {
     throw redirect({ to: '/login', search: { error: 'unavailable', next: destination } })
   })
   if (!session) throw redirect({ to: '/login', search: { next: destination } })

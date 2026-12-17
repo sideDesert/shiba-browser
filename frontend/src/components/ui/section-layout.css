@@ -1,6 +1,4 @@
 .settings-app {
-  --settings-selected: color-mix(in srgb, var(--chrome) 85%, var(--secondary));
-  --settings-focus: color-mix(in srgb, var(--text) 54%, var(--secondary));
   container: settings / inline-size; height: 100%; color: var(--text); background: var(--workbench);
 }
 .settings-layout { display: grid; grid-template-columns: 142px minmax(0, 1fr); height: 100%; min-height: 0; }
@@ -10,19 +8,19 @@
 }
 .settings-sidebar .settings-nav[data-slot='button'] {
   display: flex; align-items: center; justify-content: start; gap: 7px; min-width: 0; padding: 6px 8px;
-  border: 0; border-radius: var(--room-radius); background: transparent; color: var(--muted);
+  border: 0; border-radius: var(--radius-md); background: transparent; color: var(--muted);
   box-shadow: none; font-size: var(--text-xs);
 }
 .settings-sidebar .settings-nav[aria-current='true'] {
-  background: var(--settings-selected); color: var(--text);
+  background: var(--settings-nav-selected-background); color: var(--text);
 }
-.settings-app .settings-sidebar .settings-nav[data-slot='button']:focus-visible { outline: 1px solid var(--settings-focus); outline-offset: -2px; }
+.settings-app .settings-sidebar .settings-nav[data-slot='button']:focus-visible { outline: 1px solid var(--settings-nav-focus-ring); outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) {
-  .settings-sidebar .settings-nav[data-slot='button']:hover:not([aria-current]) { background: color-mix(in srgb, var(--chrome) 94%, var(--secondary)); color: var(--text); }
+  .settings-sidebar .settings-nav[data-slot='button']:hover:not([aria-current]) { background: var(--settings-nav-hover-background); color: var(--text); }
 }
 .settings-nav svg { flex: none; }
-.settings-pane { min-width: 0; overflow: auto; overscroll-behavior: contain; padding: 16px; }
-.settings-pane h2 { margin-block-end: 16px; font-size: var(--text-lg); font-weight: 550; }
+.settings-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.settings-pane .desk-window-header h2 { font-size: var(--text-lg); font-weight: 550; }
 @container settings (width < 440px) {
   .settings-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .settings-sidebar { flex-direction: row; flex-wrap: wrap; border-inline-end: 0; border-block-end: 1px solid var(--rim); }

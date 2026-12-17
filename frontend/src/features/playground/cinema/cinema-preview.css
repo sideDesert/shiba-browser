@@ -1,5 +1,5 @@
 .playground[data-surface='cinema'] {
-  padding-bottom: 108px;
+  padding-bottom: 16px;
 }
 
 .playground[data-surface='cinema'] .playground-window {
@@ -12,25 +12,22 @@
 
 .playground[data-surface='cinema'] .playground-bar {
   border: 1px solid var(--rim);
-  border-radius: var(--room-radius);
+  border-radius: var(--radius-md);
 }
 
 .cinema-harness-controls {
-  position: fixed;
-  z-index: 2147483646;
-  inset: auto auto 66px 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: calc(100vw - 18px);
+  display: flex;
+  justify-content: center;
+  margin-block: 8px;
   font-family: system-ui, sans-serif;
   font-size: var(--text-xs);
-  color: var(--color-stone-950);
+  color: var(--cinema-preview-badge-default-text);
 }
 
 .cinema-window-stage {
   position: relative;
   min-width: 0;
-  height: clamp(530px, 100dvh - 203px, 800px);
+  height: clamp(420px, 100dvh - 220px, 800px);
   isolation: isolate;
 }
 
@@ -46,10 +43,6 @@
   inset: 0;
   width: 100%;
   height: 100%;
-}
-
-.cinema-window .desk-window-content {
-  overflow: hidden;
 }
 
 .cinema-window .desk-window-title,

@@ -7,8 +7,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// User tests
-
 func TestUser_Fields(t *testing.T) {
 	now := time.Now()
 	avatarURL := "https://example.com/avatar.jpg"
@@ -57,8 +55,6 @@ func TestUserUpdate_Fields(t *testing.T) {
 		t.Error("unexpected AvatarURL value")
 	}
 }
-
-// MemberRole tests
 
 func TestMemberRole_IsValid(t *testing.T) {
 	tests := []struct {
@@ -182,8 +178,6 @@ func TestMemberRole_CanControlBrowser(t *testing.T) {
 	}
 }
 
-// Chatroom tests
-
 func TestChatroom_Fields(t *testing.T) {
 	now := time.Now()
 	description := "Test chatroom"
@@ -279,8 +273,6 @@ func TestUpdateMemberRoleInput_Fields(t *testing.T) {
 	}
 }
 
-// Message tests
-
 func TestMessage_Fields(t *testing.T) {
 	now := time.Now()
 
@@ -368,8 +360,6 @@ func TestMessagePage_Fields(t *testing.T) {
 	}
 }
 
-// Friendship tests
-
 func TestFriendRequestStatus_Values(t *testing.T) {
 	if FriendRequestPending != "pending" {
 		t.Errorf("expected FriendRequestPending 'pending', got %s", FriendRequestPending)
@@ -427,8 +417,6 @@ func TestSendFriendRequestInput_Fields(t *testing.T) {
 		t.Error("unexpected ToUserID value")
 	}
 }
-
-// Call tests
 
 func TestCall_Fields(t *testing.T) {
 	now := time.Now()
@@ -514,7 +502,6 @@ func TestJoinCallResponse_Fields(t *testing.T) {
 func TestBrowserStatusResponse_Fields(t *testing.T) {
 	container := &BrowserContainer{PodName: "browser-123", Phase: "Running"}
 
-	// Active browser
 	response := BrowserStatusResponse{
 		IsActive:  true,
 		Container: container,
@@ -528,7 +515,6 @@ func TestBrowserStatusResponse_Fields(t *testing.T) {
 		t.Error("unexpected Container value")
 	}
 
-	// Inactive browser
 	response = BrowserStatusResponse{
 		IsActive:  false,
 		Container: nil,
@@ -558,7 +544,6 @@ func TestTransferMasterInput_Fields(t *testing.T) {
 func TestReconciliationResult_Fields(t *testing.T) {
 	newMasterID := uuid.New()
 
-	// Test transfer action
 	result := ReconciliationResult{
 		Action:      "transferred",
 		NewMasterID: &newMasterID,
@@ -572,7 +557,6 @@ func TestReconciliationResult_Fields(t *testing.T) {
 		t.Error("unexpected NewMasterID value")
 	}
 
-	// Test delete action
 	result = ReconciliationResult{
 		Action:      "deleted",
 		NewMasterID: nil,

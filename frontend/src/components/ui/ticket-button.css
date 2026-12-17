@@ -10,10 +10,10 @@
     gap: 0;
     padding: 0;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     background: transparent;
     box-shadow: none;
-    color: #302438;
+    color: var(--ticket-button-primary-text);
     font: inherit;
     font-weight: 600;
     cursor: pointer;
@@ -26,8 +26,8 @@
     z-index: -1;
     border-radius: inherit;
     background-color: var(--accent);
-    mask: radial-gradient(circle at left, transparent 3px, black 3.7px) left / 51% 100% no-repeat,
-          radial-gradient(circle at right, transparent 3px, black 3.7px) right / 51% 100% no-repeat;
+    mask: radial-gradient(circle at left, transparent 3px, var(--color-black) 3.7px) left / 51% 100% no-repeat,
+          radial-gradient(circle at right, transparent 3px, var(--color-black) 3.7px) right / 51% 100% no-repeat;
   }
 
   .ticket-button:enabled:hover::before {

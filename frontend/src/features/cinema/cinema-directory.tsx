@@ -1,3 +1,4 @@
+import { WindowContent, WindowHeader } from '../../components/ui/window'
 import { Toolbar } from '../../components/ui/toolbar'
 import { useState } from 'react'
 import { AltArrowLeftIcon, CopyIcon, MagnifierIcon } from '@solar-icons/react/linear'
@@ -60,17 +61,19 @@ export function CinemaDirectory({ rooms, hidden, loadError, retry, onOpenRooms, 
   return <div className="cinema-app" hidden={hidden} onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) setSearchFocused(false)
   }}>
-    <Toolbar as="header" className="cinema-toolbar">
-      {empty && !onOpenRooms ? <h1>Cinema</h1> : <SearchField className="cinema-search" value={query}
-        aria-label="Search your rooms" onFocus={() => setSearchFocused(true)} onValueChange={setQuery} />}
-      {onReturn && <div className="cinema-toolbar-actions"><Button onClick={onReturn}>Return to screening</Button></div>}
-    </Toolbar>
+    <WindowHeader>
+      <Toolbar className="cinema-toolbar">
+        {empty && !onOpenRooms ? <h1>Cinema</h1> : <SearchField className="cinema-search" value={query}
+          aria-label="Search your rooms" onFocus={() => setSearchFocused(true)} onValueChange={setQuery} />}
+        {onReturn && <div className="cinema-toolbar-actions"><Button onClick={onReturn}>Return to screening</Button></div>}
+      </Toolbar>
+    </WindowHeader>
     {rooms && loadError && <Feedback className="cinema-refresh-status">Room activity may be out of date.</Feedback>}
-    {empty ? <section className="cinema-empty" aria-label="Cinema rooms">
+    {empty ? <WindowContent className="cinema-empty" role="region" aria-label="Cinema rooms">
       <div className="cinema-room-art" data-wallpaper="rain-garden" />
       <h2>No rooms yet</h2><p>Create or join a room to watch together.</p>
       {onOpenRooms && <Button onClick={onOpenRooms}>Open Rooms</Button>}
-    </section> : <div className="cinema-directory"><div className="cinema-directory-main">
+    </WindowContent> : <WindowContent className="cinema-directory-main">
       {visible && visible.length > 0 ? <View rooms={visible} searchTerm={term} {...actions} />
         : !rooms && !loadError ? <CinemaRoomsSkeleton roster={View === Roster} />
         : <section className="cinema-no-results" aria-label={rooms ? 'No matching rooms' : 'Cinema rooms'}>
@@ -78,6 +81,6 @@ export function CinemaDirectory({ rooms, hidden, loadError, retry, onOpenRooms, 
             : <><MagnifierIcon size={24} aria-hidden="true" /><h2>No matching rooms</h2>
               <p>Try another room name.</p><Button onClick={() => setQuery('')}>Clear search</Button></>}
         </section>}
-    </div></div>}
+    </WindowContent>}
   </div>
 }

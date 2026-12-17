@@ -6,7 +6,6 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent,
 import { Button } from '../../../components/ui/button'
 import { Avatar } from '../../../components/ui/avatar'
 import { IconTooltipButton } from '../../../components/ui/icon-tooltip-button'
-import { ChatRoundDotsIcon as ChatRoundDotsBoldIcon } from '@solar-icons/react/bold'
 import { ChatRoundDotsIcon, ClapperboardIcon, CloseIcon, GamepadMinimalisticIcon, MicrophoneOffIcon, PanelRightCloseIcon, PanelRightOpenIcon, PlayIcon, ScreenShareIcon, SoundwaveIcon, UsersGroupRoundedIcon } from '@solar-icons/react/linear'
 import { ParticipantHeading, ScreeningActions, ScreeningPlaceholder } from '../../rooms/media/screening-controls'
 import { ParticipantTile } from '../../rooms/media/participant-tile'
@@ -112,7 +111,6 @@ export function RoomLayout({ direction, defaultRosterWidth, roomName = 'Film Clu
     : [...visibleParticipants, ...minimizedParticipants]
   const hasFewVisibleVideos = minimizedParticipants.length > 0 && visibleParticipants.length <= 2
   const videoHeightMultiplier = 1 + minimizedParticipants.length / (2 * participants.length)
-  const ChatIcon = isChatOpen ? ChatRoundDotsBoldIcon : ChatRoundDotsIcon
 
   useEffect(() => {
     const onFullscreen = () => setFullscreen(document.fullscreenElement === roomWindow.current)
@@ -264,7 +262,7 @@ export function RoomLayout({ direction, defaultRosterWidth, roomName = 'Film Clu
         {hasJoinedCall && <ScreeningActions className="concept-floating" iconSize={17} onLeave={leaveCall} chat={<>
           <IconTooltipButton className="concept-chat-trigger" ref={chatButton} aria-label="Chat"
             aria-expanded={isChatOpen} aria-controls={isChatOpen ? chatId : undefined} onClick={toggleChat}>
-            <ChatIcon size={17} />{hasUnreadMessages && <i aria-hidden="true" />}
+            <ChatRoundDotsIcon size={17} />{hasUnreadMessages && <i aria-hidden="true" />}
           </IconTooltipButton>
           {isChatOpen && renderChat()}
         </>} />}

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { Field as Root, FieldLabel } from '@ui-sdk/react/field'
 
 export function Field({ label, children, className = '' }: { label: ReactNode; children: ReactNode; className?: string }) {
@@ -6,4 +6,10 @@ export function Field({ label, children, className = '' }: { label: ReactNode; c
     <FieldLabel>{label}</FieldLabel>
     {children}
   </Root>
+}
+
+export { FieldControl } from '@ui-sdk/react/field'
+
+export function Label(props: ComponentProps<'label'>) {
+  return <label {...props} />
 }

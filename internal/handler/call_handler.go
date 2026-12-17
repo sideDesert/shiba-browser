@@ -1,14 +1,9 @@
 package handler
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
-
-	"shiba/internal/middleware"
 	"shiba/internal/nats"
 	"shiba/internal/repository"
 	"shiba/internal/service"
@@ -33,21 +28,13 @@ func NewCallHandler(
 }
 
 func (h *CallHandler) GetActiveCall(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
-		return
-	}
-
-	chatroomID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_chatroom_id", "invalid chatroom ID format")
+	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	if !ok {
 		return
 	}
 
@@ -71,21 +58,13 @@ func (h *CallHandler) GetActiveCall(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CallHandler) StartCall(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
-		return
-	}
-
-	chatroomID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_chatroom_id", "invalid chatroom ID format")
+	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	if !ok {
 		return
 	}
 
@@ -114,21 +93,13 @@ func (h *CallHandler) StartCall(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CallHandler) JoinCall(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
-		return
-	}
-
-	chatroomID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_chatroom_id", "invalid chatroom ID format")
+	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	if !ok {
 		return
 	}
 
@@ -157,21 +128,13 @@ func (h *CallHandler) JoinCall(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CallHandler) LeaveCall(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
-		return
-	}
-
-	chatroomID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_chatroom_id", "invalid chatroom ID format")
+	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	if !ok {
 		return
 	}
 
@@ -208,21 +171,13 @@ func (h *CallHandler) LeaveCall(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CallHandler) EndCall(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
-		return
-	}
-
-	chatroomID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_chatroom_id", "invalid chatroom ID format")
+	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	if !ok {
 		return
 	}
 
@@ -259,35 +214,25 @@ func (h *CallHandler) EndCall(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CallHandler) MuteParticipant(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
+	callID, ok := routeID(w, r, "id", "invalid_call_id", "invalid call ID format")
+	if !ok {
 		return
 	}
 
-	callID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_call_id", "invalid call ID format")
-		return
-	}
-
-	targetUID, err := uuid.Parse(chi.URLParam(r, "uid"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_user_id", "invalid user ID format")
+	targetUID, ok := routeID(w, r, "uid", "invalid_user_id", "invalid user ID format")
+	if !ok {
 		return
 	}
 
 	var input struct {
 		Muted bool `json:"muted"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-		Error(w, http.StatusBadRequest, "invalid_request", "invalid JSON body")
+	if !decodeJSON(w, r, &input) {
 		return
 	}
 
@@ -329,27 +274,18 @@ func (h *CallHandler) MuteParticipant(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CallHandler) KickFromCall(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
+	callID, ok := routeID(w, r, "id", "invalid_call_id", "invalid call ID format")
+	if !ok {
 		return
 	}
 
-	callID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_call_id", "invalid call ID format")
-		return
-	}
-
-	targetUID, err := uuid.Parse(chi.URLParam(r, "uid"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_user_id", "invalid user ID format")
+	targetUID, ok := routeID(w, r, "uid", "invalid_user_id", "invalid user ID format")
+	if !ok {
 		return
 	}
 
@@ -385,21 +321,13 @@ func (h *CallHandler) KickFromCall(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CallHandler) StartBrowser(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
-		return
-	}
-
-	callID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_call_id", "invalid call ID format")
+	callID, ok := routeID(w, r, "id", "invalid_call_id", "invalid call ID format")
+	if !ok {
 		return
 	}
 
@@ -437,21 +365,13 @@ func (h *CallHandler) StartBrowser(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CallHandler) StopBrowser(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
-		return
-	}
-
-	callID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_call_id", "invalid call ID format")
+	callID, ok := routeID(w, r, "id", "invalid_call_id", "invalid call ID format")
+	if !ok {
 		return
 	}
 
@@ -483,21 +403,13 @@ func (h *CallHandler) StopBrowser(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CallHandler) GetBrowserStatus(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	uid, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
-		return
-	}
-
-	callID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_call_id", "invalid call ID format")
+	callID, ok := routeID(w, r, "id", "invalid_call_id", "invalid call ID format")
+	if !ok {
 		return
 	}
 

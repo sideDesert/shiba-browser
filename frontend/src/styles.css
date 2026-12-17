@@ -9,6 +9,18 @@
   --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
 }
 
+@theme static {
+  --radius-none: 0px;
+  --radius-xs: 0.125rem;
+  --radius-sm: 0.25rem;
+  --radius-md: 6px;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+  --radius-circle: 50%;
+  --radius-full: 999px;
+}
+
 @theme inline {
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
@@ -25,12 +37,12 @@
   --palette-violet-gray: light-dark(#e8dfed, #5c404f);
   --text: light-dark(var(--palette-deep-plum), #fff1e6);
   --muted: light-dark(#62566b, #d4c2cf);
-  --room-radius: 6px;
   --field-focus: light-dark(#406db0, #e76a3c);
   --toolbar-control-height: 36px;
+  --window-content-padding: --spacing(3);
   --chrome: color-mix(in srgb, var(--workbench) 89%, var(--secondary));
   --raised: color-mix(in srgb, var(--workbench) 93%, var(--secondary));
-  --ui-radius: var(--room-radius);
+  --ui-radius: var(--radius-md);
   --canvas: light-dark(#ffe3e8, #4b2145);
   --surface: light-dark(#e7d6ff, color-mix(in srgb, #4b2145 88%, #ffd8b4));
   --secondary: light-dark(#c6cfff, #c0809b);
@@ -38,6 +50,8 @@
   --ink: light-dark(#382c49, #ffd8b4);
   --invite-qr-default-foreground: color-mix(in srgb, var(--palette-deep-plum) 72%, var(--accent));
   --invite-qr-default-background: light-dark(var(--secondary), var(--ink));
+  --desktop-default-glow: color-mix(in srgb, var(--accent) 22%, transparent);
+  --desktop-default-gradient-end: color-mix(in srgb, var(--canvas) 70%, var(--secondary));
 }
 
 @utility rounded-control-group {
@@ -49,11 +63,26 @@
 }
 
 @utility rounded-inset {
-  --inset-radius: max(0px, calc(var(--surface-radius, var(--room-radius)) - var(--surface-border, 0px) - var(--surface-padding, 0px)));
+  --inset-radius: max(0px, calc(var(--surface-radius, var(--radius-md)) - var(--surface-border, 0px) - var(--surface-padding, 0px)));
   border-radius: var(--inset-radius);
 }
 
+input::placeholder, textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
 @layer base {
+  .shiba-desktop {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .shiba-desktop :is(input, textarea, [contenteditable]:not([contenteditable='false']), .shiba-message-body > p) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
   html:has(.shiba-desktop:not([data-preview])),
   body:has(.shiba-desktop:not([data-preview])) {
     overflow: clip;
@@ -73,8 +102,8 @@
     color: var(--ink);
     background-color: var(--canvas);
     background-image:
-      radial-gradient(ellipse at top right, color-mix(in srgb, var(--accent) 22%, transparent), transparent 65%),
-      linear-gradient(135deg, var(--canvas), var(--surface), color-mix(in srgb, var(--canvas) 70%, var(--secondary)));
+      radial-gradient(ellipse at top right, var(--desktop-default-glow), transparent 65%),
+      linear-gradient(135deg, var(--canvas), var(--surface), var(--desktop-default-gradient-end));
   }
 }
 

@@ -1,3 +1,4 @@
+import { WindowContent, WindowHeader } from '../../../components/ui/window'
 import { ChatSettingsDialog } from '../../rooms/chat/chat-settings-dialog'
 import { ChatMessage } from '../../../components/ui/chat-message'
 import { ChatWallpaperPicker, useChatWallpaper } from '../../rooms/chat/chat-wallpaper'
@@ -8,8 +9,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '../../../components/ui/button'
 import { AltArrowLeftIcon } from '@solar-icons/react/linear'
 import { IconTooltipButton } from '../../../components/ui/icon-tooltip-button'
-import { cinemaSearchKey, type CinemaRoom } from '../../cinema/cinema-data'
-import { sampleRooms } from '../cinema/cinema-data'
+import { cinemaSearchKey } from '../../cinema/cinema-data'
+import { sampleRooms, type PreviewRoom } from '../cinema/cinema-data'
 import { SettingsIcon } from '@solar-icons/react/linear'
 import { Pane } from '../people/views'
 import { usePeople, type Model } from '../people/model'
@@ -43,7 +44,7 @@ const seed: Record<string, Message[]> = {
   'after-hours': [{ author: 'Leena', text: 'Let’s do another late screening next Friday.', time: '1:06 PM', id: 'after-hours-1' }],
 }
 
-export function ChatConcept({ variant, onScreening }: { variant: 'inbox' | 'queue' | 'compact'; onScreening: (room: CinemaRoom) => void }) {
+export function ChatConcept({ variant, onScreening }: { variant: 'inbox' | 'queue' | 'compact'; onScreening: (room: PreviewRoom) => void }) {
   const film = usePeople('Group settings', 'Film Club', ['maya', 'jordan', 'leena', 'theo', 'elliot'])
   const animation = usePeople('Group settings', 'Animation Club', ['nina', 'maya', 'theo', 'elliot', 'imani'])
   const afterHours = usePeople('Group settings', 'After Hours', ['jordan', 'leena', 'theo'])
@@ -88,8 +89,9 @@ export function ChatConcept({ variant, onScreening }: { variant: 'inbox' | 'queu
 
   return <section className="chat-concept" data-variant={variant} data-thread={openThread || undefined} aria-label="Conversations">
     <aside inert={Boolean(panel)} className="chat-concept-inbox" aria-label="Inbox">
-      <ConversationFilters query={query} onSearch={setQuery} filter={filter} onFilter={setFilter} searchRef={search} />
-      <div className="chat-concept-list">
+      <ConversationFilters query={query} onSearch={setQuery} filter={filter} onFilter={setFilter} searchRef={search}
+        onFindFriends={() => window.location.assign('/playground?component=people')} />
+      <WindowContent padded={false} className="chat-concept-list">
         {visible.map(thread => {
           const model = groups[thread.id]
           const name = model ? model.name : thread.name
@@ -102,23 +104,23 @@ export function ChatConcept({ variant, onScreening }: { variant: 'inbox' | 'queu
               {unread > 0 && <span aria-label={unread + ' unread'}>{unread}</span>}</span>} />
         })}
         {!visible.length && <p className="app-concept-empty">No matching conversations.</p>}
-      </div>
+      </WindowContent>
     </aside>
     <section inert={Boolean(panel)} className="chat-concept-conversation" aria-label={(group ? group.name : active.name) + ' conversation'} data-panel={panel}>
-      <header className="chat-concept-header">
+      <WindowHeader className="chat-concept-header">
         <IconTooltipButton iconOnly className="chat-concept-back" variant="ghost" aria-label="Back to conversations" onClick={() => {
           setOpenThread(false)
           requestAnimationFrame(() => { if (search.current) search.current.focus() })
         }}><AltArrowLeftIcon size={17} aria-hidden="true" /></IconTooltipButton>
         <Avatar name={group ? group.name : active.name} portrait={active.portrait} photo={group && group.photo} tone={group && active.id} />
         <div><h2>{group ? group.name : active.name}</h2><p>{group ? (group.members.length + 1) + ' members' : active.people}</p></div>
-        {room && (room.screening || room.canStart) && <ScreeningButton live={Boolean(room.screening)} onClick={() => onScreening(room)} size="toolbar" />}
+        {room && <ScreeningButton live={Boolean(room.screening)} canStart={room.canStart} onClick={() => onScreening(room)} size="toolbar" />}
         <IconTooltipButton ref={trigger} variant="secondary" size="toolbar" iconOnly aria-label={group ? 'Group settings' : 'Chat settings'} aria-expanded={Boolean(panel)} aria-haspopup="dialog"
           onClick={() => {
             if (group) group.show('Group settings')
             setPanel(panel ? undefined : group ? 'group' : 'wallpaper')
           }}><SettingsIcon size={17}/></IconTooltipButton>
-      </header>
+      </WindowHeader>
       <div className="chat-concept-body">
       <MessageLog className="chat-concept-log" label="Messages" ref={log} style={{'--chat-art': wallpaper.image} as React.CSSProperties}>
         <span className="chat-concept-date">Today</span>

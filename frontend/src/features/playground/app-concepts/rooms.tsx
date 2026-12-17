@@ -1,3 +1,4 @@
+import { WindowContent } from '../../../components/ui/window'
 import { Feedback } from '../../../components/ui/feedback'
 import { ScreeningButton } from '../../rooms/screening-button'
 import { RoomCard, RoomDirectoryToolbar } from '../../rooms/room-directory'
@@ -7,8 +8,8 @@ import { InviteCodeField } from '../../../components/ui/invite-code-field'
 import { MemberList } from '../../../components/ui/person-row'
 import { useRef, useState } from 'react'
 import { UsersGroupRoundedIcon } from '@solar-icons/react/linear'
-import { cinemaSearchKey, formatCount, type CinemaRoom, type Wallpaper } from '../../cinema/cinema-data'
-import { sampleRooms } from '../cinema/cinema-data'
+import { cinemaSearchKey, formatCount, type Wallpaper } from '../../cinema/cinema-data'
+import { sampleRooms, type PreviewRoom } from '../cinema/cinema-data'
 import { previewPortrait } from '../portrait'
 
 type Room = {
@@ -23,7 +24,7 @@ const seed: Room[] = [
 ]
 const guestRoom: Room = { id: 'midnight', name: 'Midnight Shorts', description: 'Short films from the festival circuit.', cover: 'rain-garden', members: ['Maya', 'Elliot'], code: 'MIDNIGHT' }
 
-export function RoomsConcept({ variant, onScreening }: { variant: 'cards' | 'directory' | 'featured'; onScreening: (room: CinemaRoom) => void }) {
+export function RoomsConcept({ variant, onScreening }: { variant: 'cards' | 'directory' | 'featured'; onScreening: (room: PreviewRoom) => void }) {
   const [rooms, setRooms] = useState(seed)
   const [query, setQuery] = useState('')
   const [selection, setSelection] = useState(seed[0].id)
@@ -74,7 +75,8 @@ export function RoomsConcept({ variant, onScreening }: { variant: 'cards' | 'dir
       {selected.description && <p>{selected.description}</p>}
       <div className="rooms-concept-screening">
         <span className="rooms-concept-access">{selected.owned ? 'You manage this room' : 'Room member'}</span>
-        {(cinemaRoom.canStart || cinemaRoom.screening) && <ScreeningButton live={Boolean(cinemaRoom.screening)} variant="primary" onClick={() => { openingCinema.current = dialog === 'details'; setDialog(null); onScreening(cinemaRoom) }} />}
+        <ScreeningButton live={Boolean(cinemaRoom.screening)} canStart={cinemaRoom.canStart} variant="primary"
+          onClick={() => { openingCinema.current = dialog === 'details'; setDialog(null); onScreening(cinemaRoom) }} />
       </div>
       <h3><UsersGroupRoundedIcon size={16} aria-hidden="true" />Members</h3>
       <MemberList avatarSize="small" members={selected.members.map(name => ({ id: name, name, portrait: previewPortrait(name.toLowerCase()) }))} />
@@ -86,11 +88,11 @@ export function RoomsConcept({ variant, onScreening }: { variant: 'cards' | 'dir
   return <section className="rooms-concept" data-variant={variant} aria-label="Rooms directory">
     <RoomDirectoryToolbar query={query} onSearch={setQuery} onJoin={() => open('join')} onCreate={() => open('create')} />
     {visible.length > 0 ? <div className="rooms-concept-browser">
-      <div className="rooms-concept-list">
+      <WindowContent className="rooms-concept-list">
         {variant === 'featured' && card(featured, true)}
         <div className="rooms-concept-entries">{listed.map(entry => card(entry))}</div>
-      </div>
-      {variant === 'directory' && room && <section className="rooms-concept-inspector" aria-label={room.name}>{details(room)}</section>}
+      </WindowContent>
+      {variant === 'directory' && room && <WindowContent role="region" className="rooms-concept-inspector" aria-label={room.name}>{details(room)}</WindowContent>}
     </div> : <p className="app-concept-empty">No rooms match “{query}”.</p>}
     <Dialog open={dialog !== null} onOpenChange={visible => { if (!visible) setDialog(null) }}
       finalFocus={() => openingCinema.current ? document.querySelector<HTMLElement>('.app-concept-cinema .window-move') : undefined}>

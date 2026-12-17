@@ -7,8 +7,11 @@ import { ScreeningRoom } from '../features/rooms/screening-room'
 export const Route = createFileRoute('/_desktop/rooms/$roomId')({
   headers: () => ({ 'Cache-Control': 'private, no-store' }),
   validateSearch: (search): { chat?: true } => ({ chat: search.chat === true ? true : undefined }),
-  loader: async ({ params }) => {
-    const room = await getRoomForMember({ data: params.roomId })
+  loader: async ({ params, context }) => {
+    const room = await context.queryClient.fetchQuery({
+      queryKey: ['access', context.session.userId, params.roomId], gcTime: 0,
+      queryFn: () => getRoomForMember({ data: params.roomId }),
+    })
     if (!room) throw notFound()
     return room
   },

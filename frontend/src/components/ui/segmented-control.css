@@ -7,7 +7,7 @@
   max-inline-size: 100%;
   padding: var(--segment-padding);
   border: var(--segment-border) solid var(--rim);
-  border-radius: calc(var(--room-radius) + var(--segment-border) + var(--segment-padding));
+  border-radius: var(--radius-md);
   background: var(--chrome);
   box-shadow: none;
 }
@@ -20,7 +20,7 @@
   min-block-size: 26px;
   padding: var(--segment-item-padding, 3px 9px);
   border: 0;
-  border-radius: var(--room-radius);
+  border-radius: max(0px, calc(var(--radius-md) - var(--segment-border) - var(--segment-padding)));
   background: transparent;
   color: var(--muted);
   box-shadow: none;

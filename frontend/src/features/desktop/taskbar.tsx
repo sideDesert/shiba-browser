@@ -5,15 +5,14 @@ import type { DesktopBarProps } from './bars'
 export function Taskbar({ windows }: DesktopBarProps) {
   const running = windows.windows
 
-  return <footer className="flex h-9 min-w-0 [--button-size:28px] items-center border-t border-[var(--rim)] bg-[var(--bar-fill)] px-2 text-[var(--text)]">
+  return <footer className="flex h-9 min-w-0 [--button-size:28px] items-center border-t border-[var(--rim)] bg-(--desktop-bar-default-background) px-2 text-[var(--text)]">
     <nav aria-label="Running windows" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1 py-0.5">
       {appIds.map(id => {
         const item = running.find(win => win.id === id)
         if (!item) return null
         const active = id === windows.active
         const action = active ? 'Minimize ' : item.minimized ? 'Restore ' : 'Switch to '
-        const { name, icon, filled } = apps[id]
-        const Icon = active ? filled : icon
+        const { name, icon: Icon } = apps[id]
         const label = action + name
         return <Button variant="unstyled" key={id} type="button" title={label} aria-label={label}
           aria-current={active || undefined} data-minimized={item.minimized || undefined}
@@ -21,9 +20,9 @@ export function Taskbar({ windows }: DesktopBarProps) {
             if (active) windows.minimize(id)
             else windows.open(id)
           }}
-          className="relative flex h-7 shrink-0 items-center gap-1.5 rounded-[var(--room-radius)] border-0 bg-transparent px-2 text-xs text-[var(--muted)] shadow-none hover:bg-[var(--raised)] aria-[current=true]:bg-[var(--raised)] aria-[current=true]:text-[var(--text)]">
+          className="relative flex h-7 shrink-0 items-center gap-1.5 rounded-md border-0 bg-transparent px-2 text-xs text-[var(--muted)] shadow-none hover:bg-[var(--raised)] aria-[current=true]:bg-[var(--raised)] aria-[current=true]:text-[var(--text)]">
           <Icon size={14} aria-hidden="true" /><span className="whitespace-nowrap">{name}</span>
-          {active && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 mx-auto h-0.5 w-3 rounded-full bg-[var(--accent)]" />}
+          {active && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 mx-auto h-0.5 w-3 rounded-(--radius-full) bg-[var(--accent)]" />}
           {item.minimized && <span aria-hidden="true" className="h-px w-2 shrink-0 bg-current" />}
         </Button>
       })}

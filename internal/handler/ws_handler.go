@@ -20,13 +20,11 @@ var upgrader = websocket.Upgrader{
 	},
 }
 
-// WSHandler handles WebSocket connections
 type WSHandler struct {
 	hub    *ws.Hub
 	logger *log.Logger
 }
 
-// NewWSHandler creates a new WebSocket handler
 func NewWSHandler(hub *ws.Hub, logger *log.Logger) *WSHandler {
 	return &WSHandler{
 		hub:    hub,
@@ -34,9 +32,7 @@ func NewWSHandler(hub *ws.Hub, logger *log.Logger) *WSHandler {
 	}
 }
 
-// ServeWS handles WebSocket upgrade requests
 func (h *WSHandler) ServeWS(w http.ResponseWriter, r *http.Request) {
-	// Get user ID from auth middleware
 	userIDStr, ok := middleware.GetUserID(r.Context())
 	if !ok {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -49,18 +45,15 @@ func (h *WSHandler) ServeWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Upgrade to WebSocket
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		h.logger.Printf("websocket upgrade failed: %v", err)
 		return
 	}
 
-	// Create client and register with hub
 	client := ws.NewClient(h.hub, conn, userID, h.logger)
 	h.hub.Register(client)
 
-	// Start read/write pumps
 	go client.WritePump()
 	go client.ReadPump()
 }

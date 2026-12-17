@@ -76,22 +76,18 @@ func (s *AuthService) GetAuthURL(state string) string {
 }
 
 func (s *AuthService) HandleCallback(ctx context.Context, code string) (*models.User, *TokenPair, error) {
-	// Exchange code for token
 	token, err := s.oauthConfig.Exchange(ctx, code)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to exchange code: %w", err)
 	}
 
-	// Get user info from Google
 	userInfo, err := s.getGoogleUserInfo(ctx, token.AccessToken)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	// Find or create user
 	user, err := s.userRepo.GetByGoogleID(ctx, userInfo.ID)
 	if errors.Is(err, repository.ErrUserNotFound) {
-		// Create new user
 		user = &models.User{
 			GoogleID:    userInfo.ID,
 			Email:       userInfo.Email,
@@ -105,7 +101,6 @@ func (s *AuthService) HandleCallback(ctx context.Context, code string) (*models.
 		return nil, nil, fmt.Errorf("failed to get user: %w", err)
 	}
 
-	// Generate JWT tokens
 	tokenPair, err := s.generateTokenPair(user.ID)
 	if err != nil {
 		return nil, nil, err
@@ -115,7 +110,6 @@ func (s *AuthService) HandleCallback(ctx context.Context, code string) (*models.
 }
 
 func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (*TokenPair, error) {
-	// Parse and validate refresh token
 	token, err := jwt.Parse(refreshToken, func(token *jwt.Token) (interface{}, error) {
 		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, ErrInvalidToken
@@ -131,13 +125,11 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (*T
 		return nil, ErrInvalidToken
 	}
 
-	// Check token type
 	tokenType, ok := claims["type"].(string)
 	if !ok || tokenType != "refresh" {
 		return nil, ErrInvalidToken
 	}
 
-	// Get user ID
 	userIDStr, ok := claims["sub"].(string)
 	if !ok {
 		return nil, ErrInvalidToken
@@ -148,13 +140,11 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (*T
 		return nil, ErrInvalidToken
 	}
 
-	// Verify user still exists
 	_, err = s.userRepo.GetByID(ctx, userID)
 	if err != nil {
 		return nil, ErrInvalidToken
 	}
 
-	// Generate new token pair
 	return s.generateTokenPair(userID)
 }
 
@@ -174,7 +164,6 @@ func (s *AuthService) ValidateToken(tokenString string) (uuid.UUID, error) {
 		return uuid.Nil, ErrInvalidToken
 	}
 
-	// Check token type
 	tokenType, ok := claims["type"].(string)
 	if !ok || tokenType != "access" {
 		return uuid.Nil, ErrInvalidToken
@@ -217,7 +206,6 @@ func (s *AuthService) getGoogleUserInfo(ctx context.Context, accessToken string)
 func (s *AuthService) generateTokenPair(userID uuid.UUID) (*TokenPair, error) {
 	now := time.Now()
 
-	// Access token
 	accessClaims := jwt.MapClaims{
 		"sub":  userID.String(),
 		"type": "access",
@@ -230,7 +218,6 @@ func (s *AuthService) generateTokenPair(userID uuid.UUID) (*TokenPair, error) {
 		return nil, err
 	}
 
-	// Refresh token
 	refreshClaims := jwt.MapClaims{
 		"sub":  userID.String(),
 		"type": "refresh",

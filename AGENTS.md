@@ -2,4 +2,14 @@ Keep answers short and to the point. Be critical and express a clear opinion.
 
 Before using ui-sdk, follow the ui-sdk skill if installed and read `node_modules/@ui-sdk/react/docs/llms.txt` from the frontend directory. When building a new component, also search `node_modules/@ui-sdk/react/docs/core.md` by heading and read `node_modules/@ui-sdk/react/docs/rendering.md`.
 
-Use Solar Linear icons by default and Solar Bold for the selected navigation item. Import icons from the matching style entry in `@solar-icons/react`.
+Use Solar Linear icons for navigation in every selection state. Import icons from the matching style entry in `@solar-icons/react`.
+
+Use `frontend/src/components/ui` for shared controls. Build repeated product-specific compositions beside their feature and reuse them in the playground.
+
+For Shiba alignment work, run `npm run --silent verify:alignment` from frontend. Read the JSON findings and inspect the clean crop and grid before changing CSS. Recheck the same profiles after fixes. Use the alignment workflow in the verify-shiba skill for find-ux-issues sampling and replay. Keep the overlay out of the product.
+
+For app-wide shared-control audits run `npm run --silent verify:components` from frontend. Use the verify-shiba component discovery workflow. Report measured failures separately from review candidates and list coverage gaps. Keep verification in scripts and tests, outside application imports and production build hooks.
+
+Run `npm run --silent verify:borders` from frontend for static field border and focus checks. Compare reported CSS declarations against the focus measurements in verify:components before editing styles.
+
+Run `npm run --silent lint:primitives` from frontend. Each native control and React SDK entry has one owner in `src/components/ui`. Use Input for text, multiline, file, hidden, command and keyboard inputs. Keep field border and focus styling in `input.css`.

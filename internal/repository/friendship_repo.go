@@ -80,24 +80,6 @@ func (r *FriendshipRepository) CreateFriendRequest(ctx context.Context, fromUser
 	return req, nil
 }
 
-func (r *FriendshipRepository) GetFriendRequestByID(ctx context.Context, id uuid.UUID) (*models.FriendRequest, error) {
-	req := &models.FriendRequest{}
-	err := r.pool.QueryRow(ctx, `
-		SELECT id, from_user_id, to_user_id, status, created_at, updated_at
-		FROM friend_requests
-		WHERE id = $1
-	`, id).Scan(&req.ID, &req.FromUserID, &req.ToUserID, &req.Status, &req.CreatedAt, &req.UpdatedAt)
-
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrFriendRequestNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
 func (r *FriendshipRepository) GetPendingRequestsForUser(ctx context.Context, userID uuid.UUID) ([]*models.FriendRequest, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT

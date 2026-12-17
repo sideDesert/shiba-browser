@@ -1,3 +1,4 @@
+import { watchAudioOutput } from './audio-output.mjs'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
@@ -43,6 +44,7 @@ test('Notification polling, chimes, badges and conversation reads', async t => {
       '/api/friends': { friends: [{ friend: existingRequest.from_user }] },
       '/api/friends/requests': { received, sent: [] },
       '/api/chatrooms': { chatrooms: [room] },
+      ['/api/chatrooms/' + room.id + '/invite']: { invite_code: room.invite_code },
       ['/api/chatrooms/' + room.id + '/members']: { members: [{ user: host, role: 'master' }] },
       ['/api/friends/' + existingRequest.from_user.id + '/messages']: {
         id: 'invite', author: host.display_name, userId: host.id, createdAt: new Date().toISOString(), content: 'Room invitation',
@@ -76,19 +78,8 @@ test('Notification polling, chimes, badges and conversation reads', async t => {
       page.setDefaultTimeout(6000)
       t.after(() => page.close())
       await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
+      await page.addInitScript(watchAudioOutput)
       await page.addInitScript(() => {
-        window.chimeNotes = 0
-        const Audio = window.AudioContext
-        window.AudioContext = class extends Audio {
-          constructor() {
-            super()
-            window.notificationAudio = this
-          }
-          createOscillator() {
-            window.chimeNotes++
-            return super.createOscillator()
-          }
-        }
         Object.defineProperty(navigator, 'setAppBadge', { value: async count => { window.appBadge = count } })
       })
       await page.goto(origin)
@@ -98,13 +89,13 @@ test('Notification polling, chimes, badges and conversation reads', async t => {
       await page.waitForFunction(() => window.appBadge === 1 && document.title.startsWith('(1) '))
       await page.getByRole('button', { name: 'Open Rooms', exact: true }).click()
       await page.waitForFunction(() => window.notificationAudio && window.notificationAudio.state === 'running')
-      assert.equal(await page.evaluate(() => window.chimeNotes), 0)
+      assert.equal(await page.evaluate(() => window.sounds.length), 0)
 
       received = [existingRequest, incomingRequest]
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
       await notifications.getByText('Friend request', { exact: true }).waitFor()
       await notifications.getByText('From Mika', { exact: true }).waitFor()
-      await page.waitForFunction(() => window.appBadge === 2 && window.chimeNotes === 2 && document.title.startsWith('(2) '))
+      await page.waitForFunction(() => window.appBadge === 2 && window.sounds.length === 1 && document.title.startsWith('(2) '))
       const view = notifications.getByRole('button', { name: 'View requests' })
       const dismiss = notifications.getByRole('button', { name: 'Dismiss notification' })
       const actionBox = await view.boundingBox()
@@ -121,14 +112,24 @@ test('Notification polling, chimes, badges and conversation reads', async t => {
       received = []
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
       await page.waitForFunction(() => window.appBadge === 0 && document.title === 'Desktop · Shiba')
-      assert.equal(await page.evaluate(() => window.chimeNotes), 2)
+      assert.equal(await page.evaluate(() => window.sounds.length), 1)
+
+      await page.getByRole('button', { name: 'Open Rooms', exact: true }).click()
+      await page.getByRole('button', { name: 'Open Friday Films', exact: true }).click()
+      await page.getByRole('button', { name: 'Invite a friend', exact: true }).click()
+      await page.getByRole('button', { name: 'Send invite', exact: true }).click()
+      await notifications.getByText('Invitation sent', { exact: true }).waitFor()
+      await notifications.getByText('Aya · Friday Films', { exact: true }).waitFor()
+      assert.equal(await page.evaluate(() => window.sounds.length), 1)
+      await dismiss.click()
+      await notifications.waitFor({ state: 'hidden' })
 
       const dm = { kind: 'direct', target: existingRequest.from_user.id, name: 'Aya', id: crypto.randomUUID(),
         count: 1, invites: 1, latestInvite: true }
       chats = [dm]
       if (width !== 1320) await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
       await notifications.getByText('Room invitation', { exact: true }).waitFor({ timeout: 8500 })
-      await page.waitForFunction(() => window.appBadge === 1 && window.chimeNotes === 4)
+      await page.waitForFunction(() => window.appBadge === 1 && window.sounds.length === 2)
       const again = page.waitForResponse(response => response.url().endsWith('/api/notifications'))
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
       await again
@@ -136,20 +137,55 @@ test('Notification polling, chimes, badges and conversation reads', async t => {
       await page.getByText('Movie tonight?', { exact: true }).waitFor()
       await page.waitForFunction(() => window.appBadge === 0)
       assert.deepEqual(read, { kind: 'direct', id: dm.id })
-      assert.equal(await page.evaluate(() => window.chimeNotes), 4)
+      assert.equal(await page.evaluate(() => window.sounds.length), 2)
       chats = [{ ...dm, kind: 'group', target: room.id, id: crypto.randomUUID(), name: room.name, count: 3, invites: 0, latestInvite: false }]
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
       await notifications.getByText('Group message', { exact: true }).waitFor()
-      await page.waitForFunction(() => window.appBadge === 3 && window.chimeNotes === 6)
+      await page.waitForFunction(() => window.appBadge === 3 && window.sounds.length === 3)
       await page.locator('button[aria-label="Open Chat"][aria-description="3 unread"] .desk-icon-badge').waitFor({ state: 'attached' })
+      assert.deepEqual(await page.evaluate(() => window.sounds), [734, 734, 265])
+      await page.waitForFunction(() => window.audioPeaks.length === 3)
+      assert.ok(await page.evaluate(() => window.audioPeaks.every(peak => peak > .01)))
+      chats.push({ ...dm, target: crypto.randomUUID(), id: crypto.randomUUID(), count: 2, invites: 1, latestInvite: false })
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
+      await page.waitForFunction(() => window.appBadge === 5)
+      assert.deepEqual(await page.evaluate(() => window.sounds), [734, 734, 265, 734])
+      chats.pop()
       await page.reload()
       await page.waitForFunction(() => window.appBadge === 3)
-      assert.equal(await page.evaluate(() => window.chimeNotes), 0)
+      assert.equal(await page.evaluate(() => window.sounds.length), 0)
       assert.equal(await notifications.count(), 0)
       chats.push({ ...dm, id: crypto.randomUUID(), invites: 0, latestInvite: false })
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
       await notifications.getByText('Direct message', { exact: true }).waitFor()
       await page.waitForFunction(() => window.appBadge === 4)
+      assert.equal(await page.evaluate(() => window.sounds.length), 0)
+      await page.getByRole('button', { name: 'Open Settings', exact: true }).click()
+      await page.getByRole('button', { name: 'Sounds', exact: true }).click()
+      if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await page.screenshot({ path: '/tmp/shiba-sounds-' + width + '.png' })
+      const toggle = name => page.getByRole('checkbox', { name, exact: true })
+      assert.ok(await toggle('Room joins').isChecked())
+      assert.ok(await toggle('Room leaves').isChecked())
+      for (const event of ['remote handover', 'room joins', 'room leaves']) {
+        await page.getByRole('button', { name: 'Play ' + event + ' sound' }).click()
+      }
+      assert.deepEqual(await page.evaluate(() => window.sounds), [500, 505, 435])
+      await toggle('Messages').press('Space')
+      assert.equal(await toggle('Messages').isChecked(), false)
+      await page.getByText('Notification sounds', { exact: true }).click()
+      assert.ok(await toggle('Room joins').isDisabled())
+      await page.getByText('Notification sounds', { exact: true }).click()
+      assert.equal(await toggle('Messages').isChecked(), false)
+      chats.push({ ...dm, target: crypto.randomUUID(), id: crypto.randomUUID(), name: 'Kai', invites: 0, latestInvite: false })
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
+      await notifications.getByText('From Kai', { exact: true }).waitFor()
+      assert.equal(await page.evaluate(() => window.sounds.length), 3)
+      await toggle('Messages').press('Space')
+      chats.push({ ...dm, target: crypto.randomUUID(), id: crypto.randomUUID(), name: 'Noa', invites: 0, latestInvite: false })
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
+      await page.waitForFunction(() => window.audioPeaks.length === 4)
+      assert.deepEqual(await page.evaluate(() => window.sounds), [500, 505, 435, 265])
+      assert.ok(await page.evaluate(() => window.audioPeaks.every(peak => peak > .01)))
     })
   }
 })

@@ -72,7 +72,7 @@ function FieldNotes() {
         </Button>
       </div>
       <article
-        className="stream-note [flex:1_1_0] min-h-[56px] min-w-0 relative overflow-hidden [background:#272128]
+        className="stream-note [flex:1_1_0] min-h-[56px] min-w-0 relative overflow-hidden [background:var(--browser-room-stream-default-background)]
         [&>img]:absolute [&>img]:inset-0 [&>img]:w-full [&>img]:h-full [&>img]:object-cover"
         aria-label="Field Notes preview"
       >
@@ -82,7 +82,7 @@ function FieldNotes() {
         />
         <div
           className="stream-note-copy absolute inset-[auto_0_0] p-[28px_clamp(13px,_3.4cqw,_35px)_clamp(10px,_3cqw,_24px)]
-        [color:#fff9f3] [background:linear-gradient(transparent,_#191723a8_47%,_#191723e8)] [&>span]:text-[10px]
+        [color:var(--browser-room-note-default-text)] [background:linear-gradient(transparent,_var(--browser-room-note-default-scrim-midpoint)_47%,_var(--browser-room-note-default-scrim-end))] [&>span]:text-[10px]
         [&>span]:uppercase [&>span]:tracking-[.14em] [&>span]:font-[650] [&>span>span]:m-[0_4px]
         [&>span>span]:opacity-70 [&_h2]:[font-family:Georgia,_'Times_New_Roman',_serif]
         [&_h2]:text-[clamp(20px,_6.5cqw,_66px)] [&_h2]:font-normal [&_h2]:tracking-[-.045em] [&_h2]:leading-[1.02]

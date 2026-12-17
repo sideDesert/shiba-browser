@@ -1,28 +1,20 @@
-import { useEffect, useState } from 'react'
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
 import { friendsApi } from './friends-api'
-import type { Contacts } from './friends-schema'
+
+export const contactsQuery = queryOptions({
+  queryKey: ['friends'],
+  queryFn: ({ signal }) => friendsApi.list(signal),
+})
 
 export function useFriends(requestIds: string | undefined, active: boolean) {
-  const [contacts, setContacts] = useState<Contacts>()
-  const [error, setError] = useState('')
-  const [revision, setRevision] = useState(0)
+  const client = useQueryClient()
+  const { data: contacts, isError } = useQuery({ ...contactsQuery, enabled: active || requestIds === undefined })
+  const previous = useRef(requestIds)
   useEffect(() => {
-    if (!active && requestIds !== undefined) return
-    const controller = new AbortController()
-    let loading = false
-    async function load() {
-      if (loading || document.hidden) return
-      loading = true
-      try {
-        const next = await friendsApi.list(controller.signal)
-        if (!controller.signal.aborted) { setContacts(next); setError('') }
-      } catch {
-        if (!controller.signal.aborted) setError('Couldn’t load friends.')
-      } finally { loading = false }
-    }
-    void load()
-    document.addEventListener('visibilitychange', load)
-    return () => { controller.abort(); document.removeEventListener('visibilitychange', load) }
-  }, [revision, requestIds, active])
-  return { contacts, error, refresh: () => { setError(''); setRevision(n => n + 1) } }
+    if (previous.current !== requestIds) void client.invalidateQueries({ queryKey: contactsQuery.queryKey })
+    previous.current = requestIds
+  }, [client, requestIds])
+  return { contacts, error: isError ? 'Couldn’t load friends.' : '',
+    refresh: () => { void client.invalidateQueries({ queryKey: contactsQuery.queryKey }) } }
 }

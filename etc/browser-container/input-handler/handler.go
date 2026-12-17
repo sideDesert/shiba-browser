@@ -8,17 +8,18 @@ import (
 	"unicode/utf8"
 )
 
-// InputHandler processes browser input events
 type InputHandler struct {
-	xdotool        *XdotoolExecutor
-	displayWidth   int
-	displayHeight  int
-	masterIdentity string
-	lastSeq        uint32
-	mu             sync.Mutex
+	xdotool          *XdotoolExecutor
+	displayWidth     int
+	displayHeight    int
+	masterIdentity   string
+	lastSeq          uint32
+	heldButton       int
+	scrollRemainderX float64
+	scrollRemainderY float64
+	mu               sync.Mutex
 }
 
-// NewInputHandler creates a new input handler
 func NewInputHandler(display, masterIdentity string) (*InputHandler, error) {
 	xdotool := NewXdotoolExecutor(display)
 	width, height, err := xdotool.DisplaySize()
@@ -33,18 +34,16 @@ func NewInputHandler(display, masterIdentity string) (*InputHandler, error) {
 	}, nil
 }
 
-// HandleInput processes an incoming input event
-func (h *InputHandler) HandleInput(senderIdentity string, data []byte) {
-	// Validate sender is the master
+func (h *InputHandler) HandleInput(senderIdentity string, data []byte) *ClipboardMessage {
 	if senderIdentity != h.masterIdentity {
 		log.Printf("Ignoring input from non-master: %s (expected: %s)", senderIdentity, h.masterIdentity)
-		return
+		return nil
 	}
 
 	var msg BrowserInputMessage
 	if err := json.Unmarshal(data, &msg); err != nil {
 		log.Printf("Failed to parse input message: %v", err)
-		return
+		return nil
 	}
 
 	h.mu.Lock()
@@ -52,16 +51,15 @@ func (h *InputHandler) HandleInput(senderIdentity string, data []byte) {
 	// Only the legacy sender uses application-level sequence numbers.
 	if msg.Seq > 0 {
 		if msg.Seq <= h.lastSeq {
-			return
+			return nil
 		}
 		h.lastSeq = msg.Seq
 	}
 
-	// Process by event type
 	switch msg.Type {
 	case InputEventMouseMove:
 		h.handleMouseMove(msg.Data)
-	case InputEventNormalizedMouseMove, InputEventNormalizedClick, InputEventNormalizedScroll:
+	case InputEventNormalizedMouseMove, InputEventNormalizedDown, InputEventNormalizedUp, InputEventNormalizedClick, InputEventNormalizedScroll:
 		h.handleNormalizedPointer(msg.Type, msg.Data)
 	case InputEventMouseDown:
 		h.handleMouseDown(msg.Data)
@@ -79,9 +77,14 @@ func (h *InputHandler) HandleInput(senderIdentity string, data []byte) {
 		h.handleKeyUp(msg.Data)
 	case InputEventKeyPress:
 		h.handleKeyPress(msg.Data)
+	case InputEventClipboardCopy, InputEventClipboardPaste:
+		if len(data) <= maxClipboardPacketBytes {
+			return h.handleClipboard(msg.Type, msg.Data)
+		}
 	default:
 		log.Printf("Unknown event type: %s", msg.Type)
 	}
+	return nil
 }
 
 func (h *InputHandler) handleMouseMove(data json.RawMessage) {
@@ -98,8 +101,8 @@ func (h *InputHandler) handleNormalizedPointer(eventType InputEventType, data js
 		X      *float64 `json:"x"`
 		Y      *float64 `json:"y"`
 		Button int      `json:"btn"`
-		DeltaX int      `json:"dx"`
-		DeltaY int      `json:"dy"`
+		DeltaX float64  `json:"dx"`
+		DeltaY float64  `json:"dy"`
 	}
 	if err := json.Unmarshal(data, &evt); err != nil {
 		log.Printf("Failed to parse normalized pointer input: %v", err)
@@ -114,15 +117,41 @@ func (h *InputHandler) handleNormalizedPointer(eventType InputEventType, data js
 	switch eventType {
 	case InputEventNormalizedMouseMove:
 		h.moveMouse(x, y)
-	case InputEventNormalizedClick:
+	case InputEventNormalizedClick, InputEventNormalizedDown, InputEventNormalizedUp:
 		if evt.Button < 1 || evt.Button > 3 {
 			return
 		}
-		if err := h.xdotool.ClickAt(x, y, evt.Button); err != nil {
-			log.Printf("Failed to click: %v", err)
+		action := "click"
+		if eventType == InputEventNormalizedDown {
+			action = "mousedown"
+		} else if eventType == InputEventNormalizedUp {
+			action = "mouseup"
+		}
+		if err := h.xdotool.ButtonAt(x, y, evt.Button, action); err != nil {
+			log.Printf("Failed to %s: %v", action, err)
+		} else if eventType == InputEventNormalizedDown {
+			h.heldButton = evt.Button
+		} else if eventType == InputEventNormalizedUp {
+			h.heldButton = 0
 		}
 	case InputEventNormalizedScroll:
-		h.scrollAt(x, y, evt.DeltaX, evt.DeltaY)
+		notchesX := accumulateWheelNotches(&h.scrollRemainderX, evt.DeltaX)
+		notchesY := accumulateWheelNotches(&h.scrollRemainderY, evt.DeltaY)
+		h.scrollAt(x, y, notchesX, notchesY)
+	}
+}
+
+func (h *InputHandler) releaseHeldButton() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.scrollRemainderX = 0
+	h.scrollRemainderY = 0
+	if h.heldButton != 0 {
+		if err := h.xdotool.MouseUp(h.heldButton); err != nil {
+			log.Printf("Failed to release mouse: %v", err)
+			return
+		}
+		h.heldButton = 0
 	}
 }
 
@@ -181,9 +210,7 @@ func (h *InputHandler) handleClick(data json.RawMessage) {
 		button = 1
 	}
 
-	// Handle modifier keys for click
 	if len(evt.Modifiers) > 0 {
-		// Press modifiers, click, release modifiers
 		for _, mod := range evt.Modifiers {
 			h.xdotool.KeyDown(mod, nil)
 		}
@@ -220,18 +247,36 @@ func (h *InputHandler) handleScroll(data json.RawMessage) {
 		log.Printf("Failed to parse scroll: %v", err)
 		return
 	}
-	h.scrollAt(evt.X, evt.Y, evt.DeltaX, evt.DeltaY)
+	h.scrollAt(evt.X, evt.Y, legacyWheelNotches(evt.DeltaX), legacyWheelNotches(evt.DeltaY))
 }
 
-func (h *InputHandler) scrollAt(x, y, deltaX, deltaY int) {
-	if deltaX == 0 && deltaY == 0 {
+const (
+	pixelsPerWheelNotch = 40
+	maxWheelNotches     = 10
+)
+
+func accumulateWheelNotches(remainder *float64, delta float64) int {
+	total := *remainder + delta
+	*remainder = math.Mod(total, pixelsPerWheelNotch)
+	return int(min(maxWheelNotches, max(-maxWheelNotches, total/pixelsPerWheelNotch)))
+}
+
+func legacyWheelNotches(delta int) int {
+	switch {
+	case delta > 0:
+		return min(maxWheelNotches, max(1, delta/pixelsPerWheelNotch))
+	case delta < 0:
+		return max(-maxWheelNotches, min(-1, delta/pixelsPerWheelNotch))
+	default:
+		return 0
+	}
+}
+
+func (h *InputHandler) scrollAt(x, y, notchesX, notchesY int) {
+	if notchesX == 0 && notchesY == 0 {
 		return
 	}
-	if err := h.xdotool.MouseMove(x, y); err != nil {
-		log.Printf("Failed to move to scroll position: %v", err)
-		return
-	}
-	if err := h.xdotool.Scroll(deltaX, deltaY); err != nil {
+	if err := h.xdotool.ScrollAt(x, y, notchesX, notchesY); err != nil {
 		log.Printf("Failed to scroll: %v", err)
 	}
 }

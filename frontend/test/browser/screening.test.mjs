@@ -69,6 +69,7 @@ test('narrow cinema cards use the available width and expose their people by key
 test('Cinema room cards handle host and guest entry independently of People', async t => {
   const roomId = 'fb909601-c133-4149-9afb-9b41ac491a34'
   const host = { id: '58c2e3f9-501f-4f92-aaf0-5f4a26901fb4', display_name: 'Room host' }
+  const admin = { id: '571fc5b6-9330-48ab-bfad-c2bd07be7b9b', display_name: 'Room admin' }
   const guest = { id: '28bd9033-f318-4cca-af48-aba4178d07b9', display_name: 'Room guest' }
   const roomPath = '/api/chatrooms/' + roomId
   const attempts = []
@@ -84,7 +85,7 @@ test('Cinema room cards handle host and guest entry independently of People', as
       case '/api/users/me': return json(isHost ? host : guest)
       case '/api/chatrooms': return json({ chatrooms: [room] })
       case roomPath: return json(room)
-      case roomPath + '/members': return json({ members: [{ user: host }, { user: guest }] })
+      case roomPath + '/members': return json({ members: [{ user: host, role: 'master' }, { user: admin, role: 'admin' }, { user: guest, role: 'member' }] })
       case roomPath + '/messages': return json({ messages: [] })
       case roomPath + '/call': return live ? json({ call: { id: 'active-call', participants: [{ user: host }] } }) : json({ error: 'no_active_call' }, 404)
       case roomPath + '/call/start':
@@ -125,7 +126,12 @@ test('Cinema room cards handle host and guest entry independently of People', as
   async function checkPeople(activate) {
     await activate()
     const popover = page.getByRole('dialog', { name: 'test', exact: true })
-    await popover.getByText('Room guest', { exact: true }).waitFor()
+    const member = (name, group = 'Room members') => popover.getByRole('region', { name: group })
+      .getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) })
+    await member('Room host', live ? 'In screening' : 'Room members').getByText('Host', { exact: true }).waitFor()
+    await member('Room admin').getByText('Host', { exact: true }).waitFor()
+    await member('Room guest').waitFor()
+    assert.equal(await member('Room guest').getByText('Host', { exact: true }).count(), 0)
     assert.equal(new URL(page.url()).pathname, '/')
     assert.equal(await waiting.count(), 0)
     await page.keyboard.press('Escape')
@@ -172,7 +178,7 @@ test('Cinema room cards handle host and guest entry independently of People', as
       await activate()
       await page.waitForURL(devOrigin + '/rooms/' + roomId)
       await cinema.getByRole('region', { name: 'Browser stream' }).waitFor()
-      await cinema.getByRole('alert').getByText('The room service is unavailable.').waitFor()
+      await page.getByRole('region', { name: 'Notifications' }).getByText('The room service is unavailable.', { exact: true }).waitFor()
       assert.deepEqual(attempts.slice(previousAttempts), [{ isHost: asHost, action: asHost ? 'start' : 'join' }])
     }
   }

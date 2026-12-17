@@ -67,7 +67,6 @@ func TestUserHandler_GetMe(t *testing.T) {
 
 	t.Run("returns 401 when not authenticated", func(t *testing.T) {
 		r := httptest.NewRequest("GET", "/api/users/me", nil)
-		// No user context
 		w := httptest.NewRecorder()
 
 		h.GetMe(w, r)
@@ -173,7 +172,6 @@ func TestUserHandler_UpdateMe(t *testing.T) {
 	})
 
 	t.Run("returns 400 for too long display name", func(t *testing.T) {
-		// Create a string longer than 100 characters
 		longName := ""
 		for i := 0; i < 101; i++ {
 			longName += "a"

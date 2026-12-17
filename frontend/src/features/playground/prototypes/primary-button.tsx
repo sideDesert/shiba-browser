@@ -15,7 +15,7 @@ export function Preview() {
     <div className="specimen grid grid-cols-[minmax(0,_1fr)_minmax(180px,_30%)] [border-top:1px_solid_var(--rim)]
         [@media(max-width:580px)]:grid-cols-[minmax(0,_1fr)]">
       <div className="specimen-stage relative grid min-h-[270px] place-items-center p-[40px_24px]
-        [background-color:color-mix(in_srgb,_var(--workbench)_94%,_var(--secondary))]
+        [background-color:var(--primary-button-preview-default-background)]
         [background-image:radial-gradient(var(--rim)_0.8px,_transparent_0.8px)] [background-size:12px_12px]
         [@media(max-width:580px)]:min-h-[190px]">
         <form

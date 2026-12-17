@@ -6,7 +6,7 @@ import type { DesktopBarProps } from '../../desktop/bars'
 
 export function MenuBar({ windows }: DesktopBarProps) {
   const active = windows.windows.find(item => item.id === windows.active)
-  return <header className="relative z-10 flex h-9 items-center gap-1 border-b border-[var(--rim)] bg-[var(--bar-fill)] px-2 text-[var(--text)] sm:px-3">
+  return <header className="relative z-10 flex h-9 items-center gap-1 border-b border-[var(--rim)] bg-(--desktop-bar-default-background) px-2 text-[var(--text)] sm:px-3">
     <div className="me-1 flex items-center gap-1.5 border-e border-[var(--rim)] pe-3">
       <BrandMark size={22} />
       <h1 className="text-sm font-bold tracking-tight">Shiba</h1>
@@ -14,9 +14,9 @@ export function MenuBar({ windows }: DesktopBarProps) {
     <AppMenuBar label="Desktop commands">
       <MenuSection label="Apps">
           {appIds.map(id => {
-            const Icon = id === windows.active ? apps[id].filled : apps[id].icon
+            const { name, icon: Icon } = apps[id]
             return <MenuItem key={id} value={id} onSelect={() => windows.open(id)}>
-              <Icon size={16} aria-hidden="true" />{apps[id].name}
+              <Icon size={16} aria-hidden="true" />{name}
             </MenuItem>
           })}
       </MenuSection>
@@ -39,7 +39,7 @@ export function MenuBar({ windows }: DesktopBarProps) {
       </MenuSection>
     </AppMenuBar>
     <span className="ms-auto flex items-center gap-1.5 pe-1 text-xs text-[var(--muted)]" aria-live="polite">
-      {active && <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />}
+      {active && <span aria-hidden="true" className="size-1.5 rounded-(--radius-full) bg-current" />}
       {active ? apps[active.id].name : 'Desktop'}
     </span>
   </header>

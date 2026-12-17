@@ -5,3 +5,8 @@ export function pictureError(file: File) {
   if (file.size > pictureSizeLimit) return 'Choose a picture of 5 MiB or less.'
   if (!pictureTypes.includes(file.type)) return 'Choose a JPEG, PNG, or WebP picture.'
 }
+
+export function httpsPicture(value: string | null | undefined) {
+  const url = value && URL.parse(value)
+  return url && url.protocol === 'https:' ? url.href : undefined
+}

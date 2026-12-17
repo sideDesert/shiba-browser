@@ -34,3 +34,8 @@ export function DialogActions({ children }: { children: ReactNode }) {
 export function DialogClose({ children, ...props }: ComponentProps<typeof SDKDialogClose>) {
   return <SDKDialogClose render={<Button />} {...props}>{children}</SDKDialogClose>
 }
+
+export { DialogShortcut, DialogTrigger } from '@ui-sdk/react/dialog'
+export {
+  AlertDialog, AlertDialogBackdrop, AlertDialogClose, AlertDialogContent, AlertDialogDescription, AlertDialogTitle,
+} from '@ui-sdk/react/alert-dialog'

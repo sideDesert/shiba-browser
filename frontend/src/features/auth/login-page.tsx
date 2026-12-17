@@ -1,3 +1,4 @@
+import { Input } from '../../components/ui/input'
 import { useEffect, useState } from 'react'
 import { Feedback } from '../../components/ui/feedback'
 import { BrandMark } from '../../components/ui/brand-mark'
@@ -14,7 +15,7 @@ export function LoginPage({ error, next }: LoginSearch) {
   return (
     <div className="login-desktop grid min-h-dvh place-items-center px-4 py-8 [background:var(--canvas)_var(--desktop-art)_center_/_cover_no-repeat]">
       <section aria-labelledby="login-title" className="login-panel w-full max-w-sm p-7 sm:p-8 [color:var(--text)] [background:var(--workbench)]
-        [border:1px_solid_var(--rim)] rounded-[8px] [box-shadow:0_12px_40px_#2211222b]
+        [border:1px_solid_var(--rim)] rounded-lg [box-shadow:0_12px_40px_var(--login-card-default-shadow)]
         [overflow-wrap:anywhere]">
         <div className="mb-7 flex items-center gap-2.5">
           <BrandMark size={34} />
@@ -28,7 +29,7 @@ export function LoginPage({ error, next }: LoginSearch) {
           if (pending) event.preventDefault()
           else setPending(true)
         }}>
-          {next && <input type="hidden" name="next" value={next} />}
+          {next && <Input kind="hidden" name="next" value={next} />}
           <TicketButton disabled={pending}>{pending ? 'Connecting to Google…' : 'Continue with Google'}</TicketButton>
           {pending && <Feedback className="sr-only">Connecting to Google…</Feedback>}
         </form>

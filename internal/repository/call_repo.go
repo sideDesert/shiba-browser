@@ -60,69 +60,35 @@ func (r *CallRepository) Create(ctx context.Context, call *models.Call) error {
 	return tx.Commit(ctx)
 }
 
+const selectCall = `
+	SELECT c.id, c.chatroom_id, c.livekit_room, c.started_by, c.started_at, c.ended_at, c.is_active,
+	       (SELECT COUNT(*) FROM call_participants WHERE call_id = c.id AND left_at IS NULL) AS participant_count
+	FROM calls c
+`
+
 func (r *CallRepository) GetByID(ctx context.Context, id uuid.UUID) (*models.Call, error) {
-	call := &models.Call{}
-	err := r.pool.QueryRow(ctx, `
-		SELECT c.id, c.chatroom_id, c.livekit_room, c.started_by, c.started_at, c.ended_at, c.is_active,
-		       (SELECT COUNT(*) FROM call_participants WHERE call_id = c.id AND left_at IS NULL) as participant_count
-		FROM calls c
-		WHERE c.id = $1
-	`, id).Scan(
-		&call.ID, &call.ChatroomID, &call.LiveKitRoom, &call.StartedBy,
-		&call.StartedAt, &call.EndedAt, &call.IsActive, &call.ParticipantCount,
-	)
-
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrCallNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	return call, nil
+	return scanCall(r.pool.QueryRow(ctx, selectCall+"WHERE c.id = $1", id))
 }
 
 func (r *CallRepository) GetActiveByID(ctx context.Context, id uuid.UUID) (*models.Call, error) {
-	call := &models.Call{}
-	err := r.pool.QueryRow(ctx, `
-		SELECT c.id, c.chatroom_id, c.livekit_room, c.started_by, c.started_at, c.ended_at, c.is_active,
-		       (SELECT COUNT(*) FROM call_participants WHERE call_id = c.id AND left_at IS NULL) as participant_count
-		FROM calls c
-		WHERE c.id = $1 AND c.is_active = true
-	`, id).Scan(
-		&call.ID, &call.ChatroomID, &call.LiveKitRoom, &call.StartedBy,
-		&call.StartedAt, &call.EndedAt, &call.IsActive, &call.ParticipantCount,
-	)
-
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrCallNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	return call, nil
+	return scanCall(r.pool.QueryRow(ctx, selectCall+"WHERE c.id = $1 AND c.is_active = true", id))
 }
 
 func (r *CallRepository) GetActiveByChatroomID(ctx context.Context, chatroomID uuid.UUID) (*models.Call, error) {
+	return scanCall(r.pool.QueryRow(ctx, selectCall+"WHERE c.chatroom_id = $1 AND c.is_active = true", chatroomID))
+}
+
+func scanCall(row pgx.Row) (*models.Call, error) {
 	call := &models.Call{}
-	err := r.pool.QueryRow(ctx, `
-		SELECT c.id, c.chatroom_id, c.livekit_room, c.started_by, c.started_at, c.ended_at, c.is_active,
-		       (SELECT COUNT(*) FROM call_participants WHERE call_id = c.id AND left_at IS NULL) as participant_count
-		FROM calls c
-		WHERE c.chatroom_id = $1 AND c.is_active = true
-	`, chatroomID).Scan(
+	if err := row.Scan(
 		&call.ID, &call.ChatroomID, &call.LiveKitRoom, &call.StartedBy,
 		&call.StartedAt, &call.EndedAt, &call.IsActive, &call.ParticipantCount,
-	)
-
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrCallNotFound
-	}
-	if err != nil {
+	); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrCallNotFound
+		}
 		return nil, err
 	}
-
 	return call, nil
 }
 

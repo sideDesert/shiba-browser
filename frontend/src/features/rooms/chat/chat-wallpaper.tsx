@@ -52,8 +52,7 @@ export function useChatWallpaper(conversationId: string, userId?: string) {
       const wallpaper = saved ? JSON.parse(saved) || {} : {}
       const legacyPhoto = readPhoto(localStorage.getItem(prefix + '-photo'))
       const photo = readPhoto(wallpaper.photo ?? legacyPhoto)
-      const selected = saved ? wallpaper.selected : localStorage.getItem(prefix + '-background')
-      setState({ ...readWallpaper(selected, photo), key, legacyPhoto, uploading: false, feedback: '' })
+      setState({ ...readWallpaper(wallpaper.selected, photo), key, legacyPhoto, uploading: false, feedback: '' })
     } catch {
       setState({ ...defaultWallpaper, key, legacyPhoto: '', uploading: false, feedback: 'This browser cannot load saved backgrounds.' })
     }
@@ -88,14 +87,13 @@ export function useChatWallpaper(conversationId: string, userId?: string) {
 
 export function ChatWallpaperPicker({ wallpaper }: { wallpaper: ReturnType<typeof useChatWallpaper> }) {
   return <>
-    <h2>Chat background</h2>
     <div className="chat-wall-options">
       {(Object.keys(presets) as (keyof typeof presets)[]).map(id =>
         <ImageChoice key={id} label={presets[id]} backgroundImage={wallpaperImage(id, '')}
           selected={wallpaper.selected === id} disabled={wallpaper.uploading} onClick={() => wallpaper.select(id)} />)}
       <ImageChoice label="My photo" backgroundImage={wallpaperImage('custom', wallpaper.photo)} selected={wallpaper.selected === 'custom'}
         disabled={!wallpaper.photo || wallpaper.uploading} onClick={() => wallpaper.select('custom')} />
-      <PhotoInput label="Choose photo" className="chat-wall-upload" disabled={wallpaper.uploading}
+      <PhotoInput overlay label="Choose photo" className="chat-wall-upload" disabled={wallpaper.uploading}
         onInvalidFile={wallpaper.setFeedback} onFileChange={wallpaper.choosePhoto} />
     </div>
     <Feedback className="chat-wall-feedback">

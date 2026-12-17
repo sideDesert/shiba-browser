@@ -75,7 +75,6 @@ func TestMessageRepository_GetByID(t *testing.T) {
 
 	repo := NewMessageRepository(pool)
 
-	// Create a message
 	message := &models.Message{
 		ChatroomID: chatroom.ID,
 		UserID:     user.ID,
@@ -86,7 +85,6 @@ func TestMessageRepository_GetByID(t *testing.T) {
 		t.Fatalf("Create failed: %v", err)
 	}
 
-	// Get by ID
 	retrieved, err := repo.GetByID(context.Background(), message.ID)
 	if err != nil {
 		t.Fatalf("GetByID failed: %v", err)
@@ -96,7 +94,6 @@ func TestMessageRepository_GetByID(t *testing.T) {
 		t.Errorf("expected content 'Test message', got '%s'", retrieved.Content)
 	}
 
-	// Test not found
 	_, err = repo.GetByID(context.Background(), uuid.New())
 	if err != ErrMessageNotFound {
 		t.Errorf("expected ErrMessageNotFound, got %v", err)
@@ -146,7 +143,6 @@ func TestMessageRepository_GetMessages(t *testing.T) {
 
 	repo := NewMessageRepository(pool)
 
-	// Create multiple messages
 	for i := 0; i < 5; i++ {
 		message := &models.Message{
 			ChatroomID: chatroom.ID,
@@ -160,7 +156,6 @@ func TestMessageRepository_GetMessages(t *testing.T) {
 		time.Sleep(10 * time.Millisecond) // Ensure different timestamps
 	}
 
-	// Get all messages
 	messages, err := repo.GetMessages(context.Background(), chatroom.ID, 10, nil)
 	if err != nil {
 		t.Fatalf("GetMessages failed: %v", err)
@@ -170,12 +165,10 @@ func TestMessageRepository_GetMessages(t *testing.T) {
 		t.Errorf("expected 5 messages, got %d", len(messages))
 	}
 
-	// Messages should be in reverse chronological order
 	if messages[0].Content != "Message E" {
 		t.Errorf("expected first message to be 'Message E', got '%s'", messages[0].Content)
 	}
 
-	// Test pagination with limit
 	messages, err = repo.GetMessages(context.Background(), chatroom.ID, 2, nil)
 	if err != nil {
 		t.Fatalf("GetMessages with limit failed: %v", err)
@@ -186,14 +179,12 @@ func TestMessageRepository_GetMessages(t *testing.T) {
 		t.Errorf("expected 3 messages (limit+1), got %d", len(messages))
 	}
 
-	// Test with before cursor
 	cursor := messages[1].CreatedAt
 	messages, err = repo.GetMessages(context.Background(), chatroom.ID, 10, &cursor)
 	if err != nil {
 		t.Fatalf("GetMessages with cursor failed: %v", err)
 	}
 
-	// Should get messages before the cursor
 	for _, m := range messages {
 		if !m.CreatedAt.Before(cursor) {
 			t.Errorf("message created_at %v should be before cursor %v", m.CreatedAt, cursor)
@@ -221,7 +212,6 @@ func TestMessageRepository_Update(t *testing.T) {
 		t.Fatalf("Create failed: %v", err)
 	}
 
-	// Update the message
 	updated, err := repo.Update(context.Background(), message.ID, "Updated content")
 	if err != nil {
 		t.Fatalf("Update failed: %v", err)
@@ -234,7 +224,6 @@ func TestMessageRepository_Update(t *testing.T) {
 		t.Error("expected IsEdited to be true")
 	}
 
-	// Test update non-existent message
 	_, err = repo.Update(context.Background(), uuid.New(), "content")
 	if err != ErrMessageNotFound {
 		t.Errorf("expected ErrMessageNotFound, got %v", err)
@@ -261,13 +250,11 @@ func TestMessageRepository_SoftDelete(t *testing.T) {
 		t.Fatalf("Create failed: %v", err)
 	}
 
-	// Soft delete
 	err = repo.SoftDelete(context.Background(), message.ID)
 	if err != nil {
 		t.Fatalf("SoftDelete failed: %v", err)
 	}
 
-	// Verify it's soft deleted
 	retrieved, err := repo.GetByID(context.Background(), message.ID)
 	if err != nil {
 		t.Fatalf("GetByID failed: %v", err)
@@ -280,13 +267,11 @@ func TestMessageRepository_SoftDelete(t *testing.T) {
 		t.Errorf("expected content '[deleted]', got '%s'", retrieved.Content)
 	}
 
-	// Cannot update deleted message
 	_, err = repo.Update(context.Background(), message.ID, "new content")
 	if err != ErrMessageNotFound {
 		t.Errorf("expected ErrMessageNotFound for deleted message, got %v", err)
 	}
 
-	// Test delete non-existent message
 	err = repo.SoftDelete(context.Background(), uuid.New())
 	if err != ErrMessageNotFound {
 		t.Errorf("expected ErrMessageNotFound, got %v", err)
@@ -302,13 +287,11 @@ func TestMessageRepository_ReadReceipts(t *testing.T) {
 	bob := testutil.CreateTestUser(t, pool, "bob")
 	chatroom := createTestChatroom(t, pool, alice.ID, "Test Room")
 
-	// Add bob as member
 	chatroomRepo := NewChatroomRepository(pool)
 	chatroomRepo.AddMember(context.Background(), chatroom.ID, bob.ID, models.RoleMember)
 
 	repo := NewMessageRepository(pool)
 
-	// Alice sends a message
 	message := &models.Message{
 		ChatroomID: chatroom.ID,
 		UserID:     alice.ID,
@@ -319,13 +302,11 @@ func TestMessageRepository_ReadReceipts(t *testing.T) {
 		t.Fatalf("Create failed: %v", err)
 	}
 
-	// Bob marks it as read
 	err = repo.MarkAsRead(context.Background(), message.ID, bob.ID)
 	if err != nil {
 		t.Fatalf("MarkAsRead failed: %v", err)
 	}
 
-	// Get read receipts
 	receipts, err := repo.GetReadReceipts(context.Background(), message.ID)
 	if err != nil {
 		t.Fatalf("GetReadReceipts failed: %v", err)
@@ -341,7 +322,6 @@ func TestMessageRepository_ReadReceipts(t *testing.T) {
 		t.Errorf("expected user display name 'bob', got '%s'", receipts[0].User.DisplayName)
 	}
 
-	// Mark as read again (should be idempotent)
 	err = repo.MarkAsRead(context.Background(), message.ID, bob.ID)
 	if err != nil {
 		t.Fatalf("MarkAsRead idempotent failed: %v", err)
@@ -370,7 +350,6 @@ func TestMessageRepository_MarkMultipleAsRead(t *testing.T) {
 
 	repo := NewMessageRepository(pool)
 
-	// Alice sends multiple messages
 	var messageIDs []uuid.UUID
 	for i := 0; i < 3; i++ {
 		message := &models.Message{
@@ -385,13 +364,11 @@ func TestMessageRepository_MarkMultipleAsRead(t *testing.T) {
 		messageIDs = append(messageIDs, message.ID)
 	}
 
-	// Bob marks all as read at once
 	err := repo.MarkMultipleAsRead(context.Background(), messageIDs, bob.ID)
 	if err != nil {
 		t.Fatalf("MarkMultipleAsRead failed: %v", err)
 	}
 
-	// Verify all are marked as read
 	for _, msgID := range messageIDs {
 		receipts, err := repo.GetReadReceipts(context.Background(), msgID)
 		if err != nil {
@@ -417,7 +394,6 @@ func TestMessageRepository_GetUnreadCount(t *testing.T) {
 
 	repo := NewMessageRepository(pool)
 
-	// Alice sends 3 messages
 	for i := 0; i < 3; i++ {
 		message := &models.Message{
 			ChatroomID: chatroom.ID,
@@ -430,7 +406,6 @@ func TestMessageRepository_GetUnreadCount(t *testing.T) {
 		}
 	}
 
-	// Bob has 3 unread messages
 	count, err := repo.GetUnreadCount(context.Background(), chatroom.ID, bob.ID)
 	if err != nil {
 		t.Fatalf("GetUnreadCount failed: %v", err)
@@ -439,7 +414,6 @@ func TestMessageRepository_GetUnreadCount(t *testing.T) {
 		t.Errorf("expected 3 unread, got %d", count)
 	}
 
-	// Alice has 0 unread (her own messages)
 	count, err = repo.GetUnreadCount(context.Background(), chatroom.ID, alice.ID)
 	if err != nil {
 		t.Fatalf("GetUnreadCount failed: %v", err)
@@ -448,7 +422,6 @@ func TestMessageRepository_GetUnreadCount(t *testing.T) {
 		t.Errorf("expected 0 unread for sender, got %d", count)
 	}
 
-	// Bob reads 2 messages
 	messages, _ := repo.GetMessages(context.Background(), chatroom.ID, 10, nil)
 	err = repo.MarkAsRead(context.Background(), messages[0].ID, bob.ID)
 	if err != nil {
@@ -459,12 +432,51 @@ func TestMessageRepository_GetUnreadCount(t *testing.T) {
 		t.Fatalf("MarkAsRead failed: %v", err)
 	}
 
-	// Bob now has 1 unread
 	count, err = repo.GetUnreadCount(context.Background(), chatroom.ID, bob.ID)
 	if err != nil {
 		t.Fatalf("GetUnreadCount failed: %v", err)
 	}
 	if count != 1 {
 		t.Errorf("expected 1 unread, got %d", count)
+	}
+}
+
+func TestReplyAndMentionScope(t *testing.T) {
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	testutil.CleanupDB(t, pool)
+	ctx := context.Background()
+	alice := testutil.CreateTestUser(t, pool, "Alice")
+	other := testutil.CreateTestUser(t, pool, "Other")
+	room := createTestChatroom(t, pool, alice.ID, "Film")
+	second := createTestChatroom(t, pool, alice.ID, "Games")
+	repo := NewMessageRepository(pool)
+	parent := &models.Message{ChatroomID: room.ID, UserID: alice.ID, Content: "Friday?"}
+	if err := repo.Create(ctx, parent); err != nil {
+		t.Fatal(err)
+	}
+	reply := &models.Message{ChatroomID: second.ID, UserID: alice.ID, Content: "🍿 @Alice", ReplyToID: &parent.ID}
+	if err := repo.Create(ctx, reply); err != ErrMessageContext {
+		t.Fatalf("cross-room reply: %v", err)
+	}
+	reply.ChatroomID = room.ID
+	reply.Mentions = []models.Mention{{UserID: other.ID, Name: "Alice", Start: 3}}
+	if err := repo.Create(ctx, reply); err != ErrMessageContext {
+		t.Fatalf("invalid mention: %v", err)
+	}
+	reply.Mentions[0].UserID = alice.ID
+	if err := repo.Create(ctx, reply); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.GetByIDWithUser(ctx, reply.ID)
+	if err != nil || got.Reply == nil || got.Reply.Content != "Friday?" || len(got.Mentions) != 1 || got.Mentions[0] != reply.Mentions[0] {
+		t.Fatalf("reply: %+v, %v", got, err)
+	}
+	if err := repo.SoftDelete(ctx, parent.ID); err != nil {
+		t.Fatal(err)
+	}
+	history, err := repo.GetMessages(ctx, room.ID, 10, nil)
+	if err != nil || len(history) == 0 || history[0].Reply == nil || !history[0].Reply.Deleted || history[0].Reply.Content != "" {
+		t.Fatalf("deleted quote: %v %v", history, err)
 	}
 }

@@ -56,14 +56,12 @@ func NewContainerService(
 	}
 }
 
-// StartBrowser starts a browser container for a call (master only)
 func (s *ContainerService) StartBrowser(ctx context.Context, callID, userID uuid.UUID) (*models.BrowserContainer, error) {
 	call, err := s.callRepo.GetActiveByID(ctx, callID)
 	if err != nil {
 		return nil, err
 	}
 
-	// Check user is chatroom master
 	member, err := s.chatroomRepo.GetMember(ctx, call.ChatroomID, userID)
 	if err != nil {
 		if errors.Is(err, repository.ErrMemberNotFound) {
@@ -76,13 +74,11 @@ func (s *ContainerService) StartBrowser(ctx context.Context, callID, userID uuid
 		return nil, ErrCannotControlBrowser
 	}
 
-	// Get chatroom to find the master identity for input control
 	chatroom, err := s.chatroomRepo.GetByID(ctx, call.ChatroomID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get chatroom: %w", err)
 	}
 
-	// Generate browser identity and token
 	// TODO: Pass group chat name
 	browserIdentity := fmt.Sprintf("browser-%s-%s", chatroom.Name, uuid.New().String()[:6])
 	browserToken, err := s.livekit.GenerateBrowserPublishToken(call.LiveKitRoom, browserIdentity)
@@ -142,15 +138,12 @@ func (s *ContainerService) StartBrowser(ctx context.Context, callID, userID uuid
 	return browserFromPod(callID, created), nil
 }
 
-// StopBrowser stops the browser container for a call (master only)
 func (s *ContainerService) StopBrowser(ctx context.Context, callID, userID uuid.UUID) error {
-	// Get call
 	call, err := s.callRepo.GetActiveByID(ctx, callID)
 	if err != nil {
 		return err
 	}
 
-	// Check user is chatroom master
 	member, err := s.chatroomRepo.GetMember(ctx, call.ChatroomID, userID)
 	if err != nil {
 		if errors.Is(err, repository.ErrMemberNotFound) {
@@ -176,21 +169,18 @@ func (s *ContainerService) StopBrowserInternal(ctx context.Context, callID uuid.
 	return nil
 }
 
-// GetBrowserStatus returns the current browser status for a call
 func (s *ContainerService) GetBrowserStatus(ctx context.Context, callID, userID uuid.UUID) (*models.BrowserStatusResponse, error) {
-	// Get call
 	call, err := s.callRepo.GetActiveByID(ctx, callID)
 	if err != nil {
 		return nil, err
 	}
 
-	// Check user is chatroom member
-	_, err = s.chatroomRepo.GetMember(ctx, call.ChatroomID, userID)
+	member, err := s.chatroomRepo.IsMember(ctx, call.ChatroomID, userID)
 	if err != nil {
-		if errors.Is(err, repository.ErrMemberNotFound) {
-			return nil, ErrNotChatroomMember
-		}
 		return nil, err
+	}
+	if !member {
+		return nil, ErrNotChatroomMember
 	}
 
 	browser, err := s.getBrowser(ctx, callID)

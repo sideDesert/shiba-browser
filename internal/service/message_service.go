@@ -25,8 +25,7 @@ func NewMessageService(
 	}
 }
 
-func (s *MessageService) SendMessage(ctx context.Context, chatroomID, userID uuid.UUID, content string) (*models.Message, error) {
-	// Verify user is a member
+func (s *MessageService) SendMessage(ctx context.Context, chatroomID, userID uuid.UUID, input models.SendMessageInput) (*models.Message, error) {
 	isMember, err := s.chatroomRepo.IsMember(ctx, chatroomID, userID)
 	if err != nil {
 		return nil, err
@@ -38,19 +37,19 @@ func (s *MessageService) SendMessage(ctx context.Context, chatroomID, userID uui
 	message := &models.Message{
 		ChatroomID: chatroomID,
 		UserID:     userID,
-		Content:    content,
+		Content:    input.Content,
+		ReplyToID:  input.ReplyToID,
+		Mentions:   input.Mentions,
 	}
 
 	if err := s.messageRepo.Create(ctx, message); err != nil {
 		return nil, err
 	}
 
-	// Fetch with user info
 	return s.messageRepo.GetByIDWithUser(ctx, message.ID)
 }
 
 func (s *MessageService) GetMessages(ctx context.Context, chatroomID, userID uuid.UUID, limit int, cursor string) (*models.MessagePage, error) {
-	// Verify user is a member
 	isMember, err := s.chatroomRepo.IsMember(ctx, chatroomID, userID)
 	if err != nil {
 		return nil, err
@@ -94,7 +93,6 @@ func (s *MessageService) GetMessages(ctx context.Context, chatroomID, userID uui
 }
 
 func (s *MessageService) EditMessage(ctx context.Context, messageID, userID uuid.UUID, content string) (*models.Message, error) {
-	// Get message to verify ownership
 	message, err := s.messageRepo.GetByID(ctx, messageID)
 	if err != nil {
 		return nil, err
@@ -112,7 +110,6 @@ func (s *MessageService) EditMessage(ctx context.Context, messageID, userID uuid
 }
 
 func (s *MessageService) DeleteMessage(ctx context.Context, messageID, userID uuid.UUID) error {
-	// Get message to verify ownership
 	message, err := s.messageRepo.GetByID(ctx, messageID)
 	if err != nil {
 		return err
@@ -126,13 +123,11 @@ func (s *MessageService) DeleteMessage(ctx context.Context, messageID, userID uu
 }
 
 func (s *MessageService) MarkAsRead(ctx context.Context, messageID, userID uuid.UUID) error {
-	// Get message to verify it exists and get chatroom
 	message, err := s.messageRepo.GetByID(ctx, messageID)
 	if err != nil {
 		return err
 	}
 
-	// Verify user is a member
 	isMember, err := s.chatroomRepo.IsMember(ctx, message.ChatroomID, userID)
 	if err != nil {
 		return err
@@ -144,18 +139,12 @@ func (s *MessageService) MarkAsRead(ctx context.Context, messageID, userID uuid.
 	return s.messageRepo.MarkAsRead(ctx, messageID, userID)
 }
 
-func (s *MessageService) MarkMultipleAsRead(ctx context.Context, messageIDs []uuid.UUID, userID uuid.UUID) error {
-	return s.messageRepo.MarkMultipleAsRead(ctx, messageIDs, userID)
-}
-
 func (s *MessageService) GetReadReceipts(ctx context.Context, messageID, userID uuid.UUID) ([]*models.MessageReadReceipt, error) {
-	// Get message to get chatroom
 	message, err := s.messageRepo.GetByID(ctx, messageID)
 	if err != nil {
 		return nil, err
 	}
 
-	// Verify user is a member
 	isMember, err := s.chatroomRepo.IsMember(ctx, message.ChatroomID, userID)
 	if err != nil {
 		return nil, err
@@ -165,8 +154,4 @@ func (s *MessageService) GetReadReceipts(ctx context.Context, messageID, userID 
 	}
 
 	return s.messageRepo.GetReadReceipts(ctx, messageID)
-}
-
-func (s *MessageService) GetUnreadCount(ctx context.Context, chatroomID, userID uuid.UUID) (int, error) {
-	return s.messageRepo.GetUnreadCount(ctx, chatroomID, userID)
 }

@@ -1,45 +1,52 @@
 @layer components {
+  :root { --window-titlebar-height: 32px; }
   .desk-window {
     --window-border: 1px;
     position: absolute; left: 6%; top: 8%; width: min(78%, 440px); height: min(78%, 310px);
-    display: grid; grid-template-rows: 32px minmax(0, 1fr); min-height: 0; min-width: 0; overflow: hidden;
-    background: var(--workbench); color: var(--text); border-radius: var(--room-radius); border: var(--window-border) solid var(--rim); box-shadow: 0 6px 16px #25152222;
+    display: grid; grid-template-rows: var(--window-titlebar-height) minmax(0, 1fr); min-height: 0; min-width: 0; overflow: hidden;
+    background: var(--workbench); color: var(--text); border-radius: var(--radius-md); border: var(--window-border) solid var(--rim); box-shadow: 0 6px 16px var(--window-default-shadow);
   }
   .desk-window[hidden] { display: none; }
-  .desk-window[data-focused="true"] { box-shadow: 0 10px 28px #25152238; }
+  .desk-window[data-focused="true"] { box-shadow: 0 10px 28px var(--window-focused-shadow); }
   .desk-window[data-zoom="true"] { inset: 0; width: auto; height: auto; }
   .desk-window-title {
     position: relative; display: flex; align-items: center; background: var(--chrome); border-bottom: 1px solid var(--rim);
     padding: 0 8px; font-size: 12px; user-select: none; font-weight: 600;
   }
   .desk-window-title .window-move {
-    --titlebar-radius: max(0px, calc(var(--room-radius) - var(--window-border)));
+    --titlebar-radius: max(0px, calc(var(--radius-md) - var(--window-border)));
     position: absolute; inset: 0; display: grid; align-items: center; text-align: center; padding: 0 68px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit;
     color: inherit; background: transparent; border: 0; opacity: 1; touch-action: none; cursor: default;
-    border-radius: var(--titlebar-radius) var(--titlebar-radius) 0 0;
+    border-radius: var(--titlebar-radius) var(--titlebar-radius) var(--radius-none) var(--radius-none);
   }
-  .window-move:focus-visible { outline: 1px solid color-mix(in srgb, var(--text) 54%, var(--secondary)); outline-offset: -2px; }
+  .window-move:focus-visible { outline: 1px solid var(--window-move-focus-ring); outline-offset: -2px; }
   .window-titlebar-actions { position: relative; z-index: 1; display: flex; gap: 4px; margin-inline-start: auto; }
   .desk-lights { display: flex; align-items: center; position: relative; z-index: 1; }
   .desk-lights button {
     display: grid; place-items: center; position: relative; width: 22px; height: 26px;
     min-height: 0; padding: 0; background: transparent; border: 0; box-shadow: none; cursor: pointer;
   }
-  .desk-lights button::before { content: ''; width: 12px; height: 12px; border-radius: 50%; border: 1px solid #38232e40; grid-area: 1/1; }
-  .desk-lights button:first-child::before { background: #ec8175; }
-  .desk-lights button:nth-child(2)::before { background: #e6bb65; }
-  .desk-lights button:nth-child(3)::before { background: #7faf86; }
-  .desk-lights svg { grid-area: 1/1; position: relative; width: 8px; height: 8px; color: #321d25; opacity: 0; pointer-events: none; }
+  .desk-lights button::before { content: ''; width: 12px; height: 12px; border-radius: var(--radius-circle); border: 1px solid var(--window-control-default-border); grid-area: 1/1; }
+  .desk-lights button:first-child::before { background: var(--window-close-default-background); }
+  .desk-lights button:nth-child(2)::before { background: var(--window-minimize-default-background); }
+  .desk-lights button:nth-child(3)::before { background: var(--window-maximize-default-background); }
+  .desk-lights svg { grid-area: 1/1; position: relative; width: 8px; height: 8px; color: var(--window-control-hover-icon); opacity: 0; pointer-events: none; }
   .desk-lights button:focus-visible { outline: none; }
   .desk-lights button:focus-visible::before { outline: 2px solid var(--text); outline-offset: 2px; }
   .desk-lights button:focus-visible svg { opacity: 1; }
   @media (hover: hover) {
     .desk-lights:hover svg { opacity: 1; }
   }
-  .desk-window-content { min-width: 0; min-height: 0; overflow: auto; }
+  .desk-window-body { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+  .desk-window-header {
+    flex: none; min-width: 0; padding: 8px var(--window-content-padding);
+    border-bottom: 1px solid var(--rim); background: var(--workbench);
+  }
+  .desk-window-content { flex: 1; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .desk-window-content[data-padded] { padding: var(--window-content-padding); }
   .desk-window .window-grip {
     position: absolute; z-index: 2; display: block; width: 12px; height: 12px; min-height: 0; min-width: 0; margin: 0; padding: 0;
-    border: 0; background: transparent; border-radius: 0; touch-action: none; box-shadow: none;
+    border: 0; background: transparent; border-radius: var(--radius-none); touch-action: none; box-shadow: none;
   }
   .window-grip:is([data-resize-handle="n"],[data-resize-handle="s"]) { width: auto; height: 5px; left: 12px; right: 12px; }
   .window-grip:is([data-resize-handle="e"],[data-resize-handle="w"]) { height: auto; width: 5px; top: 12px; bottom: 12px; }
@@ -50,7 +57,7 @@
   .desk-window .window-grip:focus-visible { outline: none; }
   .window-grip:focus-visible::before {
     content: ''; position: absolute; inset: 1px; margin: auto; max-width: 16px; max-height: 16px;
-    border-radius: 2px; background: var(--text);
+    border-radius: var(--radius-xs); background: var(--text);
   }
   .window-grip[data-resize-handle="se"]::after {
     content: ''; position: absolute; inset: auto 3px 3px auto; width: 7px; height: 7px;
@@ -67,7 +74,7 @@
     .window-grip[data-resize-handle="se"]:focus-visible::after { color: HighlightText; forced-color-adjust: none; }
   }
   @media (pointer: coarse) {
-    .desk-window { grid-template-rows: 44px minmax(0, 1fr); }
+    :root { --window-titlebar-height: 44px; }
     .desk-lights button { height: 40px; }
     .desk-window .window-grip:not([data-resize-handle="se"]) { display: none; }
     .desk-window .window-grip[data-resize-handle="se"] { width: 26px; height: 26px; }

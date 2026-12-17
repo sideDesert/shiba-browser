@@ -1,4 +1,5 @@
-import { FriendsDirectory, FriendsHeading, type FriendsSection } from './friends-directory'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { FriendsDirectory, type FriendsSection } from './friends-directory'
 import { Feedback } from '../../components/ui/feedback'
 import { useEffect, useState } from "react";
 import { Button } from '../../components/ui/button';
@@ -15,11 +16,10 @@ function describe(issue: unknown) {
 
 export function FriendsApp({ contacts: directory, error: loadError, refresh, section, selectSection }: ReturnType<typeof useFriends> & { section: FriendsSection; selectSection: (next: FriendsSection) => void }) {
   const [input, setInput] = useState("");
-  const [results, setResults] = useState<{
-    query: string;
-    users: Person[];
-    error?: string;
-  }>();
+  const [debounced, setDebounced] = useState('')
+  const { mutateAsync } = useMutation({
+    mutationFn: ([action, id]: Parameters<typeof friendsApi.act>) => friendsApi.act(action, id),
+  })
   const [working, setWorking] = useState<{ id: string; action: "invite" | "accept" | "reject" | "withdraw" }>();
   const [notice, setNotice] = useState("");
   const query = input.trim();
@@ -27,28 +27,20 @@ export function FriendsApp({ contacts: directory, error: loadError, refresh, sec
 
   useEffect(() => {
     if (!searching) return;
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      try {
-        const users = await friendsApi.search(query, controller.signal);
-        if (!controller.signal.aborted) setResults({ query, users });
-      } catch (issue) {
-        if (!controller.signal.aborted)
-          setResults({ query, users: [], error: describe(issue) });
-      }
-    }, 250);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [query, searching]);
+    const timer = window.setTimeout(() => setDebounced(query), 250)
+    return () => window.clearTimeout(timer)
+  }, [query, searching])
+  const results = useQuery({
+    queryKey: ['friend-search', query], enabled: searching && debounced === query,
+    queryFn: ({ signal }) => friendsApi.search(query, signal),
+  })
 
   async function act(action: "invite" | "accept" | "reject" | "withdraw", id: string, name: string) {
     if (working) return;
     setWorking({ id, action });
     setNotice("");
     try {
-      await friendsApi.act(action, id);
+      await mutateAsync([action, id]);
 
       setNotice(
         action === "invite"
@@ -63,7 +55,9 @@ export function FriendsApp({ contacts: directory, error: loadError, refresh, sec
     }
   }
 
-  const current = results && results.query === query ? results : undefined;
+  const current = results.isPending ? undefined : {
+    users: results.data ?? [], error: results.error ? describe(results.error) : undefined,
+  }
   const incoming = directory ? directory.received : []
   const outgoing = directory ? directory.sent : []
   const friends = directory ? directory.friends : []
@@ -83,16 +77,15 @@ export function FriendsApp({ contacts: directory, error: loadError, refresh, sec
     </>
   }
 
-  return <FriendsDirectory section={section} select={select} incoming={incoming.length}>
-    {section === "Friends" ? <FriendsHeading userId={directory && directory.myFriendNumber} /> : <h2>{section}</h2>}
+  return <FriendsDirectory section={section} select={select} incoming={incoming.length} userId={directory && directory.myFriendNumber}>
     {section === "Friends" && <>
       <SearchField aria-label="Find a friend" placeholder="Search name, email, or #ID…" maxLength={100} value={input}
-        onValueChange={value => { if (value.trim() !== query) setResults(undefined); setInput(value); setNotice("") }} />
-      <h3 className="mt-4 mb-1 text-xs">{searching ? "Search results" : "Your friends"}</h3>
+        onValueChange={value => { setInput(value); setNotice("") }} />
+      <h3 className="mt-4 mb-1 text-sm">{searching ? "Search results" : "Your friends"}</h3>
       {searching ? <>
         {!current && <PersonRowsSkeleton label="Searching…" className="[--skeleton-delay:430ms]" />}
         {current && current.error && <Feedback tone="error">{current.error}</Feedback>}
-        {current && !current.error && !current.users.length && <Feedback>No matches.</Feedback>}
+        {current && !current.error && !current.users.length && <Feedback className="text-xs text-(--muted)">No matches.</Feedback>}
         {current && current.users.length > 0 && <ul aria-label="Matching people">{current.users.map(person => {
           const received = incoming.find(request => request.person.id === person.id)
           const label = personLabel(person)
@@ -105,7 +98,7 @@ export function FriendsApp({ contacts: directory, error: loadError, refresh, sec
           </PersonRow>
         })}</ul>}
       </> : directory && (friends.length ? <ul aria-label="Friends">{friends.map(person =>
-        <PersonRow key={person.id} person={person} />)}</ul> : <p>No friends yet.</p>)}
+        <PersonRow key={person.id} person={person} />)}</ul> : <p className="text-xs text-(--muted)">No friends yet. Search above to add someone.</p>)}
     </>}
     {section === "Requests" && directory && <>
       <h3 className="mb-1 text-sm">Incoming <span className="whitespace-nowrap text-xs font-normal text-(--muted)">· {incoming.length}</span></h3>

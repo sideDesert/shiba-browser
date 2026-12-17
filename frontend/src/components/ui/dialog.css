@@ -12,5 +12,5 @@
 .shiba-dialog [data-slot='dialog-title'] { font-size: var(--text-base); font-weight: 500; }
 .shiba-dialog [data-slot='dialog-description'] { margin-block: 4px 12px; color: var(--muted); font-size: var(--text-sm); }
 .shiba-dialog form { display: grid; gap: 7px; }
-.shiba-dialog [role='alert'] { font-size: var(--text-xs); color: light-dark(var(--color-red-700), var(--color-red-200)); }
+.shiba-dialog [role='alert'] { font-size: var(--text-xs); color: var(--status-danger-text); }
 .shiba-dialog-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 7px; }

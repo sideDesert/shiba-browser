@@ -23,13 +23,11 @@ export function RoomView({ room, open, setOpen, chat, browser }: RoomViewProps &
       <Button render={<Link to="/" />}>{room && <ArrowLeftIcon size={15} aria-hidden="true" />}
         {room ? 'Change room' : 'Open live rooms'}</Button>
     </header>
-    {room && <div className="room-invite flex items-center p-[5px_17px] gap-2 text-[12px] [color:var(--muted)] [&_code]:select-all
-        [&_code]:[color:var(--text)]">Invite code <code>{room.inviteCode}</code></div>}
     <div className="room-layout room-theater min-w-0 p-3 [background:var(--raised)] grid gap-[10px]
         h-[clamp(460px,_calc(100dvh_-_240px),_780px)] [@media(max-width:740px)]:p-[6px]
         [@media(max-width:740px)]:gap-[6px] relative grid-rows-[minmax(0,_1fr)_auto] [&_.room-chat-slot]:absolute
         [&_.room-chat-slot]:inset-[20px_20px_60px_auto] [&_.room-chat-slot]:w-[min(320px,_calc(100%_-_40px))]
-        [&_.room-chat-slot]:[box-shadow:0_8px_24px_#23142133]">
+        [&_.room-chat-slot]:[box-shadow:0_8px_24px_var(--screening-room-chat-default-shadow)]">
       <div className="room-screen min-w-0 min-h-0">{browser}</div>
       <div className="theater-controls flex justify-end">
         <Button ref={chatButton} aria-expanded={open} aria-controls={drawerId} onClick={() => setOpen(!open)}>
@@ -37,7 +35,7 @@ export function RoomView({ room, open, setOpen, chat, browser }: RoomViewProps &
         </Button>
       </div>
       <div id={drawerId} hidden={!open} className="room-chat-slot min-w-0 min-h-0 overflow-hidden [background:var(--workbench)] [border:1px_solid_var(--rim)]
-        rounded-[var(--room-radius)]" onKeyDown={event => {
+        rounded-md" onKeyDown={event => {
         if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
           setOpen(false)
           if (chatButton.current) chatButton.current.focus()
@@ -68,6 +66,6 @@ export function ScreeningRoom({ room, open, setOpen }: RoomViewProps & { room: L
           if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
           event.stopPropagation()
           closeChat()
-        }}>{open && <ChatPane chat={chat} />}</div>} />
+        }}>{open && <ChatPane chat={chat} action={<Button className="mobile-chat-back" variant="ghost" onClick={closeChat}><ArrowLeftIcon size={17} />Return to room</Button>} />}</div>} />
   </section>
 }

@@ -47,7 +47,6 @@ func TestNew_ConnectionError(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	// Try to connect to a non-existent server
 	_, err := New(ctx, "postgres://user:pass@localhost:59999/db?sslmode=disable")
 	if err == nil {
 		t.Error("expected error for connection failure")
@@ -65,11 +64,8 @@ func TestDB_Close(t *testing.T) {
 		t.Skipf("Skipping test, database not available: %v", err)
 	}
 
-	// Close should not panic
 	db.Close()
 
-	// Pool should be closed after Close()
-	// Attempting to use the pool after close should fail
 	err = db.Pool.Ping(ctx)
 	if err == nil {
 		t.Error("expected error when pinging closed pool")
@@ -88,7 +84,6 @@ func TestDB_Ping(t *testing.T) {
 	}
 	defer db.Close()
 
-	// Ping should succeed
 	err = db.Pool.Ping(ctx)
 	if err != nil {
 		t.Errorf("ping failed: %v", err)
@@ -107,7 +102,6 @@ func TestDB_Query(t *testing.T) {
 	}
 	defer db.Close()
 
-	// Execute a simple query
 	var result int
 	err = db.Pool.QueryRow(ctx, "SELECT 1").Scan(&result)
 	if err != nil {
@@ -136,7 +130,6 @@ func TestDB_PoolStats(t *testing.T) {
 		t.Error("expected non-nil stats")
 	}
 
-	// Total connections should be at least 1 (from the ping during New)
 	if stats.TotalConns() < 1 {
 		t.Errorf("expected at least 1 connection, got %d", stats.TotalConns())
 	}

@@ -36,7 +36,7 @@ func TestChatroomRepository_AddFriends(t *testing.T) {
 	if err := rooms.AddMember(ctx, room.ID, banned.ID, models.RoleMember); err != nil {
 		t.Fatal(err)
 	}
-	if err := rooms.BanMember(ctx, room.ID, banned.ID); err != nil {
+	if err := rooms.BanMember(ctx, room.ID, banned.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	selection := []uuid.UUID{friend.ID, banned.ID, stranger.ID, friend.ID}
@@ -195,7 +195,7 @@ func TestChatroomRepository_Delete(t *testing.T) {
 	repo.Create(context.Background(), chatroom, user.ID)
 
 	t.Run("deletes chatroom", func(t *testing.T) {
-		err := repo.Delete(context.Background(), chatroom.ID)
+		err := repo.Delete(context.Background(), chatroom.ID, user.ID)
 		if err != nil {
 			t.Fatalf("expected no error, got %v", err)
 		}
@@ -329,7 +329,7 @@ func TestChatroomRepository_RemoveMember(t *testing.T) {
 	repo.AddMember(context.Background(), chatroom.ID, member.ID, models.RoleMember)
 
 	t.Run("removes member", func(t *testing.T) {
-		err := repo.RemoveMember(context.Background(), chatroom.ID, member.ID)
+		err := repo.RemoveMember(context.Background(), chatroom.ID, member.ID, nil)
 		if err != nil {
 			t.Fatalf("expected no error, got %v", err)
 		}
@@ -341,7 +341,7 @@ func TestChatroomRepository_RemoveMember(t *testing.T) {
 	})
 
 	t.Run("cannot remove master", func(t *testing.T) {
-		err := repo.RemoveMember(context.Background(), chatroom.ID, creator.ID)
+		err := repo.RemoveMember(context.Background(), chatroom.ID, creator.ID, nil)
 		if err != repository.ErrCannotRemoveMaster {
 			t.Errorf("expected ErrCannotRemoveMaster, got %v", err)
 		}
@@ -362,7 +362,7 @@ func TestChatroomRepository_BanMember(t *testing.T) {
 	repo.AddMember(context.Background(), chatroom.ID, member.ID, models.RoleMember)
 
 	t.Run("bans member", func(t *testing.T) {
-		err := repo.BanMember(context.Background(), chatroom.ID, member.ID)
+		err := repo.BanMember(context.Background(), chatroom.ID, member.ID, nil)
 		if err != nil {
 			t.Fatalf("expected no error, got %v", err)
 		}
@@ -381,7 +381,7 @@ func TestChatroomRepository_BanMember(t *testing.T) {
 	})
 
 	t.Run("cannot ban master", func(t *testing.T) {
-		err := repo.BanMember(context.Background(), chatroom.ID, creator.ID)
+		err := repo.BanMember(context.Background(), chatroom.ID, creator.ID, nil)
 		if err != repository.ErrCannotRemoveMaster {
 			t.Errorf("expected ErrCannotRemoveMaster, got %v", err)
 		}
@@ -528,7 +528,7 @@ func TestChatroomRepository_TransferMaster(t *testing.T) {
 	repo.AddMember(context.Background(), chatroom.ID, member.ID, models.RoleMember)
 
 	t.Run("transfers master to another member", func(t *testing.T) {
-		err := repo.TransferMaster(context.Background(), chatroom.ID, admin.ID)
+		err := repo.TransferMaster(context.Background(), chatroom.ID, admin.ID, master.ID)
 		if err != nil {
 			t.Fatalf("expected no error, got %v", err)
 		}
@@ -729,4 +729,49 @@ func TestChatroomRepository_GetMemberCount(t *testing.T) {
 			t.Errorf("expected count 3, got %d", count)
 		}
 	})
+}
+
+func TestChatroomRepository_LeaveWithHost(t *testing.T) {
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	testutil.CleanupDB(t, pool)
+	ctx := context.Background()
+	repo := repository.NewChatroomRepository(pool)
+	host := testutil.CreateTestUser(t, pool, "Group host")
+	admin := testutil.CreateTestUser(t, pool, "Group admin")
+	chosen := testutil.CreateTestUser(t, pool, "Chosen host")
+	room := &models.Chatroom{Name: "Host handoff"}
+	if err := repo.Create(ctx, room, host.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.AddMember(ctx, room.ID, admin.ID, models.RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.AddMember(ctx, room.ID, chosen.ID, models.RoleMember); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.LeaveWithHost(ctx, room.ID, host.ID, uuid.Nil); err != repository.ErrCannotLeaveMaster {
+		t.Fatalf("host leaving without a successor: %v", err)
+	}
+	if _, err := repo.LeaveWithHost(ctx, room.ID, admin.ID, chosen.ID); err != repository.ErrInsufficientRole {
+		t.Fatalf("admin attempting a handoff: %v", err)
+	}
+	if _, err := repo.LeaveWithHost(ctx, room.ID, host.ID, uuid.New()); err != repository.ErrMemberNotFound {
+		t.Fatalf("host choosing an absent member: %v", err)
+	}
+	stillHost, err := repo.GetMember(ctx, room.ID, host.ID)
+	if err != nil || stillHost.Role != models.RoleMaster {
+		t.Fatalf("failed handoff changed the host: %v", err)
+	}
+	result, err := repo.LeaveWithHost(ctx, room.ID, host.ID, chosen.ID)
+	if err != nil || result.Action != "transferred" || result.NewMasterID == nil || *result.NewMasterID != chosen.ID {
+		t.Fatalf("expected handoff to the selected member, got %v (%v)", result, err)
+	}
+	if _, err := repo.GetMember(ctx, room.ID, host.ID); err != repository.ErrMemberNotFound {
+		t.Fatalf("former host still has membership: %v", err)
+	}
+	updated, err := repo.GetByID(ctx, room.ID)
+	if err != nil || updated.MasterID != chosen.ID {
+		t.Fatalf("group did not persist the chosen host: %v", err)
+	}
 }

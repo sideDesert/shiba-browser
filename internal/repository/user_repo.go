@@ -37,104 +37,38 @@ func (r *UserRepository) Create(ctx context.Context, user *models.User) error {
 	).Scan(&user.ID, &user.FriendNumber, &user.CreatedAt, &user.UpdatedAt)
 }
 
+const userColumns = "id, friend_number, google_id, email, display_name, avatar_url, created_at, updated_at"
+
 func (r *UserRepository) GetByID(ctx context.Context, id uuid.UUID) (*models.User, error) {
-	query := `
-		SELECT id, friend_number, google_id, email, display_name, avatar_url, created_at, updated_at
-		FROM users
-		WHERE id = $1
-	`
-	user := &models.User{}
-	err := r.pool.QueryRow(ctx, query, id).Scan(
-		&user.ID,
-		&user.FriendNumber, &user.GoogleID,
-		&user.Email,
-		&user.DisplayName,
-		&user.AvatarURL,
-		&user.CreatedAt,
-		&user.UpdatedAt,
-	)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrUserNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return user, nil
+	return scanUser(r.pool.QueryRow(ctx, "SELECT "+userColumns+" FROM users WHERE id = $1", id))
 }
 
 func (r *UserRepository) GetByGoogleID(ctx context.Context, googleID string) (*models.User, error) {
-	query := `
-		SELECT id, friend_number, google_id, email, display_name, avatar_url, created_at, updated_at
-		FROM users
-		WHERE google_id = $1
-	`
-	user := &models.User{}
-	err := r.pool.QueryRow(ctx, query, googleID).Scan(
-		&user.ID,
-		&user.FriendNumber, &user.GoogleID,
-		&user.Email,
-		&user.DisplayName,
-		&user.AvatarURL,
-		&user.CreatedAt,
-		&user.UpdatedAt,
-	)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrUserNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return user, nil
+	return scanUser(r.pool.QueryRow(ctx, "SELECT "+userColumns+" FROM users WHERE google_id = $1", googleID))
 }
 
 func (r *UserRepository) GetByEmail(ctx context.Context, email string) (*models.User, error) {
-	query := `
-		SELECT id, friend_number, google_id, email, display_name, avatar_url, created_at, updated_at
-		FROM users
-		WHERE email = $1
-	`
-	user := &models.User{}
-	err := r.pool.QueryRow(ctx, query, email).Scan(
-		&user.ID,
-		&user.FriendNumber, &user.GoogleID,
-		&user.Email,
-		&user.DisplayName,
-		&user.AvatarURL,
-		&user.CreatedAt,
-		&user.UpdatedAt,
-	)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrUserNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return user, nil
+	return scanUser(r.pool.QueryRow(ctx, "SELECT "+userColumns+" FROM users WHERE email = $1", email))
 }
 
 func (r *UserRepository) Update(ctx context.Context, id uuid.UUID, update *models.UserUpdate) (*models.User, error) {
-	query := `
+	return scanUser(r.pool.QueryRow(ctx, `
 		UPDATE users
-		SET
-			display_name = COALESCE($2, display_name),
-			avatar_url = COALESCE($3, avatar_url)
+		SET display_name = COALESCE($2, display_name),
+		    avatar_url = COALESCE($3, avatar_url)
 		WHERE id = $1
-		RETURNING id, friend_number, google_id, email, display_name, avatar_url, created_at, updated_at
-	`
+		RETURNING `+userColumns, id, update.DisplayName, update.AvatarURL))
+}
+
+func scanUser(row pgx.Row) (*models.User, error) {
 	user := &models.User{}
-	err := r.pool.QueryRow(ctx, query, id, update.DisplayName, update.AvatarURL).Scan(
-		&user.ID,
-		&user.FriendNumber, &user.GoogleID,
-		&user.Email,
-		&user.DisplayName,
-		&user.AvatarURL,
-		&user.CreatedAt,
-		&user.UpdatedAt,
-	)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrUserNotFound
-	}
-	if err != nil {
+	if err := row.Scan(
+		&user.ID, &user.FriendNumber, &user.GoogleID, &user.Email,
+		&user.DisplayName, &user.AvatarURL, &user.CreatedAt, &user.UpdatedAt,
+	); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrUserNotFound
+		}
 		return nil, err
 	}
 	return user, nil
@@ -152,7 +86,7 @@ func (r *UserRepository) Search(ctx context.Context, query string, limit int) ([
 		value = int32(number)
 	}
 	sqlQuery := `
-		SELECT id, friend_number, google_id, email, display_name, avatar_url, created_at, updated_at
+		SELECT ` + userColumns + `
 		FROM users
 		WHERE ` + predicate + `
 		ORDER BY display_name, friend_number
@@ -166,16 +100,8 @@ func (r *UserRepository) Search(ctx context.Context, query string, limit int) ([
 
 	users := make([]*models.User, 0)
 	for rows.Next() {
-		user := &models.User{}
-		if err := rows.Scan(
-			&user.ID,
-			&user.FriendNumber, &user.GoogleID,
-			&user.Email,
-			&user.DisplayName,
-			&user.AvatarURL,
-			&user.CreatedAt,
-			&user.UpdatedAt,
-		); err != nil {
+		user, err := scanUser(rows)
+		if err != nil {
 			return nil, err
 		}
 		users = append(users, user)

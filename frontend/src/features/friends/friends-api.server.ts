@@ -1,3 +1,4 @@
+import { httpsPicture } from '../../shared/picture'
 import { z } from 'zod'
 import { authorizedBackend, isSameOrigin } from '../auth/server/identity.server'
 import { friendAction, type Contacts } from './friends-schema'
@@ -5,8 +6,7 @@ import { friendAction, type Contacts } from './friends-schema'
 const headers = { 'Cache-Control': 'private, no-store' }
 const user = z.object({ id: z.uuid(), display_name: z.string(), friend_number: z.number().int().positive().optional(), avatar_url: z.string().nullish() })
   .transform(({ id, display_name, friend_number, avatar_url }) => {
-    const portrait = avatar_url && URL.parse(avatar_url)
-    return { id, name: display_name, friendNumber: friend_number, portrait: portrait && portrait.protocol === 'https:' ? portrait.href : undefined }
+    return { id, name: display_name, friendNumber: friend_number, portrait: httpsPicture(avatar_url) }
   })
 const searchResults = z.object({ users: z.array(user) })
 const accepted = z.object({ friends: z.array(z.object({ friend: user })) })

@@ -19,7 +19,7 @@ type Chatroom struct {
 	Name        string    `json:"name"`
 	Description *string   `json:"description,omitempty"`
 	IconURL     *string   `json:"icon_url,omitempty"`
-	InviteCode  string    `json:"invite_code"`
+	InviteCode  string    `json:"-"`
 	MasterID    uuid.UUID `json:"master_id"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`

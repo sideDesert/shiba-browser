@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button } from '../../../components/ui/button'
-import { Window } from '../../../components/ui/window'
+import { Window, WindowContent, WindowHeader } from '../../../components/ui/window'
 
 export const title = 'Window'
 export function Preview() {
@@ -10,7 +10,8 @@ export function Preview() {
     {state !== 'closed' && <Window title="Notes" active hidden={state === 'minimized'} maximized={maximized}
       onFocus={() => {}} onClose={() => { setState('closed'); setMaximized(false) }}
       onMinimize={() => setState('minimized')} onMaximize={() => setMaximized(value => !value)}>
-      <p className="p-4 text-sm">Drag an edge or corner to resize. Focus the corner and use the arrow keys for precise adjustments.</p>
+      <WindowHeader><h2>Resizing a window</h2></WindowHeader>
+      <WindowContent><p className="text-sm">Drag an edge or corner to resize. Focus the corner and use the arrow keys for precise adjustments.</p></WindowContent>
     </Window>}
     {state !== 'open' && <Button onClick={() => setState('open')}>{state === 'closed' ? 'Open Notes' : 'Restore Notes'}</Button>}
   </section>

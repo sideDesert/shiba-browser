@@ -12,7 +12,7 @@ export function GroupAppearance({ avatar, background, changePhoto, onInvalidFile
   disabled?: boolean
 }) {
   return <div className="group-appearance">
-    {changePhoto ? <PhotoInput label="Group photo" className="group-photo-control" disabled={disabled}
+    {changePhoto ? <PhotoInput overlay label="Group photo" className="group-photo-control" disabled={disabled}
       onInvalidFile={onInvalidFile} onFileChange={changePhoto}>
       <span className="group-photo-preview">{avatar}<span className="group-edit-mark"><CameraIcon size={14} aria-hidden="true"/></span></span>
     </PhotoInput> : <div className="group-photo-static"><span className="group-photo-preview">{avatar}</span><span>Group photo</span></div>}

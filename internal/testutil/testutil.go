@@ -84,7 +84,6 @@ func CreateTestChatroom(t *testing.T, pool *pgxpool.Pool, masterID uuid.UUID, na
 		MasterID: masterID,
 	}
 
-	// Generate invite code
 	inviteCode := uuid.New().String()[:8]
 
 	err := pool.QueryRow(context.Background(), `
@@ -99,7 +98,6 @@ func CreateTestChatroom(t *testing.T, pool *pgxpool.Pool, masterID uuid.UUID, na
 		t.Fatalf("failed to create test chatroom: %v", err)
 	}
 
-	// Add master as member
 	_, err = pool.Exec(context.Background(), `
 		INSERT INTO chatroom_members (chatroom_id, user_id, role)
 		VALUES ($1, $2, 'master')

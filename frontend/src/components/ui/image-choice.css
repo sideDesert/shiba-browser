@@ -1,12 +1,13 @@
 .shiba-image-choice[data-slot='button'] {
+  --image-choice-padding: 3px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   min-width: 0;
   height: auto;
-  padding: 3px 3px 5px;
+  padding: var(--image-choice-padding) var(--image-choice-padding) 5px;
   border: 1px solid var(--rim);
-  border-radius: var(--room-radius);
+  border-radius: var(--radius-md);
   background: var(--chrome);
   color: var(--text);
   font-size: var(--text-xs);
@@ -16,8 +17,8 @@
   width: 100%;
   aspect-ratio: 2;
   max-height: var(--image-choice-height);
-  border-radius: 3px;
+  border-radius: max(0px, calc(var(--radius-md) - var(--image-choice-padding) - 1px));
   background: var(--workbench) center / cover;
 }
-.shiba-image-choice[aria-pressed='true'] { border-color: var(--field-focus); background: color-mix(in srgb, var(--raised) 86%, var(--accent)); }
+.shiba-image-choice[aria-pressed='true'] { border-color: var(--field-focus); background: var(--image-choice-selected-background); }
 .shiba-image-choice:focus-visible { outline: 2px solid var(--field-focus); outline-offset: 1px; }

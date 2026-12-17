@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	"os"
 	"os/signal"
@@ -13,7 +14,6 @@ import (
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
 
-	// Configuration from environment
 	livekitURL := os.Getenv("LIVEKIT_URL")
 	livekitToken := os.Getenv("LIVEKIT_TOKEN")
 	masterIdentity := os.Getenv("MASTER_IDENTITY")
@@ -36,27 +36,45 @@ func main() {
 	log.Printf("Master Identity: %s", masterIdentity)
 	log.Printf("Display: %s", display)
 
-	// Create input handler
 	handler, err := NewInputHandler(display, masterIdentity)
 	if err != nil {
 		log.Fatalf("Could not read X display size: %v", err)
 	}
 
-	// Set up room callbacks
+	var room *lksdk.Room
 	roomCallback := &lksdk.RoomCallback{
+		OnParticipantDisconnected: func(participant *lksdk.RemoteParticipant) {
+			if string(participant.Identity()) == masterIdentity {
+				handler.releaseHeldButton()
+			}
+		},
+		OnReconnecting: handler.releaseHeldButton,
+		OnDisconnected: handler.releaseHeldButton,
 		ParticipantCallback: lksdk.ParticipantCallback{
 			OnDataPacket: func(data lksdk.DataPacket, params lksdk.DataReceiveParams) {
-				// Handle user data packets (the type we expect for input events)
 				if userData, ok := data.(*lksdk.UserDataPacket); ok {
-					handler.HandleInput(string(params.SenderIdentity), userData.Payload)
+					if reply := handler.HandleInput(string(params.SenderIdentity), userData.Payload); reply != nil {
+						payload, _ := json.Marshal(reply)
+						if len(payload) > maxClipboardPacketBytes {
+							reply.Text = nil
+							reply.Error = clipboardTooLarge
+							payload, _ = json.Marshal(reply)
+						}
+						if err := room.LocalParticipant.PublishDataPacket(lksdk.UserData(payload),
+							lksdk.WithDataPublishTopic(clipboardTopic),
+							lksdk.WithDataPublishReliable(true),
+							lksdk.WithDataPublishDestination([]string{masterIdentity}),
+						); err != nil {
+							log.Printf("Could not send clipboard reply: %v", err)
+						}
+					}
 				}
 			},
 		},
 	}
 
-	// Connect to LiveKit room using token directly
-	room, err := lksdk.ConnectToRoomWithToken(livekitURL, livekitToken, roomCallback, lksdk.WithAutoSubscribe(false))
-	if err != nil {
+	room = lksdk.NewRoom(roomCallback)
+	if err := room.JoinWithToken(livekitURL, livekitToken, lksdk.WithAutoSubscribe(false)); err != nil {
 		log.Fatalf("Failed to connect to room: %v", err)
 	}
 	defer room.Disconnect()
@@ -64,7 +82,6 @@ func main() {
 	log.Printf("Connected to LiveKit room: %s", room.Name())
 	log.Printf("Waiting for input events from master...")
 
-	// Wait for shutdown signal
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 

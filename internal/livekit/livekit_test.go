@@ -343,3 +343,14 @@ func TestConnectedViewersExpiredRoom(t *testing.T) {
 		t.Fatalf("expired room should be empty, got %v, %v", viewers, err)
 	}
 }
+
+func TestRemoveParticipantAlreadyGone(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		twirp.WriteError(w, twirp.NotFoundError("participant does not exist"))
+	}))
+	defer server.Close()
+	client := NewClient(server.URL, "key", "secret")
+	if err := client.RemoveParticipant(context.Background(), "club", "guest"); err != nil {
+		t.Fatal(err)
+	}
+}

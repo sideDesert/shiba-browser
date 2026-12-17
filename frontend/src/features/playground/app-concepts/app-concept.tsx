@@ -4,22 +4,21 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Button } from '../../../components/ui/button'
 import { Avatar as SharedAvatar } from '../../../components/ui/avatar'
 import { Window } from '../../../components/ui/window'
-import type { CinemaRoom } from '../../cinema/cinema-data'
 import { Cinema } from '../cinema/cinema'
-import { sampleRooms } from '../cinema/cinema-data'
+import { sampleRooms, type PreviewRoom } from '../cinema/cinema-data'
 import { PrototypePicker } from '../prototype-picker'
 import './app-concepts.css'
 
 export function AppConcept({ title, variants, children }: {
   title: string
   variants: string[]
-  children: (variant: number, openScreening: (room: CinemaRoom) => void) => ReactNode
+  children: (variant: number, openScreening: (room: PreviewRoom) => void) => ReactNode
 }) {
   const { v = 1 } = useSearch({ from: '/playground' })
   const navigate = useNavigate({ from: '/playground' })
   const [display, setDisplay] = useState<'open' | 'minimized' | 'closed'>('open')
   const [maximized, setMaximized] = useState(false)
-  const [screening, setScreening] = useState<CinemaRoom>()
+  const [screening, setScreening] = useState<PreviewRoom>()
   const [foreground, setForeground] = useState<'app' | 'cinema'>('app')
   const [cinemaMinimized, setCinemaMinimized] = useState(false)
   const index = v > 0 && v <= variants.length ? v - 1 : 0

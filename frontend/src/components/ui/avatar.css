@@ -5,7 +5,7 @@
   width: 34px;
   height: 34px;
   overflow: hidden;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: var(--raised);
   color: var(--text);
   font-size: var(--text-xs);
@@ -17,24 +17,24 @@
 .shiba-avatar[data-variant='message'] {
   width: 28px;
   height: 28px;
-  border-radius: var(--room-radius);
-  color: #51382e;
-  background: #f5ceb3;
+  border-radius: var(--radius-md);
+  color: var(--avatar-message-text);
+  background: var(--avatar-message-background);
   font-size: 10px;
   font-weight: bold;
   letter-spacing: .02em;
 }
-.shiba-avatar[data-variant='message'][data-hue='1'] { background: #dfcde6; color: #473a56; }
-.shiba-avatar[data-variant='message'][data-hue='2'] { background: #c8dbcb; color: #354943; }
-.shiba-avatar[data-variant='message'][data-hue='3'] { background: #c9d8ed; color: #35475d; }
+.shiba-avatar[data-variant='message'][data-hue='1'] { background: var(--avatar-lilac-background); color: var(--avatar-lilac-text); }
+.shiba-avatar[data-variant='message'][data-hue='2'] { background: var(--avatar-sage-background); color: var(--avatar-sage-text); }
+.shiba-avatar[data-variant='message'][data-hue='3'] { background: var(--avatar-blue-background); color: var(--avatar-blue-text); }
 
 .shiba-avatar[data-group] {
-  background-color: #e8b879;
-  background-image: linear-gradient(165deg, #ffffff20, transparent 50%, #25142118);
-  color: #332116;
+  background-color: var(--avatar-group-background);
+  background-image: linear-gradient(165deg, var(--avatar-group-highlight), transparent 50%, var(--avatar-group-shade));
+  color: var(--avatar-group-text);
   font-weight: 650;
-  box-shadow: inset 0 2px 4px #ffffff45, inset 0 -2px 4px #25142124, 0 2px 4px #25142145;
+  box-shadow: inset 0 2px 4px var(--avatar-group-inner-highlight), inset 0 -2px 4px var(--avatar-group-shade), 0 1px 3px var(--avatar-group-shadow);
 }
-.shiba-avatar[data-group][data-hue='1'] { background-color: #a8cecf; color: #193a3c; }
-.shiba-avatar[data-group][data-hue='2'] { background-color: #c8b7e1; color: #352446; }
-.shiba-avatar[data-group][data-hue='3'] { background-color: #c8dbcb; color: #354943; }
+.shiba-avatar[data-group][data-hue='1'] { background-color: var(--avatar-teal-background); color: var(--avatar-teal-text); }
+.shiba-avatar[data-group][data-hue='2'] { background-color: var(--avatar-violet-background); color: var(--avatar-violet-text); }
+.shiba-avatar[data-group][data-hue='3'] { background-color: var(--avatar-sage-background); color: var(--avatar-sage-text); }

@@ -49,7 +49,12 @@
 
 .shiba-toast .shiba-toast-dismiss { border-radius: var(--radius-full); color: var(--muted); }
 
+@media (pointer: coarse) {
+  .shiba-toast[data-slot='toast'] { --toast-target: 2.75rem; }
+}
+
 @media (max-width: 660px) {
+  .shiba-toast-region[data-side='top'] { margin-top: calc(3rem + env(safe-area-inset-top)); }
   .shiba-toast-region[data-slot='toast-region'] { margin-bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
   .shiba-toast[data-slot='toast'] { --toast-target: 2.75rem; }
 }

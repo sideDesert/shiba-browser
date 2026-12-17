@@ -1,5 +1,7 @@
 import { Feedback } from '../../components/ui/feedback'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { RoomInvite } from './room-invite'
+import { RoomInviteQR } from './room-invite-qr'
+import { useState, type FormEvent } from 'react'
 import { Button } from '../../components/ui/button'
 import { CopyCodeButton } from '../../components/ui/copy-code-button'
 import { Dialog, DialogActions, DialogClose, DialogHeading } from '../../components/ui/dialog'
@@ -33,16 +35,21 @@ export function RoomEntryForm({ mode, description, busy, error, onSubmit, maxLen
   </>
 }
 
-export function RoomInviteDialog({ open, onOpenChange, name, code, children }: {
-  open: boolean; onOpenChange: (open: boolean) => void; name: string; code: string; children?: ReactNode
-}) {
+export function RoomInviteDialog({ open, onOpenChange, name, ...source }: {
+  open: boolean; onOpenChange: (open: boolean) => void; name: string
+} & ({ roomId: string } | { code: string })) {
+  function content(code: string) {
+    return <>
+      {'roomId' in source && <RoomInviteQR code={code} />}
+      <Input aria-label="Screening invite code" value={code} readOnly />
+      <DialogActions>
+        <DialogClose>Done</DialogClose>
+        <CopyCodeButton key={code} value={code} />
+      </DialogActions>
+    </>
+  }
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogHeading title={'Invite to ' + name} description="Share this room code with someone you want to watch with." />
-    {children}
-    <Input aria-label="Screening invite code" value={code} readOnly />
-    <DialogActions>
-      <DialogClose>Done</DialogClose>
-      <CopyCodeButton key={code} value={code} />
-    </DialogActions>
+    {'code' in source ? content(source.code) : open && <RoomInvite key={source.roomId} roomId={source.roomId}>{content}</RoomInvite>}
   </Dialog>
 }

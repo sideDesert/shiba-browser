@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"encoding/json"
 	"net/http"
 	"strconv"
 
@@ -62,12 +61,10 @@ func (h *UserHandler) UpdateMe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var update models.UserUpdate
-	if err := json.NewDecoder(r.Body).Decode(&update); err != nil {
-		Error(w, http.StatusBadRequest, "invalid_request", "invalid JSON body")
+	if !decodeJSON(w, r, &update) {
 		return
 	}
 
-	// Validate display name length
 	if update.DisplayName != nil && (len(*update.DisplayName) < 1 || len(*update.DisplayName) > 100) {
 		Error(w, http.StatusBadRequest, "invalid_display_name", "display name must be 1-100 characters")
 		return

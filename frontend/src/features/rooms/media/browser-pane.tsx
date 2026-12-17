@@ -1,4 +1,7 @@
+import { useSound } from '../../../shared/audio/use-sound'
+import { useQueryClient } from '@tanstack/react-query'
 import { createResizableController, SplitPane } from '../../../components/ui/split-pane'
+import { toast } from '../../../components/ui/toast'
 import { Feedback } from '../../../components/ui/feedback'
 import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -10,6 +13,7 @@ import {
   VolumeLoudIcon,
 } from "@solar-icons/react/linear";
 import type { Track } from "livekit-client";
+import { MobileKeyboard } from "../../browser/mobile-keyboard";
 import { ControlPad } from "../../browser/controlpad";
 import type { ControlPadInput } from "../../browser/use-control-pad";
 import { BrowserCall } from "./browser-call";
@@ -75,9 +79,11 @@ function Audio({ track }: { track: Track }) {
 export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat, chatPanel }: {
   roomId: string; canStartCall: boolean; canStartBrowser: boolean; chat: ReactNode; chatPanel: ReactNode;
 }) {
-  const [call, setCall] = useState(() => new BrowserCall(roomId, canStartCall, canStartBrowser));
+  const client = useQueryClient()
+  const playSound = useSound()
+  const [call, setCall] = useState(() => new BrowserCall(client, roomId, canStartCall, canStartBrowser, playSound));
   if (call.roomId !== roomId || call.canStartCall !== canStartCall || call.canStartBrowser !== canStartBrowser) {
-    setCall(new BrowserCall(roomId, canStartCall, canStartBrowser));
+    setCall(new BrowserCall(client, roomId, canStartCall, canStartBrowser, playSound));
   }
   const state = useSyncExternalStore(call.subscribe, call.getSnapshot, call.getSnapshot);
   const intent = useContext(ScreeningIntent);
@@ -110,6 +116,9 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat, c
   }, [call, intent, roomId]);
 
   const { phase, active, error, video, audio } = state;
+  useEffect(() => {
+    if (error) toast.error(error, { id: 'screening-' + roomId })
+  }, [error, roomId])
   const joined = phase === "connected" || phase === "reconnecting";
   const idle = phase === "idle";
   const waitingForHost = !canStartCall && active === false;
@@ -179,7 +188,6 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat, c
           </Button>}
         </ScreeningPlaceholder>}
       {joined && audio.map(({ id, track }) => <Audio key={id} track={track} />)}
-      {error && <Feedback className="screening-error" tone="error">{error}</Feedback>}
       <ScreeningActions className="screening-actions" iconSize={16} onLeave={joined ? () => void call.leave() : undefined} chat={chat} actions={<>
         {joined && state.audioBlocked && audio.length > 0 && <Button variant="ghost" onClick={call.enableAudio}>
           <VolumeLoudIcon size={14} aria-hidden="true" />Enable audio
@@ -195,8 +203,11 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat, c
         {joined && call.canStartBrowser && state.browserInputIdentity &&
           <Button variant="ghost" disabled={phase !== "connected"} aria-label="Send Escape to shared browser"
             onClick={() => call.sendBrowserInput({ type: "key_press", data: { key: "Escape", mod: [] } })}>Esc</Button>}
+        {joined && phase === "connected" && call.canStartBrowser && state.browserInputIdentity &&
+          <MobileKeyboard key={state.browserInputIdentity} send={call.sendBrowserInput} />}
       </>} />
     </SplitPane>
+    {phase === "connected" && <div className="mobile-call-status"><span />In call</div>}
     {chatPanel}
   </BrowserPane>;
 }
@@ -206,7 +217,6 @@ export function BrowserPane({ label, children, live = false, titleAction }: { la
   const pane = useRef<HTMLElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [canExpand, setCanExpand] = useState(false);
-  const [fullscreenError, setFullscreenError] = useState("");
   useEffect(() => {
     setCanExpand(
       Boolean(
@@ -221,12 +231,11 @@ export function BrowserPane({ label, children, live = false, titleAction }: { la
     return () => document.removeEventListener("fullscreenchange", change);
   }, []);
   async function expand() {
-    setFullscreenError("");
     try {
       if (fullscreen) await document.exitFullscreen();
       else if (pane.current) await pane.current.requestFullscreen();
     } catch {
-      setFullscreenError("Fullscreen is unavailable here.");
+      toast.error("Fullscreen is unavailable here.");
     }
   }
   const titleControls = <>
@@ -240,8 +249,8 @@ export function BrowserPane({ label, children, live = false, titleAction }: { la
     <section
       className="stream-pane flex flex-col [container-type:inline-size] min-w-0 min-h-0 h-full overflow-hidden
         [color:var(--text)] [background:var(--workbench)] [border:1px_solid_var(--rim)]
-        rounded-[var(--room-radius)] text-[13px]
-        [&:fullscreen]:w-full [&:fullscreen]:h-full [&:fullscreen]:[border:0] [&:fullscreen]:rounded-none"
+        rounded-md text-[13px]
+        [&:fullscreen]:w-full [&:fullscreen]:h-full [&:fullscreen]:[border:0] [&:fullscreen]:rounded-(--radius-none)"
       data-live-screening={live || undefined}
       ref={pane}
       aria-label="Browser stream"
@@ -274,14 +283,6 @@ export function BrowserPane({ label, children, live = false, titleAction }: { la
         <span>Cinema</span><div className="window-titlebar-actions">{titleControls}</div>
       </header>}
       {children}
-      {fullscreenError && (
-        <Feedback
-          className="stream-error m-0 p-[4px_10px] [color:var(--text)] text-[12px] [border-top:1px_solid_var(--rim)]"
-          tone="error"
-        >
-          {fullscreenError}
-        </Feedback>
-      )}
     </section>
   );
 }

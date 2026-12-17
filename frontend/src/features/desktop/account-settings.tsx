@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouteContext } from '@tanstack/react-router'
 import { ActionGroup } from '../../components/ui/toolbar'
 import { Feedback } from '../../components/ui/feedback'
@@ -15,9 +16,20 @@ import { profileSchema } from './profile'
 
 export function AccountSettings() {
   const canUploadPictures = useRouteContext({ from: '/_desktop', select: context => context.session.canUploadPictures })
-  const [saved, setSaved] = useState<{ displayName: string; avatarUrl: string }>()
-  const [displayName, setDisplayName] = useState('')
-  const [avatarUrl, setAvatarUrl] = useState('')
+  const client = useQueryClient()
+  const { data: saved, isError, refetch } = useQuery({
+    queryKey: ['profile'], queryFn: ({ signal }) => api.get('/api/profile', profileSchema, { signal }),
+  })
+  const [draft, setDisplayName] = useState<string>()
+  const displayName = draft ?? (saved ? saved.displayName : '')
+  const upload = useMutation({ mutationFn: uploadPicture })
+  const updateProfile = useMutation({
+    mutationFn: (update: Record<string, string>) => api.patch('/api/profile', update, profileSchema),
+    onSuccess: async profile => {
+      await client.cancelQueries({ queryKey: ['profile'] })
+      client.setQueryData(['profile'], profile)
+    },
+  })
   const [picture, setPicture] = useState<File>()
   const [previewUrl, setPreviewUrl] = useState('')
   const fileInput = useRef<HTMLInputElement>(null)
@@ -25,21 +37,6 @@ export function AccountSettings() {
   const busy = Boolean(pending)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
-  const [attempt, setAttempt] = useState(0)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    api.get('/api/profile', profileSchema, { signal: controller.signal }).then(profile => {
-      if (controller.signal.aborted) return
-      setSaved(profile)
-      setDisplayName(profile.displayName)
-      setAvatarUrl(profile.avatarUrl)
-    }).catch(() => {
-      if (!controller.signal.aborted) setError('Couldn’t load your profile.')
-    })
-    return () => controller.abort()
-  }, [attempt])
-
   useEffect(() => {
     const url = picture ? URL.createObjectURL(picture) : ''
     setPreviewUrl(url)
@@ -50,21 +47,20 @@ export function AccountSettings() {
     event.preventDefault()
     setNotice('')
     setError('')
-    const input = profileSchema.safeParse({ displayName, avatarUrl: picture ? '' : avatarUrl })
-    if (!input.success) {
-      setError('Enter a shorter display name and an HTTPS picture URL, or leave the URL blank.')
+    const name = profileSchema.shape.displayName.safeParse(displayName)
+    if (!name.success) {
+      setError('Enter a shorter display name.')
       return
     }
     setPending(picture ? 'photo' : 'save')
     try {
-      const uploadedUrl = picture ? await uploadPicture(picture) : input.data.avatarUrl
+      const update: Record<string, string> = { displayName: name.data }
+      if (picture) update.avatarUrl = await upload.mutateAsync(picture)
       setPending('save')
-      const profile = await api.patch('/api/profile', { ...input.data, avatarUrl: uploadedUrl }, profileSchema)
+      await updateProfile.mutateAsync(update)
       setPicture(undefined)
       if (fileInput.current) fileInput.current.value = ''
-      setSaved(profile)
-      setDisplayName(profile.displayName)
-      setAvatarUrl(profile.avatarUrl)
+      setDisplayName(undefined)
       setNotice('Profile saved.')
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Couldn’t save your profile. Try again.')
@@ -73,7 +69,7 @@ export function AccountSettings() {
     }
   }
 
-  const dirty = Boolean(saved && (displayName !== saved.displayName || avatarUrl !== saved.avatarUrl || picture))
+  const dirty = Boolean(saved && (displayName !== saved.displayName || picture))
   return <div className="settings-account">
     {saved ? <form onSubmit={save} className="settings-profile">
       <Avatar size="large" name={saved.displayName} src={previewUrl || saved.avatarUrl} />
@@ -83,20 +79,17 @@ export function AccountSettings() {
         setError('')
         setNotice('')
       }} onInvalidFile={message => { setPicture(undefined); setError(message) }} />}
-      <Field label="Profile picture URL"><Input type="url" value={avatarUrl} onValueChange={setAvatarUrl} placeholder="https://…" maxLength={2048} disabled={busy || Boolean(picture)} /></Field>
       {error && <Feedback tone="error">{error}</Feedback>}
       <ActionGroup>
         <Button type="submit" variant="primary" disabled={!dirty || busy}>{pending === 'photo' ? 'Uploading photo…' : busy ? 'Saving…' : 'Save changes'}</Button>
         {notice && <Feedback as="span">{notice}</Feedback>}
       </ActionGroup>
-    </form> : error ? <div><Feedback tone="error" onRetry={() => { setError(''); setAttempt(attempt + 1) }}>{error}</Feedback></div>
+    </form> : isError ? <div><Feedback tone="error" onRetry={() => { void refetch() }}>Couldn’t load your profile.</Feedback></div>
       : <Skeleton label="Loading profile…" artClassName="settings-profile">
         <SkeletonBlock className="size-[38px] rounded-full" />
         <SkeletonBlock className="h-2.5 w-20" />
         <SkeletonBlock className="h-9" />
         {canUploadPictures && <><SkeletonBlock className="h-2.5 w-28" /><SkeletonBlock className="h-7 w-40 max-w-full" /></>}
-        <SkeletonBlock className="h-2.5 w-28" />
-        <SkeletonBlock className="h-9" />
         <SkeletonBlock className="h-8 w-24" />
       </Skeleton>}
     <form action="/auth/logout" method="post">

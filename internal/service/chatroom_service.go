@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"golang.org/x/sync/errgroup"
@@ -18,6 +19,7 @@ var (
 )
 
 type ScreeningPresence interface {
+	RemoveParticipant(context.Context, string, string) error
 	ConnectedViewers(context.Context, string) (map[uuid.UUID]bool, error)
 }
 
@@ -121,7 +123,7 @@ func (s *ChatroomService) Delete(ctx context.Context, chatroomID, userID uuid.UU
 		return repository.ErrInsufficientRole
 	}
 
-	return s.chatroomRepo.Delete(ctx, chatroomID)
+	return s.chatroomRepo.Delete(ctx, chatroomID, userID)
 }
 
 func (s *ChatroomService) JoinByInviteCode(ctx context.Context, code string, userID uuid.UUID) (*models.Chatroom, error) {
@@ -131,6 +133,9 @@ func (s *ChatroomService) JoinByInviteCode(ctx context.Context, code string, use
 	}
 
 	err = s.chatroomRepo.AddMember(ctx, chatroom.ID, userID, models.RoleMember)
+	if errors.Is(err, repository.ErrAlreadyMember) {
+		return s.GetByID(ctx, chatroom.ID, userID)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -145,6 +150,10 @@ func (s *ChatroomService) AddFriends(ctx context.Context, roomID, actorID uuid.U
 
 func (s *ChatroomService) Leave(ctx context.Context, chatroomID, userID uuid.UUID) error {
 	return s.chatroomRepo.LeaveChatroom(ctx, chatroomID, userID)
+}
+
+func (s *ChatroomService) GetInviteCode(ctx context.Context, roomID, userID uuid.UUID) (string, error) {
+	return s.chatroomRepo.GetInviteCode(ctx, roomID, userID)
 }
 
 func (s *ChatroomService) RegenerateInviteCode(ctx context.Context, chatroomID, userID uuid.UUID) (string, error) {
@@ -191,6 +200,15 @@ func (s *ChatroomService) UpdateMemberRole(ctx context.Context, chatroomID, targ
 	return s.chatroomRepo.UpdateMemberRole(ctx, chatroomID, targetUserID, role)
 }
 
+func (s *ChatroomService) disconnectViewer(ctx context.Context, room string, userID uuid.UUID) error {
+	if s.presence == nil {
+		return errors.New("screening disconnect unavailable")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	return s.presence.RemoveParticipant(ctx, room, userID.String())
+}
+
 func (s *ChatroomService) KickMember(ctx context.Context, chatroomID, targetUserID, actorID uuid.UUID) error {
 	actor, err := s.chatroomRepo.GetMember(ctx, chatroomID, actorID)
 	if err != nil {
@@ -210,7 +228,7 @@ func (s *ChatroomService) KickMember(ctx context.Context, chatroomID, targetUser
 		return repository.ErrInsufficientRole
 	}
 
-	return s.chatroomRepo.RemoveMember(ctx, chatroomID, targetUserID)
+	return s.chatroomRepo.RemoveMember(ctx, chatroomID, targetUserID, s.disconnectViewer)
 }
 
 func (s *ChatroomService) BanMember(ctx context.Context, chatroomID, targetUserID, actorID uuid.UUID) error {
@@ -232,19 +250,11 @@ func (s *ChatroomService) BanMember(ctx context.Context, chatroomID, targetUserI
 		return repository.ErrInsufficientRole
 	}
 
-	return s.chatroomRepo.BanMember(ctx, chatroomID, targetUserID)
+	return s.chatroomRepo.BanMember(ctx, chatroomID, targetUserID, s.disconnectViewer)
 }
 
 func (s *ChatroomService) IsMember(ctx context.Context, chatroomID, userID uuid.UUID) (bool, error) {
 	return s.chatroomRepo.IsMember(ctx, chatroomID, userID)
-}
-
-func (s *ChatroomService) GetMemberRole(ctx context.Context, chatroomID, userID uuid.UUID) (models.MemberRole, error) {
-	member, err := s.chatroomRepo.GetMember(ctx, chatroomID, userID)
-	if err != nil {
-		return "", err
-	}
-	return member.Role, nil
 }
 
 func (s *ChatroomService) TransferMaster(ctx context.Context, chatroomID, newMasterID, actorID uuid.UUID) error {
@@ -269,30 +279,11 @@ func (s *ChatroomService) TransferMaster(ctx context.Context, chatroomID, newMas
 		return err
 	}
 
-	return s.chatroomRepo.TransferMaster(ctx, chatroomID, newMasterID)
+	return s.chatroomRepo.TransferMaster(ctx, chatroomID, newMasterID, actorID)
 }
 
 // LeaveWithReconciliation handles a member leaving with master succession logic
 func (s *ChatroomService) LeaveWithReconciliation(ctx context.Context, chatroomID, userID uuid.UUID) (*models.ReconciliationResult, error) {
-	member, err := s.chatroomRepo.GetMember(ctx, chatroomID, userID)
-	if err != nil {
-		return nil, err
-	}
-
-	if member.IsBanned {
-		return nil, repository.ErrUserBanned
-	}
-
-	if member.Role != models.RoleMaster {
-		err = s.chatroomRepo.RemoveMember(ctx, chatroomID, userID)
-		if err != nil {
-			return nil, err
-		}
-		return &models.ReconciliationResult{
-			Action: "left",
-		}, nil
-	}
-
 	result, err := s.chatroomRepo.LeaveWithReconciliation(ctx, chatroomID, userID)
 	if err != nil {
 		return nil, err
@@ -303,6 +294,10 @@ func (s *ChatroomService) LeaveWithReconciliation(ctx context.Context, chatroomI
 	}
 
 	return result, nil
+}
+
+func (s *ChatroomService) LeaveWithHost(ctx context.Context, chatroomID, userID, newHostID uuid.UUID) (*models.ReconciliationResult, error) {
+	return s.chatroomRepo.LeaveWithHost(ctx, chatroomID, userID, newHostID)
 }
 
 func (s *ChatroomService) GetMember(ctx context.Context, chatroomID, userID uuid.UUID) (*models.ChatroomMember, error) {

@@ -1,3 +1,4 @@
+.shiba-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .shiba-toolbar :is(.shiba-search, .shiba-segments[data-slot], .shiba-button):where(:not(.shiba-search *)) {
   box-sizing: border-box;
   height: var(--toolbar-control-height);

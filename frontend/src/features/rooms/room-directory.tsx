@@ -1,3 +1,4 @@
+import { WindowHeader } from '../../components/ui/window'
 import { ActionGroup, Toolbar } from '../../components/ui/toolbar'
 import { AddIcon, AltArrowRightIcon, LinkIcon } from '@solar-icons/react/linear'
 import { Button } from '../../components/ui/button'
@@ -9,13 +10,15 @@ import './room-directory.css'
 type ToolbarProps = { query: string; onSearch: (value: string) => void; onJoin: () => void; onCreate: () => void }
 
 export function RoomDirectoryToolbar({ query, onSearch, onJoin, onCreate }: ToolbarProps) {
-  return <Toolbar as="header" className="rooms-app-toolbar">
-    <SearchField aria-label="Find a room" value={query} onValueChange={onSearch} />
-    <ActionGroup>
-      <Button onClick={onJoin}><LinkIcon size={15} aria-hidden="true" />Join by invite</Button>
-      <Button variant="primary" onClick={onCreate}><AddIcon size={15} aria-hidden="true" />New room</Button>
-    </ActionGroup>
-  </Toolbar>
+  return <WindowHeader>
+    <Toolbar className="rooms-app-toolbar">
+      <SearchField aria-label="Find a room" value={query} onValueChange={onSearch} />
+      <ActionGroup>
+        <Button onClick={onJoin}><LinkIcon size={15} aria-hidden="true" />Join by invite</Button>
+        <Button variant="primary" onClick={onCreate}><AddIcon size={15} aria-hidden="true" />New room</Button>
+      </ActionGroup>
+    </Toolbar>
+  </WindowHeader>
 }
 
 type RoomCardProps = {

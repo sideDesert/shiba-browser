@@ -3,7 +3,6 @@ package livekit
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -49,19 +48,6 @@ func (c *Client) DeleteRoom(ctx context.Context, roomName string) error {
 	return err
 }
 
-func (c *Client) GetRoom(ctx context.Context, roomName string) (*livekit.Room, error) {
-	rooms, err := c.roomSvc.ListRooms(ctx, &livekit.ListRoomsRequest{
-		Names: []string{roomName},
-	})
-	if err != nil {
-		return nil, err
-	}
-	if len(rooms.Rooms) == 0 {
-		return nil, fmt.Errorf("room not found: %s", roomName)
-	}
-	return rooms.Rooms[0], nil
-}
-
 // ConnectedViewers excludes recorder and browser workers, which use non-user identities.
 func (c *Client) ConnectedViewers(ctx context.Context, roomName string) (map[uuid.UUID]bool, error) {
 	result, err := c.roomSvc.ListParticipants(ctx, &livekit.ListParticipantsRequest{Room: roomName})
@@ -92,6 +78,10 @@ func (c *Client) RemoveParticipant(ctx context.Context, roomName, identity strin
 		Room:     roomName,
 		Identity: identity,
 	})
+	var rpcErr twirp.Error
+	if errors.As(err, &rpcErr) && rpcErr.Code() == twirp.NotFound {
+		return nil
+	}
 	return err
 }
 

@@ -1,12 +1,21 @@
+import { useSyncExternalStore } from 'react'
 import { CheckReadIcon, CloseIcon, InfoCircleIcon, UserPlusIcon } from '@solar-icons/react/linear'
-import { Toast, ToastAction, ToastClose, ToastDescription, ToastRegion, ToastTitle } from '@ui-sdk/react/toast'
+import { toast, Toast, ToastAction, ToastClose, ToastDescription, ToastRegion, ToastTitle } from '@ui-sdk/react/toast'
 import { Button } from './button'
 import './toast.css'
 
-export { toast } from '@ui-sdk/react/toast'
+export { toast }
 
-export function AppToasts() {
-  return <ToastRegion aria-label="Notifications" side="bottom" align="end" className="shiba-toast-region">
+function subscribeFullscreen(notify: () => void) {
+  document.addEventListener('fullscreenchange', notify)
+  return () => document.removeEventListener('fullscreenchange', notify)
+}
+
+export function AppToasts({ top = false }: { top?: boolean }) {
+  const fullscreen = useSyncExternalStore(subscribeFullscreen, () => document.fullscreenElement, () => null)
+  const visible = useSyncExternalStore(toast.subscribe, () => toast.toasts().length > 0, () => false)
+  if (!visible) return null
+  return <ToastRegion container={fullscreen} aria-label="Notifications" side={top ? 'top' : 'bottom'} align={top ? 'center' : 'end'} className="shiba-toast-region">
     {item => {
       const request = item.data === 'friend-request'
       const Icon = request ? UserPlusIcon : item.type === 'success' ? CheckReadIcon : InfoCircleIcon

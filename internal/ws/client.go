@@ -81,7 +81,6 @@ func (c *Client) Send(msg *ServerMessage) {
 	select {
 	case c.send <- data:
 	default:
-		// Buffer full, close connection
 		c.logger.Printf("client %s send buffer full, closing", c.userID)
 		c.hub.unregister <- c
 	}
@@ -171,7 +170,6 @@ func (c *Client) WritePump() {
 		case message, ok := <-c.send:
 			c.conn.SetWriteDeadline(time.Now().Add(writeWait))
 			if !ok {
-				// Hub closed the channel
 				c.conn.WriteMessage(websocket.CloseMessage, []byte{})
 				return
 			}
@@ -182,7 +180,6 @@ func (c *Client) WritePump() {
 			}
 			w.Write(message)
 
-			// Add queued messages to the current WebSocket message
 			n := len(c.send)
 			for i := 0; i < n; i++ {
 				w.Write([]byte{'\n'})

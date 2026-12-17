@@ -121,12 +121,12 @@ func (s *CallService) StartCall(ctx context.Context, chatroomID, userID uuid.UUI
 }
 
 func (s *CallService) GetActiveCall(ctx context.Context, chatroomID, userID uuid.UUID) (*models.Call, error) {
-	_, err := s.chatroomRepo.GetMember(ctx, chatroomID, userID)
+	member, err := s.chatroomRepo.IsMember(ctx, chatroomID, userID)
 	if err != nil {
-		if errors.Is(err, repository.ErrMemberNotFound) {
-			return nil, ErrNotChatroomMember
-		}
 		return nil, err
+	}
+	if !member {
+		return nil, ErrNotChatroomMember
 	}
 
 	call, err := s.callRepo.GetActiveByChatroomID(ctx, chatroomID)
@@ -389,12 +389,12 @@ func (s *CallService) GetCallByID(ctx context.Context, callID, userID uuid.UUID)
 		return nil, err
 	}
 
-	_, err = s.chatroomRepo.GetMember(ctx, call.ChatroomID, userID)
+	member, err := s.chatroomRepo.IsMember(ctx, call.ChatroomID, userID)
 	if err != nil {
-		if errors.Is(err, repository.ErrMemberNotFound) {
-			return nil, ErrNotChatroomMember
-		}
 		return nil, err
+	}
+	if !member {
+		return nil, ErrNotChatroomMember
 	}
 
 	return s.GetCallWithParticipants(ctx, callID)

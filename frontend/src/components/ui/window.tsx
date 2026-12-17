@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { useId, type ComponentProps, type ReactNode } from 'react'
 import { createParts } from '@ui-sdk/react/primitive'
 import { CloseIcon, FullScreenIcon, MinimizeIcon, MinusIcon } from '@solar-icons/react/linear'
 import { Button } from './button'
@@ -24,6 +24,21 @@ function WindowControl({ action, title, onClick }: { action: keyof typeof contro
     <svg width="8" height="8" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor"
       strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={controlMarks[action]} /></svg>
   </Button>
+}
+
+export function WindowTitlebar({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
+  return <header className="desk-window-title">
+    {children}
+    {actions && <div className="window-titlebar-actions">{actions}</div>}
+  </header>
+}
+
+export function WindowHeader({ className = '', ...props }: ComponentProps<'header'>) {
+  return <header {...props} className={'desk-window-header ' + className} />
+}
+
+export function WindowContent({ padded = true, className = '', ...props }: ComponentProps<'div'> & { padded?: boolean }) {
+  return <div {...props} className={'desk-window-content ' + className} data-padded={padded || undefined} />
 }
 
 type WindowControlsProps = {
@@ -61,6 +76,7 @@ type WindowProps = {
   onMinimize: () => void
   onMaximize: () => void
   children: ReactNode
+  mobile?: boolean
   appId?: string
   className?: string
   zIndex?: number
@@ -73,22 +89,23 @@ type WindowProps = {
 
 export function Window({
   title, active, maximized, onFocus, onClose, onMinimize, onMaximize, children,
-  appId, className = '', zIndex, hidden = false, minWidth = 200, minHeight = 132, titlebarLabel, titlebarActions,
+  appId, mobile = false, className = '', zIndex, hidden = false, minWidth = 200, minHeight = 132, titlebarLabel, titlebarActions,
 }: WindowProps) {
   const id = useId()
   const focus = () => { if (!active) onFocus() }
   return <parts.Root title={title} maximized={maximized} minWidth={minWidth} minHeight={minHeight}
     className={('desk-window ' + className).trim()} data-app={appId} data-focused={active} data-zoom={maximized}
     hidden={hidden} style={{ zIndex }} aria-label={title + ' window'} onFocusCapture={focus} onPointerDownCapture={focus}>
-    <header className="desk-window-title">
+    <WindowTitlebar actions={titlebarActions}>
+      {mobile ? <h1 className="mobile-window-title">{titlebarLabel ?? title}</h1> : <>
       <WindowControls title={title} maximized={maximized} onClose={onClose} onMinimize={onMinimize} onMaximize={onMaximize} />
       <parts.Grip id={id + "-title"} side="move" render={<span />} tabIndex={maximized ? -1 : 0} className="window-move"
         onDoubleClick={onMaximize} aria-label={title + ' window title bar'}
         title={maximized ? 'Double-click to restore' : 'Double-click to maximize · Drag or use the arrow keys to move'}>{titlebarLabel ?? title}</parts.Grip>
-      {titlebarActions && <div className="window-titlebar-actions">{titlebarActions}</div>}
-    </header>
-    <div className="desk-window-content [&>:is(.room-chat,.stream-pane)]:h-full">{children}</div>
-    {!maximized && (Object.keys(edges) as Array<keyof typeof edges>).map(side =>
+      </>}
+    </WindowTitlebar>
+    <div className="desk-window-body">{children}</div>
+    {!mobile && !maximized && (Object.keys(edges) as Array<keyof typeof edges>).map(side =>
       <parts.Grip key={side} id={id + '-' + side} side={side} type="button" className="window-grip"
         tabIndex={side === 'se' ? 0 : -1} aria-label={'Resize ' + title + ' from ' + edges[side]}
         title={'Resize from ' + edges[side] + ' · Arrow keys, Shift for larger steps'} />)}

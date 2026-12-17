@@ -1,59 +1,102 @@
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
+import { roomMembers } from './use-live-room-list'
 import { useRouteContext } from '@tanstack/react-router'
-import { useEffect, useState, type FormEvent } from 'react'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '../../components/ui/menu'
+import { MenuDotsIcon, PenIcon, UserPlusIcon } from '@solar-icons/react/linear'
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react'
 import { Button } from '../../components/ui/button'
 import { Avatar } from '../../components/ui/avatar'
 import { Feedback } from '../../components/ui/feedback'
+import { toast } from '../../components/ui/toast'
 import { Field } from '../../components/ui/field'
 import { Input } from '../../components/ui/input'
-import { InviteCodeField } from '../../components/ui/invite-code-field'
 import { PersonRowsSkeleton } from '../../components/ui/person-rows-skeleton'
-import { PersonRow } from '../../components/ui/person-row'
 import { uploadPicture } from '../images/upload-picture'
 import { liveApi, type LiveRoom } from './live-api'
-import { AddRoomFriends } from './add-room-friends'
 import { GroupAppearance } from './group-appearance'
-import { MemberRemoval } from './member-removal'
-import { RoomInviteQR } from './room-invite-qr'
+import { GroupActionDialog, type GroupAction, type GroupMember } from './group-action-dialog'
+import { GroupMemberRow, GroupSettingsFooter, GroupSettingsOverview } from './group-settings-layout'
+import { InviteFriendsPanel } from './room-invite'
 
-export type RoomChanges = Partial<Pick<LiveRoom, 'name' | 'portrait' | 'memberCount'>>
+export type RoomChanges = Partial<Pick<LiveRoom, 'name' | 'portrait' | 'memberCount' | 'role'>>
 
-type Members = Awaited<ReturnType<typeof liveApi.roomMembers>>
-
-export function GroupSettings({ room, onSaved, background, inviting, onInvite }: {
-  room: LiveRoom; onSaved: (id: string, changes: RoomChanges) => void; background: { image: string; open: () => void }
-  inviting: boolean; onInvite: () => void
+export function GroupSettings({ room, userId, onSaved, onRemoved, background, inviting, onInvite }: {
+  room: LiveRoom
+  userId?: string
+  onSaved: (id: string, changes: RoomChanges) => void
+  onRemoved: (id: string, outcome: 'left' | 'deleted') => void
+  background: { image: string; open: () => void }
+  inviting: boolean
+  onInvite: () => void
 }) {
   const [name, setName] = useState(room.name)
-  const [members, setMembers] = useState<Members>()
-  const [confirm, setConfirm] = useState('')
-  const [pending, setPending] = useState<'save' | 'photo' | 'remove' | 'promote'>()
-  const busy = Boolean(pending)
+  const [editingName, setEditingName] = useState(false)
+  const client = useQueryClient()
+  const query = roomMembers(room.id)
+  const { data: members, isError: failed, refetch } = useQuery(query)
+  const setMembers = (change: GroupMember[] | undefined | ((old?: GroupMember[]) => GroupMember[] | undefined)) =>
+    client.setQueryData(query.queryKey, change)
+  const { mutateAsync: changeGroup } = useMutation({
+    mutationFn: (action: () => Promise<void>) => action(),
+  })
+  const upload = useMutation({ mutationFn: uploadPicture })
+  const [action, setAction] = useState<GroupAction>()
+  const [pending, setPending] = useState<'save' | 'photo' | 'promote' | 'confirm'>()
+  const [issue, setIssue] = useState('')
   const [status, setStatus] = useState('')
-  const [failed, setFailed] = useState(false)
-  const [revision, setRevision] = useState(0)
-  const canUploadPictures = useRouteContext({ from: '/_desktop', select: context => context.session.canUploadPictures })
-  const editable = room.role !== 'member'
-
+  const leaveButton = useRef<HTMLButtonElement>(null)
+  const actionTrigger = useRef<HTMLElement | null>(null)
+  const renameButton = useRef<HTMLButtonElement>(null)
+  const nameInput = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    const request = new AbortController()
-    setFailed(false)
-    liveApi.roomMembers(room.id, request.signal).then(result => {
-      if (!request.signal.aborted) setMembers(result)
-    }).catch(() => { if (!request.signal.aborted) setFailed(true) })
-    return () => request.abort()
-  }, [room.id, revision])
+    if (editingName && nameInput.current) nameInput.current.focus()
+  }, [editingName])
+  const canUploadPictures = useRouteContext({ from: '/_desktop', select: context => context.session.canUploadPictures })
+  const isHost = room.role === 'master'
+  const editable = room.role !== 'member'
+  const busy = Boolean(pending)
+
+  const acceptMembers = useEffectEvent((next: GroupMember[]) => {
+    const own = next.find(person => person.id === userId)
+    const ownRole = own && own.role
+    if (ownRole && ownRole !== room.role) onSaved(room.id, { role: ownRole })
+  })
+
+  useEffect(() => { if (members) acceptMembers(members) }, [members])
+
+  function openAction(next: GroupAction, trigger?: HTMLElement) {
+    actionTrigger.current = trigger ?? null
+    setIssue('')
+    setAction(next)
+  }
+
+  function closeAction(restore = true) {
+    setAction(undefined)
+    setIssue('')
+    if (restore) requestAnimationFrame(() => {
+      const trigger = actionTrigger.current
+      const target = trigger && trigger.isConnected ? trigger : leaveButton.current
+      if (target) target.focus()
+    })
+  }
+
+  function closeName() {
+    setEditingName(false)
+    requestAnimationFrame(() => { if (renameButton.current) renameButton.current.focus() })
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy || !name.trim()) return
+    const next = name.trim()
+    if (busy || !next || next === room.name) return
     setPending('save')
     setStatus('')
     try {
-      await liveApi.updateRoom(room.id, { name: name.trim() })
-      setName(name.trim())
-      onSaved(room.id, { name: name.trim() })
-      setStatus('Group name saved.')
-    } catch (issue) { setStatus(issue instanceof Error ? issue.message : 'Couldn’t update the group.') }
+      await changeGroup(() => liveApi.updateRoom(room.id, { name: next }))
+      onSaved(room.id, { name: next })
+      closeName()
+      toast.success('Group name saved.')
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Couldn’t update the group.') }
     finally { setPending(undefined) }
   }
 
@@ -62,71 +105,118 @@ export function GroupSettings({ room, onSaved, background, inviting, onInvite }:
     setPending('photo')
     setStatus('')
     try {
-      const portrait = await uploadPicture(file)
-      await liveApi.updateRoom(room.id, { portrait })
+      const portrait = await upload.mutateAsync(file)
+      await changeGroup(() => liveApi.updateRoom(room.id, { portrait }))
       onSaved(room.id, { portrait })
       setStatus('Group photo updated.')
-    } catch (issue) { setStatus(issue instanceof Error ? issue.message : 'Couldn’t change the photo.') }
+    } catch (error) { setStatus(error instanceof Error ? error.message : 'Couldn’t change the photo.') }
     finally { setPending(undefined) }
   }
 
-  async function remove(id: string) {
-    if (busy || !members) return
-    setPending('remove')
-    setStatus('')
-    try {
-      await liveApi.removeMember(room.id, id)
-      const next = members.filter(person => person.id !== id)
-      setMembers(next)
-      setConfirm('')
-      onSaved(room.id, { memberCount: next.length })
-      setStatus('Member removed.')
-    } catch (issue) { setStatus(issue instanceof Error ? issue.message : 'Couldn’t remove member.') }
-    finally { setPending(undefined) }
-  }
-
-  async function promote(person: Members[number]) {
-    if (busy || room.role !== 'master' || person.role !== 'member') return
+  async function promote(person: GroupMember) {
+    if (busy || !isHost || person.role !== 'member') return
     setPending('promote')
     setStatus('')
-    setConfirm('')
     try {
-      await liveApi.promoteMember(room.id, person.id)
+      await changeGroup(() => liveApi.promoteMember(room.id, person.id))
       setMembers(current => current && current.map(member => member.id === person.id ? { ...member, role: 'admin' } : member))
       setStatus(person.name + ' can now host screenings.')
-    } catch (issue) { setStatus(issue instanceof Error ? issue.message : 'Couldn’t make this member an admin.') }
+    } catch (error) { setStatus(error instanceof Error ? error.message : 'Couldn’t make this member an admin.') }
     finally { setPending(undefined) }
   }
 
-  const loadStatus = failed ? <Feedback tone="error" onRetry={() => setRevision(n => n + 1)}>Couldn’t load members.</Feedback> :
+  async function confirmAction() {
+    if (!action || busy || action.kind === 'choose-host') return
+    setPending('confirm')
+    setIssue('')
+    setStatus('')
+    try {
+      if (action.kind === 'delete') {
+        await changeGroup(() => liveApi.deleteRoom(room.id))
+        onRemoved(room.id, 'deleted')
+      } else if (action.kind === 'leave' || action.kind === 'transfer-and-leave') {
+        await changeGroup(() => liveApi.leaveRoom(room.id, 'member' in action ? action.member.id : undefined))
+        onRemoved(room.id, 'left')
+      } else if ('member' in action) {
+        const { member } = action
+        if (action.kind === 'transfer') {
+          await changeGroup(() => liveApi.transferHost(room.id, member.id))
+          onSaved(room.id, { role: 'member' })
+          setMembers(current => current && current.map(person => person.id === member.id ? { ...person, role: 'master' }
+            : person.role === 'master' ? { ...person, role: 'member' } : person))
+          setStatus(member.name + ' is now the host.')
+        } else {
+          await changeGroup(() => liveApi.removeMember(room.id, member.id))
+          const next = members && members.filter(person => person.id !== member.id)
+          if (next) onSaved(room.id, { memberCount: next.length })
+          setStatus('Member removed.')
+        }
+      }
+      closeAction(action.kind === 'transfer' || action.kind === 'remove')
+    } catch (error) {
+      setIssue(error instanceof Error ? error.message : 'Couldn’t finish the group action.')
+      void refetch()
+    } finally { setPending(undefined) }
+  }
+
+  const loadStatus = failed ? <Feedback tone="error" onRetry={() => void refetch()}>Couldn’t load members.</Feedback> :
     !members ? <PersonRowsSkeleton label="Loading members…" /> : undefined
-  if (inviting) return <>
-    <h2>Invite friends</h2>
-    {loadStatus ?? <AddRoomFriends roomId={room.id} inviteCode={room.inviteCode}
-      members={new Set((members ?? []).map(person => person.id))} onAdded={() => setRevision(n => n + 1)} />}
-    <InviteCodeField code={room.inviteCode} /><RoomInviteQR code={room.inviteCode}/>
-  </>
-  return <>
-    <h2>Group settings</h2>
-    <GroupAppearance avatar={<Avatar name={room.name} src={room.portrait} colorKey={room.id} group />}
-      background={background} changePhoto={editable && canUploadPictures ? changePhoto : undefined} onInvalidFile={setStatus} disabled={busy} />
-    {editable ? <form className="group-name" onSubmit={save}>
-      <Field label="Group name"><Input value={name} onValueChange={setName} required maxLength={100} disabled={busy}/></Field>
-      <Button type="submit" disabled={busy || !name.trim() || name.trim() === room.name}>{pending === 'save' ? 'Saving…' : 'Save'}</Button>
-    </form> : <h3>{room.name}</h3>}
-    <div className="group-members-heading"><h3>Members{members && ' · ' + members.length}</h3>
-      <Button size="compact" onClick={onInvite} disabled={busy}>Invite friends</Button></div>
-    {loadStatus}
-    {members && <ul>{members && members.map(person => <PersonRow key={person.id} person={person}>
-      {person.role === 'master' ? <small>Owner</small> : person.role === 'admin' && <small>Admin</small>}
-      {(person.role === 'master' || person.role === 'admin') &&
-        <span className="whitespace-nowrap rounded-sm bg-black px-1.5 py-0.5 text-[11px] font-medium text-white">Can host</span>}
-      {room.role === 'master' && person.role === 'member' && confirm !== person.id &&
-        <Button size="compact" aria-label={'Make admin: ' + person.name} disabled={busy} onClick={() => void promote(person)}>Make admin</Button>}
-      {editable && (person.role === 'member' || (person.role === 'admin' && room.role === 'master')) &&
-        <MemberRemoval person={person} confirming={confirm} setConfirming={setConfirm} busy={busy} removing={pending === 'remove'} onRemove={() => void remove(person.id)} />}
-    </PersonRow>)}</ul>}
-    {pending === 'photo' && <Feedback>Uploading group photo…</Feedback>}
-    {status && <Feedback>{status}</Feedback>}
-  </>
+  if (inviting && editable) return <InviteFriendsPanel room={room} members={members} status={loadStatus} />
+
+  const host = members && members.find(person => person.role === 'master')
+  const candidates = (members ?? []).filter(person => person !== host && person.id !== userId)
+  const roster = host && members ? [host, ...members.filter(person => person.id !== host.id)] : members
+  const memberCount = members ? members.length : room.memberCount
+  return <div className="group-settings-layout">
+    <div className="group-settings-body">
+      <GroupSettingsOverview name={<>
+        {editable && <form className="group-name" inert={!editingName} onSubmit={save}>
+          <Field label="Group name"><Input ref={nameInput} value={name} onValueChange={setName} required maxLength={100} disabled={busy}/></Field>
+          <div className="group-name-actions">
+            <Button size="compact" variant="ghost" disabled={busy} onClick={closeName}>Cancel</Button>
+            <Button size="compact" type="submit" disabled={busy || !name.trim() || name.trim() === room.name}>Save</Button>
+          </div>
+        </form>}
+        <div inert={editingName && editable}>
+          <div className="group-settings-heading">
+            <h3 dir="auto">{room.name}</h3>
+            {editable && <Button ref={renameButton} variant="ghost" iconOnly size="compact" aria-label="Rename group" disabled={busy}
+              onClick={() => { setName(room.name); setEditingName(true) }}><PenIcon size={15} aria-hidden="true" /></Button>}
+          </div>
+          {memberCount !== undefined && <p>{memberCount} {memberCount === 1 ? 'member' : 'members'}</p>}
+        </div>
+      </>} appearance={<GroupAppearance avatar={<Avatar name={room.name} src={room.portrait} colorKey={room.id} group />}
+        background={background} changePhoto={editable && canUploadPictures ? changePhoto : undefined} onInvalidFile={setStatus} disabled={busy} />} />
+      <div className="group-members-heading">
+        <h3>Members</h3>
+        {editable && <Button size="compact" onClick={onInvite} disabled={busy}><UserPlusIcon size={15} aria-hidden="true" />Invite friends</Button>}
+      </div>
+      {loadStatus}
+      {roster && <ul className="group-member-list">{roster.map(person => {
+        const canRemove = person.id !== userId && (person.role === 'member' ? editable : person.role === 'admin' && isHost)
+        return <GroupMemberRow key={person.id} person={person} self={person.id === userId}>
+          {isHost && person.id !== userId && person.role !== 'master' &&
+            <Button size="compact" variant="ghost" aria-label={'Make host: ' + person.name} disabled={busy}
+              onClick={event => openAction({ kind: 'transfer', member: person }, event.currentTarget)}>Make host</Button>}
+          {canRemove && <Menu>
+            <MenuTrigger render={<Button variant="ghost" iconOnly size="compact" />} disabled={busy} aria-label={'More actions for ' + person.name}>
+              <MenuDotsIcon size={16} aria-hidden="true" />
+            </MenuTrigger>
+            <MenuContent className="group-member-menu">
+              {isHost && person.role === 'member' && <MenuItem onClick={() => void promote(person)}>Make admin</MenuItem>}
+              <MenuItem onClick={() => openAction({ kind: 'remove', member: person })}>Remove member</MenuItem>
+            </MenuContent>
+          </Menu>}
+        </GroupMemberRow>
+      })}</ul>}
+      {pending === 'photo' && <Feedback>Uploading group photo…</Feedback>}
+      {status && <Feedback>{status}</Feedback>}
+    </div>
+    <GroupSettingsFooter busy={busy} leaveDisabled={isHost && !members} leaveRef={leaveButton}
+      onLeave={() => openAction({ kind: isHost ? 'choose-host' : 'leave' }, leaveButton.current ?? undefined)}
+      onDelete={isHost ? event => openAction({ kind: 'delete' }, event.currentTarget) : undefined} />
+    {action && <GroupActionDialog key={action.kind} action={action} name={room.name} candidates={candidates}
+      busy={busy} error={issue} close={() => closeAction()} choose={member => setAction({ kind: 'transfer-and-leave', member })}
+      confirm={() => void confirmAction()} />}
+  </div>
 }

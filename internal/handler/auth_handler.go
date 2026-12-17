@@ -33,7 +33,6 @@ func (h *AuthHandler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 	// Generate random state for CSRF protection
 	state := generateState()
 
-	// Store state in cookie for validation
 	http.SetCookie(w, &http.Cookie{
 		Name:     "oauth_state",
 		Value:    state,
@@ -44,13 +43,11 @@ func (h *AuthHandler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteLaxMode,
 	})
 
-	// Redirect to Google
 	url := h.authService.GetAuthURL(state)
 	http.Redirect(w, r, url, http.StatusTemporaryRedirect)
 }
 
 func (h *AuthHandler) GoogleCallback(w http.ResponseWriter, r *http.Request) {
-	// Validate state
 	stateCookie, err := r.Cookie("oauth_state")
 	if err != nil {
 		Error(w, http.StatusBadRequest, "invalid_state", "missing state cookie")
@@ -63,7 +60,6 @@ func (h *AuthHandler) GoogleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Clear state cookie
 	http.SetCookie(w, &http.Cookie{
 		Name:     "oauth_state",
 		Value:    "",
@@ -72,13 +68,11 @@ func (h *AuthHandler) GoogleCallback(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: true,
 	})
 
-	// Check for error from Google
 	if errParam := r.URL.Query().Get("error"); errParam != "" {
 		Error(w, http.StatusBadRequest, "oauth_error", errParam)
 		return
 	}
 
-	// Exchange code for tokens
 	code := r.URL.Query().Get("code")
 	if code == "" {
 		Error(w, http.StatusBadRequest, "missing_code", "authorization code not provided")

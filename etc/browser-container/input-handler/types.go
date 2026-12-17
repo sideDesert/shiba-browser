@@ -2,12 +2,13 @@ package main
 
 import "encoding/json"
 
-// InputEventType defines the type of browser input event
 type InputEventType string
 
 const (
 	InputEventMouseMove           InputEventType = "mouse_move"
 	InputEventNormalizedMouseMove InputEventType = "mouse_move_normalized"
+	InputEventNormalizedDown      InputEventType = "mouse_down_normalized"
+	InputEventNormalizedUp        InputEventType = "mouse_up_normalized"
 	InputEventNormalizedClick     InputEventType = "click_normalized"
 	InputEventNormalizedScroll    InputEventType = "scroll_normalized"
 	InputEventMouseDown           InputEventType = "mouse_down"
@@ -18,9 +19,16 @@ const (
 	InputEventKeyDown             InputEventType = "key_down"
 	InputEventKeyUp               InputEventType = "key_up"
 	InputEventKeyPress            InputEventType = "key_press"
+	InputEventClipboardCopy       InputEventType = "clipboard_copy"
+	InputEventClipboardPaste      InputEventType = "clipboard_paste"
 )
 
-// BrowserInputMessage is the wrapper for all input events
+type ClipboardMessage struct {
+	ID    string  `json:"id,omitempty"`
+	Text  *string `json:"text,omitempty"`
+	Error string  `json:"error,omitempty"`
+}
+
 type BrowserInputMessage struct {
 	Type      InputEventType  `json:"type"`
 	Timestamp int64           `json:"ts"`
@@ -28,7 +36,6 @@ type BrowserInputMessage struct {
 	Data      json.RawMessage `json:"data"`
 }
 
-// MouseEvent for mouse movements and clicks
 type MouseEvent struct {
 	X         int      `json:"x"`
 	Y         int      `json:"y"`
@@ -36,7 +43,6 @@ type MouseEvent struct {
 	Modifiers []string `json:"mod,omitempty"`
 }
 
-// ScrollEvent for scroll wheel
 type ScrollEvent struct {
 	X      int `json:"x"`
 	Y      int `json:"y"`
@@ -44,7 +50,6 @@ type ScrollEvent struct {
 	DeltaY int `json:"dy"`
 }
 
-// KeyEvent for keyboard input
 type KeyEvent struct {
 	Key       string   `json:"key"`
 	Code      string   `json:"code,omitempty"`

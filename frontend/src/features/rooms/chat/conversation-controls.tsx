@@ -1,3 +1,6 @@
+import { ChatRoundDotsIcon, UserPlusIcon, UserRoundedIcon, UsersGroupRoundedIcon } from '@solar-icons/react/linear'
+import { IconTooltipButton } from '../../../components/ui/icon-tooltip-button'
+import { WindowHeader } from '../../../components/ui/window'
 import { Toolbar } from '../../../components/ui/toolbar'
 import type { ReactNode, Ref } from 'react'
 import { Button } from '../../../components/ui/button'
@@ -13,23 +16,25 @@ type FiltersProps = {
   filter: ConversationFilter
   onFilter: (filter: ConversationFilter) => void
   searchRef?: Ref<HTMLInputElement>
-  action?: ReactNode
+  onFindFriends: () => void
 }
 
-export function ConversationFilters({ query, onSearch, filter, onFilter, searchRef, action }: FiltersProps) {
-  return <div className="chat-inbox-toolbar">
+export function ConversationFilters({ query, onSearch, filter, onFilter, searchRef, onFindFriends }: FiltersProps) {
+  return <WindowHeader className="chat-inbox-toolbar">
     <SearchField ref={searchRef} aria-label="Search conversations" value={query} onValueChange={onSearch} />
     <Toolbar className="chat-inbox-filters">
       <SegmentedControl aria-label="Conversation type" value={filter} onValueChange={next => {
         if (next === 'all' || next === 'direct' || next === 'group') onFilter(next)
       }}>
-        <SegmentedControlItem value="all">All</SegmentedControlItem>
-        <SegmentedControlItem value="direct">Direct</SegmentedControlItem>
-        <SegmentedControlItem value="group">Groups</SegmentedControlItem>
+        <SegmentedControlItem value="all"><ChatRoundDotsIcon size={15} aria-hidden="true" />All</SegmentedControlItem>
+        <SegmentedControlItem value="direct"><UserRoundedIcon size={15} aria-hidden="true" />Direct</SegmentedControlItem>
+        <SegmentedControlItem value="group"><UsersGroupRoundedIcon size={15} aria-hidden="true" />Groups</SegmentedControlItem>
       </SegmentedControl>
-      {action}
+      <IconTooltipButton aria-label="Find friends" size="toolbar" variant="secondary" onClick={onFindFriends}>
+        <UserPlusIcon size={19} viewBox="1 0 24 24" aria-hidden="true" />
+      </IconTooltipButton>
     </Toolbar>
-  </div>
+  </WindowHeader>
 }
 
 type ConversationRowProps = {

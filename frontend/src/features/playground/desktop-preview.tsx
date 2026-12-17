@@ -1,3 +1,4 @@
+import { WindowContent, WindowHeader } from '../../components/ui/window'
 import { Feedback } from '../../components/ui/feedback'
 import { useState } from 'react'
 import { Button } from '../../components/ui/button'
@@ -15,22 +16,23 @@ function PreviewFriends({ friends, setFriends, openChat }: { friends: string[]; 
   const [name, setName] = useState('')
   const [adding, setAdding] = useState(false)
   const duplicate = friends.some(friend => friend.toLowerCase() === name.trim().toLowerCase())
-  return <div className="desk-app-content p-[14px] [&_h2]:text-[20px] [&_h2]:font-[650] [&_h2]:tracking-[-.045em] [&_h3]:font-[550]
-        [&_h3]:m-[12px_0_6px] [&_h3]:text-[13px]">
-    <div className="desk-section-title flex flex-wrap items-center gap-[7px] justify-between"><h2>Friends</h2><Button onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : 'Add friend'}</Button></div>
-    {adding && <form className="desk-friend-form flex flex-wrap gap-1 pt-2 [&_input]:flex-1" onSubmit={event => {
-      event.preventDefault()
-      if (!name.trim() || duplicate) return
-      setFriends([...friends, name.trim()]); setName(''); setAdding(false)
-    }}>
-      <Input aria-label="Friend name" placeholder="Friend name" maxLength={50} value={name} onValueChange={setName} />
-      <Button variant="primary" type="submit" disabled={!name.trim() || duplicate}>Add</Button>
-      {duplicate && <Feedback as="small">Already in your friends list.</Feedback>}
-    </form>}
-    <ul className="desk-friends mt-2">{friends.map(friend => <PersonRow key={friend} person={{ name: friend }} avatarSize="small">
-      <Button variant="ghost" aria-label={'Message ' + friend} onClick={() => openChat(friend)}>Message</Button>
-    </PersonRow>)}</ul>
-  </div>
+  return <>
+    <WindowHeader className="flex flex-wrap items-center gap-2 justify-between"><h2>Friends</h2><Button onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : 'Add friend'}</Button></WindowHeader>
+    <WindowContent>
+      {adding && <form className="desk-friend-form flex flex-wrap gap-1 pt-2 [&_input]:flex-1" onSubmit={event => {
+        event.preventDefault()
+        if (!name.trim() || duplicate) return
+        setFriends([...friends, name.trim()]); setName(''); setAdding(false)
+      }}>
+        <Input aria-label="Friend name" placeholder="Friend name" maxLength={50} value={name} onValueChange={setName} />
+        <Button variant="primary" type="submit" disabled={!name.trim() || duplicate}>Add</Button>
+        {duplicate && <Feedback as="small">Already in your friends list.</Feedback>}
+      </form>}
+      <ul className="desk-friends mt-2">{friends.map(friend => <PersonRow key={friend} person={{ name: friend }} avatarSize="small">
+        <Button variant="ghost" aria-label={'Message ' + friend} onClick={() => openChat(friend)}>Message</Button>
+      </PersonRow>)}</ul>
+    </WindowContent>
+  </>
 }
 
 export function DesktopPreview({ Top, Bottom }: WorkspaceBars = {}) {
@@ -53,8 +55,8 @@ export function DesktopPreview({ Top, Bottom }: WorkspaceBars = {}) {
 
   return <Workspace preview windows={windows} Top={Top} Bottom={Bottom} renderApp={(id, open) => {
     if (id === 'browser') return screeningRoom
-      ? <RoomLayout key={screeningRoom.id} direction="gallery" defaultRosterWidth={230} embedded roomName={screeningRoom.name}
-          onCallChange={isJoined => { if (!isJoined) setScreeningRoomId(null) }} />
+      ? <WindowContent padded={false}><RoomLayout key={screeningRoom.id} direction="gallery" defaultRosterWidth={230} embedded roomName={screeningRoom.name}
+          onCallChange={isJoined => { if (!isJoined) setScreeningRoomId(null) }} /></WindowContent>
       : <PreviewBrowser rooms={rooms} selected={activeRoomId} select={setActiveRoomId} join={room => {
           if (!room.screening) updateRoom({ ...room, screening: true })
           setScreeningRoomId(room.id)

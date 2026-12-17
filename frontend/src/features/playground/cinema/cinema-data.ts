@@ -1,6 +1,8 @@
 import { previewPortrait } from '../portrait'
 import type { CinemaPerson, CinemaRoom, PersonId } from '../../cinema/cinema-data'
 
+export type PreviewRoom = CinemaRoom & { invite: string }
+
 const demoPeople: Record<PersonId, CinemaPerson> = {
   maya: { name: 'Maya', online: true },
   jordan: { name: 'Jordan', online: true },
@@ -34,7 +36,7 @@ export const people: Record<PersonId, CinemaPerson> = {
   wang: { name: '王秀英', online: false },
 }
 
-export const sampleRooms: CinemaRoom[] = [
+export const sampleRooms: PreviewRoom[] = [
   {
     id: 'film-club', name: 'Film Club', wallpaper: 'harbor', invite: 'FILM-CLUB',
     members: ['maya', 'jordan', 'leena', 'nina', 'elliot', 'theo'], canStart: true,
@@ -55,7 +57,7 @@ export const sampleRooms: CinemaRoom[] = [
   },
 ]
 
-export const worstCaseRooms: CinemaRoom[] = [
+export const worstCaseRooms: PreviewRoom[] = [
   {
     id: 'archives', name: 'International Film Restoration Archive IntlFilmHeritageRetrospectiveCinema1964RestoredEditionClub UK',
     wallpaper: 'harbor', invite: 'INTL-FILM-ARCHIVE-24', members: ['aleksandra', 'rania', 'priya', 'dang', 'wang', ...highVolumeViewers],
@@ -77,7 +79,7 @@ const sessions = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
 
 export const largeCinemaLibrary = [
   sampleRooms[0],
-  ...festivalTracks.flatMap((track, trackIndex) => venues.flatMap((venue, venueIndex) => sessions.map((session, sessionIndex): CinemaRoom => {
+  ...festivalTracks.flatMap((track, trackIndex) => venues.flatMap((venue, venueIndex) => sessions.map((session, sessionIndex): PreviewRoom => {
     const id = trackIndex * venues.length * sessions.length + venueIndex * sessions.length + sessionIndex
     return {
       id: 'festival-room-' + id, name: track + ' · ' + venue + ' · ' + session, invite: 'FESTIVAL-' + id,

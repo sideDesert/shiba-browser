@@ -1,5 +1,9 @@
+import { type QueryClient, useQuery, useQueryClient, skipToken } from '@tanstack/react-query'
+import { runMutation } from '../../../lib/query'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { liveApi, type LiveMessage } from '../live-api'
+import type { Mention } from '../room-contracts'
+import { moveMentions } from './mentions'
 
 export type ChatPreview = {
   messages: LiveMessage[]
@@ -11,10 +15,11 @@ type ChatSource = string | ChatPreview | { peerId: string }
 type ChatState = {
   messages: LiveMessage[]
   draft: string
+  reply?: LiveMessage
+  mentions: Mention[]
   sending: boolean
-  loaded: boolean
   connected: boolean
-  loadError: string
+  deleted: boolean
   sendError: string
 }
 
@@ -30,14 +35,18 @@ export function exceedsMessageLimit(text: string) {
   return new TextEncoder().encode(text.trim()).byteLength > 4000
 }
 
-function chatSession(source: ChatSource) {
+function historyKey(source: ChatSource) {
+  return typeof source === 'string' ? ['room', source, 'history'] :
+    'peerId' in source ? ['direct', source.peerId, 'history'] : ['preview']
+}
+
+function chatSession(source: ChatSource, client: QueryClient) {
   const preview = typeof source !== 'string' && 'messages' in source
   let state: ChatState = {
-    messages: preview ? source.messages : [], draft: '', sending: false,
-    loaded: preview, connected: false, loadError: '', sendError: '',
+    messages: preview ? source.messages : [], draft: '', mentions: [], sending: false,
+    connected: false, deleted: false, sendError: '',
   }
   const listeners = new Set<() => void>()
-  let refresh: (() => void) | undefined
 
   function update(changes: Partial<ChatState>) {
     state = { ...state, ...changes }
@@ -45,73 +54,57 @@ function chatSession(source: ChatSource) {
   }
 
   function connect() {
-    if (preview) return
-    const remote = source
-    const controller = new AbortController()
-    let running = false
+    if (typeof source !== 'string') return
+    const queryKey = historyKey(source)
+    let closed = false
     let queued = false
-
-    async function sync() {
-      if (running) {
-        queued = true
-        return
-      }
-      running = true
-      try {
-        const messages = await (typeof remote === 'string' ? liveApi.history(remote, controller.signal)
-          : liveApi.directHistory(remote.peerId, controller.signal))
-        if (!controller.signal.aborted) {
-          update({ messages: mergeMessages(state.messages, messages), loadError: '', loaded: true })
-        }
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          update({ loadError: error instanceof Error ? error.message : 'Couldn’t load messages.' })
-        }
-      } finally {
-        running = false
-        if (queued && !controller.signal.aborted) {
-          queued = false
-          void sync()
-        }
-      }
+    async function refresh() {
+      if (queued) return
+      queued = true
+      const pending = client.getQueryCache().find({ queryKey })
+      if (pending && pending.promise) await pending.promise.catch(() => {})
+      queued = false
+      if (!closed) void client.invalidateQueries({ queryKey })
     }
-
-    refresh = sync
-    void sync()
-    const stop = typeof source === 'string' && liveApi.subscribe(source, change => {
-      if (change === 'messages') void sync()
+    const stop = liveApi.subscribe(source, change => {
+      if (change === 'messages') {
+        void refresh()
+        void client.invalidateQueries({ queryKey: ['notifications'] })
+      } else if (change === 'membership') {
+        void client.invalidateQueries({ queryKey: ['room', source, 'members'] })
+        void client.invalidateQueries({ queryKey: ['rooms'] })
+      } else if (change === 'room-deleted') update({ deleted: true })
     }, connected => {
       update({ connected })
-      if (connected) void sync()
+      if (connected) void refresh()
     })
-    const poll = window.setInterval(() => {
-      if (!state.connected && document.visibilityState === 'visible') void sync()
-    }, 5000)
-    const resume = () => {
-      if (document.visibilityState === 'visible') void sync()
-    }
-    document.addEventListener('visibilitychange', resume)
     return () => {
-      controller.abort()
-      refresh = undefined
-      if (stop) stop()
-      window.clearInterval(poll)
-      document.removeEventListener('visibilitychange', resume)
+      closed = true
+      stop()
+      update({ connected: false })
     }
   }
 
   async function send() {
-    const draft = state.draft
+    const { draft, reply, mentions } = state
+    const trim = draft.length - draft.trimStart().length
+    const context = {
+      replyToId: reply && reply.id,
+      mentions: mentions.length ? mentions.map(m => ({ ...m, start: m.start - trim })) : undefined,
+    }
     const content = draft.trim()
     if (!content || exceedsMessageLimit(content) || state.sending) return false
     update({ sending: true, sendError: '' })
     try {
       const message = preview
-        ? source.send(content, state.messages.at(-1))
-        : await (typeof source === 'string' ? liveApi.send(source, content) : liveApi.directSend(source.peerId, content))
+        ? { ...source.send(content, state.messages.at(-1)), reply, mentions }
+        : await runMutation(client, () => typeof source === 'string'
+          ? liveApi.send(source, content, context) : liveApi.directSend(source.peerId, content, context))
+      if (!preview) client.setQueryData<LiveMessage[]>(historyKey(source), old => mergeMessages(old ?? [], [message]))
       update({
-        messages: mergeMessages(state.messages, [message]),
-        draft: state.draft === draft ? '' : state.draft,
+        ...(preview ? { messages: mergeMessages(state.messages, [message]) } : {}),
+        ...(state.draft === draft && state.mentions === mentions ? { draft: '', mentions: [] } : {}),
+        ...(state.reply === reply ? { reply: undefined } : {}),
         sending: false,
       })
       return true
@@ -121,7 +114,7 @@ function chatSession(source: ChatSource) {
     }
   }
 
-  return {
+  const session = {
     source,
     connect,
     snapshot: () => state,
@@ -129,19 +122,45 @@ function chatSession(source: ChatSource) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    setDraft: (draft: string) => update({ draft, sendError: '' }),
-    retry: () => { if (refresh) { update({ loadError: '' }); return refresh() } },
+    setReply: (reply?: LiveMessage) => update({ reply, sendError: '' }),
+    setDraft(draft: string, added?: Mention) {
+      const mentions = moveMentions(state.draft, draft, state.mentions)
+      update({ draft, mentions: added ? [...mentions, added].sort((a, b) => a.start - b.start) : mentions, sendError: '' })
+    },
     send,
   }
+  return session
 }
 
-export function useRoomChat(source: ChatSource) {
-  const [session, setSession] = useState(() => chatSession(source))
-  if (session.source !== source) setSession(chatSession(source))
-  const state = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot)
-  useEffect(session.connect, [session])
+export type DraftSessions = Map<string, ReturnType<typeof chatSession>>
+
+export function useRoomChat(source: ChatSource, drafts?: DraftSessions) {
+  const client = useQueryClient()
   const key = typeof source === 'string' ? 'group:' + source : 'peerId' in source ? 'direct:' + source.peerId : undefined
-  return { ...state, key, preview: typeof source !== 'string' && 'messages' in source, send: session.send, retry: session.retry, setDraft: session.setDraft }
+  const [session, setSession] = useState(() => (key && drafts && drafts.get(key)) || chatSession(source, client))
+  if (session.source !== source && !drafts) setSession(chatSession(source, client))
+  const state = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot)
+  const preview = typeof source !== 'string' && 'messages' in source
+  const queryKey = historyKey(source)
+  const history = useQuery({
+    queryKey,
+    queryFn: preview ? skipToken : async ({ signal }) => {
+      const received = await (typeof source === 'string' ? liveApi.history(source, signal)
+        : liveApi.directHistory(source.peerId, signal))
+      return mergeMessages(client.getQueryData<LiveMessage[]>(queryKey) ?? [], received)
+    },
+    refetchInterval: state.connected || preview ? false : 5000,
+  })
+  useEffect(session.connect, [session])
+  useEffect(() => {
+    if (!drafts || !key) return
+    if (state.deleted || (!state.draft && !state.reply && !state.sending)) drafts.delete(key)
+    else drafts.set(key, session)
+  }, [drafts, key, session, state.deleted, state.draft, state.reply, state.sending])
+  return { ...state, key, roomId: typeof source === 'string' ? source : undefined,
+    preview, messages: history.data ?? state.messages, loaded: preview || history.data !== undefined,
+    loadError: history.error ? history.error.message : '', send: session.send, retry: () => void history.refetch(),
+    setDraft: session.setDraft, setReply: session.setReply }
 }
 
 export type RoomChat = ReturnType<typeof useRoomChat>

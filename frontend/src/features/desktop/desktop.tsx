@@ -1,6 +1,7 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { roomList } from '../rooms/use-live-room-list'
 import { CinemaTitleActions } from '../cinema/cinema-directory'
 import { RoomInviteDialog } from '../rooms/room-dialogs'
-import { RoomInviteQR } from '../rooms/room-invite-qr'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import type { AppId } from './apps'
@@ -11,7 +12,7 @@ import type { FriendsSection } from '../friends/friends-directory'
 import { FriendsApp } from '../friends/friends-app'
 import { toast } from '../../components/ui/toast'
 import { LiveRooms } from '../rooms/live-rooms'
-import { liveApi, type LiveRoom } from '../rooms/live-api'
+import type { LiveRoom } from '../rooms/live-api'
 import { CinemaTitlebar, ScreeningIntent, type ScreeningAction } from '../rooms/screening-intent'
 import { ChatInbox, type Conversation } from '../rooms/chat/chat-inbox'
 import { ScreeningRoomPending } from '../rooms/screening-room-pending'
@@ -20,12 +21,14 @@ import { Workspace } from './workspace'
 import { useNotificationCount } from './notifications'
 
 export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: string; room?: LiveRoom }) {
+  const client = useQueryClient()
   const navigate = useNavigate()
   const windows = useWindows(Boolean(roomId))
   const [showDirectory, setShowDirectory] = useState(!roomId)
   const [titlebar, setTitlebar] = useState<HTMLSpanElement | null>(null)
   const [intent, setIntent] = useState<{ roomId: string; action: ScreeningAction }>()
   const [conversation, setConversation] = useState<Conversation>()
+  const [removedRoom, setRemovedRoom] = useState<{ id: string }>()
   const [friendsSection, setFriendsSection] = useState<FriendsSection>('Friends')
   function openFriends(section: FriendsSection) {
     setFriendsSection(section)
@@ -40,7 +43,7 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
       windows.open('chat')
       return
     }
-    void liveApi.listRooms().then(rooms => {
+    void client.fetchQuery(roomList).then(rooms => {
       const target = rooms.find(entry => entry.id === item.target)
       if (target) openGroupChat(target)
       else toast.error('Room no longer available')
@@ -88,13 +91,15 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
   const openingScreening = useRouterState({ select: state => Boolean(intent && state.isLoading &&
     intent.roomId !== roomId && state.location.pathname === '/rooms/' + intent.roomId) })
   const screening = !showDirectory && !openingScreening && room
+  const canInvite = screening && screening.role !== 'member'
+  function inviteFriends() { setInviteOpen(true) }
   const cinemaWindow = windows.windows.find(window => window.id === 'browser')
   const directoryVisible = showDirectory || (!roomId && !openingScreening)
   return <Workspace chatCount={notifications.chatCount} openRequests={() => openFriends('Requests')} requestCount={requestCount} windows={{ ...windows, close }}
     cinemaTitle={screening ? screening.name : undefined}
     cinemaActions={!directoryVisible && <>
       <span className="contents" ref={setTitlebar} />
-      <CinemaTitleActions onBack={() => setShowDirectory(true)} onInvite={screening ? () => setInviteOpen(true) : undefined} />
+      <CinemaTitleActions onBack={() => setShowDirectory(true)} onInvite={canInvite ? inviteFriends : undefined} />
     </>}
     renderApp={id => {
       if (id === 'browser') return <>
@@ -112,16 +117,18 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
           </ScreeningIntent>
           </CinemaTitlebar>
         </div>}
-        {room && <RoomInviteDialog open={inviteOpen} onOpenChange={setInviteOpen} name={room.name} code={room.inviteCode}>
-          <RoomInviteQR code={room.inviteCode} />
-        </RoomInviteDialog>}
+        {canInvite && <RoomInviteDialog open={inviteOpen} onOpenChange={setInviteOpen} name={screening.name} roomId={screening.id} />}
       </>
-      if (id === 'rooms') return <LiveRooms onOpen={openGroupChat} onScreening={openScreening}
+      if (id === 'rooms') return <LiveRooms onOpen={openGroupChat} onScreening={openScreening} removedRoom={removedRoom}
         updatedRoom={conversation && conversation.kind === 'group' ? conversation.room : undefined} />
       if (id === 'friends') return <FriendsApp {...friends} refresh={() => { friends.refresh(); void notifications.refetch() }} section={friendsSection} selectSection={setFriendsSection} />
       return <ReadingChat value={windows.active === 'chat' && !chatSettingsOpen ? notifications.setReading : undefined}>
         <ChatInbox unread={notifications.unread} selected={conversation} select={setConversation} userId={userId}
         settingsOpen={chatSettingsOpen} setSettingsOpen={setChatSettingsOpen}
+        onRoomRemoved={id => {
+          setRemovedRoom({ id })
+          if (roomId === id) close('browser')
+        }}
         contactsOpen={contactsOpen} openContacts={() => openFriends('Friends')} onScreening={openScreening} />
       </ReadingChat>
     }} />

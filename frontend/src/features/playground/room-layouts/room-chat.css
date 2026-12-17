@@ -30,12 +30,11 @@
 }
 
 .concept-chat-log {
-  --chat-wallpaper-tint: color-mix(in srgb, var(--workbench) 62%, transparent);
   flex: 1;
   overflow: auto;
   overscroll-behavior: contain;
   padding: calc(2.5 * var(--spacing));
-  background: linear-gradient(var(--chat-wallpaper-tint), var(--chat-wallpaper-tint)), var(--wall-rain-garden) center / cover;
+  background: linear-gradient(var(--room-chat-preview-default-tint), var(--room-chat-preview-default-tint)), var(--wall-rain-garden) center / cover;
 }
 
 .concept-chat-log > article + article { margin-block-start: 10px; }
