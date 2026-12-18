@@ -24,6 +24,8 @@ export function useControlPad(
     let pendingScrollFrameId: number | null = null;
     let pendingScroll: ScrollDelta | null = null;
 
+    let contact: PointerEvent | null = null;
+    let scrolling = false;
     let pressed: { id: number; btn: number; position: NormalizedMousePosition } | null = null;
 
     const positionAt = (event: MouseEvent) => {
@@ -36,7 +38,10 @@ export function useControlPad(
     };
 
     const updatePosition = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse") return;
+      if (event.pointerType !== "mouse") {
+        if (event.type === "pointermove") moveContact(event);
+        return;
+      }
       mousePosition.current = positionAt(event);
 
       if (pressed && mousePosition.current) pressed.position = mousePosition.current;
@@ -59,7 +64,12 @@ export function useControlPad(
     }
 
     const press = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse" || event.button > 2 || pressed) return;
+      if (event.pointerType !== "mouse") {
+        contact = event.isPrimary && event.button === 0 ? event : null;
+        scrolling = false;
+        return;
+      }
+      if (event.button > 2 || pressed) return;
       const position = positionAt(event);
       if (!position) return;
       event.preventDefault();
@@ -71,6 +81,14 @@ export function useControlPad(
     };
 
     const release = (event?: PointerEvent) => {
+      if (contact && (!event || contact.pointerId === event.pointerId)) {
+        if (event?.type === "pointerup") {
+          moveContact(event);
+          const position = positionAt(event);
+          if (!scrolling && position) onInput({ type: "click_normalized", data: { ...position, btn: 1 } });
+        }
+        contact = null;
+      }
       if (!pressed || (event && event.pointerId !== pressed.id)) return;
       const { id, btn, position } = pressed;
       pressed = null;
@@ -81,11 +99,17 @@ export function useControlPad(
     };
     const releaseOnBlur = () => release();
 
-    const tap = (event: PointerEvent) => {
-      if (!event.pointerType || event.pointerType === "mouse" || !event.detail) return;
+    function moveContact(event: PointerEvent) {
+      if (!contact || event.pointerId !== contact.pointerId) return;
+      const dx = contact.clientX - event.clientX;
+      const dy = contact.clientY - event.clientY;
+      // Ignore finger jitter until the gesture becomes a swipe.
+      if (!scrolling && Math.hypot(dx, dy) < 8) return;
+      scrolling = true;
+      contact = event;
       const position = positionAt(event);
-      if (position) onInput({ type: "click_normalized", data: { ...position, btn: 1 } });
-    };
+      if (position) queueScroll(position, dx, dy);
+    }
 
     const preventContextMenu = (event: MouseEvent) => event.preventDefault();
 
@@ -108,6 +132,10 @@ export function useControlPad(
       const dx = deltaX * (scrollByPage ? element.clientWidth : pixelsPerUnit);
       const dy = deltaY * (scrollByPage ? element.clientHeight : pixelsPerUnit);
       event.preventDefault();
+      queueScroll(position, dx, dy);
+    };
+
+    function queueScroll(position: NormalizedMousePosition, dx: number, dy: number) {
       if (dx === 0 && dy === 0) return;
       clearPosition();
       pendingScroll = {
@@ -118,7 +146,7 @@ export function useControlPad(
       if (pendingScrollFrameId === null) {
         pendingScrollFrameId = requestAnimationFrame(sendScroll);
       }
-    };
+    }
 
     const keyboard = (navigator as Navigator & {
       keyboard?: { lock(keys: string[]): Promise<void>; unlock(): void };
@@ -188,7 +216,6 @@ export function useControlPad(
     element.addEventListener("lostpointercapture", release);
     element.addEventListener("blur", releaseOnBlur);
     window.addEventListener("blur", releaseOnBlur);
-    element.addEventListener("click", tap);
     element.addEventListener("contextmenu", preventContextMenu);
     element.addEventListener("wheel", scroll, { passive: false });
     element.addEventListener("keydown", keyDown);
@@ -209,7 +236,6 @@ export function useControlPad(
       element.removeEventListener("lostpointercapture", release);
       element.removeEventListener("blur", releaseOnBlur);
       window.removeEventListener("blur", releaseOnBlur);
-      element.removeEventListener("click", tap);
       element.removeEventListener("contextmenu", preventContextMenu);
       element.removeEventListener("wheel", scroll);
       element.removeEventListener("keydown", keyDown);

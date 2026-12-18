@@ -21,7 +21,7 @@ export function ControlPad({
       className="relative focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--text) [&>video]:absolute [&>video]:inset-0 [&>video]:size-full [&>video]:object-contain"
       style={
         aspectRatio
-          ? { width: `min(100cqw, ${100 * aspectRatio}cqh)`, aspectRatio }
+          ? { width: `min(100cqw, ${100 * aspectRatio}cqh)`, aspectRatio, touchAction: inputEnabled ? "pinch-zoom" : undefined }
           : { width: "100%", height: "100%" }
       }
     >
