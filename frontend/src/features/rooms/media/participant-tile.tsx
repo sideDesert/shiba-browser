@@ -38,23 +38,23 @@ export function ParticipantTile({
   const Resize = featured ? MinimizeIcon : MaximizeIcon
   const Collapse = minimized ? AddIcon : MinusIcon
   return <article {...article} className={className ? 'participant-tile ' + className : 'participant-tile'} aria-label={name}
-    data-featured={featured || undefined} data-minimized={minimized || undefined}>
+    data-local={devices ? true : undefined} data-featured={featured || undefined} data-minimized={minimized || undefined}>
     {!minimized && (media ?? <Avatar size={avatarSize} className="participant-initials" name={name} initials={initials} />)}
     <span className="participant-name">{name}{status}</span>
     <div className="participant-actions">
       {extraAction}
       {devices && <>
-        <IconTooltipButton disabled={devices.disabled} aria-label={devices.microphoneLabel} onClick={devices.onToggleMicrophone}>
+        <IconTooltipButton size="mobile-touch" disabled={devices.disabled} aria-label={devices.microphoneLabel} onClick={devices.onToggleMicrophone}>
           <Mic size={deviceIconSize} aria-hidden="true" />
         </IconTooltipButton>
-        <IconTooltipButton disabled={devices.disabled} aria-label={devices.camera ? 'Turn camera off' : 'Turn camera on'} onClick={devices.onToggleCamera}>
+        <IconTooltipButton size="mobile-touch" disabled={devices.disabled} aria-label={devices.camera ? 'Turn camera off' : 'Turn camera on'} onClick={devices.onToggleCamera}>
           <Camera size={deviceIconSize} aria-hidden="true" />
         </IconTooltipButton>
       </>}
-      {!minimized && <IconTooltipButton aria-label={(featured ? 'Reduce ' : 'Enlarge ') + name + ' video'} onClick={onToggleFeatured}>
+      {!minimized && <IconTooltipButton size="mobile-touch" aria-label={(featured ? 'Reduce ' : 'Enlarge ') + name + ' video'} onClick={onToggleFeatured}>
         <Resize size={resizeIconSize} aria-hidden="true" />
       </IconTooltipButton>}
-      <IconTooltipButton aria-label={(minimized ? 'Restore ' : 'Minimize ') + name + ' video'} onClick={event => {
+      <IconTooltipButton size="mobile-touch" aria-label={(minimized ? 'Restore ' : 'Minimize ') + name + ' video'} onClick={event => {
         const button = event.currentTarget
         onToggleMinimized()
         if (event.detail === 0) requestAnimationFrame(() => button.focus())
