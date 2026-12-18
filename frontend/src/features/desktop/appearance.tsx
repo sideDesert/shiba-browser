@@ -1,3 +1,4 @@
+import { toast } from '../../components/ui/toast'
 import { soundLabels, useSound, useSoundPreference } from '../../shared/audio/use-sound'
 import { IconTooltipButton } from '../../components/ui/icon-tooltip-button'
 import { Checkbox } from '../../components/ui/checkbox'
@@ -56,12 +57,12 @@ export function Appearance({ wallpaper, selectWallpaper, preview }: Props) {
 
 function SoundSettings() {
   const [enabled, setEnabled] = useSoundPreference('all')
-  const playSound = useSound()
+  const playSound = useSound('preview')
   return <div className="grid gap-1 text-xs">
     <Checkbox className="min-h-8 pointer-coarse:min-h-11" checked={enabled} onCheckedChange={value => setEnabled(value === true)}>Notification sounds</Checkbox>
     <div className="grid ps-5">
       {(Object.keys(soundLabels) as Array<keyof typeof soundLabels>).map(event =>
-        <SoundOption key={event} event={event} disabled={!enabled} preview={() => playSound(event)} />)}
+        <SoundOption key={event} event={event} disabled={!enabled} preview={() => playSound(event).catch(() => toast.error('Couldn’t play sound. Try again.'))} />)}
     </div>
   </div>
 }

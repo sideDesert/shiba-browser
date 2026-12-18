@@ -41,11 +41,19 @@ let context: AudioContext | undefined
 let users = 0
 const buffers = new Map<Sound, AudioBuffer>()
 
+function getContext() {
+  if (!context || context.state === 'closed') {
+    context = new AudioContext()
+    buffers.clear()
+  }
+  return context
+}
+
 function activate(event: Event) {
   if (!event.isTrusted || typeof AudioContext !== 'function') return
   try {
-    context ??= new AudioContext()
-    if (context.state !== 'running') void context.resume().catch(() => {})
+    const audio = getContext()
+    if (audio.state !== 'running') void audio.resume().catch(() => {})
   } catch {}
 }
 
@@ -58,9 +66,47 @@ function playSound(event: SoundEvent) {
   source.buffer = buffer
   source.connect(context.destination)
   source.start()
+  return source
 }
 
-export function useSound() {
+let previews = 0
+
+function mediaPlayback() {
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
+  if (!session || (previews === 0 && session.type !== 'auto')) return
+  try { session.type = 'playback' } catch { return }
+  previews++
+  return () => {
+    if (--previews === 0 && session.type === 'playback') session.type = 'auto'
+  }
+}
+
+async function previewSound(event: SoundEvent) {
+  const restore = mediaPlayback()
+  let timer: number | undefined
+  try {
+    const audio = getContext()
+    if (audio.state !== 'running') {
+      await Promise.race([
+        audio.resume(),
+        new Promise((_, reject) => { timer = window.setTimeout(reject, 3000) }),
+      ])
+    }
+    if (audio !== context || audio.state !== 'running') throw new Error('Audio unavailable')
+    const source = playSound(event)
+    if (source && restore) source.onended = restore
+    else restore?.()
+  } catch (error) {
+    restore?.()
+    throw error
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+export function useSound(mode: 'preview'): typeof previewSound
+export function useSound(): typeof playSound
+export function useSound(mode?: 'preview') {
   useEffect(() => {
     if (++users === 1) {
       window.addEventListener('pointerup', activate, true)
@@ -75,5 +121,5 @@ export function useSound() {
       buffers.clear()
     }
   }, [])
-  return playSound
+  return mode === 'preview' ? previewSound : playSound
 }
