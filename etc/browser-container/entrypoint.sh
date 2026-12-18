@@ -72,10 +72,12 @@ pactl set-default-sink virtual_speaker || true
 sleep 1
 
 # --------------------------------------------------
-# Launch Chromium (fullscreen, 1920x1080)
+# Launch the browser (fullscreen, 1920x1080)
 # --------------------------------------------------
-echo "Starting Chromium..."
-chromium \
+echo "Starting $(shiba-browser --version)..."
+shiba-browser \
+  --no-first-run \
+  --no-default-browser-check \
   --disable-dev-shm-usage \
   --disable-gpu \
   --disable-software-rasterizer \
@@ -87,15 +89,15 @@ chromium \
   https://google.com &
 CHROME_PID=$!
 
-# Give Chromium time to render
+# Give the browser time to render
 sleep 5
 
-# Verify Chromium is running
+# Verify the browser is running
 if ! kill -0 $CHROME_PID 2>/dev/null; then
-    echo "ERROR: Chromium failed to start"
+    echo "ERROR: Browser failed to start"
     exit 1
 fi
-echo "Chromium started"
+echo "Browser started"
 
 # --------------------------------------------------
 # Start input handler (receives control events via LiveKit data channel)

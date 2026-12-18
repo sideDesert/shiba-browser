@@ -16,13 +16,12 @@ RUN go mod download
 COPY input-handler/*.go ./
 RUN go build -o /out/input-handler .
 
-FROM debian:trixie-slim
+FROM debian:trixie-slim AS browser
 
 ENV DISPLAY=:99
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
-    chromium \
     dbus-x11 \
     fonts-liberation \
     fonts-dejavu \
@@ -40,9 +39,34 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     xvfb \
     && rm -rf /var/lib/apt/lists/*
 
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-noto-color-emoji xclip \
-    && rm -rf /var/lib/apt/lists/*
+RUN set -eu; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends fonts-noto-color-emoji xclip; \
+    case "$(dpkg --print-architecture)" in \
+      amd64) \
+        apt-get install -y --no-install-recommends curl; \
+        curl -fsSL --retry 3 https://dl.google.com/linux/linux_signing_key.pub -o /etc/apt/keyrings/google.asc; \
+        printf '%s\n' 'Types: deb' 'URIs: https://dl.google.com/linux/chrome/deb/' \
+          'Suites: stable' 'Components: main' 'Architectures: amd64' \
+          'Signed-By: /etc/apt/keyrings/google.asc EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796' \
+          > /etc/apt/sources.list.d/chrome.sources; \
+        apt-get update -o APT::Update::Error-Mode=any; \
+        apt-get install -y --no-install-recommends google-chrome-stable; \
+        test -s /opt/google/chrome/WidevineCdm/manifest.json; \
+        test -s /opt/google/chrome/WidevineCdm/_platform_specific/linux_x64/libwidevinecdm.so; \
+        test -u /opt/google/chrome/chrome-sandbox; \
+        ln -s /usr/bin/google-chrome-stable /usr/local/bin/shiba-browser; \
+        rm -f /etc/apt/sources.list.d/chrome.sources /etc/apt/keyrings/google.asc; \
+        ;; \
+      *) \
+        apt-get install -y --no-install-recommends chromium; \
+        ln -s /usr/bin/chromium /usr/local/bin/shiba-browser; \
+        ;; \
+    esac; \
+    shiba-browser --version; \
+    rm -rf /var/lib/apt/lists/*
 
+FROM browser
 COPY --from=build /out/ /usr/local/bin/
 COPY --chmod=755 entrypoint.sh /entrypoint.sh
 
