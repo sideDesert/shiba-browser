@@ -1,9 +1,9 @@
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { chromium, devices, webkit } from 'playwright-core'
-import { host, reset, startSocialPreview, stopSocialPreview } from '../test/browser/social-preview.mjs'
+import { host, reset, roomId, startSocialPreview, stopSocialPreview } from '../test/browser/social-preview.mjs'
 import { parseArgs } from 'node:util'
-import { captureAlignment, compareCrop, composer, toolbar, rooms, friends } from './alignment.mjs'
+import { captureAlignment, compareCrop, composer, toolbar, rooms, friends, cinema } from './alignment.mjs'
 
 const profiles = {
   desktop: { viewport: { width: 1320, height: 840 }, deviceScaleFactor: 2 },
@@ -11,6 +11,7 @@ const profiles = {
   iphone: devices['iPhone 15'],
   ipad: devices['iPad Pro 11'],
 }
+const phone = width => ({ ...devices['iPhone 15'], viewport: { width, height: 844 } })
 const {
   positionals: requested,
   values: { baseline, light, components },
@@ -18,6 +19,7 @@ const {
   allowPositionals: true,
   options: { components: { type: 'boolean' }, baseline: { type: 'string' }, light: { type: 'boolean' } },
 })
+if (!components) Object.assign(profiles, { phone320: phone(320), phone402: phone(402) })
 if (requested.some((name) => !Object.hasOwn(profiles, name)))
   throw new Error('Expected: ' + Object.keys(profiles).join(', '))
 if (components && baseline) throw new Error('Use --baseline with verify:alignment')
@@ -62,7 +64,7 @@ async function run(profile) {
     let rest
     const capture = async (state, spec) => {
       const name = profile + '-' + state
-      if (rest)
+      if (rest && spec.elements.send)
         spec.rules.push(['send.cx', rest.send.cx], ['send.cy', rest.send.cy], ['field.bottom', rest.field.bottom])
       const result = await captureAlignment(page, spec, dir + '/' + name)
       if (state === 'rest') rest = result.boxes
@@ -98,6 +100,18 @@ async function run(profile) {
     await capture('draft', composer(true))
     await activate(cancel)
     await cancel.waitFor({ state: 'hidden' })
+    await page.goto(origin + '/rooms/' + roomId)
+    await activate(button('Back to Cinema'))
+    const search = page.getByRole('searchbox', { name: 'Search your rooms' })
+    await button('Return to screening').waitFor()
+    await capture('cinema', cinema)
+    await search.fill('absent')
+    await page.getByText('No matching rooms', { exact: true }).waitFor()
+    await search.fill('Film')
+    await page.locator('.cinema-directory-main').getByText('Film club', { exact: true }).waitFor()
+    await capture('cinema-search', cinema)
+    await activate(button('Return to screening'))
+    await button('Back to Cinema').waitFor()
   } finally {
     await browser.close()
   }

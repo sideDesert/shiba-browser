@@ -62,7 +62,7 @@ export function CinemaDirectory({ rooms, hidden, loadError, retry, onOpenRooms, 
     if (!event.currentTarget.contains(event.relatedTarget)) setSearchFocused(false)
   }}>
     <WindowHeader>
-      <Toolbar className="cinema-toolbar">
+      <Toolbar size="actions" className="cinema-toolbar">
         {empty && !onOpenRooms ? <h1>Cinema</h1> : <div className="cinema-search"><SearchField value={query}
           aria-label="Search your rooms" onFocus={() => setSearchFocused(true)} onValueChange={setQuery} /></div>}
         {onReturn && <div className="cinema-toolbar-actions"><Button onClick={onReturn}>Return to screening</Button></div>}

@@ -54,6 +54,7 @@ export const toolbar = {
     ['group.textOverflow', 0],
     ['search.x', 'filters.x'],
     ['search.right', 'friends.right'],
+    ['search.height', 'filters.height'],
     ['filters.cy', 'friends.cy'],
     ['filters.height', 'friends.height'],
     ['friendsInk.cx', 'friends.cx', 0.5],
@@ -120,6 +121,26 @@ function overlay(boxes, checks, scale) {
 }
 
 const raw = (png) => sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+
+function toolbarChecks(root) {
+  const surface = '.shiba-search, .shiba-button, .shiba-segments'
+  const bars = root.matches('.shiba-toolbar') ? [root] : [...root.querySelectorAll('.shiba-toolbar')]
+  return bars.flatMap((bar, index) => {
+    const controls = [...bar.querySelectorAll(surface)].filter(el =>
+      el.closest('.shiba-toolbar') === bar && !el.parentElement.closest(surface) && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
+    const field = controls.find(el => el.matches('.shiba-search'))
+    if (!field) return []
+    const peers = controls.filter(el => el !== field)
+    if (!peers.length) throw new Error('Search toolbar missing visible actions: ' + bar.className)
+    const height = field.getBoundingClientRect().height
+    return peers.map((peer, i) => ({
+      name: 'toolbar' + index + 'Action' + i,
+      label: peer.getAttribute('aria-label') || peer.innerText,
+      box: peer.getBoundingClientRect().toJSON(),
+      height,
+    }))
+  })
+}
 
 export async function captureAlignment(page, spec, prefix) {
   const root = page.locator(spec.root + ':visible')
@@ -196,7 +217,13 @@ export async function captureAlignment(page, spec, prefix) {
     const { x, width, bottom } = boxes.root
     boxes.root = rect(x, boxes.reply.y, width, bottom - boxes.reply.y)
   }
-  const checks = measure(boxes, spec.rules)
+  const peers = await root.evaluate(toolbarChecks)
+  const rules = [...spec.rules]
+  for (const { name, label, box, height } of peers) {
+    boxes[name] = { ...rect(box.x, box.y, box.width, box.height), label }
+    rules.push([name + '.height', height])
+  }
+  const checks = measure(boxes, rules)
   const { x, y, width, height } = boxes.root
   const area = {
     left: Math.round(x * scale),
@@ -227,6 +254,12 @@ export const rooms = {
     ['search.height', 'invite.height'],
     ['invite.height', 'create.height'],
   ],
+}
+
+export const cinema = {
+  root: '.cinema-toolbar',
+  elements: { search: '.shiba-search', action: 'button:has-text("Return to screening")' },
+  rules: [['action.textOverflow', 0], ['action.rightInset', 0], ['search.leftInset', 0]],
 }
 
 export const friends = {

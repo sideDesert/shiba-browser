@@ -271,7 +271,7 @@
 
 @container (width < 430px) {
   .cinema-toolbar { flex-wrap: wrap; }
-  .cinema-search { flex: 1; }
+  .cinema-search { flex: 1 1 180px; }
   .cinema-toolbar-actions { flex-wrap: wrap; }
 }
 
