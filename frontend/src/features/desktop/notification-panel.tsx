@@ -16,7 +16,7 @@ const page = z.array(destination.extend({
   author: z.string(), preview: z.string(), invite: z.boolean(), createdAt: z.iso.datetime({ offset: true }),
 }))
 type Item = z.infer<typeof page>[number]
-type Props = { userId?: string; items?: Notice[]; open: (item: Item) => void }
+type Props = { mobile: boolean; userId?: string; items?: Notice[]; open: (item: Item) => void }
 type Clear = { action: 'dismiss'; scope: 'item' | 'stack' | 'all'; kind: Item['kind']; id: string }
 type Undo = { action: 'undo'; id: string }
 
@@ -32,7 +32,7 @@ function age(stamp: string) {
   return Math.floor(minutes / 1440) + 'd'
 }
 
-export function NotificationPanel({ userId, items, open }: Props) {
+export function NotificationPanel({ mobile, userId, items, open }: Props) {
   const client = useQueryClient()
   const [shown, setShown] = useState(false)
   const [batch, setBatch] = useState<string>()
@@ -99,7 +99,8 @@ export function NotificationPanel({ userId, items, open }: Props) {
       render={<Button variant="ghost" size="bar" className="notification-trigger" />}>
       <BellIcon size={14} /><CountBadge count={total} />
     </PopoverTrigger>
-    <PopoverContent className="notification-panel" side="bottom" align="end" alignOffset={-82} sideOffset={12} collisionPadding={10}>
+    <PopoverContent className="notification-panel" data-mobile={mobile || undefined}
+      side="bottom" align="end" alignOffset={mobile ? 0 : -82} sideOffset={mobile ? 7 : 12} collisionPadding={mobile ? 12 : 10}>
       {shown && <>
         <header>
           <PopoverTitle>Notifications</PopoverTitle>

@@ -217,6 +217,7 @@ export async function captureAlignment(page, spec, prefix) {
     const { x, width, bottom } = boxes.root
     boxes.root = rect(x, boxes.reply.y, width, bottom - boxes.reply.y)
   }
+  if (spec.metrics) Object.assign(boxes.root, await spec.metrics(root))
   const peers = await root.evaluate(toolbarChecks)
   const rules = [...spec.rules]
   for (const { name, label, box, height } of peers) {

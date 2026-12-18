@@ -1,3 +1,4 @@
+import { notifications } from './notification-alignment.mjs'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { chromium, devices, webkit } from 'playwright-core'
@@ -112,6 +113,9 @@ async function run(profile) {
     await capture('cinema-search', cinema)
     await activate(button('Return to screening'))
     await button('Back to Cinema').waitFor()
+    if (['phone320', 'phone402', 'desktop'].includes(profile)) {
+      await notifications({ page, fixture, origin, activate, capture, mobile: options.hasTouch })
+    }
   } finally {
     await browser.close()
   }

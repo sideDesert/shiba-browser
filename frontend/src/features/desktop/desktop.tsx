@@ -100,7 +100,7 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
   function inviteFriends() { setInviteOpen(true) }
   const cinemaWindow = windows.windows.find(window => window.id === 'browser')
   const directoryVisible = showDirectory || (!roomId && !openingScreening)
-  return <Workspace notificationButton={<NotificationPanel key={userId} {...notifications.panel} />}
+  return <Workspace renderNotifications={mobile => <NotificationPanel mobile={mobile} key={userId} {...notifications.panel} />}
     chatCount={notifications.chatCount} openRequests={() => openFriends('Requests')} requestCount={requestCount} windows={{ ...windows, close }}
     cinemaTitle={screening ? screening.name : undefined}
     cinemaActions={!directoryVisible && <>

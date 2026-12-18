@@ -1,3 +1,6 @@
+.shiba-desktop[data-mobile] .desk-window[data-app="rooms"] > .desk-window-title:has(.notification-trigger) {
+  padding: 6px 12px;
+}
 .shiba-button.notification-trigger {
   gap: 4px;
 }
@@ -86,8 +89,30 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .notification-panel[data-open] { animation: notice-enter 210ms cubic-bezier(.23,1,.32,1); }
-  @keyframes notice-enter { from { opacity: 0; translate: 28px 0; } }
+  @keyframes notice-enter { from { opacity: 0; translate: var(--notice-slide, 28px) 0; } }
 }
 @media (pointer: coarse) {
   .notification-panel > header { padding: 2px 4px 2px 10px; gap: 0; }
+}
+
+.notification-panel[data-mobile][data-slot='popover-content'] {
+  --notice-slide: 0px;
+  width: min(390px, calc(100vw - 24px));
+  background: var(--workbench);
+  border: 1px solid var(--rim);
+  box-shadow: 0 4px 14px var(--window-default-shadow);
+
+  > header, > p, section {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  > header {
+    padding: 6px 5px 6px 11px;
+    border-bottom: 1px solid var(--rim);
+  }
+  > p, .notice-pile { margin-top: 0; }
+  .notice-pile + .notice-pile { border-top: 1px solid var(--rim); }
+  section header { padding-inline: 11px 5px; }
+  article { padding-inline: 11px 5px; }
 }
