@@ -69,13 +69,29 @@ try {
     await click(cinema ? 'Show chat' : 'Open Chat')
     if (width === 390) {
       const nav = page.locator('.desk-main > nav')
-      const active = nav.locator('[aria-current] > span:last-child')
+      const tile = nav.locator('button[aria-current]')
+      const active = tile.locator(':scope > span:last-child')
+      if (!hasTouch) await page.mouse.move(0, 0)
       const inactive = nav.locator('button:not([aria-current]) > span:last-child').first()
       const bg = background(await pixels(nav))
-      check('selected label', ratio(await foreground(active), bg), 4.5)
+      check('selected label', ratio(await foreground(active), background(await pixels(tile))), 4.5)
       check('inactive label', ratio(await foreground(inactive), bg), 4.5)
       check('label state separation', ratio(await foreground(active), await foreground(inactive)), 1.3)
       await nav.screenshot({ path: dir + '/' + profile + '-nav.png' })
+      if (!hasTouch) {
+        for (const state of ['hover', 'focus-visible']) {
+          if (state === 'hover') await tile.hover()
+          else {
+            await page.mouse.move(0, 0)
+            await tile.focus()
+            await page.keyboard.press('Shift+Tab')
+            await page.keyboard.press('Tab')
+          }
+          await nav.locator('button[aria-current]:' + state).waitFor()
+          check('selected label ' + state, ratio(await foreground(active), background(await pixels(tile))), 4.5)
+          await nav.screenshot({ path: dir + '/' + profile + '-nav-' + state + '.png' })
+        }
+      }
     }
     if (!cinema) await click('Aya')
     if (hasTouch) {

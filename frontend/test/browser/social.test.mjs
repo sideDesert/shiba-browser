@@ -101,8 +101,7 @@ for (const width of [1320, 390]) {
     await page.getByRole('button', { name: '1 friend request' }).click()
     const friends = page.getByRole('region', { name: 'Friends window' })
     assert.equal(await friendsShortcut.getAttribute('aria-current'), 'true')
-    const selectedStyle = width === 390 ? 'line-duotone' : 'linear'
-    assert.equal(await friendsShortcut.locator('svg.solar-users-group-rounded-' + selectedStyle).count(), 1)
+    assert.equal(await friendsShortcut.locator('svg.solar-users-group-rounded-linear').count(), 1)
     if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await page.getByRole('navigation', { name: 'Desktop shortcuts' })
       .screenshot({ path: '/tmp/shiba-navigation-selected-' + width + '.png' })
     await friends.getByRole('button', { name: 'Accept request from Aya' }).click()
