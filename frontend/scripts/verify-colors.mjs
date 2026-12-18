@@ -50,6 +50,14 @@ async function checkMobileSelection(page, profile, hasTouch, check) {
     const icon = node.querySelector('svg')
     return { fill: style.backgroundColor, ink: style.color, icon: icon && getComputedStyle(icon).color }
   })
+  const expected = await page.locator('.shiba-desktop[data-mobile]').evaluate(root => {
+    const probe = document.createElement('span')
+    probe.style.cssText = 'background-color: var(--workbench); color: var(--text)'
+    root.append(probe)
+    const { backgroundColor, color } = getComputedStyle(probe)
+    probe.remove()
+    return { fill: backgroundColor, ink: color, icon: color }
+  })
   for (const app of ['Friends', 'Settings', 'Chat']) {
     const tile = page.getByRole('button', { name: 'Open ' + app, exact: true })
     if (hasTouch) await tile.tap()
@@ -73,12 +81,13 @@ async function checkMobileSelection(page, profile, hasTouch, check) {
         }
         return colors(locator)
       }
-      const expected = await measure(tile)
-      const actual = await measure(selected)
-      for (const key of ['fill', 'ink', 'icon']) {
-        if (key === 'icon' && !actual.icon && app === 'Chat') continue
-        checks.push({ profile, rule: app + ' selected ' + state + ' ' + key, actual: actual[key],
-          expected: expected[key], pass: Boolean(actual[key]) && actual[key] === expected[key] })
+      for (const [surface, locator] of [['bottom', tile], ['top', selected]]) {
+        const actual = await measure(locator)
+        for (const key of ['fill', 'ink', 'icon']) {
+          if (key === 'icon' && !actual.icon && surface === 'top' && app === 'Chat') continue
+          checks.push({ profile, rule: app + ' ' + surface + ' selected ' + state + ' ' + key,
+            actual: actual[key], expected: expected[key], pass: actual[key] === expected[key] })
+        }
       }
       check(app + ' selected contrast ' + state, ratio(await foreground(selected), background(await pixels(selected))), 4.5)
       await rail.screenshot({ path: dir + '/' + profile + '-' + app + '-' + state + '.png' })
