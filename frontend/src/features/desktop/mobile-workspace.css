@@ -1,6 +1,10 @@
 .mobile-call-status { display: none; }
 
 .shiba-desktop[data-mobile] {
+  --mobile-selection-ink: light-dark(var(--selection-ink), var(--color-purple-200));
+  --mobile-selection-fill: var(--desktop-default-gradient-end);
+  --mobile-selection-interactive: color-mix(in srgb, var(--mobile-selection-fill) 90%, var(--selection-ink));
+
   .desk-shell {
     position: fixed;
     inset-inline: 0;
@@ -43,12 +47,15 @@
     color: light-dark(color-mix(in srgb, var(--muted) 87%, var(--workbench)), color-mix(in srgb, var(--muted) 72%, var(--workbench)));
   }
   .desk-main > nav button[aria-current] {
-    color: light-dark(var(--selection-ink), var(--color-purple-200));
-    background: var(--desktop-default-gradient-end);
+    color: var(--mobile-selection-ink);
+    background: var(--mobile-selection-fill);
     border-radius: var(--radius-xl);
   }
-  .desk-main > nav button[aria-current]:is(:hover, :focus-visible) {
-    background: color-mix(in srgb, var(--desktop-default-gradient-end) 90%, var(--selection-ink));
+  @media (hover: hover) {
+    .desk-main > nav button[aria-current]:hover { background: var(--mobile-selection-interactive); }
+  }
+  .desk-main > nav button[aria-current]:focus-visible {
+    background: var(--mobile-selection-interactive);
   }
   .desk-main > nav .desk-icon { width: 28px; height: 26px; background: transparent; border: 0; box-shadow: none; color: inherit; }
   .desk-main > nav button > span:last-child { background: none; color: inherit; }

@@ -128,6 +128,15 @@
   .shiba-segments[data-variant='filters'] > [data-slot='segmented-control-item'],
   [data-slot='tabs-list']:is([data-size='compact'], [data-size='stacked']) > [data-slot='tabs-tab'] {
     font-size: var(--mobile-navigation-text);
+
+    &:is([data-selected], [data-checked]) {
+      color: var(--mobile-selection-ink);
+      background-color: var(--mobile-selection-fill);
+      @media (hover: hover) {
+        &:hover { background-color: var(--mobile-selection-interactive); }
+      }
+      &:focus-visible { background-color: var(--mobile-selection-interactive); }
+    }
   }
 }
 

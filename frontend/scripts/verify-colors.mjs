@@ -44,6 +44,48 @@ async function foreground(locator, property = 'color') {
   }, property))
 }
 
+async function checkMobileSelection(page, profile, hasTouch, check) {
+  const colors = locator => locator.evaluate(node => {
+    const style = getComputedStyle(node)
+    const icon = node.querySelector('svg')
+    return { fill: style.backgroundColor, ink: style.color, icon: icon && getComputedStyle(icon).color }
+  })
+  for (const app of ['Friends', 'Settings', 'Chat']) {
+    const tile = page.getByRole('button', { name: 'Open ' + app, exact: true })
+    if (hasTouch) await tile.tap()
+    else {
+      await tile.click()
+      await page.mouse.move(0, 0)
+    }
+    const rail = page.locator(app === 'Chat' ? '.shiba-segments[data-variant=filters]:visible' : '[data-slot=tabs-list]:visible')
+    const selected = rail.locator(':scope > :is([data-selected], [data-checked])')
+    await selected.waitFor()
+    for (const state of hasTouch ? ['rest'] : ['rest', 'hover', 'focus-visible']) {
+      const measure = async locator => {
+        if (state === 'hover') await locator.hover()
+        if (state === 'focus-visible') {
+          await page.mouse.move(0, 0)
+          await page.keyboard.press('Tab')
+          await locator.focus()
+          await locator.evaluate(node => {
+            if (!node.matches(':focus-visible')) throw Error('Missing keyboard focus')
+          })
+        }
+        return colors(locator)
+      }
+      const expected = await measure(tile)
+      const actual = await measure(selected)
+      for (const key of ['fill', 'ink', 'icon']) {
+        if (key === 'icon' && !actual.icon && app === 'Chat') continue
+        checks.push({ profile, rule: app + ' selected ' + state + ' ' + key, actual: actual[key],
+          expected: expected[key], pass: Boolean(actual[key]) && actual[key] === expected[key] })
+      }
+      check(app + ' selected contrast ' + state, ratio(await foreground(selected), background(await pixels(selected))), 4.5)
+      await rail.screenshot({ path: dir + '/' + profile + '-' + app + '-' + state + '.png' })
+    }
+  }
+}
+
 await mkdir('../tmp', { recursive: true })
 const dir = await mkdtemp(resolve('../tmp/colors-'))
 const checks = []
@@ -66,7 +108,8 @@ try {
     await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url, httpOnly: true }])
     await page.goto(cinema ? url + '/rooms/' + roomId : url)
     const click = name => page.getByRole('button', { name, exact: true }).click()
-    await click(cinema ? 'Show chat' : 'Open Chat')
+    if (width === 390) await checkMobileSelection(page, profile, hasTouch, check)
+    else await click(cinema ? 'Show chat' : 'Open Chat')
     if (width === 390) {
       const nav = page.locator('.desk-main > nav')
       const tile = nav.locator('button[aria-current]')
