@@ -78,7 +78,7 @@
   white-space: nowrap;
 }
 .shiba-segments[data-variant='preview'] {
-  --segment-item-padding: 7px;
+  --segment-item-padding: 14px clamp(16px, 5.5%, 20px);
   width: 100%;
   height: auto;
 }
