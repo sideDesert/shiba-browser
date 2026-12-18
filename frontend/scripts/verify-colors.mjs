@@ -50,6 +50,7 @@ async function checkMobileSelection(page, profile, hasTouch, check) {
     const icon = node.querySelector('svg')
     return { fill: style.backgroundColor, ink: style.color, icon: icon && getComputedStyle(icon).color }
   })
+  const bar = page.locator('.desk-main > nav')
   const expected = await page.locator('.shiba-desktop[data-mobile]').evaluate(root => {
     const probe = document.createElement('span')
     probe.style.cssText = 'background-color: var(--workbench); color: var(--text)'
@@ -83,7 +84,12 @@ async function checkMobileSelection(page, profile, hasTouch, check) {
       }
       for (const [surface, locator] of [['bottom', tile], ['top', selected]]) {
         const actual = await measure(locator)
-        for (const key of ['fill', 'ink', 'icon']) {
+        if (surface === 'bottom') {
+          const fill = background(await pixels(tile))
+          check(app + ' bottom fill against bar ' + state, ratio(fill, background(await pixels(bar))), 1.15)
+          check(app + ' bottom contrast ' + state, ratio(await foreground(tile), fill), 4.5)
+        }
+        for (const key of surface === 'top' ? ['fill', 'ink', 'icon'] : ['ink', 'icon']) {
           if (key === 'icon' && !actual.icon && surface === 'top' && app === 'Chat') continue
           checks.push({ profile, rule: app + ' ' + surface + ' selected ' + state + ' ' + key,
             actual: actual[key], expected: expected[key], pass: actual[key] === expected[key] })
