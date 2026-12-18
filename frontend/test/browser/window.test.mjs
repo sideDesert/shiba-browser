@@ -84,7 +84,7 @@ test('Rooms reopens from cache, refreshes in place and scrolls inside the deskto
   assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY), 'auto')
 })
 
-test('nested control corners follow the border and padding of their surface', async t => {
+test('theme selection and Send use fully rounded corners', async t => {
   const page = await browser.newPage({ viewport: { width: 390, height: 790 } })
   t.after(() => page.close())
 

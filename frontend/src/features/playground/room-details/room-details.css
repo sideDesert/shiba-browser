@@ -116,35 +116,8 @@
   aspect-ratio: 1.24;
   border-radius: var(--radius-lg);
 }
-.room-proto-tab-list {
-  display: flex;
-  gap: 22px;
-  padding-inline: var(--room-proto-gutter);
-  border-bottom: 1px solid var(--rim);
-  background: transparent;
-}
-.room-proto-tab {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 44px;
-  padding: 0 2px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-.room-proto-tab[aria-selected='true'] { color: var(--text); font-weight: 600; }
-.room-proto-tab[aria-selected='true']::after {
-  position: absolute;
-  inset: auto 0 -1px;
-  height: 2px;
-  background: var(--field-focus);
-  content: '';
-}
+.room-proto-tab-list { margin-inline: var(--room-proto-gutter); }
+.room-proto-tab[aria-selected='true'] { font-weight: 600; }
 .room-proto-tab-panel { min-height: 206px; padding: 16px var(--room-proto-gutter) var(--room-proto-gutter); }
 .room-proto-tab-invite { max-width: 430px; }
 
@@ -187,10 +160,6 @@
     transition: transform 140ms var(--room-proto-ease);
   }
   :is(.room-proto-stage, .room-proto-dialog) .shiba-button:active:not(:disabled) { transform: scale(.97); }
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .room-proto-tab:hover { color: var(--text); }
 }
 
 @container (max-width: 560px) {

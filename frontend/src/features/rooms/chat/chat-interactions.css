@@ -101,9 +101,10 @@
   inline-size: var(--reply-height);
   justify-self:center;
   --hit-padding: 5px;
-  padding-inline: 5px;
+  --hit-inline: calc(var(--hit-padding) + var(--reply-hit-extension) / 2);
+  padding-inline: 0;
   border: var(--hit-padding) solid transparent;
-  border-radius: calc(var(--radius-sm) + var(--hit-padding));
+  border-inline-width: var(--hit-inline);
   background-clip:padding-box;
   outline-offset: calc(-1 * var(--hit-padding));
 }
@@ -111,7 +112,7 @@
 .reply-preview button::after {
   content: "";
   position: absolute;
-  inset: calc(-1 * (var(--reply-hit-extension) + var(--hit-padding))) calc(-1 * var(--hit-padding)) auto;
+  inset: calc(-1 * (var(--reply-hit-extension) + var(--hit-padding))) calc(-1 * var(--hit-inline)) auto;
   height: var(--reply-height);
 }
 @media (pointer:coarse) {
@@ -132,7 +133,7 @@
 .chat-inbox-header { padding:0.375rem; }
 .chat-inbox-header h2 { flex:1; min-width:0; }
 .chat-inbox-header :is(.chat-inbox-back,.chat-settings-button)[data-slot] {
-  --button-size:2.75rem; border:0.375rem solid transparent; border-radius:0.9375rem; background-clip:padding-box;
+  --button-size:2.75rem; border:0.375rem solid transparent; background-clip:padding-box;
 }
 .chat-inbox-entry[data-slot]:active { transform:none; scale:1; }
 

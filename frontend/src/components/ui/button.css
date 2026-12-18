@@ -7,7 +7,7 @@
   block-size: var(--button-size, 32px);
   padding-inline: 9px;
   border: 1px solid var(--rim);
-  border-radius: var(--inset-radius, var(--radius-md));
+  border-radius: var(--radius-full);
   background: var(--raised);
   color: var(--text);
   box-shadow: none;

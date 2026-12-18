@@ -314,13 +314,6 @@
 
 .room-concept .participant-actions .shiba-icon-button {
   --button-size: var(--tile-action-height);
-  border-radius: max(0px, calc(var(--radius-sm) - var(--actions-padding)));
-}
-
-:where(.room-concept-tile) > .participant-actions > .shiba-icon-button:last-of-type {
-  --action-end-radius-x: max(0px, calc(var(--actions-end-radius-x) - var(--actions-padding)));
-  --action-end-radius-y: max(0px, calc(var(--actions-end-radius-y) - var(--actions-padding)));
-  border-start-end-radius: var(--action-end-radius-x) var(--action-end-radius-y);
 }
 
 .room-concept-tile[data-minimized] .participant-actions {
@@ -329,10 +322,6 @@
   border-end-end-radius: var(--actions-end-radius-x) var(--actions-end-radius-y);
   color: var(--text);
   background: var(--room-concept-control-default-background);
-}
-
-.room-concept-tile[data-minimized] .participant-actions > .shiba-icon-button:last-of-type {
-  border-end-end-radius: var(--action-end-radius-x) var(--action-end-radius-y);
 }
 
 @container (max-width: 135px) {

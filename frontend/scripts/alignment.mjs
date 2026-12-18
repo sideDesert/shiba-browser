@@ -76,7 +76,7 @@ export function composer(reply) {
       ...corners.flatMap((corner) => [
         ['send.radius' + corner, 'send.halfHeight'],
         ['field.radius' + corner, 'send.outerRadius'],
-        ...(reply ? [['cancel.radius' + corner, 4]] : []),
+        ...(reply ? [['cancel.radius' + corner, 12]] : []),
       ]),
       ['field.leftInset', 12],
       ['send.rightInset', 4],
@@ -147,11 +147,14 @@ export async function captureAlignment(page, spec, prefix) {
     if (spec.rules.some(([actual]) => actual.startsWith(name + '.radius'))) {
       const radii = await node.evaluate((el, corners) => {
         const css = getComputedStyle(el)
+        // CSS caps uniform corner radii at half the shorter side.
+        const { width, height } = el.getBoundingClientRect()
+        const limit = Math.min(width, height) / 2
         return Object.fromEntries(
           corners.map((corner) => {
             const edge = corner.startsWith('Top') ? 'Top' : 'Bottom'
             const inset = css.backgroundClip === 'padding-box' ? parseFloat(css['border' + edge + 'Width']) : 0
-            return ['radius' + corner, Math.max(0, parseFloat(css['border' + corner + 'Radius']) - inset)]
+            return ['radius' + corner, Math.max(0, Math.min(limit, parseFloat(css['border' + corner + 'Radius'])) - inset)]
           }),
         )
       }, corners)

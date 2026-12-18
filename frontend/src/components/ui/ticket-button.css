@@ -10,7 +10,7 @@
     gap: 0;
     padding: 0;
     border: 0;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-full);
     background: transparent;
     box-shadow: none;
     color: var(--ticket-button-primary-text);

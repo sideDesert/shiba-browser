@@ -17,7 +17,7 @@ export function Playground({ prototypeId }: { prototypeId: string }) {
     <div className="playground
         [background:var(--canvas)_var(--desktop-art)_center_/_cover] [color:var(--text)] grid min-h-[100dvh]
         content-center justify-items-center p-[clamp(12px,_5vw,_64px)]
-        [&_:is([data-slot='checkbox'],_.ticket-button)]:rounded-md
+        [&_[data-slot='checkbox']]:rounded-md
         [&_.specimen-controls_[data-slot='checkbox']]:[background:var(--raised)]
         [&_.specimen-controls_[data-slot='checkbox']]:[color:var(--text)]
         [&_.specimen-controls_[data-slot='checkbox']]:[border:1px_solid_var(--rim)]

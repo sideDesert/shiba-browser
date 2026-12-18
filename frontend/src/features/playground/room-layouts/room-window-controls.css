@@ -51,9 +51,6 @@
 .room-concept .concept-control-status .shiba-button {
   --button-size: 28px;
   --button-ghost-default-text: var(--room-concept-media-default-text);
-  border-radius: var(--radius-none);
-  border-start-end-radius: var(--radius-md);
-  border-end-end-radius: var(--radius-md);
 }
 
 .room-concept-roster-pane[data-collapsed] > .room-concept-roster {

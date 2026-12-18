@@ -98,16 +98,12 @@ export async function checkSendAlignment(send) {
 }
 
 export async function checkRadius(control) {
-  const { parentRadius, border, padding, childRadius } = await control.evaluate(element => {
-    const parent = getComputedStyle(element.parentElement)
-    return {
-      parentRadius: parseFloat(parent.borderBottomRightRadius),
-      border: parseFloat(parent.borderBottomWidth),
-      padding: parseFloat(parent.paddingBottom),
-      childRadius: parseFloat(getComputedStyle(element).borderBottomRightRadius),
-    }
+  const radii = await control.evaluate(element => {
+    const css = getComputedStyle(element)
+    return ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].map(corner =>
+      css['border' + corner + 'Radius'] === css.getPropertyValue('--radius-full').trim())
   })
-  assert.equal(childRadius, Math.max(0, parentRadius - border - padding))
+  assert.deepEqual(radii, [true, true, true, true])
 }
 
 export function checkBox(actual, expected) {
