@@ -79,10 +79,12 @@
 }
 .shiba-segments[data-variant='preview'] {
   --segment-item-padding: 14px clamp(16px, 5.5%, 20px);
+  border-radius: var(--radius-2xl);
   width: 100%;
   height: auto;
 }
 .shiba-segments[data-variant='preview'] > [data-slot='segmented-control-item'] {
+  border-radius: var(--radius-xl);
   height: auto;
   grid-template-columns: minmax(0, 1fr);
   gap: 6px;
