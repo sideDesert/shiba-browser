@@ -81,3 +81,42 @@ for (const name of ['iPhone 15', 'iPhone 15 landscape', 'iPad Pro 11', 'iPad Pro
     }
   })
 }
+
+test('iPhone chat keeps focus across sends and restores navigation on keyboard dismissal', async t => {
+  fixture = { ...reset(), accepted: true }
+  const page = await browser.newPage({ ...devices['iPhone 15'], colorScheme: 'dark' })
+  t.after(() => page.close())
+  page.setDefaultTimeout(5000)
+  await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
+  await page.goto(origin)
+  const button = name => page.getByRole('button', { name, exact: true })
+  await button('Open Chat').tap()
+  await button('Aya').tap()
+  const nav = page.locator('.desk-main > nav')
+  const box = page.getByRole('textbox', { name: 'Message', exact: true })
+  const capture = name => page.screenshot({ path: output + '/' + name + '.png', scale: 'css', animations: 'disabled' })
+  await box.tap()
+  await box.fill('First message')
+  await box.evaluate(node => node.addEventListener('blur', () => node.dataset.blurred = 'yes'))
+  assert.ok(await nav.isVisible())
+  const viewport = page.viewportSize()
+  // Simulate a keyboard resizing both viewports. Focus alone must not hide navigation.
+  await page.setViewportSize({ width: viewport.width, height: 390 })
+  await capture('keyboard')
+  assert.equal(await nav.isVisible(), false)
+  const rect = await box.boundingBox()
+  assert.ok(rect.y > 300 && rect.y + rect.height <= 390)
+  for (const message of ['First message', 'Second message']) {
+    if (message === 'Second message') await page.keyboard.type(message)
+    await button('Send message').tap()
+    await page.getByText(message, { exact: true }).first().waitFor()
+    await capture(message.split(' ')[0])
+    assert.equal(await box.inputValue(), '')
+    assert.equal(await box.evaluate(node => document.activeElement === node && !node.dataset.blurred), true)
+    assert.equal(await nav.isVisible(), false)
+  }
+  assert.deepEqual(fixture.messages.map(message => message.content), ['First message', 'Second message'])
+  await page.setViewportSize(viewport)
+  await nav.waitFor()
+  await capture('dismissed')
+})

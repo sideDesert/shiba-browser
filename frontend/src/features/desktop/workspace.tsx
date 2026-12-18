@@ -42,11 +42,18 @@ export function Workspace({ notificationButton, windows, renderApp, chatCount, r
     if (preview || !viewport) return
     const element = shell.current
     if (!element) return
+    // Some mobile browsers shrink innerHeight along with the visual viewport.
+    let restingHeight = window.innerHeight
+    let width = window.innerWidth
     const fitKeyboard = () => {
-      if (viewport.scale !== 1) return
+      if (Math.abs(viewport.scale - 1) > 0.01) return
+      if (width !== window.innerWidth || !element.querySelector('.room-chat-footer textarea:focus')) {
+        restingHeight = window.innerHeight
+        width = window.innerWidth
+      }
       element.style.setProperty('--visible-height', viewport.height + 'px')
       element.style.setProperty('--visible-top', Math.max(0, viewport.offsetTop) + 'px')
-      element.toggleAttribute('data-keyboard', window.innerHeight - viewport.height > 120)
+      element.toggleAttribute('data-keyboard', Math.max(restingHeight, window.innerHeight) - viewport.height > 120)
     }
     fitKeyboard()
     viewport.addEventListener('resize', fitKeyboard)

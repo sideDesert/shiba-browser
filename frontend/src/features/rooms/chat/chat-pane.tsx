@@ -89,10 +89,9 @@ export function ChatPane({ chat, compact, ownUserId, onClose }: { chat: RoomChat
   const canSend = !!chat.draft.trim() && !tooLong && !chat.sending
 
   async function submit() {
-    if (await chat.send()) {
-      follow.scrollToBottom()
-      if (composer.current && composer.current.form && composer.current.form.contains(document.activeElement)) composer.current.focus({ preventScroll: true })
-    }
+    // Safari needs focus during the user gesture, before the network round trip.
+    composer.current?.focus({ preventScroll: true })
+    if (await chat.send()) follow.scrollToBottom()
   }
 
   return (

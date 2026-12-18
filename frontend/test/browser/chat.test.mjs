@@ -141,7 +141,7 @@ test('mobile chat keeps the composer and reading position when the viewport shri
   await page.setViewportSize({ width: 390, height: 460 })
   await page.waitForFunction(() => {
     const log = document.querySelector('.room-chat-scroll')
-    return log.clientHeight < 320 && log.scrollHeight - log.scrollTop - log.clientHeight < 3
+    return !document.querySelector('.desk-main > nav').getClientRects().length && log.scrollHeight - log.scrollTop - log.clientHeight < 3
   }, null, { timeout: 3000 })
   const field = await box.boundingBox()
   assert.ok(field.y + field.height <= 460)
