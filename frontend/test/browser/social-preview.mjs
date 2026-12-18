@@ -87,7 +87,9 @@ async function respond(request, response, fixture) {
     fixture.members = fixture.members.filter(member => member.user.id !== match.id)
     return json({})
   }
-  if (path === roomPath + '/call') return json({ error: 'no_active_call' }, 404)
+  if (path === roomPath + '/call') return fixture.room.screening_viewers
+    ? json({ call: { id: 'fixture-call', participants: [{ user: host }] } })
+    : json({ error: 'no_active_call' }, 404)
   if (path === roomPath + '/messages') {
     if (method === 'GET') return json({ messages: fixture.groupMessages ?? [] })
     if (fixture.failSend) return json({ error: 'temporarily_unavailable', message: 'Try again.' }, 409)

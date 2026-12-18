@@ -101,7 +101,9 @@ async function run(profile) {
     await capture('draft', composer(true))
     await activate(cancel)
     await cancel.waitFor({ state: 'hidden' })
+    fixture.room.screening_viewers = 1
     await page.goto(origin + '/rooms/' + roomId)
+    await button('Join call').waitFor()
     await activate(button('Back to Cinema'))
     const search = page.getByRole('searchbox', { name: 'Search your rooms' })
     await button('Return to screening').waitFor()
@@ -113,6 +115,7 @@ async function run(profile) {
     await capture('cinema-search', cinema)
     await activate(button('Return to screening'))
     await button('Back to Cinema').waitFor()
+    delete fixture.room.screening_viewers
     if (['phone320', 'phone402', 'desktop'].includes(profile)) {
       await notifications({ page, fixture, origin, activate, capture, mobile: options.hasTouch })
     }

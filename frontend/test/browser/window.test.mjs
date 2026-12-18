@@ -231,6 +231,7 @@ test('a live room stays mounted while its Cinema window is minimized and release
   const second = { ...room, id: '17e38ab4-2878-436a-b624-0c3a7f817f88', name: 'Game Night', screening_viewers: 1 }
   const viewer = { user: { id: 'sample-viewer', display_name: 'Seán' } }
   let admissionRequests = 0
+  let filmCallActive = false
   const friendId = '28bd9033-f318-4cca-af48-aba4178d07b9'
   const actorId = '58c2e3f9-501f-4f92-aaf0-5f4a26901fb4'
   const existingAvatar = 'https://example.test/portrait.png'
@@ -249,6 +250,7 @@ test('a live room stays mounted while its Cinema window is minimized and release
       ['/api/chatrooms/' + second.id + '/messages']: { messages: [] },
       ['/api/chatrooms/' + second.id + '/members']: { members: [viewer, { user: { id: 'sample-member', display_name: 'Maya' } }] },
       ['/api/chatrooms/' + second.id + '/call']: { call: { id: 'active-call', participants: [viewer] } },
+      ...(filmCallActive && { ['/api/chatrooms/' + room.id + '/call']: { call: { id: 'film-call' } } }),
       ['/api/chatrooms/' + room.id]: room,
       ['/api/chatrooms/' + room.id + '/messages']: { messages: [] },
       ['/api/chatrooms/' + room.id + '/members']: { members: roomMembers },
@@ -357,8 +359,32 @@ test('a live room stays mounted while its Cinema window is minimized and release
 
   await browserWindow.getByRole('button', { name: 'Back to Cinema' }).click()
   await browserWindow.getByRole('searchbox', { name: 'Search your rooms' }).waitFor()
+  const back = browserWindow.getByRole('button', { name: 'Return to screening' })
+  await browserWindow.getByRole('button', { name: 'Start screening in Film Club' }).waitFor()
+  assert.equal(await back.count(), 0, 'another active room must not enable return to an idle room')
+  const refresh = () => page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+  room.screening_viewers = 1
+  filmCallActive = true
+  await refresh()
+  await back.waitFor()
+  filmCallActive = false
+  await refresh()
+  await back.waitFor({ state: 'hidden' }) // The directory still advertises a viewer after the call ends.
+  filmCallActive = true
+  await refresh()
+  await back.waitFor()
+  room.presence_unavailable = true
+  await refresh()
+  await back.waitFor({ state: 'hidden' })
+  delete room.presence_unavailable
+  await refresh()
+  await back.waitFor()
   await checkToolbarHeights(browserWindow.locator('.cinema-toolbar'))
-  await browserWindow.getByRole('button', { name: 'Return to screening' }).click()
+  await back.click()
+  delete room.screening_viewers
+  filmCallActive = false
+  await refresh()
+  await page.locator('.cinema-directory-main').getByText('No screening').waitFor({ state: 'attached' })
   assert.equal(await composer.inputValue(), 'Still here')
   await browserWindow.getByRole('button', { name: 'Minimize Cinema' }).click()
   await browserWindow.waitFor({ state: 'hidden' })

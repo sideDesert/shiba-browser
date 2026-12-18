@@ -110,7 +110,7 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
     renderApp={(id, _open, mobile) => {
       if (id === 'browser') return <>
         <LiveCinema visible={directoryVisible} refresh={Boolean(cinemaWindow && !cinemaWindow.minimized)}
-          returnToScreening={roomId ? () => setShowDirectory(false) : undefined}
+          returnRoomId={room?.id} returnToScreening={() => setShowDirectory(false)}
           onScreening={openScreening} openRooms={() => windows.open('rooms')} />
         {openingScreening && !directoryVisible && <ScreeningRoomPending delayed />}
         {roomId && <div className="h-full" hidden={directoryVisible || openingScreening}>
