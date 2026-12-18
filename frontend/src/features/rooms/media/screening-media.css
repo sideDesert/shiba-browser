@@ -120,6 +120,7 @@
 }
 
 .screening-picture { display: contents; }
+.screening-actions .screening-stop-icon { display: none; }
 
 .shiba-desktop[data-mobile] .screening-stage:has(> .screening-picture) {
   padding: 0;
@@ -141,6 +142,11 @@
     max-width: 100%;
     max-height: 100cqh;
     overflow: auto;
+  }
+
+  @container (width < 310px) {
+    .screening-stop-label { display: none; }
+    .screening-stop-icon { display: inline-flex; }
   }
 
   @container (aspect-ratio > 11/5) {
@@ -224,7 +230,7 @@
 
   .screening-person {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: 84px auto;
+    max-height: none;
     grid-template-areas: "picture picture" "name actions";
     gap: 0 4px;
     aspect-ratio: auto;
@@ -233,13 +239,8 @@
   .screening-person[data-local] {
     grid-column: 1 / -1;
     grid-template-areas: "picture actions" "name actions";
-    grid-template-rows: 88px auto;
   }
-  .screening-person[data-featured] {
-    grid-column: 1 / -1;
-    grid-template-rows: 148px auto;
-    max-height: none;
-  }
+  .screening-person[data-featured] { grid-column: 1 / -1; }
   .screening-person > :is(video, .participant-initials) {
     position: static;
     grid-area: picture;
@@ -248,6 +249,18 @@
     object-fit: contain;
     border-radius: var(--radius-md);
     background: var(--raised);
+  }
+  .screening-person:has(> .participant-initials) { grid-template-rows: 84px auto; }
+  .screening-person[data-featured]:has(> .participant-initials) { grid-template-rows: 148px auto; }
+  .screening-person > video {
+    width: auto;
+    height: auto;
+    max-width: 88%;
+    max-height: min(126px, 32dvh);
+  }
+  .screening-person[data-featured] > video {
+    max-width: 100%;
+    max-height: min(230px, 55dvh);
   }
   .screening-person > .participant-name {
     position: static;
@@ -268,10 +281,7 @@
   .screening-person[data-minimized] .participant-actions { flex-wrap: wrap; flex-shrink: 1; }
 
   @container people (width < 284px) {
-    .screening-person {
-      grid-column: 1 / -1;
-      max-height: none;
-    }
+    .screening-person { grid-column: 1 / -1; }
   }
 
   @container people (width < 210px) {

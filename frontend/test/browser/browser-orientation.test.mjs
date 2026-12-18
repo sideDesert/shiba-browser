@@ -74,6 +74,27 @@ test('shared browser stays unobstructed and maps taps across mobile rotation', a
       await page.getByRole('button', { name: /all videos/, expanded: open }).waitFor()
       await page.getByRole('button', { name: 'Show keyboard' }).waitFor()
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      if (width === 568 && open) {
+        const divider = await page.getByRole('separator', { name: 'Resize participant videos' }).boundingBox()
+        await page.mouse.move(divider.x + divider.width / 2, divider.y + 10)
+        await page.mouse.down()
+        await page.mouse.move(282, divider.y + 10, { steps: 6 })
+        await page.mouse.up()
+      }
+      const actions = page.locator('.screening-actions')
+      const controls = await actions.getByRole('button').all()
+      assert.equal(controls.length, 5)
+      for (const button of controls) {
+        const target = await button.boundingBox()
+        assert.ok(target.width >= 44 && target.height >= 44)
+      }
+      const stage = await page.locator('.screening-stage').boundingBox()
+      if (width === 568 && open) assert.ok(stage.width >= 270 && stage.width < 310)
+      const stop = actions.getByRole('button', { name: 'Stop browser' })
+      assert.equal(await stop.locator('svg').count(), stage.width < 310 ? 1 : 0)
+      if (stage.width / stage.height <= 2.2 && stage.width >= 242) {
+        assert.ok((await actions.boundingBox()).height <= 50)
+      }
       const box = await pad.boundingBox()
       assert.ok(box.width > 0 && Math.abs(box.width - box.height * 16 / 9) < 1)
       for (const selector of ['.screening-actions', '.mobile-call-status']) {

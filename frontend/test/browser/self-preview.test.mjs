@@ -15,13 +15,38 @@ const fixture = `
   import { LiveBrowserPane } from '/src/features/rooms/media/browser-pane.tsx'
   import { BrowserCall } from '/src/features/rooms/media/browser-call.ts'
 
-  const track = id => ({
-    attach(video) { video.poster = '/assets/prototypes/room-layouts/' + id + '.webp' },
-    detach(video) { video.removeAttribute('poster') },
-  })
+  const track = id => {
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('2d')
+    const image = new Image()
+    image.src = '/assets/prototypes/room-layouts/' + id + '.webp'
+    function rotate(wide) {
+      canvas.width = wide ? 640 : 360
+      canvas.height = wide ? 360 : 640
+    }
+    rotate(id === 'you')
+    const stream = canvas.captureStream(12)
+    setInterval(() => {
+      if (!image.naturalWidth) return
+      const { width, height } = canvas
+      const scale = Math.max(width / image.width, height / image.height)
+      const w = image.width * scale
+      const h = image.height * scale
+      context.drawImage(image, (width - w) / 2, (height - h) / 2, w, h)
+      context.strokeStyle = '#0fd'
+      context.lineWidth = 8
+      context.strokeRect(4, 4, width - 8, height - 8)
+    }, 100)
+    return {
+      rotate,
+      attach(video) { video.srcObject = stream },
+      detach(video) { video.srcObject = null },
+    }
+  }
   BrowserCall.prototype.watch = function () {
     const local = track('you')
     const guest = { id: 'maya', name: 'Maya', video: track('maya') }
+    window.rotateCameras = () => { local.rotate(false); guest.video.rotate(true) }
     const sync = (camera, microphone) => {
       const cameras = [{ id: 'local', name: 'You', video: camera ? local : undefined }]
       if (location.search) cameras.push(guest)
@@ -92,23 +117,42 @@ test('live camera preview keeps local controls accessible', async t => {
           }
           else await button.click()
         }
+        let rotated = false
         const checkLayout = async (tile = local) => {
-          const { controls, media, fit } = await tile.evaluate(tile => {
+          const video = tile.locator('video')
+          const on = await video.count()
+          if (on) {
+            const wide = (tile === local) !== rotated
+            await page.waitForFunction(({ element, wide }) => element.readyState >= 2 &&
+              element.videoWidth === (wide ? 640 : 360) && element.videoHeight === (wide ? 360 : 640),
+            { element: await video.elementHandle(), wide })
+          }
+          const { controls, media, fit, bounds, label, ratio } = await tile.evaluate(tile => {
             const rect = el => el.getBoundingClientRect().toJSON()
             const preview = tile.querySelector('video, .participant-initials')
             return {
               controls: [...tile.querySelectorAll('button')].map(rect),
               media: rect(preview),
+              bounds: rect(tile),
+              label: rect(tile.querySelector('.participant-name')),
+              ratio: preview.videoWidth / preview.videoHeight,
               fit: getComputedStyle(preview).objectFit,
             }
           })
           assert.equal(controls.length, tile === local ? 4 : 2)
           assert.ok(media.width > 0 && media.height > 0)
-          const on = await tile.locator('video').count()
           if (on) assert.equal(fit, mobile ? 'contain' : 'cover')
           if (!mobile) {
             if (on) assert.ok(controls.every(b => b.left >= media.left && b.right <= media.right && b.top < media.bottom))
             return
+          }
+          if (on) {
+            assert.ok(Math.abs(media.width - media.height * ratio) < 1, JSON.stringify({ media, ratio }))
+            assert.ok(label.top >= media.bottom)
+            for (const rect of [media, label, ...controls]) {
+              assert.ok(rect.top >= bounds.top && rect.bottom <= bounds.bottom &&
+                rect.left >= bounds.left && rect.right <= bounds.right, JSON.stringify({ bounds, rect }))
+            }
           }
           for (const [i, button] of controls.entries()) {
             assert.ok(button.width >= 44 && button.height >= 44)
@@ -142,8 +186,14 @@ test('live camera preview keeps local controls accessible', async t => {
         await remote.waitFor()
         assert.equal(await guest.getByRole('button').count(), 2)
         await checkLayout(guest)
+        await page.evaluate(() => window.rotateCameras())
+        rotated = true
+        await checkLayout()
+        await checkLayout(guest)
+        await shot('rotated')
         await tap('Enlarge Maya video', guest)
         await checkLayout(guest)
+        await shot('guest-enlarged')
         await tap('Reduce Maya video', guest)
         await tap('Minimize Maya video', guest)
         await remote.waitFor({ state: 'detached' })
@@ -157,6 +207,7 @@ test('live camera preview keeps local controls accessible', async t => {
         await checkLayout()
         await tap('Turn camera on')
         await camera.waitFor()
+        await checkLayout()
         const initial = await camera.boundingBox()
         await tap('Enlarge You video')
         await shot('enlarged')
@@ -173,7 +224,7 @@ test('live camera preview keeps local controls accessible', async t => {
         await camera.waitFor()
         await checkLayout()
         await shot('restored')
-        assert.equal(await remote.getAttribute('poster'), '/assets/prototypes/room-layouts/maya.webp')
+        await checkLayout(guest)
         assert.deepEqual(errors, [])
       })
     }

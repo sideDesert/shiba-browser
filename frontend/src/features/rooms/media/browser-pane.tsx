@@ -10,7 +10,7 @@ import {
   FullScreenIcon, MinimizeIcon,
   SidebarMinimalisticIcon,
   MonitorIcon,
-  VolumeLoudIcon,
+  VolumeLoudIcon, StopCircleIcon,
 } from "@solar-icons/react/linear";
 import type { Track } from "livekit-client";
 import { MobileKeyboard } from "../../browser/mobile-keyboard";
@@ -143,6 +143,12 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat, c
     leaving: "Leaving the call…",
   }[phase];
 
+  const stopLabel = state.browserBusy === "stop" ? "Stopping…" : "Stop browser";
+  const stopAction = {
+    disabled: phase !== "connected" || Boolean(state.browserBusy),
+    "aria-busy": state.browserBusy === "stop",
+    onClick: call.stopBrowser,
+  };
   const checking = idle && active === null && !error;
   const stageBusy = checking || phase === "connecting" || phase === "reconnecting" ||
     phase === "leaving" || Boolean(state.browserBusy) || state.browserStarted && !state.browserOnline;
@@ -204,12 +210,14 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat, c
           <Button variant="ghost" disabled={phase !== "connected"} onClick={call.toggleShare}>
             {state.sharing ? "Stop sharing" : "Share tab"}
           </Button>}
-        {joined && canStartBrowser && browserActive &&
-          <Button variant="ghost" disabled={phase !== "connected" || Boolean(state.browserBusy)} aria-busy={state.browserBusy === "stop"} onClick={call.stopBrowser}>
-            {state.browserBusy === "stop" ? "Stopping…" : "Stop browser"}
-          </Button>}
+        {joined && canStartBrowser && browserActive && <>
+          <Button variant="ghost" className="screening-stop-label" {...stopAction}>{stopLabel}</Button>
+          <IconTooltipButton className="screening-stop-icon" size="mobile-touch" aria-label={stopLabel} {...stopAction}>
+            <StopCircleIcon size={18} aria-hidden="true" />
+          </IconTooltipButton>
+        </>}
         {joined && canStartBrowser && state.browserInputIdentity &&
-          <Button variant="ghost" disabled={phase !== "connected"} aria-label="Send Escape to shared browser"
+          <Button variant="ghost" size="mobile-touch" disabled={phase !== "connected"} aria-label="Send Escape to shared browser"
             onClick={() => call.sendBrowserInput({ type: "key_press", data: { key: "Escape", mod: [] } })}>Esc</Button>}
         {joined && phase === "connected" && canStartBrowser && state.browserInputIdentity &&
           <MobileKeyboard key={state.browserInputIdentity} send={call.sendBrowserInput} />}

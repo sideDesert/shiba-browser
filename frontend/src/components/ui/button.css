@@ -51,7 +51,7 @@
     background-clip: padding-box;
   }
 }
-.shiba-desktop[data-mobile] .shiba-button[data-size='mobile-touch'] { --button-size: 44px; }
+.shiba-desktop[data-mobile] .shiba-button[data-size='mobile-touch'] { --button-size: 44px; min-width: 44px; }
 .shiba-button[data-size='reply-close'] {
   --button-size: var(--reply-strip-height);
   position: relative;
@@ -108,7 +108,7 @@
 }
 @media (max-width: 660px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px) {
   .shiba-button:is(:not([data-size]), [data-size='regular'], [data-size='list']) { --button-size: 44px; }
-  .shiba-button:is(:not([data-size]), [data-size='regular'], [data-size='toolbar'], [data-size='list']):not(.shiba-icon-button) {
+  .shiba-button:is(:not([data-size]), [data-size='regular'], [data-size='toolbar'], [data-size='mobile-touch'], [data-size='list']):not(.shiba-icon-button) {
     font-size: var(--text-sm);
     line-height: var(--text-sm--line-height);
   }
