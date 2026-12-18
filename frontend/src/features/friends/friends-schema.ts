@@ -8,7 +8,7 @@ export const contacts = z.object({
   received: z.array(invitation),
   sent: z.array(invitation),
 })
-export const friendAction = z.object({ action: z.enum(['invite', 'accept', 'reject', 'withdraw']), id: z.uuid() })
+export const friendAction = z.object({ action: z.enum(['invite', 'accept', 'reject', 'withdraw', 'remove']), id: z.uuid() })
 
 export type Person = z.infer<typeof person>
 export type Contacts = z.infer<typeof contacts>

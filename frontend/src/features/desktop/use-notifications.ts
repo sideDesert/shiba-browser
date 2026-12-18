@@ -7,8 +7,11 @@ import { soundEnabled, useSound } from '../../shared/audio/use-sound'
 import type { RoomChat } from '../rooms/chat/room-chat'
 
 const endpoint = '/api/notifications'
-const snapshot = z.array(z.object({
+export const destination = z.object({
   kind: z.enum(['request', 'direct', 'group']), target: z.uuid(), name: z.string(), id: z.uuid(),
+})
+const snapshot = z.array(destination.extend({
+  visible: z.number().int().nonnegative().optional(),
   count: z.number().int().positive(), invites: z.number().int().nonnegative(), latestInvite: z.boolean(),
 }))
 export type Notice = z.infer<typeof snapshot>[number]
@@ -25,7 +28,7 @@ export function useReadingChat(chat: RoomChat, atBottom: boolean) {
   }, [report, chat.key, chat.messages, chat.loaded, atBottom])
 }
 
-export function useNotifications(userId: string | undefined, open: (item: Notice) => void) {
+export function useNotifications(userId: string | undefined, open: (item: z.infer<typeof destination>) => void) {
   const [reading, setReading] = useState<Reading>()
   const { data, dataUpdatedAt, refetch } = useQuery({
     queryKey: ['notifications', userId],
@@ -42,12 +45,12 @@ export function useNotifications(userId: string | undefined, open: (item: Notice
     if (!before) return
     for (const [key, item] of before) {
       const next = current.get(key)
-      if (!next || next.id !== item.id) toast.dismiss('notice-' + item.id)
+      if (!next || next.id !== item.id || next.visible === 0) toast.dismiss('notice-' + item.id)
     }
     const sounds = new Set<string>()
     for (const [key, item] of current) {
       const prior = before.get(key)
-      if ((prior && prior.id === item.id) || (reading && reading.key === key)) continue
+      if (item.visible === 0 || (prior && prior.id === item.id) || (reading && reading.key === key)) continue
       const request = item.kind === 'request'
       const invite = item.latestInvite || item.invites > (prior ? prior.invites : 0)
       if (request) sounds.add('request')
@@ -89,5 +92,6 @@ export function useNotifications(userId: string | undefined, open: (item: Notice
     unread.set(noticeKey(item), item.count)
     chatCount += item.count
   }
-  return { requests: data && data.filter(item => item.kind === 'request'), chatCount, unread, setReading, refetch }
+  const panel = { userId, items: data, open }
+  return { panel, requests: data && data.filter(item => item.kind === 'request'), chatCount, unread, setReading, refetch }
 }

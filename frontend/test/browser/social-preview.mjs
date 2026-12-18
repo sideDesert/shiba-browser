@@ -37,6 +37,7 @@ async function respond(request, response, fixture) {
     response.end(JSON.stringify(value))
   }
   if (request.headers.authorization !== 'Bearer test-session') return json({}, 401)
+  if (path === '/api/notifications' && fixture.onNotifications) return fixture.onNotifications(url, method, body, json)
   if (path === '/api/notifications' && fixture.notifications) return json(fixture.notifications)
   if (path === '/api/users/me') return json(host)
   if (path === '/api/users/search') {
@@ -44,9 +45,14 @@ async function respond(request, response, fixture) {
     return json({ users: query === 'Mika' ? [match, { ...match, id: '65ebfef0-a6e4-4071-8b12-9271aec852aa', friend_number: 100008 }]
       : query === '#100007' ? [match] : [] })
   }
-  if (path === '/api/friends') return json({ friends: fixture.accepted ? [{ friend }] : [] })
+  if (path === '/api/friends') return json({ friends: fixture.accepted ? [{ friend: { ...friend, friend_number: 100006 } }] : [] })
+  if (path === '/api/friends/' + friend.id && method === 'DELETE') {
+    fixture.accepted = false
+    fixture.removed = true
+    return json({ message: 'friend removed' })
+  }
   if (path === '/api/friends/requests') return json({
-    received: fixture.accepted ? [] : [{ id: requestId, from_user: friend }],
+    received: fixture.accepted || fixture.removed ? [] : [{ id: requestId, from_user: friend }],
     sent: fixture.sent ? [{ id: requestId, to_user: match }] : [],
   })
   if (path === '/api/friends/requests/' + requestId + '/accept' && method === 'POST') {

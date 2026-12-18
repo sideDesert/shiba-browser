@@ -51,7 +51,7 @@ func (m *AuthMiddleware) Authenticate(next http.Handler) http.Handler {
 		}
 
 		claims, ok := token.Claims.(jwt.MapClaims)
-		if !ok {
+		if !ok || claims["type"] != "access" {
 			http.Error(w, "invalid token claims", http.StatusUnauthorized)
 			return
 		}

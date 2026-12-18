@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - postgres.yml
   - nats.yml
+  - browser-network.yml
 patches:
   - target:
       kind: StatefulSet

@@ -61,7 +61,7 @@ func (r *CallRepository) Create(ctx context.Context, call *models.Call) error {
 }
 
 const selectCall = `
-	SELECT c.id, c.chatroom_id, c.livekit_room, c.started_by, c.started_at, c.ended_at, c.is_active,
+	SELECT c.id, c.chatroom_id, c.livekit_room, COALESCE(c.started_by, '00000000-0000-0000-0000-000000000000'::uuid), c.started_at, c.ended_at, c.is_active,
 	       (SELECT COUNT(*) FROM call_participants WHERE call_id = c.id AND left_at IS NULL) AS participant_count
 	FROM calls c
 `

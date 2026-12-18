@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -45,6 +46,9 @@ func main() {
 	defer db.Close()
 	logger.Println("connected to database")
 
+	if cfg.Env == "production" && !strings.HasPrefix(cfg.NatsURL, "tls://") {
+		logger.Fatal("production requires TLS for NATS")
+	}
 	natsClient, err := nats.NewClient(cfg.NatsURL, logger)
 	if err != nil {
 		logger.Fatalf("failed to connect to NATS: %v", err)
@@ -82,6 +86,7 @@ func main() {
 		logger.Fatal(err)
 	}
 	containerService := service.NewContainerService(callRepo, chatroomRepo, livekitClient, kubeClient, cfg.BrowserImage)
+	chatroomRepo.BeforeOwnerChange = containerService.BeforeOwnerChange
 	callService := service.NewCallService(callRepo, chatroomRepo, userRepo, livekitClient, containerService)
 
 	hub := ws.NewHub(natsClient, publisher, chatroomRepo, logger)
@@ -107,6 +112,10 @@ func main() {
 	r.Use(middleware.CORS([]string{"*"})) // TODO: restrict in production
 
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
+		if !natsClient.IsConnected() {
+			http.Error(w, "message service unavailable", http.StatusServiceUnavailable)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte("ok"))
 	})
@@ -128,6 +137,9 @@ func main() {
 		r.Route("/users", func(r chi.Router) {
 			r.Get("/me", userHandler.GetMe)
 			r.Patch("/me", userHandler.UpdateMe)
+			r.Get("/me/browser/status", callHandler.UserBrowserStatus)
+			r.Delete("/me/browser/profile", callHandler.DeleteUserData(false))
+			r.Delete("/me", callHandler.DeleteUserData(true))
 			r.Get("/search", userHandler.Search)
 			r.Get("/{id}", userHandler.GetByID)
 		})

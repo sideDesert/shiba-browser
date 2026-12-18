@@ -31,7 +31,7 @@ export function MemberList({ members, avatarSize }: {
   members: (IdentityProps['person'] & { id: string })[]
   avatarSize?: IdentityProps['avatarSize']
 }) {
-  return <ul className="flex list-none flex-wrap gap-x-3 gap-y-1.5">
+  return <ul className="flex list-none flex-col gap-1.5">
     {members.map(person => <li key={person.id} className="flex min-w-0 items-center gap-1.5 text-xs">
       <PersonIdentity person={person} avatarSize={avatarSize} />
     </li>)}

@@ -34,5 +34,5 @@
 .shiba-search-clear {
   --button-size: 25px;
   --button-ghost-default-text: var(--muted);
-  border-radius: max(0px, calc(var(--radius-md) - var(--search-inset) - 1px));
+  border-radius: 100%;
 }

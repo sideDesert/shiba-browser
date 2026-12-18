@@ -64,6 +64,7 @@ export class BrowserCall {
   private room?: Room;
   private joined = false;
   private callId?: string;
+  private stopTimer?: ReturnType<typeof setTimeout>;
   private inputEncoder = new TextEncoder();
   private clipboardCopy?: {
     id: string;
@@ -74,10 +75,16 @@ export class BrowserCall {
   constructor(
     private readonly client: QueryClient,
     readonly roomId: string | null,
-    readonly canStartCall: boolean,
-    readonly canStartBrowser: boolean,
+    public canStartCall: boolean,
+    public canStartBrowser: boolean,
     private readonly playSound: (event: "join" | "leave") => void,
   ) {}
+
+  updatePermissions(canStartCall: boolean, canStartBrowser: boolean) {
+    this.canStartCall = canStartCall;
+    this.canStartBrowser = canStartBrowser;
+    if (!canStartBrowser) this.clipboardCopy?.finish();
+  }
 
   getSnapshot = () => this.snapshot;
 
@@ -126,6 +133,8 @@ export class BrowserCall {
   }
 
   private async release() {
+    clearTimeout(this.stopTimer);
+    this.stopTimer = undefined;
     if (this.clipboardCopy) this.clipboardCopy.finish();
     const room = this.room;
     const joined = this.joined;
@@ -221,7 +230,13 @@ export class BrowserCall {
               : [],
           ),
         );
+        const stopped = !browser && this.stopTimer !== undefined;
+        if (stopped) {
+          clearTimeout(this.stopTimer);
+          this.stopTimer = undefined;
+        }
         this.update({
+          browserBusy: stopped ? null : this.snapshot.browserBusy,
           video: (pick && pick.publication.videoTrack) ?? local,
           audio,
           cameras,
@@ -432,11 +447,19 @@ export class BrowserCall {
     this.update({ browserBusy: "stop", error: "" });
     try {
       await runMutation(this.client, () => liveApi.stopBrowser(roomId, callId));
-      if (this.room === room) this.update({ browserStarted: false });
+      if (this.room !== room) return;
+      // The server acknowledges pod deletion before LiveKit drops the stream.
+      if (!this.snapshot.browserOnline) {
+        this.update({ browserStarted: false, browserBusy: null });
+        return;
+      }
+      this.stopTimer = setTimeout(() => {
+        this.stopTimer = undefined;
+        this.update({ browserBusy: null, error: "The browser is still connected. Try stopping it again." });
+      }, 30_000);
+      this.update({ browserStarted: false });
     } catch (error) {
-      if (this.room === room) this.update({ error: message(error, "Could not stop the browser.") });
-    } finally {
-      if (this.room === room) this.update({ browserBusy: null });
+      if (this.room === room) this.update({ browserBusy: null, error: message(error, "Could not stop the browser.") });
     }
   };
 

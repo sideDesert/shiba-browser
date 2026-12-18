@@ -18,6 +18,8 @@ tasks:
       - kubectl --context kind-shiba apply -f k8s/configmap.yml
       - task: secrets
       - kubectl --context kind-shiba apply -f k8s/postgres.yml
+      - bash etc/scripts/nats-credentials.sh kind-shiba
+      - kubectl --context kind-shiba apply -f k8s/browser-network.yml
       - kubectl --context kind-shiba apply -f k8s/nats.yml
       - task: migrate
       - kubectl --context kind-shiba apply -f k8s/livekit.yml

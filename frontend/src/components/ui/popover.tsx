@@ -25,3 +25,5 @@ export function InfoPopover({ title, label, icon, onArtwork, open, onOpenChange,
     </PopoverContent>
   </Popover>
 }
+
+export { Popover, PopoverContent, PopoverTitle, PopoverTrigger }

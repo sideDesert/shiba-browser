@@ -144,8 +144,8 @@ func (h *Hub) handleSubscribe(req *SubscribeRequest) {
 	client := req.client
 	chatroomID := req.chatroomID
 
-	_, err := h.chatroomRepo.GetMember(context.Background(), chatroomID, client.userID)
-	if err != nil {
+	member, err := h.chatroomRepo.IsMember(context.Background(), chatroomID, client.userID)
+	if err != nil || !member {
 		client.Send(NewErrorMessage("not_member", "you are not a member of this chatroom"))
 		return
 	}
@@ -196,7 +196,8 @@ func (h *Hub) handleTyping(req *TypingRequest) {
 	client := req.client
 	chatroomID := req.chatroomID
 
-	if !client.IsSubscribed(chatroomID) {
+	member, err := h.chatroomRepo.IsMember(context.Background(), chatroomID, client.userID)
+	if err != nil || !member || !client.IsSubscribed(chatroomID) {
 		client.Send(NewErrorMessage("not_subscribed", "not subscribed to this chatroom"))
 		return
 	}
@@ -207,10 +208,16 @@ func (h *Hub) handleTyping(req *TypingRequest) {
 }
 
 func (h *Hub) broadcastToChatroom(chatroomID uuid.UUID, event *nats.Event) {
+	members, err := h.chatroomRepo.ActiveMemberIDs(context.Background(), chatroomID)
+	if err != nil {
+		h.logger.Printf("membership check failed: %v", err)
+		return
+	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
 	h.chatroomMu.RLock()
+	defer h.chatroomMu.RUnlock()
 	clients := h.chatrooms[chatroomID]
-	h.chatroomMu.RUnlock()
-
 	if len(clients) == 0 {
 		return
 	}
@@ -228,6 +235,9 @@ func (h *Hub) broadcastToChatroom(chatroomID uuid.UUID, event *nats.Event) {
 	}
 
 	for client := range clients {
+		if !h.clients[client.userID][client] || (!members[client.userID] && event.Type != nats.EventChatroomDeleted) {
+			continue
+		}
 		select {
 		case client.send <- data:
 		default:

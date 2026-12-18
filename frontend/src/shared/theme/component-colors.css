@@ -115,7 +115,6 @@
 
   --chat-inbox-thread-default-tint: color-mix(in srgb, var(--workbench) 68%, transparent);
 
-  --chat-pane-live-indicator: light-dark(#406c4d, #a9d5aa);
 
   --screening-status-default-background: rgb(24 20 27 / .94);
 

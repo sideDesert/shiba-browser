@@ -81,3 +81,81 @@ func TestNotificationCursors(t *testing.T) {
 		t.Fatalf("expected empty array, got %#v", got)
 	}
 }
+
+func TestNotificationDismissals(t *testing.T) {
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	ctx := context.Background()
+	user := testutil.CreateTestUser(t, pool, uuid.NewString()).ID
+	sender := testutil.CreateTestUser(t, pool, uuid.NewString()).ID
+	other := testutil.CreateTestUser(t, pool, uuid.NewString()).ID
+	store := repository.Notifications{Pool: pool}
+	room := testutil.CreateTestChatroom(t, pool, user, "Cinema")
+	send := func() uuid.UUID {
+		t.Helper()
+		var id uuid.UUID
+		if err := pool.QueryRow(ctx, "INSERT INTO chat_messages(chatroom_id,user_id,content) VALUES($1,$2,'hello') RETURNING id", room.ID, sender).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	panel := func(want int) []repository.NotificationItem {
+		t.Helper()
+		items, err := store.Panel(ctx, user, "https://example.test", nil, uuid.Nil)
+		if err != nil || len(items) != want {
+			t.Fatalf("panel: %+v %v", items, err)
+		}
+		return items
+	}
+	dismiss := func(kind string, id uuid.UUID, scope string) uuid.UUID {
+		t.Helper()
+		batch, err := store.Dismiss(ctx, user, kind, id, scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return batch
+	}
+	req, err := repository.NewFriendshipRepository(pool).CreateFriendRequest(ctx, other, user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second := send(), send()
+	items := panel(3)
+	if items[0].ID != second || items[0].Preview != "hello" {
+		t.Fatal(items)
+	}
+	older, err := store.Panel(ctx, user, "", &items[0].CreatedAt, second)
+	if err != nil || len(older) != 2 || older[0].ID != first {
+		t.Fatal(older, err)
+	}
+	dismiss("group", first, "item")
+	panel(2)
+	third := send()
+	batch := dismiss("group", second, "stack")
+	if panel(2)[0].ID != third {
+		t.Fatal("new arrival cleared")
+	}
+	if err := store.Undo(ctx, other, batch); err != nil {
+		t.Fatal(err)
+	}
+	panel(2)
+	if err := store.Undo(ctx, user, batch); err != nil {
+		t.Fatal(err)
+	}
+	panel(3)
+	all := dismiss("group", third, "all")
+	panel(0)
+	summary, err := store.List(ctx, user, "")
+	if err != nil || len(summary) != 2 || summary[0].Count != 3 || summary[1].ID != req.ID || summary[0].Visible != 0 || summary[1].Visible != 0 {
+		t.Fatal(summary, err)
+	}
+	if err := store.Read(ctx, user, "group", third); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Undo(ctx, user, all); err != nil {
+		t.Fatal(err)
+	}
+	if panel(1)[0].ID != req.ID {
+		t.Fatal("undo resurrected read messages")
+	}
+}

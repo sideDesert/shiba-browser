@@ -16,6 +16,7 @@ export type WorkspaceBars = {
 
 type Props = WorkspaceBars & {
   windows: Windows
+  notificationButton?: ReactNode
   openRequests?: () => void
   chatCount?: number
   requestCount?: number
@@ -32,7 +33,7 @@ function subscribeLayout(notify: () => void) {
   return () => layout.removeEventListener('change', notify)
 }
 
-export function Workspace({ windows, renderApp, chatCount, requestCount, openRequests, preview = false, cinemaTitle, cinemaActions, Top = TopBar, Bottom = Taskbar }: Props) {
+export function Workspace({ notificationButton, windows, renderApp, chatCount, requestCount, openRequests, preview = false, cinemaTitle, cinemaActions, Top = TopBar, Bottom = Taskbar }: Props) {
   const narrow = useSyncExternalStore(subscribeLayout, () => window.matchMedia(phoneLayout).matches, () => false)
   const mobile = !preview && narrow
   const shell = useRef<HTMLDivElement>(null)
@@ -106,7 +107,7 @@ export function Workspace({ windows, renderApp, chatCount, requestCount, openReq
         [@media(max-width:660px)]:[&_.desk-window[data-zoom='true']]:inset-0
         [@media(max-width:660px)]:[&_.desk-window[data-zoom='true']]:w-auto
         [@media(max-width:660px)]:[&_.desk-window[data-zoom='true']]:h-auto">
-      <Top windows={windows} requestCount={requestCount} openRequests={openRequests} />
+      <Top notificationButton={!mobile && notificationButton} windows={windows} requestCount={requestCount} openRequests={openRequests} />
       <div className="desk-main relative isolate grid min-h-0 min-w-0 grid-cols-[76px_minmax(0,1fr)] max-[660px]:grid-cols-1 max-[660px]:grid-rows-[auto_minmax(0,1fr)]">
         <DesktopShortcuts mobile={mobile} chatCount={chatCount} windows={windows} requestCount={requestCount} />
         <div className="desk-stage pointer-events-none absolute inset-0 overflow-hidden">
@@ -116,8 +117,11 @@ export function Workspace({ windows, renderApp, chatCount, requestCount, openReq
             if (!window) return null
             return <Window key={id} mobile={mobile} appId={id} title={apps[id].name} active={windows.active === id}
               titlebarLabel={id === 'browser' ? cinemaTitle : undefined}
-              titlebarActions={id === 'browser' ? cinemaActions : mobile && id === 'rooms' && Boolean(requestCount) &&
-                <Button variant="ghost" onClick={openRequests}>{requestCount} friend request{requestCount === 1 ? '' : 's'}</Button>}
+              titlebarActions={id === 'browser' ? cinemaActions : mobile && id === 'rooms' && <>
+                {Boolean(requestCount) &&
+                  <Button variant="ghost" onClick={openRequests}>{requestCount} friend request{requestCount === 1 ? '' : 's'}</Button>}
+                {notificationButton}
+              </>}
               maximized={window.maximized} zIndex={position + 1} hidden={window.minimized}
               onFocus={() => windows.open(id)} onClose={() => windows.close(id)}
               onMinimize={() => windows.minimize(id)} onMaximize={() => windows.maximize(id)}>

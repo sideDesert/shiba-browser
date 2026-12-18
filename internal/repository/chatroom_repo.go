@@ -26,7 +26,9 @@ var (
 )
 
 type ChatroomRepository struct {
-	pool *pgxpool.Pool
+	// Registered at startup. Runs after authorization while the room row is locked.
+	BeforeOwnerChange func(context.Context, uuid.UUID, uuid.UUID, string, bool) error
+	pool              *pgxpool.Pool
 }
 
 func NewChatroomRepository(pool *pgxpool.Pool) *ChatroomRepository {
@@ -126,14 +128,43 @@ func (r *ChatroomRepository) Update(ctx context.Context, id uuid.UUID, input *mo
 }
 
 func (r *ChatroomRepository) Delete(ctx context.Context, id, actorID uuid.UUID) error {
-	result, err := r.pool.Exec(ctx, `DELETE FROM chatrooms WHERE id = $1 AND master_id = $2`, id, actorID)
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		var locked uuid.UUID
+		err := tx.QueryRow(ctx, "SELECT id FROM chatrooms WHERE id=$1 AND master_id=$2 FOR UPDATE", id, actorID).Scan(&locked)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrChatroomNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if err := r.stopOwnerBrowser(ctx, tx, id, actorID, true); err != nil {
+			return err
+		}
+		result, err := tx.Exec(ctx, `DELETE FROM chatrooms WHERE id = $1 AND master_id = $2`, id, actorID)
+		if err != nil {
+			return err
+		}
+		if result.RowsAffected() == 0 {
+			return ErrChatroomNotFound
+		}
+		return nil
+	})
+}
+
+func (r *ChatroomRepository) stopOwnerBrowser(ctx context.Context, tx pgx.Tx, roomID, owner uuid.UUID, leaving bool) error {
+	if r.BeforeOwnerChange == nil {
+		return nil
+	}
+	var callID uuid.UUID
+	var room string
+	err := tx.QueryRow(ctx, "SELECT id,livekit_room FROM calls WHERE chatroom_id=$1 AND is_active", roomID).Scan(&callID, &room)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	if result.RowsAffected() == 0 {
-		return ErrChatroomNotFound
-	}
-	return nil
+	return r.BeforeOwnerChange(ctx, owner, callID, room, leaving)
 }
 
 func (r *ChatroomRepository) GetInviteCode(ctx context.Context, roomID, userID uuid.UUID) (string, error) {
@@ -490,6 +521,9 @@ func (r *ChatroomRepository) TransferMaster(ctx context.Context, chatroomID, new
 		return err
 	}
 
+	if err := r.stopOwnerBrowser(ctx, tx, chatroomID, actorID, false); err != nil {
+		return err
+	}
 	_, err = tx.Exec(ctx, `
 		UPDATE chatrooms SET master_id = $2 WHERE id = $1
 	`, chatroomID, newMasterID)
@@ -624,6 +658,11 @@ func (r *ChatroomRepository) leaveWithReconciliation(ctx context.Context, chatro
 		}
 	}
 
+	if err == nil || errors.Is(err, pgx.ErrNoRows) {
+		if stopErr := r.stopOwnerBrowser(ctx, tx, chatroomID, userID, true); stopErr != nil {
+			return nil, stopErr
+		}
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		_, err = tx.Exec(ctx, `DELETE FROM chatrooms WHERE id = $1`, chatroomID)
 		if err != nil {
@@ -678,4 +717,22 @@ func (r *ChatroomRepository) GetMemberCount(ctx context.Context, chatroomID uuid
 		WHERE chatroom_id = $1 AND is_banned = false
 	`, chatroomID).Scan(&count)
 	return count, err
+}
+
+// A membership can change after a WebSocket has subscribed.
+func (r *ChatroomRepository) ActiveMemberIDs(ctx context.Context, room uuid.UUID) (map[uuid.UUID]bool, error) {
+	rows, err := r.pool.Query(ctx, "SELECT user_id FROM chatroom_members WHERE chatroom_id=$1 AND NOT is_banned", room)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	members := make(map[uuid.UUID]bool)
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		members[id] = true
+	}
+	return members, rows.Err()
 }

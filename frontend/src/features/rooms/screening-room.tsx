@@ -13,6 +13,12 @@ type RoomViewProps = { room: LiveRoom | null; open: boolean; setOpen: (open: boo
 export function RoomView({ room, open, setOpen, chat, browser }: RoomViewProps & { chat: RoomChat; browser: ReactNode }) {
   const drawerId = useId()
   const chatButton = useRef<HTMLButtonElement>(null)
+
+  function closeChat() {
+    setOpen(false)
+    chatButton.current?.focus()
+  }
+
   return <section className="room-lab min-w-0 [background:var(--workbench)]" aria-label="Screening Room">
     <header className="room-titlebar flex items-center justify-between p-[12px_17px] gap-[10px] flex-wrap
         [border-bottom:1px_solid_var(--rim)]">
@@ -37,10 +43,9 @@ export function RoomView({ room, open, setOpen, chat, browser }: RoomViewProps &
       <div id={drawerId} hidden={!open} className="room-chat-slot min-w-0 min-h-0 overflow-hidden [background:var(--workbench)] [border:1px_solid_var(--rim)]
         rounded-md" onKeyDown={event => {
         if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
-          setOpen(false)
-          if (chatButton.current) chatButton.current.focus()
+          closeChat()
         }
-      }}>{open && <ChatPane chat={chat} />}</div>
+      }}>{open && <ChatPane chat={chat} onClose={closeChat} />}</div>
     </div>
   </section>
 }
@@ -66,6 +71,6 @@ export function ScreeningRoom({ room, open, setOpen }: RoomViewProps & { room: L
           if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
           event.stopPropagation()
           closeChat()
-        }}>{open && <ChatPane chat={chat} action={<Button className="mobile-chat-back" variant="ghost" onClick={closeChat}><ArrowLeftIcon size={17} />Return to room</Button>} />}</div>} />
+        }}>{open && <ChatPane chat={chat} onClose={closeChat} />}</div>} />
   </section>
 }

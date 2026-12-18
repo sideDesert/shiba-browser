@@ -347,6 +347,10 @@ func (h *CallHandler) StartBrowser(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, service.ErrCannotControlBrowser):
 			Error(w, http.StatusForbidden, "forbidden", "only the chatroom master can control the browser")
+		case errors.Is(err, service.ErrBrowserInUse):
+			Error(w, 409, "browser_in_use", "Your browser is already running in another room. Stop it there first.")
+		case errors.Is(err, service.ErrProfileUnavailable):
+			Error(w, 409, "profile_unavailable", "Your browser profile is unavailable. Try again shortly.")
 		case errors.Is(err, service.ErrBrowserAlreadyActive):
 			Error(w, http.StatusConflict, "browser_exists", "browser is already active")
 		case errors.Is(err, service.ErrContainerStartFailed):
@@ -427,4 +431,37 @@ func (h *CallHandler) GetBrowserStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	JSON(w, http.StatusOK, status)
+}
+
+func (h *CallHandler) UserBrowserStatus(w http.ResponseWriter, r *http.Request) {
+	uid, ok := authenticatedUser(w, r)
+	if !ok {
+		return
+	}
+	status, err := h.containerService.UserBrowserStatus(r.Context(), uid)
+	if err != nil {
+		Error(w, 503, "browser_unavailable", "Could not get browser status.")
+		return
+	}
+	JSON(w, http.StatusOK, status)
+}
+
+func (h *CallHandler) DeleteUserData(account bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		uid, ok := authenticatedUser(w, r)
+		if !ok {
+			return
+		}
+		err := h.containerService.DeleteUserData(r.Context(), uid, account)
+		switch {
+		case errors.Is(err, repository.ErrOwnsRooms):
+			Error(w, 409, "owns_rooms", err.Error())
+		case errors.Is(err, repository.ErrUserNotFound):
+			Error(w, 404, "not_found", "Account not found.")
+		case err != nil:
+			Error(w, 503, "deletion_failed", "Could not complete deletion. Please retry.")
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}
 }

@@ -35,14 +35,14 @@ Open [the desktop playground](http://localhost:5173/playground?component=desktop
 ## How a screening works
 
 1. **Join the call.** The Go API checks room membership and issues a LiveKit token scoped to the call. Each participant connects directly to LiveKit for audio and video.
-2. **Start the browser.** When the room owner launches Chromium, the API asks Kubernetes to create a browser pod for that call. Inside the pod, GStreamer captures Chromium’s virtual display and audio.
+2. **Start the browser.** When the room owner launches Chromium, the API asks Kubernetes to create a browser pod with the owner's persistent profile. Only one screening can use that profile at a time. Inside the pod, GStreamer captures Chromium’s virtual display and audio.
 3. **Watch and interact.** LiveKit forwards the pod’s stream to each viewer. The owner’s pointer and keyboard events travel back over a LiveKit data channel to an input handler in the pod. Clicking a link navigates the same Chromium instance everyone is watching.
 
 PostgreSQL stores users, room membership and message history. NATS carries events between backend components. The frontend and Go API handle room operations separately from the media stream. [Browser pod creation](internal/service/container_service.go) · [Capture pipeline](etc/browser-container/entrypoint.sh) · [Frontend media client](frontend/src/features/rooms/media/browser-call.ts)
 
 ## Run a real screening locally
 
-You’ll need Docker running, `kind`, `kubectl`, [Task](https://taskfile.dev/) v3, and the frontend dependencies installed above. Run the `task` commands from the repository root. The local stack includes its own LiveKit server.
+You’ll need OpenSSL, Docker running, `kind`, `kubectl`, [Task](https://taskfile.dev/) v3, and the frontend dependencies installed above. Run the `task` commands from the repository root. The local stack includes its own LiveKit server.
 
 ### 1. Set up credentials
 
@@ -88,3 +88,19 @@ Run each command in a separate terminal and leave it running. If you started the
 Open [Shiba on localhost](http://localhost:5173) in two browser profiles and sign in with two different accounts. Create a room in one profile and join with its invite code in the other. Start the screening as the owner, then join as the second member. Once the shared browser appears, navigate to another page and watch it change in both profiles.
 
 To see the browser pod appear as you launch it, run `kubectl --context kind-shiba -n shiba-browser get pods -w`. When finished, `task down` deletes the local cluster and its stored room data.
+
+## Browser and messaging operations
+
+Each owner gets a 1 GiB claim on first use. Civo uses ReadWriteOncePod. Local KIND uses ReadWriteOnce and enforces one Pod per user by name. Closing the browser retains site data. The browser streams its whole display, including sign-in prompts, to the screening. Transfer stops the old browser before the new owner can launch theirs.
+
+| Signed-in frontend request | Backend request |
+| --- | --- |
+| GET /api/profile?target=browser | GET /api/users/me/browser/status |
+| DELETE /api/profile?target=browser | DELETE /api/users/me/browser/profile |
+| DELETE /api/profile?target=account | DELETE /api/users/me |
+
+Deletion requires same-origin requests through the frontend. Account deletion requires transferring or deleting owned rooms first. It also removes messages through database cascades. Kubernetes completes volume deletion asynchronously.
+
+The deployment scripts create NATS credentials once per cluster. Mount only the nats-client Secret into the backend. The server uses nats-tls and the password from nats-client. The certificate lasts 365 days. Rotate before expiry with a second broker, new service DNS name, matching certificate and new credential pair. Roll the backend to the new endpoint and verify a chat round trip before removing the old broker. Never commit Secret values.
+
+Browser egress depends on an enforcing network plugin. Validate DNS, public HTTPS, LiveKit and isolation from internal services after networking changes. The browser runs as UID 1000 with no Linux capabilities or privilege escalation. Explicit RuntimeDefault seccomp prevented Chromium sandbox startup on the Civo node, so the Pod inherits the node's seccomp setting.

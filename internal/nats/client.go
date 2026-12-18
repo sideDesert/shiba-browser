@@ -3,6 +3,8 @@ package nats
 import (
 	"fmt"
 	"log"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/nats-io/nats.go"
@@ -31,6 +33,13 @@ func NewClient(url string, logger *log.Logger) (*Client, error) {
 		}),
 	}
 
+	if strings.HasPrefix(url, "tls://") {
+		password, err := os.ReadFile("/var/run/shiba/nats/password")
+		if err != nil {
+			return nil, err
+		}
+		opts = append(opts, nats.UserInfo("shiba-backend", string(password)), nats.RootCAs("/var/run/shiba/nats/ca.crt"))
+	}
 	conn, err := nats.Connect(url, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to NATS: %w", err)

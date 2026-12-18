@@ -2,3 +2,8 @@
 @container settings (width >= 440px) {
   .people-settings .settings-nav > span { margin-inline-start: auto; }
 }
+
+.friend-message.shiba-button {
+  flex: 1; min-width: 0; height: auto; justify-content: flex-start; gap: 8px;
+  padding: 0; border: 0; font: inherit; text-align: start; white-space: normal;
+}

@@ -46,7 +46,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends fonts-noto-colo
 COPY --from=build /out/ /usr/local/bin/
 COPY --chmod=755 entrypoint.sh /entrypoint.sh
 
-RUN useradd --create-home --user-group browser
+RUN useradd --uid 1000 --create-home --user-group browser && mkdir /data && chown browser:browser /data
 ENV HOME=/home/browser
 USER browser
 

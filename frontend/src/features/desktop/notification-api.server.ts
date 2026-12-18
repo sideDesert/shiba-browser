@@ -1,7 +1,12 @@
 import { authorizedBackend, isSameOrigin } from '../auth/server/identity.server'
 import { z } from 'zod'
 
-const read = z.object({ kind: z.enum(['direct', 'group']), id: z.uuid() })
+const command = z.union([
+  z.strictObject({ kind: z.enum(['direct', 'group']), id: z.uuid() }),
+  z.strictObject({ action: z.literal('dismiss'), scope: z.enum(['item', 'stack', 'all']),
+    kind: z.enum(['direct', 'group', 'request']), id: z.uuid() }),
+  z.strictObject({ action: z.literal('undo'), id: z.uuid() }),
+])
 
 export async function handleNotifications(request: Request) {
   const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'application/json' }
@@ -9,11 +14,17 @@ export async function handleNotifications(request: Request) {
   let options: RequestInit = {}
   if (request.method === 'POST') {
     if (!isSameOrigin(request)) return new Response(null, { status: 403 })
-    const body = read.safeParse(await request.json().catch(() => null))
+    const body = command.safeParse(await request.json().catch(() => null))
     if (!body.success) return new Response(null, { status: 400 })
     options = { method: 'POST', body: JSON.stringify(body.data) }
   } else {
-    path += '?' + new URLSearchParams({ origin: process.env.SHIBA_PUBLIC_ORIGIN || new URL(request.url).origin })
+    const url = new URL(request.url)
+    const query = new URLSearchParams({ origin: process.env.SHIBA_PUBLIC_ORIGIN || url.origin })
+    for (const key of ['panel', 'before', 'id']) {
+      const value = url.searchParams.get(key)
+      if (value) query.set(key, value)
+    }
+    path += '?' + query
   }
   const { response } = await authorizedBackend(path, options)
   return new Response(response.body, { status: response.status, headers })

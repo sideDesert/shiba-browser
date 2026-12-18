@@ -1,33 +1,88 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: nats
+  name: nats-secure
   namespace: shiba-backend
 spec:
   clusterIP: None
   selector:
-    app: nats
+    app: nats-secure
   ports:
     - name: client
       port: 4222
 ---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: restrict-nats
+  namespace: shiba-backend
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: [nats, nats-secure]}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: shiba-backend}
+      ports:
+        - {protocol: TCP, port: 4222}
+  egress: []
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nats-server
+  namespace: shiba-backend
+data:
+  nats.conf: |
+    port: 4222
+    tls {
+      cert_file: "/tls/tls.crt"
+      key_file: "/tls/tls.key"
+    }
+    authorization {
+      users: [{
+        user: "shiba-backend"
+        password: $NATS_PASSWORD
+        permissions: {
+          publish: ["chatroom.*.messages", "chatroom.*.typing", "chatroom.*.read", "chatroom.*.calls", "chatroom.*.browser"]
+          subscribe: ["chatroom.*.messages", "chatroom.*.typing", "chatroom.*.read"]
+        }
+      }]
+    }
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: nats
+  name: nats-secure
   namespace: shiba-backend
 spec:
   replicas: 1
   selector:
-    matchLabels:
-      app: nats
+    matchLabels: {app: nats-secure}
   template:
     metadata:
-      labels:
-        app: nats
+      labels: {app: nats-secure}
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: nats
           image: nats:2
+          args: ["-c", "/config/nats.conf"]
+          env:
+            - name: NATS_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: nats-client, key: password}
           ports:
             - containerPort: 4222
+          readinessProbe:
+            tcpSocket: {port: 4222}
+          volumeMounts:
+            - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: config, mountPath: /config, readOnly: true}
+      volumes:
+        - name: tls
+          secret: {secretName: nats-tls}
+        - name: config
+          configMap: {name: nats-server}

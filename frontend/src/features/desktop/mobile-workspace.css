@@ -1,4 +1,4 @@
-.mobile-chat-back, .mobile-call-status { display: none; }
+.mobile-call-status { display: none; }
 
 .shiba-desktop[data-mobile] {
   .desk-shell {
@@ -63,7 +63,7 @@
   }
   .mobile-call-status { position: absolute; top: 8px; left: 8px; display: flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: var(--radius-full); background: var(--mobile-call-live-background); color: var(--mobile-call-live-text); font-size: 12px; pointer-events: none; }
   .mobile-call-status span { width: 7px; height: 7px; background: var(--mobile-call-live-indicator); border-radius: var(--radius-circle); }
-  .mobile-chat-back { display: inline-flex; min-height: 44px; }
+  .room-chat-header button { min-width: 44px; min-height: 44px; }
   .room-chat-footer { --composer-action-size: 2.75rem; }
   .room-chat-footer textarea { font-size: 16px; }
   :where(.room-chat-footer) button { min-width: 44px; min-height: 44px; }

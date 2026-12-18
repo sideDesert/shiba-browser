@@ -82,7 +82,7 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat, c
   const client = useQueryClient()
   const playSound = useSound()
   const [call, setCall] = useState(() => new BrowserCall(client, roomId, canStartCall, canStartBrowser, playSound));
-  if (call.roomId !== roomId || call.canStartCall !== canStartCall || call.canStartBrowser !== canStartBrowser) {
+  if (call.roomId !== roomId) {
     setCall(new BrowserCall(client, roomId, canStartCall, canStartBrowser, playSound));
   }
   const state = useSyncExternalStore(call.subscribe, call.getSnapshot, call.getSnapshot);
@@ -103,6 +103,7 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat, c
     observer.observe(layout);
     return () => observer.disconnect();
   }, []);
+  useEffect(() => call.updatePermissions(canStartCall, canStartBrowser), [call, canStartCall, canStartBrowser]);
   useEffect(() => call.watch(), [call]);
   useEffect(() => {
     if (!intent || intent.roomId !== roomId) return;
@@ -120,6 +121,7 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat, c
     if (error) toast.error(error, { id: 'screening-' + roomId })
   }, [error, roomId])
   const joined = phase === "connected" || phase === "reconnecting";
+  const browserActive = state.browserOnline || state.browserStarted;
   const idle = phase === "idle";
   const waitingForHost = !canStartCall && active === false;
   const visibleTiles = state.cameras.filter(tile => !minimized.includes(tile.id));
@@ -176,13 +178,14 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat, c
     >
       {joined && video ? <>
         <Video track={video} label="Shared browser video" controlled
-          onInput={phase === "connected" && call.canStartBrowser && state.browserInputIdentity ? call.sendBrowserInput : undefined} />
-        {phase === "reconnecting" && <Feedback className="screening-reconnect">Reconnecting to LiveKit…</Feedback>}
+          onInput={phase === "connected" && canStartBrowser && state.browserInputIdentity ? call.sendBrowserInput : undefined} />
+        {(phase === "reconnecting" || state.browserBusy === "stop") &&
+          <Feedback className="screening-reconnect">{status}</Feedback>}
       </> : <ScreeningPlaceholder className="screening-empty" busy={stageBusy} iconSize={28} status={status}>
           {idle && active !== null && !waitingForHost && <Button variant="primary" onClick={() => void call.connect()}>
             {active ? "Join call" : "Start call"}
           </Button>}
-          {joined && phase === "connected" && call.canStartBrowser && !state.browserOnline && <Button
+          {joined && phase === "connected" && canStartBrowser && !state.browserOnline && <Button
             variant="primary" onClick={call.startBrowser} disabled={state.browserStarted || Boolean(state.browserBusy)}>
             Start browser
           </Button>}
@@ -192,18 +195,18 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat, c
         {joined && state.audioBlocked && audio.length > 0 && <Button variant="ghost" onClick={call.enableAudio}>
           <VolumeLoudIcon size={14} aria-hidden="true" />Enable audio
         </Button>}
-        {joined && (state.sharing || navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function") &&
+        {joined && (state.sharing || (!browserActive && typeof navigator.mediaDevices?.getDisplayMedia === "function")) &&
           <Button variant="ghost" disabled={phase !== "connected"} onClick={call.toggleShare}>
             {state.sharing ? "Stop sharing" : "Share tab"}
           </Button>}
-        {joined && call.canStartBrowser && (state.browserOnline || state.browserStarted) &&
-          <Button variant="ghost" disabled={phase !== "connected" || Boolean(state.browserBusy)} onClick={call.stopBrowser}>
+        {joined && canStartBrowser && browserActive &&
+          <Button variant="ghost" disabled={phase !== "connected" || Boolean(state.browserBusy)} aria-busy={state.browserBusy === "stop"} onClick={call.stopBrowser}>
             {state.browserBusy === "stop" ? "Stopping…" : "Stop browser"}
           </Button>}
-        {joined && call.canStartBrowser && state.browserInputIdentity &&
+        {joined && canStartBrowser && state.browserInputIdentity &&
           <Button variant="ghost" disabled={phase !== "connected"} aria-label="Send Escape to shared browser"
             onClick={() => call.sendBrowserInput({ type: "key_press", data: { key: "Escape", mod: [] } })}>Esc</Button>}
-        {joined && phase === "connected" && call.canStartBrowser && state.browserInputIdentity &&
+        {joined && phase === "connected" && canStartBrowser && state.browserInputIdentity &&
           <MobileKeyboard key={state.browserInputIdentity} send={call.sendBrowserInput} />}
       </>} />
     </SplitPane>

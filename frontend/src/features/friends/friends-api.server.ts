@@ -58,6 +58,8 @@ async function post(request: Request) {
   const { action, id } = body.data
   if (action === 'invite') {
     await backend('/api/friends/request', z.object({ id: z.uuid() }), { method: 'POST', body: JSON.stringify({ to_user_id: id }) })
+  } else if (action === 'remove') {
+    await backend('/api/friends/' + id, z.object({ message: z.string() }), { method: 'DELETE' })
   } else {
     await backend('/api/friends/requests/' + id + '/' + action, z.object({ message: z.string() }), { method: 'POST' })
   }

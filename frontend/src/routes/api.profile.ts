@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
-import { authorizedBackend, isSameOrigin } from '../features/auth/server/identity.server'
+import { authorizedBackend, clearSession, isSameOrigin } from '../features/auth/server/identity.server'
 import { profileSchema } from '../features/desktop/profile'
 
 const backendProfile = z.object({ display_name: z.string(), avatar_url: z.string().nullish() })
@@ -35,9 +35,26 @@ async function profile(request?: Request) {
   }
 }
 
+async function browserOrAccount(request: Request) {
+  const target = new URL(request.url).searchParams.get('target')
+  const deleting = request.method === 'DELETE'
+  if (deleting && !isSameOrigin(request)) return json({ message: 'A same-origin request is required.' }, 403)
+  if (target !== 'browser' && !(deleting && target === 'account')) return json({ message: 'Invalid target.' }, 400)
+  const path = target === 'account' ? '' : deleting ? '/browser/profile' : '/browser/status'
+  const { response } = await authorizedBackend('/api/users/me' + path, { method: request.method })
+  if (!response.ok) {
+    const error = await response.json().catch(() => null)
+    return json({ message: error?.message || 'Could not complete your request.' }, response.status)
+  }
+  if (!deleting) return json(await response.json())
+  if (target === 'account') clearSession()
+  return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
+}
+
 export const Route = createFileRoute('/api/profile')({
   server: { handlers: {
-    GET: () => profile(),
+    GET: ({ request }) => new URL(request.url).searchParams.has('target') ? browserOrAccount(request) : profile(),
+    DELETE: ({ request }) => browserOrAccount(request),
     PATCH: ({ request }) => profile(request),
   } },
 })

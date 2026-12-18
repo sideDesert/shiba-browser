@@ -1,11 +1,12 @@
+import type { ReactNode } from 'react'
 import { Clock } from '../../components/ui/clock'
 import { Button } from '../../components/ui/button'
 import { AppIcon, apps, shortcutAppIds } from './apps'
 import type { Windows } from './windows'
 
-export type DesktopBarProps = { windows: Windows; chatCount?: number; requestCount?: number; openRequests?: () => void }
+export type DesktopBarProps = { notificationButton?: ReactNode; windows: Windows; chatCount?: number; requestCount?: number; openRequests?: () => void }
 
-export function TopBar({ windows, requestCount = 0, openRequests }: DesktopBarProps) {
+export function TopBar({ notificationButton, windows, requestCount = 0, openRequests }: DesktopBarProps) {
   return <header className="desk-topbar flex h-(--desktop-bar-height) items-center gap-2 whitespace-nowrap border-b border-[var(--rim)]
     bg-(--desktop-bar-default-background) py-1 px-2.5 text-xs leading-none text-[var(--text)] [--desktop-bar-height:--spacing(8)]">
     <span className="truncate">{windows.active ? apps[windows.active].name : 'Desktop'}</span>
@@ -13,6 +14,7 @@ export function TopBar({ windows, requestCount = 0, openRequests }: DesktopBarPr
     {requestCount > 0 && <Button variant="ghost" className="[--button-size:--spacing(6)]" onClick={openRequests}>
       {requestCount} friend request{requestCount > 1 ? 's' : ''}
     </Button>}
+    {notificationButton}
     <Clock className="tabular-nums" />
   </header>
 }

@@ -43,9 +43,11 @@ else
   printf 'Reusing shiba-secrets.\n'
 fi
 
-"${kube[@]}" apply -k k8s
+bash etc/scripts/nats-credentials.sh shiba
+kubectl --context shiba apply -f k8s/browser-rbac.yml
+kubectl --context shiba apply -k k8s
 "${kube[@]}" rollout status statefulset/postgres --timeout=300s
-"${kube[@]}" rollout status deployment/nats --timeout=300s
+"${kube[@]}" rollout status deployment/nats-secure --timeout=300s
 
 # A running Postgres pod may still be initializing its database.
 deadline=$((SECONDS + 60))

@@ -105,7 +105,18 @@ for (const width of [1320, 390]) {
     await back()
     await button('Aya').click()
     assert.equal(await box.inputValue(), 'Yes')
-    await button('Send message').click()
+    const pending = Promise.withResolvers()
+    await page.route('**/*', async route => {
+      if (route.request().method() === 'POST') await pending.promise
+      await route.continue()
+    })
+    try {
+      await button('Send message').click()
+      await chat.getByText('Sending message…').waitFor({ state: 'attached' })
+      assert.deepEqual(await layout(), initialBounds)
+    } finally {
+      pending.resolve()
+    }
     await chat.getByText('Yes', { exact: true }).waitFor()
     assert.equal(fixture.directSend.replyToId, fixture.messages[0].id)
   })

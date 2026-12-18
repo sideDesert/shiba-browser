@@ -5,9 +5,10 @@ import { MessageComposer, MessageLog } from '../../../components/ui/message-comp
 import { Skeleton, SkeletonBlock } from '../../../components/ui/skeleton'
 import { Feedback } from '../../../components/ui/feedback'
 import { isInvitePath } from '../../../lib/identifiers'
-import { useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useId, useRef, useState, useSyncExternalStore } from 'react'
 import { createStickToBottom } from '@ui-sdk/core'
 import { Avatar } from '../../../components/ui/avatar'
+import { IconTooltipButton } from '../../../components/ui/icon-tooltip-button'
 import { Button } from '../../../components/ui/button'
 import { CloseIcon, ReplyIcon, ArrowDownIcon, ChatRoundLineIcon } from '@solar-icons/react/linear'
 import type { LiveMessage } from '../live-api'
@@ -65,14 +66,10 @@ function ChatHistorySkeleton() {
   </Skeleton>
 }
 
-function connectionLabel(chat: RoomChat) {
-  if (chat.preview) return 'Preview'
-  if (chat.loadError) return 'Sync issue'
-  if (!chat.loaded) return 'Connecting'
-  return chat.connected ? 'Live' : 'Polling'
-}
-
-export function ChatPane({ chat, compact, ownUserId, action }: { chat: RoomChat; action?: ReactNode; compact?: boolean; ownUserId?: string }) {
+export function ChatPane({ chat, compact, ownUserId, onClose }: { chat: RoomChat; ownUserId?: string } & (
+  | { compact: true; onClose?: never }
+  | { compact?: false; onClose: () => void }
+)) {
   const title = useId()
   const hint = useId()
   const lengthError = useId()
@@ -104,14 +101,9 @@ export function ChatPane({ chat, compact, ownUserId, action }: { chat: RoomChat;
       {!compact && <WindowHeader className="room-chat-header flex items-center justify-between gap-2 [&_h2]:flex [&_h2]:items-center [&_h2]:gap-[7px] [&_h2]:m-0
         [&_h2]:text-[13px] [&_h2]:font-[650] [&_svg]:[color:var(--muted)]">
         <h2 id={title}><ChatRoundLineIcon size={17} aria-hidden="true" />Room chat</h2>
-        {action}
-        <Feedback className="room-chat-status flex items-center gap-[7px] [color:var(--muted)] text-[11px]
-        [&[data-live='true']::before]:w-[6px] [&[data-live='true']::before]:h-[6px]
-        [&[data-live='true']::before]:rounded-circle
-        [&[data-live='true']::before]:[background:var(--chat-pane-live-indicator)]
-        [&[data-live='true']::before]:[content:'']" data-live={chat.connected && !chat.loadError} as="span">
-          {connectionLabel(chat)}
-        </Feedback>
+        <IconTooltipButton aria-label="Close chat" onClick={onClose}>
+          <CloseIcon size={17} aria-hidden="true" />
+        </IconTooltipButton>
       </WindowHeader>}
       <div className="room-chat-thread [flex:1] relative min-h-0">
         <MessageLog
@@ -191,7 +183,7 @@ export function ChatPane({ chat, compact, ownUserId, action }: { chat: RoomChat;
               if (canSend && event.currentTarget.form) event.currentTarget.form.requestSubmit()
             }}
           canSend={canSend} />
-        {chat.sending && <Feedback className="px-1 pt-1 text-xs text-(--muted)">Sending message…</Feedback>}
+        {chat.sending && <Feedback className="sr-only">Sending message…</Feedback>}
         <span className="sr-only" id={hint}>Enter to send. Shift and Enter for a new line.</span>
         {tooLong && <Feedback className="room-chat-feedback m-0 p-[5px_10px] [color:var(--text)] text-[12px] [overflow-wrap:anywhere]" tone="error" id={lengthError}>Shorten your message to 4,000 UTF-8 bytes.</Feedback>}
         {chat.sendError && <Feedback className="room-chat-feedback m-0 p-[5px_10px] [color:var(--text)] text-[12px] [overflow-wrap:anywhere]" tone="error">{chat.sendError}</Feedback>}

@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useState } from 'react'
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import type { AppId } from './apps'
 import { useWindows } from './windows'
+import type { Person } from '../friends/friends-schema'
 import { useFriends } from '../friends/use-friends'
 import { ReadingChat, useNotifications } from './use-notifications'
 import type { FriendsSection } from '../friends/friends-directory'
@@ -18,6 +19,7 @@ import { ChatInbox, type Conversation } from '../rooms/chat/chat-inbox'
 import { ScreeningRoomPending } from '../rooms/screening-room-pending'
 import { LiveCinema } from '../cinema/live-cinema'
 import { Workspace } from './workspace'
+import { NotificationPanel } from './notification-panel'
 import { useNotificationCount } from './notifications'
 
 export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: string; room?: LiveRoom }) {
@@ -38,10 +40,7 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
   const notifications = useNotifications(userId, item => {
     if (item.kind === 'request') return openFriends('Requests')
     if (item.kind === 'direct') {
-      setChatSettingsOpen(false)
-      setConversation({ kind: 'direct', person: { id: item.target, name: item.name } })
-      windows.open('chat')
-      return
+      return openDirectChat({ id: item.target, name: item.name })
     }
     void client.fetchQuery(roomList).then(rooms => {
       const target = rooms.find(entry => entry.id === item.target)
@@ -82,6 +81,12 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
     void navigate({ to: '/rooms/$roomId', params: { roomId: id }, search: previous => id === roomId ? previous : {} })
   }
 
+  function openDirectChat(person: Person) {
+    setChatSettingsOpen(false)
+    setConversation({ kind: 'direct', person })
+    windows.open('chat')
+  }
+
   function openGroupChat(selected: LiveRoom, settings = false) {
     setChatSettingsOpen(settings)
     setConversation({ kind: 'group', room: selected })
@@ -95,7 +100,8 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
   function inviteFriends() { setInviteOpen(true) }
   const cinemaWindow = windows.windows.find(window => window.id === 'browser')
   const directoryVisible = showDirectory || (!roomId && !openingScreening)
-  return <Workspace chatCount={notifications.chatCount} openRequests={() => openFriends('Requests')} requestCount={requestCount} windows={{ ...windows, close }}
+  return <Workspace notificationButton={<NotificationPanel key={userId} {...notifications.panel} />}
+    chatCount={notifications.chatCount} openRequests={() => openFriends('Requests')} requestCount={requestCount} windows={{ ...windows, close }}
     cinemaTitle={screening ? screening.name : undefined}
     cinemaActions={!directoryVisible && <>
       <span className="contents" ref={setTitlebar} />
@@ -121,7 +127,14 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
       </>
       if (id === 'rooms') return <LiveRooms onOpen={openGroupChat} onScreening={openScreening} removedRoom={removedRoom}
         updatedRoom={conversation && conversation.kind === 'group' ? conversation.room : undefined} />
-      if (id === 'friends') return <FriendsApp {...friends} refresh={() => { friends.refresh(); void notifications.refetch() }} section={friendsSection} selectSection={setFriendsSection} />
+      if (id === 'friends') return <FriendsApp {...friends} onMessage={openDirectChat}
+        onRemoved={id => {
+          if (conversation?.kind === 'direct' && conversation.person.id === id) {
+            setConversation(undefined)
+            setChatSettingsOpen(false)
+          }
+        }}
+        refresh={() => { friends.refresh(); void notifications.refetch() }} section={friendsSection} selectSection={setFriendsSection} />
       return <ReadingChat value={windows.active === 'chat' && !chatSettingsOpen ? notifications.setReading : undefined}>
         <ChatInbox unread={notifications.unread} selected={conversation} select={setConversation} userId={userId}
         settingsOpen={chatSettingsOpen} setSettingsOpen={setChatSettingsOpen}

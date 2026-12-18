@@ -14,6 +14,27 @@ DISPLAY=:99
 WIDTH=1920
 HEIGHT=1080
 FPS=30
+cleanup() {
+    trap - EXIT TERM INT
+    for pid in "${INPUT_HANDLER_PID:-}" "${GSTREAMER_PID:-}" "${CHROME_PID:-}"; do
+        if [[ -n "$pid" ]]; then
+            kill -TERM "$pid" 2>/dev/null || true
+        fi
+    done
+    if [[ -n "${CHROME_PID:-}" ]]; then
+        wait "$CHROME_PID" 2>/dev/null || true
+    fi
+    if [[ -n "${XVFB_PID:-}" ]]; then
+        kill "$XVFB_PID" 2>/dev/null || true
+    fi
+}
+trap cleanup EXIT
+trap 'exit 0' TERM INT
+
+: "${LIVEKIT_INPUT_TOKEN:?missing input token}" "${LIVEKIT_TOKEN:?missing publisher token}" "${MASTER_IDENTITY:?missing owner}"
+export -n LIVEKIT_TOKEN LIVEKIT_INPUT_TOKEN
+umask 077
+mkdir -p /data/chromium
 export XDG_RUNTIME_DIR="$(mktemp -d)"
 
 echo "=========================================="
@@ -30,7 +51,7 @@ echo "=========================================="
 # Start virtual display (1920x1080)
 # --------------------------------------------------
 echo "Starting Xvfb..."
-Xvfb $DISPLAY -screen 0 ${WIDTH}x${HEIGHT}x24 -ac +extension GLX +render -noreset &
+Xvfb $DISPLAY -screen 0 ${WIDTH}x${HEIGHT}x24 -nolisten tcp +extension GLX +render -noreset &
 XVFB_PID=$!
 sleep 2
 
@@ -59,7 +80,8 @@ chromium \
   --disable-gpu \
   --disable-software-rasterizer \
   --autoplay-policy=no-user-gesture-required \
-  --user-data-dir=/tmp/chrome-profile \
+  --user-data-dir=/data/chromium \
+  --disk-cache-dir=/tmp/chromium-cache \
   --window-size=${WIDTH},${HEIGHT} \
   --start-maximized \
   https://google.com &
@@ -111,38 +133,4 @@ gstreamer-publisher --token "${LIVEKIT_TOKEN}" \
 GSTREAMER_PID=$!
 echo "gstreamer-publisher started (PID: $GSTREAMER_PID)"
 
-# --------------------------------------------------
-# Handle shutdown gracefully
-# --------------------------------------------------
-cleanup() {
-    echo ""
-    echo "Shutting down..."
-
-    if [ -n "$INPUT_HANDLER_PID" ]; then
-        kill $INPUT_HANDLER_PID 2>/dev/null || true
-    fi
-
-    if [ -n "$GSTREAMER_PID" ]; then
-        kill $GSTREAMER_PID 2>/dev/null || true
-    fi
-
-    if [ -n "$CHROME_PID" ]; then
-        kill $CHROME_PID 2>/dev/null || true
-    fi
-
-    if [ -n "$XVFB_PID" ]; then
-        kill $XVFB_PID 2>/dev/null || true
-    fi
-
-    echo "Cleanup complete"
-    exit 0
-}
-
-trap cleanup SIGTERM SIGINT
-
-echo "=========================================="
-echo "Browser container ready!"
-echo "=========================================="
-
-# Keep the container alive while the publisher is connected.
-wait "$GSTREAMER_PID"
+wait -n "$GSTREAMER_PID" "$CHROME_PID" "$INPUT_HANDLER_PID"

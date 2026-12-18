@@ -123,7 +123,7 @@ func (c *Client) GenerateParticipantToken(roomName, userID, displayName string, 
 	at.SetVideoGrant(grant).
 		SetIdentity(userID).
 		SetName(displayName).
-		SetValidFor(24 * time.Hour)
+		SetValidFor(2 * time.Minute)
 	return at.ToJWT()
 }
 
@@ -139,7 +139,7 @@ func (c *Client) GenerateBrowserPublishToken(roomName, identity string) (string,
 	at.SetVideoGrant(grant).
 		SetIdentity(identity).
 		SetName("Browser").
-		SetValidFor(24 * time.Hour)
+		SetValidFor(2 * time.Minute)
 	return at.ToJWT()
 }
 
@@ -154,10 +154,30 @@ func (c *Client) GenerateBrowserInputToken(roomName, identity string) (string, e
 			CanPublishData: c.boolPtr(true),
 		}).
 		SetIdentity(identity).
-		SetValidFor(24 * time.Hour).
+		SetValidFor(2 * time.Minute).
 		ToJWT()
 }
 
 func (c *Client) GetURL() string {
 	return c.url
+}
+
+// A viewer promoted during a screening still has the grants from their original join.
+func (c *Client) SetBrowserInput(ctx context.Context, room, identity string, allowed bool) error {
+	p, err := c.roomSvc.GetParticipant(ctx, &livekit.RoomParticipantIdentity{Room: room, Identity: identity})
+	if err == nil {
+		if p.Permission == nil {
+			return errors.New("missing LiveKit participant permissions")
+		}
+		if p.Permission.CanPublishData == allowed {
+			return nil
+		}
+		p.Permission.CanPublishData = allowed
+		_, err = c.roomSvc.UpdateParticipant(ctx, &livekit.UpdateParticipantRequest{Room: room, Identity: identity, Permission: p.Permission})
+	}
+	var rpcErr twirp.Error
+	if !allowed && errors.As(err, &rpcErr) && rpcErr.Code() == twirp.NotFound {
+		return nil
+	}
+	return err
 }

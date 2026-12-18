@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/google/uuid"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 
@@ -27,8 +29,8 @@ var (
 
 const browserNamespace = "shiba-browser"
 
-func browserPodName(callID uuid.UUID) string {
-	return "browser-" + callID.String()
+func browserPodName(userID uuid.UUID) string {
+	return "browser-" + userID.String()
 }
 
 type ContainerService struct {
@@ -37,7 +39,8 @@ type ContainerService struct {
 	livekit      *livekit.Client
 	browserImage string
 
-	kubeClient kubernetes.Interface
+	profileMode corev1.PersistentVolumeAccessMode
+	kubeClient  kubernetes.Interface
 }
 
 func NewContainerService(
@@ -47,7 +50,12 @@ func NewContainerService(
 	kubeClient kubernetes.Interface,
 	browserImage string,
 ) *ContainerService {
+	mode := corev1.ReadWriteOncePod
+	if os.Getenv("BROWSER_PROFILE_MODE") == "ReadWriteOnce" {
+		mode = corev1.ReadWriteOnce
+	}
 	return &ContainerService{
+		profileMode:  mode,
 		callRepo:     callRepo,
 		chatroomRepo: chatroomRepo,
 		livekit:      livekitClient,
@@ -57,35 +65,52 @@ func NewContainerService(
 }
 
 func (s *ContainerService) StartBrowser(ctx context.Context, callID, userID uuid.UUID) (*models.BrowserContainer, error) {
-	call, err := s.callRepo.GetActiveByID(ctx, callID)
-	if err != nil {
-		return nil, err
-	}
-
-	member, err := s.chatroomRepo.GetMember(ctx, call.ChatroomID, userID)
-	if err != nil {
-		if errors.Is(err, repository.ErrMemberNotFound) {
-			return nil, ErrNotChatroomMember
+	var browser *models.BrowserContainer
+	err := s.chatroomRepo.WithBrowserOwner(ctx, userID, callID, func(room string) error {
+		var err error
+		if err := s.livekit.SetBrowserInput(ctx, room, userID.String(), true); err != nil {
+			return err
 		}
-		return nil, err
-	}
-
-	if !member.Role.CanControlBrowser() {
+		browser, err = s.launch(ctx, userID, callID, room)
+		return err
+	})
+	if errors.Is(err, repository.ErrInsufficientRole) {
 		return nil, ErrCannotControlBrowser
 	}
+	return browser, err
+}
 
-	chatroom, err := s.chatroomRepo.GetByID(ctx, call.ChatroomID)
+func (s *ContainerService) launch(ctx context.Context, userID, callID uuid.UUID, room string) (*models.BrowserContainer, error) {
+	existing, err := s.userPod(ctx, userID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get chatroom: %w", err)
+		return nil, err
 	}
-
-	// TODO: Pass group chat name
-	browserIdentity := fmt.Sprintf("browser-%s-%s", chatroom.Name, uuid.New().String()[:6])
-	browserToken, err := s.livekit.GenerateBrowserPublishToken(call.LiveKitRoom, browserIdentity)
+	if existing != nil {
+		switch existing.Status.Phase {
+		case corev1.PodFailed, corev1.PodSucceeded:
+			if err := s.deletePod(ctx, existing); err != nil {
+				return nil, err
+			}
+		default:
+			if existing.DeletionTimestamp != nil {
+				return nil, ErrProfileUnavailable
+			}
+			if existing.Labels[callLabel] != callID.String() {
+				return nil, ErrBrowserInUse
+			}
+			return nil, ErrBrowserAlreadyActive
+		}
+	}
+	if err := s.CreateUserPVCIfMissing(ctx, userID); err != nil {
+		return nil, err
+	}
+	browserIdentity := "browser-" + uuid.NewString()
+	credentials := "tokens-" + browserIdentity
+	browserToken, err := s.livekit.GenerateBrowserPublishToken(room, browserIdentity)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate browser token: %w", err)
 	}
-	inputToken, err := s.livekit.GenerateBrowserInputToken(call.LiveKitRoom, "input-"+browserIdentity)
+	inputToken, err := s.livekit.GenerateBrowserInputToken(room, "input-"+browserIdentity)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate browser input token: %w", err)
 	}
@@ -93,23 +118,46 @@ func (s *ContainerService) StartBrowser(ctx context.Context, callID, userID uuid
 	pods := s.kubeClient.CoreV1().Pods(browserNamespace)
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
-			Name: browserPodName(callID),
+			Name:   browserPodName(userID),
+			Labels: map[string]string{userLabel: userID.String(), callLabel: callID.String()},
 		},
 		Spec: corev1.PodSpec{
 			RestartPolicy:                corev1.RestartPolicyNever,
-			AutomountServiceAccountToken: new(bool),
+			AutomountServiceAccountToken: new(false),
+			EnableServiceLinks:           new(false),
+			SecurityContext: &corev1.PodSecurityContext{
+				RunAsNonRoot: new(true),
+				RunAsUser:    new(int64(1000)),
+				RunAsGroup:   new(int64(1000)),
+				FSGroup:      new(int64(1000)),
+			},
+			Volumes: []corev1.Volume{{
+				Name: "profile",
+				VolumeSource: corev1.VolumeSource{
+					PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: browserPVCName(userID)},
+				},
+			}},
 			Containers: []corev1.Container{
 				{
 					Name:            "shiba-browser",
 					Image:           s.browserImage,
 					ImagePullPolicy: corev1.PullIfNotPresent,
+					SecurityContext: &corev1.SecurityContext{
+						AllowPrivilegeEscalation: new(false),
+						Capabilities:             &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
+					},
+					VolumeMounts: []corev1.VolumeMount{{Name: "profile", MountPath: "/data"}},
+					Resources: corev1.ResourceRequirements{
+						Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("250m"), corev1.ResourceMemory: resource.MustParse("384Mi")},
+						Limits:   corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1500m"), corev1.ResourceMemory: resource.MustParse("896Mi")},
+					},
 					Env: []corev1.EnvVar{
 						{Name: "LIVEKIT_URL", Value: s.livekit.GetURL()},
-						{Name: "LIVEKIT_TOKEN", Value: browserToken},
-						{Name: "LIVEKIT_INPUT_TOKEN", Value: inputToken},
-						{Name: "ROOM_NAME", Value: call.LiveKitRoom},
+						{Name: "LIVEKIT_TOKEN", ValueFrom: tokenRef(credentials, "publish")},
+						{Name: "LIVEKIT_INPUT_TOKEN", ValueFrom: tokenRef(credentials, "input")},
+						{Name: "ROOM_NAME", Value: room},
 						{Name: "PARTICIPANT_IDENTITY", Value: browserIdentity},
-						{Name: "MASTER_IDENTITY", Value: chatroom.MasterID.String()},
+						{Name: "MASTER_IDENTITY", Value: userID.String()},
 					},
 				},
 			},
@@ -123,19 +171,20 @@ func (s *ContainerService) StartBrowser(ctx context.Context, callID, userID uuid
 		return nil, fmt.Errorf("%w: %w", ErrContainerStartFailed, err)
 	}
 
-	// The call may have ended while Kubernetes was creating the browser.
-	if _, err := s.callRepo.GetActiveByID(ctx, callID); err != nil {
-		uid := created.UID
-		deleteErr := pods.Delete(ctx, created.Name, metav1.DeleteOptions{
-			Preconditions: &metav1.Preconditions{UID: &uid},
-		})
-		if deleteErr != nil && !apierrors.IsNotFound(deleteErr) {
-			return nil, errors.Join(err, fmt.Errorf("delete browser pod %s: %w", created.Name, deleteErr))
-		}
-		return nil, err
+	// Create credentials only after Kubernetes assigns a UID, so garbage collection
+	// removes them with this exact Pod even if its name is reused.
+	_, err = s.kubeClient.CoreV1().Secrets(browserNamespace).Create(ctx, &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: credentials, OwnerReferences: []metav1.OwnerReference{{APIVersion: "v1", Kind: "Pod", Name: created.Name, UID: created.UID}}},
+		Immutable:  new(true), StringData: map[string]string{"publish": browserToken, "input": inputToken},
+	}, metav1.CreateOptions{})
+	if err != nil {
+		return nil, errors.Join(ErrContainerStartFailed, err, s.deletePod(context.WithoutCancel(ctx), created))
 	}
-
 	return browserFromPod(callID, created), nil
+}
+
+func tokenRef(name, key string) *corev1.EnvVarSource {
+	return &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: name}, Key: key}}
 }
 
 func (s *ContainerService) StopBrowser(ctx context.Context, callID, userID uuid.UUID) error {
@@ -156,17 +205,27 @@ func (s *ContainerService) StopBrowser(ctx context.Context, callID, userID uuid.
 		return ErrCannotControlBrowser
 	}
 
-	return s.StopBrowserInternal(ctx, callID)
+	return s.StopOwnerBrowser(ctx, userID, callID)
 }
 
 // StopBrowserInternal stops the browser container without permission checks (for cleanup)
 func (s *ContainerService) StopBrowserInternal(ctx context.Context, callID uuid.UUID) error {
-	name := browserPodName(callID)
-	err := s.kubeClient.CoreV1().Pods(browserNamespace).Delete(ctx, name, metav1.DeleteOptions{})
-	if err != nil && !apierrors.IsNotFound(err) {
-		return fmt.Errorf("delete browser pod %s: %w", name, err)
+	pod, err := s.podForCall(ctx, callID)
+	if err != nil || pod == nil {
+		return err
 	}
-	return nil
+	return s.deletePod(ctx, pod)
+}
+
+func (s *ContainerService) podForCall(ctx context.Context, callID uuid.UUID) (*corev1.Pod, error) {
+	pods, err := s.kubeClient.CoreV1().Pods(browserNamespace).List(ctx, metav1.ListOptions{LabelSelector: callLabel + "=" + callID.String()})
+	if err != nil || len(pods.Items) == 0 {
+		return nil, err
+	}
+	if len(pods.Items) > 1 {
+		return nil, ErrProfileUnavailable
+	}
+	return &pods.Items[0], nil
 }
 
 func (s *ContainerService) GetBrowserStatus(ctx context.Context, callID, userID uuid.UUID) (*models.BrowserStatusResponse, error) {
@@ -187,19 +246,13 @@ func (s *ContainerService) GetBrowserStatus(ctx context.Context, callID, userID 
 	if err != nil {
 		return nil, err
 	}
-	return &models.BrowserStatusResponse{
-		IsActive:  browser != nil && (browser.Phase == string(corev1.PodPending) || browser.Phase == string(corev1.PodRunning)),
-		Container: browser,
-	}, nil
+	return browserStatus(browser), nil
 }
 
 func (s *ContainerService) getBrowser(ctx context.Context, callID uuid.UUID) (*models.BrowserContainer, error) {
-	pod, err := s.kubeClient.CoreV1().Pods(browserNamespace).Get(ctx, browserPodName(callID), metav1.GetOptions{})
-	if apierrors.IsNotFound(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("get browser pod: %w", err)
+	pod, err := s.podForCall(ctx, callID)
+	if err != nil || pod == nil {
+		return nil, err
 	}
 	return browserFromPod(callID, pod), nil
 }
