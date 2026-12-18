@@ -187,6 +187,8 @@ test('chat follows a panned mobile keyboard and restores the workspace on dismis
   const field = await box.boundingBox()
   const header = await page.locator('.chat-inbox-header').boundingBox()
   assert.ok(header.y >= 318 && header.y < 330)
+  const composer = await page.locator('.room-chat-footer .shiba-input-action').boundingBox()
+  assert.equal(708 - composer.y - composer.height, 6)
   assert.ok(field.y + field.height <= 708 && field.y > 620)
   assert.ok(await box.evaluate(node => node === document.activeElement))
   if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await page.screenshot({ path: '/tmp/chat-ux/' + browser.browserType().name() + '-keyboard.png', clip: { x: 0, y: 318, width: 402, height: 390 } })

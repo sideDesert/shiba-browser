@@ -110,6 +110,10 @@
   }
 }
 
+:is(html, body):has(.shiba-desktop[data-mobile] .desk-window[data-app="chat"][data-focused="true"] .chat-inbox-thread) {
+  background: var(--workbench);
+}
+
 .shiba-desktop[data-mobile] {
   .desk-shell[data-keyboard]:has(.desk-window[data-app="chat"][data-focused="true"] .chat-inbox-thread) {
     grid-template-rows: minmax(0, 1fr);
@@ -120,7 +124,7 @@
       height:auto;
       grid-template-rows:minmax(0, 1fr);
       > .desk-window-title, > .window-grip { display:none; }
-      .room-chat-footer { padding-inline-end:10px; }
+      .room-chat-footer { padding-inline-end:10px; padding-bottom:6px; }
     }
   }
 }
