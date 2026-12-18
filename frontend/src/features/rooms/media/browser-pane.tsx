@@ -146,7 +146,10 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat, c
   const checking = idle && active === null && !error;
   const stageBusy = checking || phase === "connecting" || phase === "reconnecting" ||
     phase === "leaving" || Boolean(state.browserBusy) || state.browserStarted && !state.browserOnline;
-  return <BrowserPane label="Live room" live titleAction={peopleToggle}>
+  return <BrowserPane label="Live room" live titleAction={<>
+    {phase === "connected" && <div className="mobile-call-status"><span />In call</div>}
+    {peopleToggle}
+  </>}>
     <SplitPane dividerLabel="Resize participant videos" ref={layoutRef} orientation={stacked ? "vertical" : "horizontal"} className="screening-layout" controller={roster}
       onLayoutChange={layout => setVideosHidden(layout.length === 2 && layout[1] === 0)}
       primaryClassName="screening-stage" primaryMinSize={joined ? 20 : undefined}
@@ -177,8 +180,10 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat, c
         </aside>}
     >
       {joined && video ? <>
-        <Video track={video} label="Shared browser video" controlled
-          onInput={phase === "connected" && canStartBrowser && state.browserInputIdentity ? call.sendBrowserInput : undefined} />
+        <div className="screening-picture">
+          <Video track={video} label="Shared browser video" controlled
+            onInput={phase === "connected" && canStartBrowser && state.browserInputIdentity ? call.sendBrowserInput : undefined} />
+        </div>
         {(phase === "reconnecting" || state.browserBusy === "stop") &&
           <Feedback size="badge" className="screening-reconnect">{status}</Feedback>}
       </> : <ScreeningPlaceholder className="screening-empty" busy={stageBusy} iconSize={28} status={status}>
@@ -210,7 +215,6 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat, c
           <MobileKeyboard key={state.browserInputIdentity} send={call.sendBrowserInput} />}
       </>} />
     </SplitPane>
-    {phase === "connected" && <div className="mobile-call-status"><span />In call</div>}
     {chatPanel}
   </BrowserPane>;
 }

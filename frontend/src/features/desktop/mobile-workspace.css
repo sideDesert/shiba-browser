@@ -63,7 +63,7 @@
     position: static; flex: 1; width: 100%; height: auto; min-height: 0; max-height: none;
     border: 0; border-top: 1px solid var(--rim); border-radius: var(--radius-none); box-shadow: none;
   }
-  .mobile-call-status { position: absolute; top: 8px; left: 8px; display: flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: var(--radius-full); background: var(--mobile-call-live-background); color: var(--mobile-call-live-text); font-size: 12px; pointer-events: none; }
+  .mobile-call-status { align-self: center; display: flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: var(--radius-full); background: var(--mobile-call-live-background); color: var(--mobile-call-live-text); font-size: 12px; pointer-events: none; }
   .mobile-call-status span { width: 7px; height: 7px; background: var(--mobile-call-live-indicator); border-radius: var(--radius-circle); }
   .desk-main:has(.desk-window[data-focused="true"] .screening-chat:not([hidden])) > nav { display: none; }
   .screening-chat .room-chat-footer { padding-bottom: max(8px, env(safe-area-inset-bottom)); }

@@ -7,7 +7,7 @@ import { useMobileKeyword } from './use-mobile-keyword'
 export function MobileKeyboard({ send }: { send: (input: ControlPadInput) => void }) {
   const { open, toggle, input } = useMobileKeyword(send)
   const Icon = open ? KeyboardOffIcon : KeyboardIcon
-  return <div className="relative hidden [@media(max-width:660px)]:flex">
+  return <div className="relative hidden [[data-mobile]_&]:flex">
     <Input kind="keyboard" {...input} aria-label="Shared browser keyboard" tabIndex={-1}
       className="pointer-events-none absolute opacity-0"
       autoCapitalize="none" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="go" />

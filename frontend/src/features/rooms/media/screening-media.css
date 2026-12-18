@@ -119,6 +119,38 @@
   .screening-chat { position-anchor: --room-chat-toggle; right: anchor(right); bottom: calc(anchor(top) + 8px); }
 }
 
+.screening-picture { display: contents; }
+
+.shiba-desktop[data-mobile] .screening-stage:has(> .screening-picture) {
+  padding: 0;
+  border-radius: 0;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+
+  .screening-picture {
+    display: grid;
+    place-items: center;
+    place-self: stretch;
+    container-type: size;
+    grid-area: 1 / 1;
+  }
+
+  .screening-actions {
+    position: static;
+    grid-area: 2 / 1;
+    justify-content: center;
+    max-width: 100%;
+    max-height: 100cqh;
+    overflow: auto;
+  }
+
+  @container (aspect-ratio > 11/5) {
+    .screening-actions {
+      grid-area: 1 / 2;
+      width: 128px;
+    }
+  }
+}
+
 .screening-roster[data-slot='resizable-panel'] {
   min-width: 0;
   min-height: 0;
