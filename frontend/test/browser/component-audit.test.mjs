@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { chromium } from 'playwright-core'
-import { assertCleanBuild, inspectControls, scanFrame, sourceIndex } from '../../scripts/component-audit.mjs'
+import { assertCleanBuild, compareMobileSizes, inspectControls, scanFrame, sourceIndex } from '../../scripts/component-audit.mjs'
 
 test('discovers instances without a page-specific selector and catches actual painted offsets', async (t) => {
   const browser = await chromium.launch()
@@ -92,4 +92,52 @@ test('samples require visible geometry and preserve computed focus evidence', as
   assert.equal(field.focus.offset, '2px')
   assert.ok(field.focus.shadow.includes('1px'))
   assert.ok(field.focus.border.includes('1px solid'))
+  await page.addStyleTag({ content: 'input { --field-focus: orange }' })
+  const scoped = await page.evaluate(inspectControls, sourceIndex())
+  assert.ok(!scoped.find(i => i.focus).findings.some(f => f.rule.startsWith('focus.border')))
+})
+
+test('mobile sizing compares matching controls across screens without flagging content or variants', async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  const index = sourceIndex()
+  async function screen(state, html) {
+    await page.setContent(`<style>
+      button { display: block; box-sizing: border-box; height: 44px; font: 14px/20px sans-serif }
+    </style>${html}`)
+    return { profile: 'iphone', state, prefix: '/tmp/' + state, items: await page.evaluate(inspectControls, index) }
+  }
+  const button = (label, style = '', size = 'toolbar') =>
+    `<button class="shiba-button" data-slot="button" data-size="${size}" data-variant="secondary" style="${style}">${label}</button>`
+  const rooms = await screen('rooms', button('Join'))
+  const chat = await screen('chat', button('Start screening'))
+  const wrapped = await screen('friends', button('Find friends by username', 'width:90px;height:auto'))
+  const compact = await screen('settings', button('Save', 'height:28px;font-size:12px', 'compact'))
+  assert.notEqual(rooms.items[0].box.width, chat.items[0].box.width)
+  assert.ok(wrapped.items[0].box.height > chat.items[0].box.height)
+  const fixture = await screen('sample', button('Demo', 'height:60px'))
+  const clean = compareMobileSizes([rooms, chat, wrapped, compact, { ...fixture, fixture: true }])
+  assert.deepEqual(clean.mismatches, [])
+  assert.ok(clean.variants.length > 0)
+
+  const shorter = await screen('chat', button('Start screening', 'height:36px'))
+  const broken = compareMobileSizes([rooms, shorter])
+  assert.deepEqual(broken.mismatches.map(issue => issue.metric), ['height'])
+  assert.deepEqual(Object.fromEntries(broken.mismatches[0].samples.map(s => [s.state, s.value])), { rooms: 44, chat: 36 })
+  for (const sample of broken.mismatches[0].samples) {
+    assert.ok(sample.selector)
+    assert.equal(sample.screenshot, '/tmp/' + sample.state + '.png')
+  }
+
+  const icon = width =>
+    `<button class="shiba-button shiba-icon-button" data-size="toolbar" data-variant="secondary"
+      aria-label="Find friends" style="width:${width}px"><svg width="16" height="16"></svg></button>`
+  const icons = compareMobileSizes([await screen('friends', icon(44)), await screen('chat', icon(36))])
+  assert.deepEqual(icons.mismatches.map(issue => issue.metric), ['width'])
+
+  const mixed = await screen('chat', button('Start screening', 'height:36px') + button('Invite'))
+  const ambiguous = compareMobileSizes([rooms, mixed])
+  assert.deepEqual(ambiguous.mismatches, [])
+  assert.ok(ambiguous.review.some(issue => issue.metric === 'height'))
 })

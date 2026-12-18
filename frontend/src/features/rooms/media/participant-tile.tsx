@@ -19,6 +19,7 @@ type ParticipantTileProps = ComponentProps<'article'> & {
   minimized: boolean
   media?: ReactNode
   initials?: string
+  avatarSize?: ComponentProps<typeof Avatar>['size']
   status?: ReactNode
   devices?: Devices
   extraAction?: ReactNode
@@ -29,7 +30,7 @@ type ParticipantTileProps = ComponentProps<'article'> & {
 }
 
 export function ParticipantTile({
-  name, featured, minimized, media, initials, status, devices, extraAction, deviceIconSize, resizeIconSize,
+  name, featured, minimized, media, initials, avatarSize = 'initials', status, devices, extraAction, deviceIconSize, resizeIconSize,
   onToggleFeatured, onToggleMinimized, className, ...article
 }: ParticipantTileProps) {
   const Camera = devices && devices.camera ? VideocameraIcon : VideocameraOffIcon
@@ -38,7 +39,7 @@ export function ParticipantTile({
   const Collapse = minimized ? AddIcon : MinusIcon
   return <article {...article} className={className ? 'participant-tile ' + className : 'participant-tile'} aria-label={name}
     data-featured={featured || undefined} data-minimized={minimized || undefined}>
-    {!minimized && (media ?? <Avatar className="participant-initials" name={name} initials={initials} />)}
+    {!minimized && (media ?? <Avatar size={avatarSize} className="participant-initials" name={name} initials={initials} />)}
     <span className="participant-name">{name}{status}</span>
     <div className="participant-actions">
       {extraAction}

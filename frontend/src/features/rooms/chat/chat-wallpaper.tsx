@@ -89,14 +89,14 @@ export function ChatWallpaperPicker({ wallpaper }: { wallpaper: ReturnType<typeo
   return <>
     <div className="chat-wall-options">
       {(Object.keys(presets) as (keyof typeof presets)[]).map(id =>
-        <ImageChoice key={id} label={presets[id]} backgroundImage={wallpaperImage(id, '')}
+        <ImageChoice size="compact" key={id} label={presets[id]} backgroundImage={wallpaperImage(id, '')}
           selected={wallpaper.selected === id} disabled={wallpaper.uploading} onClick={() => wallpaper.select(id)} />)}
-      <ImageChoice label="My photo" backgroundImage={wallpaperImage('custom', wallpaper.photo)} selected={wallpaper.selected === 'custom'}
+      <ImageChoice size="compact" label="My photo" backgroundImage={wallpaperImage('custom', wallpaper.photo)} selected={wallpaper.selected === 'custom'}
         disabled={!wallpaper.photo || wallpaper.uploading} onClick={() => wallpaper.select('custom')} />
-      <PhotoInput overlay label="Choose photo" className="chat-wall-upload" disabled={wallpaper.uploading}
+      <PhotoInput size="compact" overlay label="Choose photo" className="chat-wall-upload" disabled={wallpaper.uploading}
         onInvalidFile={wallpaper.setFeedback} onFileChange={wallpaper.choosePhoto} />
     </div>
-    <Feedback className="chat-wall-feedback">
+    <Feedback size="reserved" className="chat-wall-feedback">
       {wallpaper.feedback || (wallpaper.uploading ? 'Preparing photo…' : 'JPEG, PNG or WebP · Up to 5 MiB')}
     </Feedback>
   </>

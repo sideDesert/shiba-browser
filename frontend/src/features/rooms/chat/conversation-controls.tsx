@@ -21,9 +21,9 @@ type FiltersProps = {
 
 export function ConversationFilters({ query, onSearch, filter, onFilter, searchRef, onFindFriends }: FiltersProps) {
   return <WindowHeader className="chat-inbox-toolbar">
-    <SearchField ref={searchRef} aria-label="Search conversations" value={query} onValueChange={onSearch} />
-    <Toolbar className="chat-inbox-filters">
-      <SegmentedControl aria-label="Conversation type" value={filter} onValueChange={next => {
+    <SearchField size="large" ref={searchRef} aria-label="Search conversations" value={query} onValueChange={onSearch} />
+    <Toolbar size="filters" className="chat-inbox-filters">
+      <SegmentedControl variant="filters" aria-label="Conversation type" value={filter} onValueChange={next => {
         if (next === 'all' || next === 'direct' || next === 'group') onFilter(next)
       }}>
         <SegmentedControlItem value="all"><ChatRoundDotsIcon size={15} aria-hidden="true" />All</SegmentedControlItem>
@@ -47,7 +47,7 @@ type ConversationRowProps = {
 }
 
 export function ConversationRow({ name, avatar, description, metadata, selected, onSelect }: ConversationRowProps) {
-  return <Button variant="unstyled" className="chat-inbox-entry" aria-label={name} aria-pressed={selected} onClick={onSelect}>
+  return <Button variant="unstyled" size="conversation" className="chat-inbox-entry" aria-label={name} aria-pressed={selected} onClick={onSelect}>
     {avatar}<span className="conversation-summary"><span>{name}</span><small>{description}</small></span>{metadata}
   </Button>
 }

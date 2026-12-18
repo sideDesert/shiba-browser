@@ -42,11 +42,11 @@ function JoinRoom() {
     <section className="w-full max-w-sm overflow-hidden rounded-2xl border border-(--rim) bg-(--workbench)" aria-label="Room invitation">
       <div className="h-36 bg-cover bg-center" style={{ backgroundImage: 'var(--rooms-art)' }} />
       <div className="grid gap-4 p-6">
-        <span className="flex items-center gap-2 font-medium"><BrandMark size={26} />Shiba</span>
+        <span className="flex items-center gap-2 font-medium"><BrandMark size="invite" />Shiba</span>
         <div><h1 className="text-2xl tracking-tight">Room invitation</h1>
           <p className="mt-1 text-sm text-(--muted)">Join this room to chat and watch together.</p></div>
         {error && <Feedback tone="error">{error}</Feedback>}
-        <Button className="min-h-11" variant="primary" onClick={join} disabled={pending}>{pending ? 'Joining…' : 'Join room'}</Button>
+        <Button size="touch" variant="primary" onClick={join} disabled={pending}>{pending ? 'Joining…' : 'Join room'}</Button>
         <Link to="/" className="grid min-h-11 place-items-center text-sm underline underline-offset-4">Back to Shiba</Link>
       </div>
     </section>

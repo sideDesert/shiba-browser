@@ -20,14 +20,14 @@ export function FriendsHeading({ userId }: { userId?: number }) {
   </div>
 }
 
-export function FriendsDirectory({ section, select, incoming, userId, children }: {
-  section: FriendsSection; select: (page: FriendsSection) => void; incoming: number; userId?: number; children: ReactNode
+export function FriendsDirectory({ mobile, section, select, incoming, userId, children }: {
+  mobile?: boolean; section: FriendsSection; select: (page: FriendsSection) => void; incoming: number; userId?: number; children: ReactNode
 }) {
   const items = sections.map(({ page, icon: Icon }) => ({
     value: page, icon: <Icon size={16} aria-hidden="true" />,
     detail: page === 'Requests' && <CountBadge count={incoming} />,
   }))
-  return <SectionLayout label="People sections" className="people-settings" items={items} value={section} onSelect={select}>
+  return <SectionLayout mobile={mobile} label="People sections" className="people-settings" items={items} value={section} onSelect={select}>
     <WindowHeader>{section === 'Friends' ? <FriendsHeading userId={userId} /> : <h2>{section}</h2>}</WindowHeader>
     <WindowContent>{children}</WindowContent>
   </SectionLayout>

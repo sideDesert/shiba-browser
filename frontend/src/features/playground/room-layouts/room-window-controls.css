@@ -11,15 +11,6 @@
   margin-inline-end: var(--spacing);
 }
 
-.room-concept .concept-window-lights button {
-  width: 18px;
-}
-
-.room-concept .concept-window-lights button::before {
-  width: 10px;
-  height: 10px;
-}
-
 .room-concept-stage[data-remote-controlled]::after {
   position: absolute;
   z-index: 2;
@@ -49,8 +40,10 @@
 }
 
 .room-concept .concept-control-status .shiba-button {
-  --button-size: 28px;
   --button-ghost-default-text: var(--room-concept-media-default-text);
+  border-radius: var(--radius-none);
+  border-start-end-radius: var(--radius-md);
+  border-end-end-radius: var(--radius-md);
 }
 
 .room-concept-roster-pane[data-collapsed] > .room-concept-roster {

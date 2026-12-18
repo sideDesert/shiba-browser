@@ -1,0 +1,23 @@
+[data-size='person'] { padding-block: 6px; font-size: 13px; }
+[data-slot='button'][data-size='conversation'] {
+  min-height: 53px;
+  height: auto;
+  padding: 7px var(--window-content-padding);
+  font-size: var(--text-sm);
+}
+[data-size='conversation'] small { font-size: var(--text-xs); }
+
+.shiba-desktop[data-mobile] {
+  [data-size='person'], [data-size='conversation'] {
+    min-height: 62px;
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+  }
+  [data-size='person'] small, [data-size='conversation'] small {
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    white-space: nowrap;
+  }
+  [data-size='person'] .shiba-person-name small { display: block; margin-inline-start: 0; }
+  [data-size='person'] > .shiba-person-name + div { flex-shrink: 0; }
+}

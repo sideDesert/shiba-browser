@@ -7,7 +7,7 @@
   block-size: var(--button-size, 32px);
   padding-inline: 9px;
   border: 1px solid var(--rim);
-  border-radius: var(--radius-full);
+  border-radius: var(--inset-radius, var(--radius-md));
   background: var(--raised);
   color: var(--text);
   box-shadow: none;
@@ -23,14 +23,15 @@
 .shiba-button[data-variant='primary'] { border-color: transparent; background: var(--accent); color: var(--button-primary-default-text); }
 .shiba-button[data-variant='ghost'] { border-color: transparent; background: transparent; color: var(--button-ghost-default-text, var(--text)); }
 .shiba-button[data-variant='ghost'][data-tone='danger'] { color: var(--button-danger-default-text, var(--status-danger-text)); }
+.shiba-button:where(.shiba-icon-button) { border-radius: var(--radius-full); }
 .shiba-button.shiba-icon-button { inline-size: var(--button-size, 28px); block-size: var(--button-size, 28px); padding: 0; }
 .shiba-button:is(:disabled, [data-disabled], [aria-disabled='true']) { opacity: .55; cursor: default; }
 .shiba-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 @media (hover: hover) {
-  .shiba-button:where(:not(:disabled, [data-disabled], [aria-disabled='true'])):hover { background: var(--chrome); }
-  .shiba-button[data-variant='primary']:where(:not(:disabled, [data-disabled], [aria-disabled='true'])):hover { background: var(--button-primary-hover-background); }
-  .shiba-button[data-variant='ghost']:where(:not(:disabled, [data-disabled], [aria-disabled='true'])):hover { background: var(--button-ghost-hover-background); color: var(--button-ghost-hover-text); }
+  .shiba-button:where(:not(:disabled, [data-disabled], [aria-disabled='true'])):hover { background-color: var(--chrome); }
+  .shiba-button[data-variant='primary']:where(:not(:disabled, [data-disabled], [aria-disabled='true'])):hover { background-color: var(--button-primary-hover-background); }
+  .shiba-button[data-variant='ghost']:where(:not(:disabled, [data-disabled], [aria-disabled='true'])):hover { background-color: var(--button-ghost-hover-background); color: var(--button-ghost-hover-text); }
   .shiba-button[data-variant='ghost'][data-tone='danger']:where(:not(:disabled, [data-disabled], [aria-disabled='true'])):hover { color: var(--button-danger-hover-text); }
 }
 
@@ -39,4 +40,76 @@
   background: var(--button-overlay-default-background);
   border-color: var(--button-overlay-default-border);
 }
-@media (hover: hover) { .shiba-button[data-variant='overlay']:hover { background: var(--button-overlay-hover-background); } }
+@media (hover: hover) { .shiba-button[data-variant='overlay']:hover { background-color: var(--button-overlay-hover-background); } }
+
+.shiba-button[data-size='composer'] { --button-size: var(--composer-action-size); }
+.shiba-button[data-size='reply'] { --button-size: 32px; }
+@media (pointer: coarse) {
+  .shiba-button[data-size='reply'] {
+    --button-size: 44px;
+    border: 8px solid transparent;
+    background-clip: padding-box;
+  }
+}
+.shiba-desktop[data-mobile] .shiba-button[data-size='mobile-touch'] { --button-size: 44px; }
+.shiba-button[data-size='reply-close'] {
+  --button-size: var(--reply-strip-height);
+  position: relative;
+  min-height: var(--reply-strip-height);
+  inline-size: var(--reply-height);
+  justify-self:center;
+  --hit-padding: 5px;
+  --hit-inline: calc(var(--hit-padding) + var(--reply-hit-extension) / 2);
+  padding-inline: 0;
+  border: var(--hit-padding) solid transparent;
+  border-inline-width: var(--hit-inline);
+  background-clip:padding-box;
+  outline-offset: calc(-1 * var(--hit-padding));
+}
+.shiba-button[data-size='reply-close']::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * (var(--reply-hit-extension) + var(--hit-padding))) calc(-1 * var(--hit-inline)) auto;
+  height: var(--reply-height);
+}
+[data-slot='button'][data-size='touch'] { --button-size: 44px; }
+[data-slot='button'][data-variant='unstyled'][data-size='touch'] { height: var(--button-size); padding: 0.375rem; }
+@container (width < 24.375rem) {
+  .shiba-button[data-size='touch']:has(.screening-label) { width: var(--button-size); padding: 0; }
+}
+
+[data-slot='button'][data-variant='unstyled'][data-size='compact'] { height: 28px; padding: 0 12px; font: inherit; }
+.shiba-button[data-size='collapsible'] { --button-size: 28px; }
+@media (max-width: 460px) {
+  .shiba-button[data-size='collapsible'] { width: var(--button-size); padding: 0; border-radius: var(--radius-full); }
+}
+
+.shiba-button[data-size='small'] { --button-size: 24px; }
+.shiba-button[data-size='bar'] { --button-size: 22px; padding-inline: 4px; }
+.shiba-button[data-size='notification'] { --button-size: 28px; padding-inline: 6px; }
+.shiba-button[data-size='list'] { --button-size: 28px; }
+[data-slot='button'][data-size='shortcut'] { min-height: 48px; max-width: 64px; padding: 4px 0; }
+[data-slot='button'][data-size='taskbar'] { height: 28px; padding-inline: 8px; font-size: var(--text-xs); }
+[data-slot='button'][data-size='launcher'] { width: 108px; padding: 12px 6px; font-size: var(--text-xs); }
+[data-slot='button']:is([data-size='row'], [data-size='stack']) { height: auto; padding: 0; font: inherit; }
+[data-slot='button'][data-size='stack'] { padding-block: 4px; }
+[data-slot='button'][data-size='card'] { height: auto; padding: 0; font-size: var(--text-sm); }
+[data-slot='button'][data-size='card'][data-featured] { min-height: 126px; }
+[data-slot='button'][data-size='tile'] { height: auto; padding: 8px; font-size: var(--text-xs); line-height: 16px; }
+
+.shiba-desktop[data-mobile] [data-slot='button'][data-size='shortcut'] { max-width: none; }
+.shiba-desktop[data-mobile] .shiba-button[data-size='bar'] { --button-size: 44px; min-width: 44px; }
+
+@media (pointer: coarse) {
+  .shiba-button:is([data-size='notification'], [data-size='compact'], [data-size='list']),
+  [data-slot='button'][data-size='stack'] { min-height: 44px; }
+  .shiba-icon-button[data-size='compact'] { min-width: 44px; }
+}
+@media (max-width: 660px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px) {
+  .shiba-button:is(:not([data-size]), [data-size='regular'], [data-size='list']) { --button-size: 44px; }
+  .shiba-button:is(:not([data-size]), [data-size='regular'], [data-size='toolbar'], [data-size='list']):not(.shiba-icon-button) {
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+  }
+  .shiba-button[data-size='toolbar']:not(.shiba-icon-button) { padding-inline: 12px; }
+}

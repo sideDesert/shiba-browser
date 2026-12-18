@@ -6,3 +6,8 @@
 }
 
 .shiba-action-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+
+@media (pointer: coarse) {
+  .shiba-toolbar[data-size='filters'] { --toolbar-control-height: 46px; }
+}
+.shiba-desktop[data-mobile] .shiba-toolbar[data-size='actions'] { --toolbar-control-height: 46px; }

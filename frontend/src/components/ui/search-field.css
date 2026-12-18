@@ -36,3 +36,17 @@
   --button-ghost-default-text: var(--muted);
   border-radius: 100%;
 }
+
+.shiba-search[data-size='large'] [data-slot='input'] { font-size: var(--text-sm); }
+@media (pointer: coarse) {
+  .shiba-search[data-size='large'] { --toolbar-control-height: 46px; }
+}
+@media (max-width: 660px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px) {
+  .shiba-search { --toolbar-control-height: 46px; padding-inline-end: 0; }
+  .shiba-search [data-slot='input'], .shiba-search[data-size='large'] [data-slot='input'] { font-size: var(--text-base); }
+  .shiba-search .shiba-search-clear {
+    --button-size: 44px;
+    border: 5px solid transparent;
+    background-clip: padding-box;
+  }
+}

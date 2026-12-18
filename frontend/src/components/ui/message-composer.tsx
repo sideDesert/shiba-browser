@@ -14,7 +14,7 @@ type MessageComposerProps = TextInputProps & {
 export function MessageComposer({ canSend, showSendLabel, focusableWhenDisabled, ...input }: MessageComposerProps) {
   const action = showSendLabel
     ? <Button variant="primary" type="submit" disabled={!canSend}>Send</Button>
-    : <IconTooltipButton variant="primary" type="submit" disabled={!canSend} focusableWhenDisabled={focusableWhenDisabled}
+    : <IconTooltipButton size="composer" variant="primary" type="submit" disabled={!canSend} focusableWhenDisabled={focusableWhenDisabled}
         onMouseDown={event => event.preventDefault()}
         tooltipOffset={10} className="room-chat-send" aria-label="Send message">
         <PlaneIcon aria-hidden="true" />

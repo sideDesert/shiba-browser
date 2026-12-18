@@ -24,6 +24,7 @@ const states = {
   account: {
     'brand-mark': 'img[src$="shiba-mark.webp"]',
     clock: 'time:not(:empty)',
+    'count-badge': '.shiba-count-badge',
     checkbox: '[role=checkbox]',
     feedback: 'p[role=status]',
     'photo-input': 'input[type=file]',

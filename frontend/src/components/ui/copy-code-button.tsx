@@ -6,7 +6,7 @@ import './copy-code-button.css'
 
 type CopyResult = { value: string; status: 'copied' | 'failed' }
 
-type CopyCodeButtonProps = { value: string } & (
+type CopyCodeButtonProps = { value: string; size?: 'list' } & (
   { variant?: 'regular' | 'toolbar' } | { variant: 'reference'; referenceLabel: string }
 )
 
@@ -48,7 +48,7 @@ export function CopyCodeButton(props: CopyCodeButtonProps) {
     : ''
   return <>
     {referenceLabel
-      ? <IconTooltipButton className="shiba-copy-reference" size="compact" iconOnly={false} aria-label={label}
+      ? <IconTooltipButton className="shiba-copy-reference" size={props.size ?? "compact"} iconOnly={false} aria-label={label}
           data-copied={copied} onClick={copy}>
           <span className="truncate font-normal tabular-nums select-text">{value}</span>{icon}
         </IconTooltipButton>

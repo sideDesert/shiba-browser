@@ -120,3 +120,32 @@ test('iPhone chat keeps focus across sends and restores navigation on keyboard d
   await nav.waitFor()
   await capture('dismissed')
 })
+
+for (const width of [320, 402]) {
+  test('Settings tabs by touch and keyboard at ' + width, async t => {
+    fixture = { ...reset(), accepted: true }
+    const page = await browser.newPage({ ...devices['iPhone 15'], viewport: { width, height: 760 } })
+    t.after(() => page.context().close())
+    page.setDefaultTimeout(5000)
+    await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
+    await page.goto(origin)
+    await page.getByRole('button', { name: 'Open Settings', exact: true }).tap()
+    const rail = page.getByRole('tablist', { name: 'Settings sections' })
+    const tab = name => rail.getByRole('tab', { name, exact: true })
+    const sections = ['Appearance', 'Wallpaper', 'Sounds', 'Account']
+    for (const name of sections) {
+      await tab(name).tap()
+      await page.getByRole('tabpanel', { name }).getByRole('heading', { name, exact: true }).waitFor()
+      await page.evaluate(() => document.fonts.ready)
+      await page.screenshot({ path: output + '/settings-' + width + '-' + name + '.png', scale: 'css', animations: 'disabled' })
+      assert.equal(await tab(name).getAttribute('aria-selected'), 'true')
+      assert.ok(await rail.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth))
+    }
+    await tab('Account').focus()
+    for (const name of sections) {
+      await page.keyboard.press('ArrowRight')
+      await page.getByRole('tabpanel', { name }).waitFor()
+      assert.ok(await tab(name).evaluate(el => document.activeElement === el))
+    }
+  })
+}

@@ -63,12 +63,12 @@ export function CinemaDirectory({ rooms, hidden, loadError, retry, onOpenRooms, 
   }}>
     <WindowHeader>
       <Toolbar className="cinema-toolbar">
-        {empty && !onOpenRooms ? <h1>Cinema</h1> : <SearchField className="cinema-search" value={query}
-          aria-label="Search your rooms" onFocus={() => setSearchFocused(true)} onValueChange={setQuery} />}
+        {empty && !onOpenRooms ? <h1>Cinema</h1> : <div className="cinema-search"><SearchField value={query}
+          aria-label="Search your rooms" onFocus={() => setSearchFocused(true)} onValueChange={setQuery} /></div>}
         {onReturn && <div className="cinema-toolbar-actions"><Button onClick={onReturn}>Return to screening</Button></div>}
       </Toolbar>
     </WindowHeader>
-    {rooms && loadError && <Feedback className="cinema-refresh-status">Room activity may be out of date.</Feedback>}
+    {rooms && loadError && <Feedback size="banner" className="cinema-refresh-status">Room activity may be out of date.</Feedback>}
     {empty ? <WindowContent className="cinema-empty" role="region" aria-label="Cinema rooms">
       <div className="cinema-room-art" data-wallpaper="rain-garden" />
       <h2>No rooms yet</h2><p>Create or join a room to watch together.</p>

@@ -26,3 +26,6 @@
   .settings-sidebar { flex-direction: row; flex-wrap: wrap; border-inline-end: 0; border-block-end: 1px solid var(--rim); }
   .settings-sidebar .settings-nav[data-slot='button'] { flex: 1 0 auto; justify-content: center; }
 }
+
+.section-tabs { display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+.section-tabs > [data-slot='tabs-list'] { margin: 6px var(--window-content-padding); }

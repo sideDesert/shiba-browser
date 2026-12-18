@@ -17,7 +17,7 @@ export function Playground({ prototypeId }: { prototypeId: string }) {
     <div className="playground
         [background:var(--canvas)_var(--desktop-art)_center_/_cover] [color:var(--text)] grid min-h-[100dvh]
         content-center justify-items-center p-[clamp(12px,_5vw,_64px)]
-        [&_[data-slot='checkbox']]:rounded-md
+        [&_:is([data-slot='checkbox'],_.ticket-button)]:rounded-md
         [&_.specimen-controls_[data-slot='checkbox']]:[background:var(--raised)]
         [&_.specimen-controls_[data-slot='checkbox']]:[color:var(--text)]
         [&_.specimen-controls_[data-slot='checkbox']]:[border:1px_solid_var(--rim)]
@@ -32,7 +32,7 @@ export function Playground({ prototypeId }: { prototypeId: string }) {
         [background:var(--playground-bar-default-background)]
         [border-bottom:1px_solid_var(--rim)] text-[14px] [@media(max-width:680px)]:p-[8px_10px]">
           <div className="flex items-center gap-2">
-            <BrandMark size={24} />
+            <BrandMark size="toolbar" />
             <span className="font-semibold">Shiba</span>
             <span aria-hidden="true" className="opacity-40">/</span>
             <span>Playground</span>

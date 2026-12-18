@@ -4,7 +4,8 @@ import type { ReactNode, Ref } from 'react'
 import { pictureError, pictureTypes } from '../../shared/picture'
 import './photo-input.css'
 
-export function PhotoInput({ label, children, className = '', ref, disabled, overlay, onFileChange, onInvalidFile }: {
+export function PhotoInput({ size, label, children, className = '', ref, disabled, overlay, onFileChange, onInvalidFile }: {
+  size?: 'compact' | 'tile'
   label: string
   children?: ReactNode
   className?: string
@@ -14,7 +15,7 @@ export function PhotoInput({ label, children, className = '', ref, disabled, ove
   onFileChange: (file: File | undefined) => void
   onInvalidFile: (message: string) => void
 }) {
-  return <Label className={'grid min-w-0 gap-1 ' + (overlay ? 'shiba-photo-overlay ' : '') + className}>
+  return <Label data-size={size} className={'grid min-w-0 gap-1 ' + (overlay ? 'shiba-photo-overlay ' : '') + className}>
     {children}
     <span>{label}</span>
     <Input ref={ref} kind="file" embedded={overlay} accept={pictureTypes.join(',')} disabled={disabled} onChange={event => {

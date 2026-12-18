@@ -11,11 +11,11 @@ type ToolbarProps = { query: string; onSearch: (value: string) => void; onJoin: 
 
 export function RoomDirectoryToolbar({ query, onSearch, onJoin, onCreate }: ToolbarProps) {
   return <WindowHeader>
-    <Toolbar className="rooms-app-toolbar">
+    <Toolbar size="actions" className="rooms-app-toolbar">
       <SearchField aria-label="Find a room" value={query} onValueChange={onSearch} />
       <ActionGroup>
-        <Button onClick={onJoin}><LinkIcon size={15} aria-hidden="true" />Join by invite</Button>
-        <Button variant="primary" onClick={onCreate}><AddIcon size={15} aria-hidden="true" />New room</Button>
+        <Button size="toolbar" onClick={onJoin}><LinkIcon size={15} aria-hidden="true" />Join by invite</Button>
+        <Button size="toolbar" variant="primary" onClick={onCreate}><AddIcon size={15} aria-hidden="true" />New room</Button>
       </ActionGroup>
     </Toolbar>
   </WindowHeader>
@@ -32,7 +32,7 @@ type RoomCardProps = {
 }
 
 export function RoomCard({ name, cover, description, portrait, featured, selected, onOpen }: RoomCardProps) {
-  return <Button variant="unstyled" className="rooms-app-card" data-featured={featured || undefined}
+  return <Button variant="unstyled" size="card" className="rooms-app-card" data-featured={featured || undefined}
     aria-label={'Open ' + name} aria-pressed={selected} onClick={onOpen}>
     <span className="rooms-app-art" data-cover={cover} />
     <span className="rooms-app-card-label"><span className="flex items-center gap-2">

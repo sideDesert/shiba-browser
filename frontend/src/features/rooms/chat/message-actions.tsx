@@ -23,7 +23,7 @@ export function useMessageActions(reply: (message: LiveMessage) => void) {
       void copyText(message.content)
     }
   }}>
-    <MenuContent className="message-actions" aria-label="Message actions" side="bottom" align={end ? 'end' : 'start'} sideOffset={6} finalFocus="none">
+    <MenuContent data-size="touch" className="message-actions" aria-label="Message actions" side="bottom" align={end ? 'end' : 'start'} sideOffset={6} finalFocus="none">
       <MenuItem value="reply"><ReplyIcon size={17} aria-hidden="true"/>Reply</MenuItem>
       <MenuItem value="copy"><CopyIcon size={17} aria-hidden="true"/>Copy text</MenuItem>
     </MenuContent>
@@ -69,7 +69,7 @@ export function ActionRow({ message, own, actions, children }: Target & {
     }}
     onPointerCancel={cancel} onPointerLeave={cancel} onPointerUp={cancel}>
     {children}
-    <Button variant="ghost" iconOnly aria-label={'Reply to ' + message.author} className="message-reply"
+    <Button variant="ghost" iconOnly size="reply" aria-label={'Reply to ' + message.author} className="message-reply"
       onClick={() => actions.reply(message)}
       onKeyDown={event => {
         if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {

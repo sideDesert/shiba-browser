@@ -56,7 +56,7 @@ export function Cinema({ initialRooms, initialRoomId = null, active = true, onFo
   }
 
   return <div className="cinema-window-stage">
-    {closed && <Button variant="unstyled" className="cinema-launcher" onClick={() => setWindowState('open')}>
+    {closed && <Button variant="unstyled" size="launcher" className="cinema-launcher" onClick={() => setWindowState('open')}>
       <ClapperboardIcon size={24} aria-hidden="true" />{windowState === 'minimized' ? 'Restore Cinema' : 'Open Cinema'}
     </Button>}
     <Window active={active} title="Cinema" className="cinema-window" hidden={closed} maximized={maximized} minWidth={260} minHeight={340}

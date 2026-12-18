@@ -16,8 +16,8 @@ type InputProps =
 
 export function Input(props: InputProps) {
   if (props.kind === 'keyboard') {
-    const { kind, ...field } = props
-    return <textarea {...field} />
+    const { kind, className = '', ...field } = props
+    return <textarea {...field} className={'size-px text-base ' + className} />
   }
   if (props.kind === 'command') {
     const { kind, ...field } = props

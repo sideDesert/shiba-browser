@@ -1,8 +1,7 @@
 .shiba-button.notification-trigger {
-  --button-size: 22px;
   gap: 4px;
-  padding-inline: 4px;
 }
+.shiba-button.notification-trigger:has(> svg:only-child) { border-radius: var(--radius-full); }
 .shiba-button.notification-trigger[aria-expanded=true] { background: var(--button-ghost-hover-background); color: var(--button-ghost-hover-text); }
 .notification-panel[data-slot='popover-content'] {
   width: min(390px, calc(100vw - 20px));
@@ -42,19 +41,19 @@
   > button { display: flex; margin: 12px auto 0; }
   button { cursor: pointer; font-weight: 400; }
   button[data-variant=unstyled] {
-    min-width: 0; padding: 0; height: auto; background: transparent;
-    color: inherit; border: 0; box-shadow: none; font: inherit; text-align: start;
+    min-width: 0; background: transparent;
+    color: inherit; border: 0; box-shadow: none; text-align: start;
   }
   section header { padding: 8px 12px 0 15px; min-height: 32px; font-size: 13px; }
   section header > span, span[dir=auto]:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  section header button:first-child { display: flex; align-items: center; gap: 7px; padding-block: 4px; }
+  section header button:first-child { display: flex; align-items: center; gap: 7px; }
   section header button:last-child { margin-inline-start: auto; }
   [aria-expanded=true] svg { transform: rotate(180deg); }
   article { align-items: flex-start; padding: 7px 10px 12px 15px; gap: 6px; }
   article + article { border-top: 1px solid var(--rim); }
   article button:first-child {
     display: grid; flex: 1; grid-template-columns: auto minmax(0,1fr) auto;
-    gap: 3px 10px; padding-block: 4px; overflow-wrap: anywhere; white-space: normal;
+    gap: 3px 10px; overflow-wrap: anywhere; white-space: normal;
   }
   article .desk-icon { grid-row: span 2; margin-top: 2px; }
   article time { font-size: 12px; color: var(--muted); }
@@ -90,8 +89,5 @@
   @keyframes notice-enter { from { opacity: 0; translate: 28px 0; } }
 }
 @media (pointer: coarse) {
-  .notification-panel .shiba-button, .notification-panel section header button:first-child { min-height: 44px; }
-  .notification-panel .shiba-icon-button { min-width: 44px; }
   .notification-panel > header { padding: 2px 4px 2px 10px; gap: 0; }
-  .notification-panel > header .shiba-button { padding-inline: 6px; }
 }

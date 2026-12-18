@@ -7,7 +7,7 @@ type AvatarProps = {
   src?: string
   initials?: string
   group?: boolean
-  size?: 'small' | 'regular' | 'large'
+  size?: 'stacked' | 'small' | 'compact' | 'regular' | 'large' | 'profile' | 'preview' | 'initials'
   variant?: 'round' | 'message'
   colorKey?: string
   className?: string

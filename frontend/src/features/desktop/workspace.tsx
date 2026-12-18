@@ -23,7 +23,7 @@ type Props = WorkspaceBars & {
   preview?: boolean
   cinemaTitle?: string
   cinemaActions?: ReactNode
-  renderApp: (id: Exclude<AppId, 'settings'>, open: (id: AppId) => void) => ReactNode
+  renderApp: (id: Exclude<AppId, 'settings'>, open: (id: AppId) => void, mobile: boolean) => ReactNode
 }
 
 const phoneLayout = '(max-width: 660px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px)'
@@ -132,7 +132,7 @@ export function Workspace({ notificationButton, windows, renderApp, chatCount, r
               maximized={window.maximized} zIndex={position + 1} hidden={window.minimized}
               onFocus={() => windows.open(id)} onClose={() => windows.close(id)}
               onMinimize={() => windows.minimize(id)} onMaximize={() => windows.maximize(id)}>
-              {id !== 'settings' ? renderApp(id, windows.open) : <Appearance wallpaper={wallpaper}
+              {id !== 'settings' ? renderApp(id, windows.open, mobile) : <Appearance mobile={mobile} wallpaper={wallpaper}
                 selectWallpaper={selectWallpaper} preview={preview} />}
             </Window>
           })}

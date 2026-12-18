@@ -21,9 +21,10 @@ function describe(issue: unknown) {
   return issue instanceof Error ? issue.message : "Could not reach Friends.";
 }
 
-export function FriendsApp({ contacts: directory, error: loadError, refresh, section, selectSection, onMessage, onRemoved }: ReturnType<typeof useFriends> & {
+export function FriendsApp({ mobile, contacts: directory, error: loadError, refresh, section, selectSection, onMessage, onRemoved }: ReturnType<typeof useFriends> & {
   onMessage: (person: Person) => void
   onRemoved: (id: string) => void
+  mobile: boolean
   section: FriendsSection
   selectSection: (next: FriendsSection) => void
 }) {
@@ -89,19 +90,19 @@ export function FriendsApp({ contacts: directory, error: loadError, refresh, sec
 
   function friendRow(person: Person) {
     const label = personLabel(person)
-    return <li key={person.id} className="flex items-center gap-1 border-t border-(--rim) py-1.5 text-[13px]">
-      <Button variant="ghost" className="friend-message"
+    return <li key={person.id} data-size="person" className="flex items-center gap-1 border-t border-(--rim)">
+      <Button variant="ghost" size="row" className="friend-message"
         aria-label={'Message ' + label} onClick={() => onMessage(person)}>
         <PersonIdentity person={{ name: person.name, portrait: person.portrait }} />
       </Button>
-      {person.friendNumber && <CopyCodeButton variant="reference" referenceLabel="User ID" value={'#' + person.friendNumber} />}
+      {person.friendNumber && <CopyCodeButton size="list" variant="reference" referenceLabel="User ID" value={'#' + person.friendNumber} />}
       <IconTooltipButton tone="danger" aria-label={'Unfriend ' + label} disabled={!!working} onClick={() => setRemoving(person)}>
         <UserMinusIcon size={16} aria-hidden="true" />
       </IconTooltipButton>
     </li>
   }
 
-  return <FriendsDirectory section={section} select={selectSection} incoming={incoming.length} userId={directory && directory.myFriendNumber}>
+  return <FriendsDirectory mobile={mobile} section={section} select={selectSection} incoming={incoming.length} userId={directory && directory.myFriendNumber}>
     <SearchField aria-label="Find a friend" placeholder="Search name, email, or #ID…" maxLength={100} value={input}
         onValueChange={setInput} />
     {(searching || section === "Friends") && <>
@@ -109,12 +110,12 @@ export function FriendsApp({ contacts: directory, error: loadError, refresh, sec
       {searching ? <>
         {!current && <PersonRowsSkeleton label="Searching…" className="[--skeleton-delay:430ms]" />}
         {current && current.error && <Feedback tone="error">{current.error}</Feedback>}
-        {current && !current.error && !current.users.length && <Feedback className="text-xs text-(--muted)">No matches.</Feedback>}
+        {current && !current.error && !current.users.length && <Feedback size="small" className="text-(--muted)">No matches.</Feedback>}
         {current && current.users.length > 0 && <ul aria-label="Matching people">{current.users.map(person => {
           const received = incoming.find(request => request.person.id === person.id)
           const label = personLabel(person)
           if (friends.some(friend => friend.id === person.id)) return friendRow(person)
-          return <PersonRow key={person.id} person={person}>
+          return <PersonRow size="person" key={person.id} person={person}>
             {outgoing.some(request => request.person.id === person.id) ? <small>Request sent</small>
               : received ? respond(received.id, person)
               : <Button disabled={!!working || !directory} aria-label={"Send friend request to " + label}
@@ -126,10 +127,10 @@ export function FriendsApp({ contacts: directory, error: loadError, refresh, sec
     {!searching && section === "Requests" && directory && <>
       <h3 className="mt-4 mb-1 text-sm">Incoming <span className="whitespace-nowrap text-xs font-normal text-(--muted)">· {incoming.length}</span></h3>
       {incoming.length ? <ul aria-label="Incoming requests">{incoming.map(({ id, person }) =>
-        <PersonRow key={id} person={person}>{respond(id, person)}</PersonRow>)}</ul> : <p className="text-xs text-(--muted)">No incoming requests.</p>}
+        <PersonRow size="person" key={id} person={person}>{respond(id, person)}</PersonRow>)}</ul> : <p className="text-xs text-(--muted)">No incoming requests.</p>}
       <h3 className="mt-4 mb-1 text-sm">Sent <span className="whitespace-nowrap text-xs font-normal text-(--muted)">· {outgoing.length}</span></h3>
       {outgoing.length ? <ul aria-label="Sent requests">{outgoing.map(({ id, person }) =>
-        <PersonRow key={id} person={person}><Button disabled={!!working} aria-label={"Withdraw request to " + personLabel(person)}
+        <PersonRow size="person" key={id} person={person}><Button disabled={!!working} aria-label={"Withdraw request to " + personLabel(person)}
           onClick={() => act("withdraw", id, personLabel(person))}>{working && working.id === id && working.action === "withdraw" ? "Withdrawing…" : "Withdraw"}</Button></PersonRow>)}</ul> : <p className="text-xs text-(--muted)">No sent requests.</p>}
     </>}
     {removing && <Dialog open dismissible={!working} onOpenChange={open => { if (!open) setRemoving(undefined) }}>

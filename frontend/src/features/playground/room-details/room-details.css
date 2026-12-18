@@ -75,12 +75,6 @@
   align-items: center;
   gap: 6px;
 }
-.room-proto-actions > [data-variant='primary'] {
-  --button-size: 38px;
-  padding-inline: 12px;
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
 
 .room-proto-roster-cover { height: clamp(60px, 12cqi, 92px); background-position: center 52%; }
 .room-proto-masthead {
@@ -131,12 +125,6 @@
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 14px;
-}
-.room-proto-dialog-heading .room-proto-close {
-  padding: 0;
-  width: 34px;
-  border-color: transparent;
-  background: transparent;
 }
 .room-proto-friends-heading { margin-top: 16px; font-size: var(--text-sm); }
 .room-proto-friends { margin-top: 8px; }

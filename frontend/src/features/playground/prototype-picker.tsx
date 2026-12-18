@@ -58,7 +58,7 @@ export function PrototypePicker({ names, index, onSelect, onReplay }: PickerProp
 
   return <nav ref={picker} className="proto-picker" aria-label="Prototype variants">
     <span ref={highlight} className="proto-picker-highlight" aria-hidden="true" />
-    {names.map((name, i) => <Button variant="unstyled" type="button" key={name} className="proto-picker-item"
+    {names.map((name, i) => <Button variant="unstyled" size="compact" type="button" key={name} className="proto-picker-item"
       data-active={i === index ? '' : undefined} aria-current={i === index ? 'true' : undefined}
       onClick={() => onSelect(i)}>{name}</Button>)}
   </nav>

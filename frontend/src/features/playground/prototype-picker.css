@@ -49,13 +49,10 @@
   position: relative;
   display: flex;
   align-items: center;
-  height: var(--picker-item-height);
-  padding: 0 12px;
   border: 0;
   border-radius: var(--radius-full);
   background: transparent;
   color: var(--prototype-picker-default-text);
-  font: inherit;
   cursor: pointer;
   transition:
     color 150ms ease-out,

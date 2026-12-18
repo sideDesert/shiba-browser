@@ -51,7 +51,7 @@ function CameraTile({ person, isFeatured, isMinimized, cameraEnabled, microphone
   const portrait = cameraEnabled && person.portrait !== failedPortrait ? person.portrait : undefined
   const isLocalParticipant = person.id === 'you'
   const isSpeaking = person.id === 'maya' && !isMinimized
-  return <ParticipantTile name={person.name} className="room-concept-tile" data-person={person.id}
+  return <ParticipantTile avatarSize="large" name={person.name} className="room-concept-tile" data-person={person.id}
     featured={isFeatured} minimized={isMinimized} data-speaking={isSpeaking || undefined}
     deviceIconSize={16} resizeIconSize={16} onToggleFeatured={onToggleFeatured} onToggleMinimized={onToggleMinimized}
     initials={person.initials} media={portrait ? <img src={portrait} alt="" draggable={false} onError={() => setFailedPortrait(portrait)} /> : undefined}
@@ -206,7 +206,7 @@ export function RoomLayout({ direction, defaultRosterWidth, roomName = 'Film Clu
       </div>
       <div className="concept-window-actions">
         {hasJoinedCall && <>
-          <IconTooltipButton className="concept-share" iconOnly={false} variant="ghost" tooltipClassName="concept-share-tooltip" tooltipSide="bottom" aria-label={shareLabel}
+          <IconTooltipButton size="collapsible" className="concept-share" iconOnly={false} variant="ghost" tooltipClassName="concept-share-tooltip" tooltipSide="bottom" aria-label={shareLabel}
             aria-pressed={isSharingTab} onClick={() => setSharingTab(!isSharingTab)}>
             <ScreenShareIcon size={13} /><span>{shareLabel}</span>
           </IconTooltipButton>
@@ -257,7 +257,7 @@ export function RoomLayout({ direction, defaultRosterWidth, roomName = 'Film Clu
         </ScreeningPlaceholder>}
         {browserController && <div className="concept-control-status">
           <Feedback as="span"><GamepadMinimalisticIcon size={13} />{browserController.name} has control</Feedback>
-          <Button variant="ghost" onClick={() => setBrowserController(null)}>Take back</Button>
+          <Button variant="ghost" size="compact" onClick={() => setBrowserController(null)}>Take back</Button>
         </div>}
         {hasJoinedCall && <ScreeningActions className="concept-floating" iconSize={17} onLeave={leaveCall} chat={<>
           <IconTooltipButton className="concept-chat-trigger" ref={chatButton} aria-label="Chat"

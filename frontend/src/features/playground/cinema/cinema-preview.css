@@ -52,14 +52,11 @@
   display: grid;
   place-items: center;
   gap: 8px;
-  width: 108px;
   margin: 16px;
-  padding: 12px 6px;
   border: 1px solid var(--rim);
   border-radius: var(--radius-lg);
   background: var(--workbench);
   color: var(--text);
-  font-size: var(--text-xs);
   cursor: pointer;
 }
 

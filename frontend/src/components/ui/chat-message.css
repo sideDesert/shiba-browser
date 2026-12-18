@@ -16,3 +16,5 @@
 .shiba-message-byline time { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 .shiba-message-body p { margin-block-start: 2px; max-width: 70ch; font-size: 13px; line-height: 1.45; white-space: pre-wrap; }
 .shiba-chat-message[data-variant='plain'] { align-items: start; max-width: 100%; }
+.shiba-chat-message[data-size='inline'] { max-width: 500px; }
+.shiba-message-body .quoted-message { padding: 0; font-size: 12px; }

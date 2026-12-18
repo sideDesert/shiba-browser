@@ -128,7 +128,7 @@
 .cinema-room-entry:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cinema-highlight-card .cinema-room-entry::after { border-radius: var(--radius-lg); }
 .cinema-card-actions > button { position: relative; z-index: 2; }
-.cinema-entry-feedback { display: block; font-size: var(--text-xs); }
+.cinema-entry-feedback { display: block; }
 
 .cinema-card-text p {
   margin: 2px 0;
@@ -176,7 +176,7 @@
 .cinema-room-activity i { width: 6px; height: 6px; flex: none; border-radius: var(--radius-circle); background: var(--status-success-text); }
 .cinema-room-activity[data-live] { color: var(--status-success-text); }
 .cinema-viewer-faces { display: flex; align-items: center; flex: none; }
-.cinema-viewer-faces .shiba-avatar { width: 21px; height: 21px; border: 1px solid var(--workbench); }
+.cinema-viewer-faces .shiba-avatar { border: 1px solid var(--workbench); }
 .cinema-viewer-faces .shiba-avatar + .shiba-avatar { margin-inline-start: -5px; }
 
 .cinema-roster section > ul { margin: 0; padding: 0; list-style: none; }
@@ -288,4 +288,4 @@
 
 .cinema-app[hidden] { display: none; }
 
-.cinema-refresh-status { padding: 6px var(--window-content-padding); color: var(--muted); font-size: var(--text-xs); }
+.cinema-refresh-status { color: var(--muted); }

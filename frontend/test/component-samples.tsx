@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { InfoCircleIcon } from '@solar-icons/react/linear'
 import { BrandMark } from '../src/components/ui/brand-mark'
 import { Checkbox } from '../src/components/ui/checkbox'
+import { CountBadge } from '../src/components/ui/count-badge'
 import { Clock } from '../src/components/ui/clock'
 import { CommandPalette } from '../src/components/ui/command-palette'
 import { Feedback } from '../src/components/ui/feedback'
@@ -33,8 +34,9 @@ function Samples({ state }: { state: string }) {
     case 'account':
       return (
         <>
-          <BrandMark size={44} />
+          <BrandMark size="large" />
           <Clock />
+          <CountBadge count={12} />
           <Checkbox defaultChecked>Notifications</Checkbox>
           <PhotoInput label="Profile picture" onFileChange={noop} onInvalidFile={noop} />
           <Feedback>Picture saved</Feedback>
@@ -46,7 +48,7 @@ function Samples({ state }: { state: string }) {
       return (
         <>
           <InviteCodeField code="SHIBA42" />
-          <InviteQR url="https://example.com" title="Room QR code" size={88}>
+          <InviteQR url="https://example.com" title="Room QR code" size="thumbnail">
             Join room
           </InviteQR>
           <PersonRowsSkeleton label="Loading people" count={2} />

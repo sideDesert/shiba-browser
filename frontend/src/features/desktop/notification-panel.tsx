@@ -96,16 +96,16 @@ export function NotificationPanel({ userId, items, open }: Props) {
   }
   return <Popover open={shown} onOpenChange={setShown}>
     <PopoverTrigger aria-label="Notifications" aria-description={total + ' notifications'}
-      render={<Button variant="ghost" className="notification-trigger" />}>
+      render={<Button variant="ghost" size="bar" className="notification-trigger" />}>
       <BellIcon size={14} /><CountBadge count={total} />
     </PopoverTrigger>
     <PopoverContent className="notification-panel" side="bottom" align="end" alignOffset={-82} sideOffset={12} collisionPadding={10}>
       {shown && <>
         <header>
           <PopoverTitle>Notifications</PopoverTitle>
-          {batch && <Button variant="ghost" size="compact" disabled={change.isPending}
+          {batch && <Button variant="ghost" size="notification" disabled={change.isPending}
             onClick={() => change.mutate({ action: 'undo', id: batch })}>Undo</Button>}
-          {alerts.length > 0 && <Button variant="ghost" size="compact" disabled={change.isPending}
+          {alerts.length > 0 && <Button variant="ghost" size="notification" disabled={change.isPending}
             onClick={() => clear(alerts[0], 'all')}>Clear all</Button>}
           <Button variant="ghost" size="compact" iconOnly aria-label="Close notifications" onClick={() => setShown(false)}><CloseIcon size={16} /></Button>
         </header>
@@ -121,7 +121,7 @@ export function NotificationPanel({ userId, items, open }: Props) {
           return <div key={key} className="notice-pile" data-layers={show ? 0 : Math.min(count - 1, 2)}>
             <section>
               <header>
-                {multi ? <Button variant="unstyled" aria-expanded={show}
+                {multi ? <Button variant="unstyled" size="stack" aria-expanded={show}
                   onClick={() => setExpanded(show ? expanded.filter(k => k !== key) : [...expanded, key])}>
                   <span dir="auto">{title}</span><CountBadge count={count} /><AltArrowDownIcon size={14} />
                 </Button> : <span dir="auto">{title}</span>}
@@ -132,7 +132,7 @@ export function NotificationPanel({ userId, items, open }: Props) {
                 const request = item.kind === 'request'
                 const body = request ? 'Sent you a friend request.' : item.invite ? 'Invited you to a room.' : item.preview
                 return <article key={item.id}>
-                  <Button variant="unstyled" onClick={() => { setShown(false); open(item) }}>
+                  <Button variant="unstyled" size="stack" onClick={() => { setShown(false); open(item) }}>
                     <AppIcon id={request ? 'friends' : item.invite ? 'rooms' : 'chat'} />
                     <span dir="auto">{item.kind === 'direct' ? item.invite ? 'Room invitation' : 'Direct message' : item.author}</span>
                     <time dateTime={item.createdAt} title={new Date(item.createdAt).toLocaleString()}>{age(item.createdAt)}</time>

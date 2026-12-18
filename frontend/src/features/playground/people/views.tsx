@@ -14,27 +14,27 @@ import { Input } from '../../../components/ui/input'
 import { SearchField } from '../../../components/ui/search-field'
 import { people, type Person, type Model, type Page } from './model'
 
-export function Portrait({ id }: { id: string }) {
+export function Portrait({ id, size = 'large' }: { id: string; size?: 'large' | 'preview' }) {
   const person = people.find(entry => entry.id === id)
-  return <Avatar name={person ? person.name : id} className="people-photo" src={previewPortrait(id)} />
+  return <Avatar name={person ? person.name : id} size={size} src={previewPortrait(id)} />
 }
 
-export function GroupImage({ m }: { m: Model }) {
-  return m.photo ? <Avatar className="people-group-image" name={m.name} src={m.photo} group /> : <span className="people-mosaic" aria-hidden="true">
-    <Portrait id="you" />{m.members.slice(0, 1).map(id => <Portrait id={id} key={id}/>)}
+export function GroupImage({ m, size = 'large' }: { m: Model; size?: 'large' | 'preview' }) {
+  return m.photo ? <Avatar size={size} name={m.name} src={m.photo} group /> : <span className="people-mosaic" aria-hidden="true">
+    <Portrait id="you" size={size} />{m.members.slice(0, 1).map(id => <Portrait id={id} key={id} size={size}/>)}
   </span>
 }
 
 export function Nav({ m }: { m: Model }) {
   const pages: Page[] = ['Friends', 'Requests', 'Group settings', 'Invite friends']
   return <nav className="people-nav" aria-label="People and group">{pages.map(page =>
-    <Button variant="unstyled" key={page} aria-current={m.page === page ? 'page' : undefined} onClick={() => m.show(page)}>
+    <Button variant="unstyled" size="tile" key={page} aria-current={m.page === page ? 'page' : undefined} onClick={() => m.show(page)}>
       {page}{page === 'Requests' && m.incoming.length > 0 && <span>{m.incoming.length}</span>}
     </Button>)}</nav>
 }
 
 function Row({ p, children }: { p: Person; children: React.ReactNode }) {
-  return <PersonRow as="div" className="people-row" person={{ ...p, portrait: previewPortrait(p.id) }}>{children}</PersonRow>
+  return <PersonRow size="person" as="div" className="people-row" person={{ ...p, portrait: previewPortrait(p.id) }}>{children}</PersonRow>
 }
 
 function Friends({ m, hideHeading }: PaneProps) {
@@ -66,7 +66,7 @@ function GroupSettings({ m, background }: PaneProps) {
   const [name, setDraft] = useState(m.name)
   const [removing, setRemoving] = useState('')
   return <><h2>Group settings</h2>
-    <GroupAppearance avatar={<GroupImage m={m}/>} background={background} onInvalidFile={m.announce} changePhoto={file => {
+    <GroupAppearance avatar={<GroupImage m={m} size="preview"/>} background={background} onInvalidFile={m.announce} changePhoto={file => {
       if (!file) return
       const reader = new FileReader()
       reader.onload = () => { if (typeof reader.result === 'string') { m.setPhoto(reader.result); m.announce('Group photo updated.') } }
@@ -101,7 +101,7 @@ function Invite({ m }: { m: Model }) {
       <Button onClick={() => { m.setInvited([...m.invited, p.id]); m.announce('Room invite sent to ' + p.name + '.') }}>Invite</Button>}</Row>)}
     {!matches.length && <p>No friends to invite here.</p>}
     <h3>Room code</h3><div className="people-share"><code>CINEMA</code><CopyCodeButton value="CINEMA" /><Button aria-expanded={share} onClick={() => setShare(!share)}>{share ? 'Hide QR' : 'Show QR'}</Button></div>
-    {share && invite && <InviteQR url={invite} size={140} title="Scan to join the demo room"><a href={invite} target="_blank" rel="noreferrer">Open invite link</a></InviteQR>}</>
+    {share && invite && <InviteQR url={invite} size="preview" title="Scan to join the demo room"><a href={invite} target="_blank" rel="noreferrer">Open invite link</a></InviteQR>}</>
 }
 
 export function Pane({ m, background, hideHeading }: PaneProps) {
@@ -111,5 +111,5 @@ export function Pane({ m, background, hideHeading }: PaneProps) {
     {m.page === 'Requests' && <Requests m={m} hideHeading={hideHeading}/>}
     {m.page === 'Group settings' && <GroupSettings m={m} background={background}/>}
     {m.page === 'Invite friends' && <Invite m={m}/>}
-    <Feedback className="people-status">{m.message}</Feedback></section>
+    <Feedback size="status" className="people-status">{m.message}</Feedback></section>
 }

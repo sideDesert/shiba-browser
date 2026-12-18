@@ -30,13 +30,10 @@
 .room-invite-panel ul:empty { display: none; }
 .room-invite-panel .rooms-app-add > p { place-self: center; color: var(--muted); }
 .room-invite-panel small { white-space: nowrap; }
-.room-invite-panel .shiba-copy-code { min-height: 34px; }
 .room-invite-panel .shiba-button:enabled:active { box-shadow: inset 0 0 0 1px currentColor; }
 .chat-settings-panel:has(.room-invite-panel) { max-height: calc(100% - var(--chat-settings-inset)); }
 @media (pointer: coarse) {
   .room-invite-panel .rooms-app-add { --invite-row: 52px; }
-  .room-invite-panel :is(.shiba-button, [data-shiba-field], .shiba-search) { min-height: 44px; }
-  .room-invite-panel .shiba-search-clear { --button-size: 44px; margin-block: -4px; }
 }
 
 .rooms-app-settings { border-block: 1px solid var(--rim); padding-block: 10px; }

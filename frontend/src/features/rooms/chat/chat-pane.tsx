@@ -33,7 +33,7 @@ function MessageEntry({ message, day, own, bubble, actions }: { actions: ReturnT
         [&::after]:[content:''] [&::after]:h-[1px] [&::after]:[flex:1] [&::after]:[background:var(--rim)]
         [&::after]:opacity-60">{day}</div>}
       <ActionRow actions={actions} message={message} own={own}>
-      <ChatMessage variant={bubble ? 'bubble' : 'plain'} author={author} time={clock.format(time)} dateTime={message.createdAt}
+      <ChatMessage size="inline" variant={bubble ? 'bubble' : 'plain'} author={author} time={clock.format(time)} dateTime={message.createdAt}
         own={own} avatar={(!bubble || !own) && <Avatar variant="message" name={author} src={message.portrait} colorKey={message.userId} />}>
         {message.reply && (message.reply.deleted ? <span className="quoted-message">Message deleted</span> :
           <Button className="quoted-message" variant="unstyled" onClick={event => {
@@ -89,8 +89,7 @@ export function ChatPane({ chat, compact, ownUserId, onClose }: { chat: RoomChat
   const canSend = !!chat.draft.trim() && !tooLong && !chat.sending
 
   async function submit() {
-    // Safari needs focus during the user gesture, before the network round trip.
-    composer.current?.focus({ preventScroll: true })
+    if (composer.current) composer.current.focus({ preventScroll: true })
     if (await chat.send()) follow.scrollToBottom()
   }
 
@@ -100,7 +99,7 @@ export function ChatPane({ chat, compact, ownUserId, onClose }: { chat: RoomChat
       {!compact && <WindowHeader className="room-chat-header flex items-center justify-between gap-2 [&_h2]:flex [&_h2]:items-center [&_h2]:gap-[7px] [&_h2]:m-0
         [&_h2]:text-[13px] [&_h2]:font-[650] [&_svg]:[color:var(--muted)]">
         <h2 id={title}><ChatRoundLineIcon size={17} aria-hidden="true" />Room chat</h2>
-        <IconTooltipButton aria-label="Close chat" onClick={onClose}>
+        <IconTooltipButton size="mobile-touch" aria-label="Close chat" onClick={onClose}>
           <CloseIcon size={17} aria-hidden="true" />
         </IconTooltipButton>
       </WindowHeader>}
@@ -133,7 +132,7 @@ export function ChatPane({ chat, compact, ownUserId, onClose }: { chat: RoomChat
         )}
       </div>
       {chat.loadError && (
-        <Feedback className="room-chat-error m-0 p-[5px_10px] [color:var(--text)] text-xs wrap-anywhere flex items-center gap-2" as="div">
+        <Feedback size="inset" className="room-chat-error m-0 [color:var(--text)] wrap-anywhere flex items-center gap-2" as="div">
           <span>{chat.loadError}</span>
           <Button type="button" onClick={chat.retry}>Retry</Button>
         </Feedback>
@@ -146,7 +145,7 @@ export function ChatPane({ chat, compact, ownUserId, onClose }: { chat: RoomChat
               <ReplyIcon size={20} aria-hidden="true"/>
               <strong>{chat.reply.userId === ownUserId ? 'Replying to yourself' : 'Replying to ' + chat.reply.author}</strong>
               <span>· {chat.reply.content}</span>
-              <Button type="button" variant="ghost" iconOnly aria-label="Cancel reply" onClick={() => {
+              <Button type="button" variant="ghost" iconOnly size="reply-close" aria-label="Cancel reply" onClick={() => {
                 chat.setReply()
                 if (composer.current) composer.current.focus({ preventScroll: true })
               }}><CloseIcon size={16} aria-hidden="true"/></Button>
@@ -184,8 +183,8 @@ export function ChatPane({ chat, compact, ownUserId, onClose }: { chat: RoomChat
           canSend={canSend} />
         {chat.sending && <Feedback className="sr-only">Sending message…</Feedback>}
         <span className="sr-only" id={hint}>Enter to send. Shift and Enter for a new line.</span>
-        {tooLong && <Feedback className="room-chat-feedback m-0 p-[5px_10px] [color:var(--text)] text-[12px] [overflow-wrap:anywhere]" tone="error" id={lengthError}>Shorten your message to 4,000 UTF-8 bytes.</Feedback>}
-        {chat.sendError && <Feedback className="room-chat-feedback m-0 p-[5px_10px] [color:var(--text)] text-[12px] [overflow-wrap:anywhere]" tone="error">{chat.sendError}</Feedback>}
+        {tooLong && <Feedback size="inset" className="room-chat-feedback m-0 [color:var(--text)] [overflow-wrap:anywhere]" tone="error" id={lengthError}>Shorten your message to 4,000 UTF-8 bytes.</Feedback>}
+        {chat.sendError && <Feedback size="inset" className="room-chat-feedback m-0 [color:var(--text)] [overflow-wrap:anywhere]" tone="error">{chat.sendError}</Feedback>}
       </form>
     </section>
   )

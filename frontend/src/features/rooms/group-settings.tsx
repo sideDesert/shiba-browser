@@ -185,7 +185,7 @@ export function GroupSettings({ room, userId, onSaved, onRemoved, background, in
           </div>
           {memberCount !== undefined && <p>{memberCount} {memberCount === 1 ? 'member' : 'members'}</p>}
         </div>
-      </>} appearance={<GroupAppearance avatar={<Avatar name={room.name} src={room.portrait} colorKey={room.id} group />}
+      </>} appearance={<GroupAppearance avatar={<Avatar size="profile" name={room.name} src={room.portrait} colorKey={room.id} group />}
         background={background} changePhoto={editable && canUploadPictures ? changePhoto : undefined} onInvalidFile={setStatus} disabled={busy} />} />
       <div className="group-members-heading">
         <h3>Members</h3>
@@ -202,7 +202,7 @@ export function GroupSettings({ room, userId, onSaved, onRemoved, background, in
             <MenuTrigger render={<Button variant="ghost" iconOnly size="compact" />} disabled={busy} aria-label={'More actions for ' + person.name}>
               <MenuDotsIcon size={16} aria-hidden="true" />
             </MenuTrigger>
-            <MenuContent className="group-member-menu">
+            <MenuContent data-size="compact" className="group-member-menu">
               {isHost && person.role === 'member' && <MenuItem onClick={() => void promote(person)}>Make admin</MenuItem>}
               <MenuItem onClick={() => openAction({ kind: 'remove', member: person })}>Remove member</MenuItem>
             </MenuContent>

@@ -38,7 +38,7 @@ export function Conversation({ entries, activeId, select, messages, send, kind, 
   const selected = entries.find(entry => entry.id === activeId) ?? entries[0]
   return <div className="preview-app-conversation">
     <nav aria-label={kind === 'room' ? 'Rooms' : 'Friends'}>
-      {entries.map(entry => <Button key={entry.id} className="preview-app-row" variant="ghost"
+      {entries.map(entry => <Button size="stack" key={entry.id} className="preview-app-row" variant="ghost"
         aria-pressed={entry.id === selected.id} onClick={() => { select(entry.id); setDraft('') }}>
         {kind === 'room' ? <FolderWithFilesIcon size={16} aria-hidden="true" />
           : <Avatar size="small" name={entry.name} />}
@@ -77,7 +77,7 @@ export function PreviewRooms({ rooms, activeId, select, messages, send, updateRo
   const selected = rooms.find(room => room.id === activeId) ?? rooms[0]
   if (settingsOpen) return <section className="preview-browser-app" aria-label="Room settings">
     <WindowHeader><h2>Room settings</h2><Button onClick={() => setSettingsOpen(false)}>Back to room</Button></WindowHeader>
-    <WindowContent className="preview-browser-content">
+    <WindowContent className="preview-browser-content preview-room-settings">
       <Field label="Room name"><Input value={selected.name} maxLength={36}
         onValueChange={name => { if (name.trim()) updateRoom({ ...selected, name }) }} /></Field>
       <Field label="Room wallpaper"><Select options={wallpapers} value={selected.wallpaper}
@@ -103,7 +103,7 @@ export function PreviewBrowser({ rooms, selected, select, join }: {
     <WindowHeader><h2>Screenings</h2></WindowHeader>
     <WindowContent className="preview-browser-content">
       <div className="preview-screening-rooms">
-        {rooms.map(room => <Button key={room.id} className="preview-app-row preview-screening-room" variant="ghost"
+        {rooms.map(room => <Button size="row" key={room.id} className="preview-app-row preview-screening-room" variant="ghost"
           aria-pressed={room.id === selectedRoom.id} onClick={() => select(room.id)}>
           <span className="preview-room-wallpaper" data-wallpaper={room.wallpaper} />
           <span><strong>{room.name}</strong><small>{room.screening ? 'Screening in progress' : room.members + ' members'}</small></span>

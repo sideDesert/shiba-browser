@@ -31,6 +31,7 @@ const frames = [],
 const fixture = {
   ...reset(),
   accepted: true,
+  sent: Boolean(audit),
   groupMessages: [
     {
       id: crypto.randomUUID(),

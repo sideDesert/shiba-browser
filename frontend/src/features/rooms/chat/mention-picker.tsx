@@ -56,8 +56,8 @@ export function useMentionPicker(chat: RoomChat, composer: RefObject<HTMLTextAre
     if (option) option.scrollIntoView({ block: 'nearest' })
     return true
   }
-  const popup = options.length ? <div id={id} className="mention-picker" role="listbox" aria-label="Mention a member">
-    {options.map((person, i) => <Button type="button" variant="ghost" tabIndex={-1} key={person.id}
+  const popup = options.length ? <div id={id} className="mention-picker" data-size="touch" role="listbox" aria-label="Mention a member">
+    {options.map((person, i) => <Button type="button" variant="ghost" size="touch" tabIndex={-1} key={person.id}
       id={id + i} role="option" aria-selected={i === current} onMouseDown={e => e.preventDefault()}
       onClick={() => choose(person)}>
       <Avatar name={person.name} variant="message" colorKey={person.id} src={person.portrait}/>{person.name}

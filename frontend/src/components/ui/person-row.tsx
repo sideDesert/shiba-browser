@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react'
+import './person-row.css'
 import { Avatar } from './avatar'
 
 type IdentityProps = {
@@ -18,10 +19,11 @@ type RowProps = IdentityProps & {
   children?: ReactNode
   className?: string
   divided?: boolean
+  size?: 'person'
 }
 
-export function PersonRow({ as: Element = 'li', children, className = '', divided = true, ...identity }: RowProps) {
-  return <Element className={'flex items-center gap-2 ' + (divided ? 'border-t border-(--rim) py-1.5 text-[13px] ' : 'py-1 ') + className}>
+export function PersonRow({ as: Element = 'li', children, className = '', divided = true, size, ...identity }: RowProps) {
+  return <Element data-size={size} className={'flex items-center gap-2 ' + (divided ? 'border-t border-(--rim) py-1.5 text-[13px] ' : 'py-1 ') + className}>
     <PersonIdentity {...identity} />
     {children && <div className="ms-auto flex flex-wrap items-center gap-1.5 [&>small]:text-[11px] [&>small]:text-(--muted)">{children}</div>}
   </Element>

@@ -13,6 +13,7 @@
   font-size: var(--text-xs);
   white-space: normal;
 }
+.shiba-image-choice[data-size='compact'] { --image-choice-height: 36px; }
 .shiba-image-choice > span {
   width: 100%;
   aspect-ratio: 2;

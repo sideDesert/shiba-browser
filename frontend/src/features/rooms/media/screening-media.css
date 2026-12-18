@@ -50,11 +50,9 @@
   position: absolute;
   inset-block-start: 8px;
   inset-inline-start: 8px;
-  padding: 4px 9px;
   border-radius: var(--radius-full);
   background: var(--screening-status-default-background);
   color: var(--screening-media-default-text);
-  font-size: var(--text-xs);
   pointer-events: none;
 }
 
@@ -142,7 +140,7 @@
 }
 
 .screening-person[data-featured] { aspect-ratio: 1.15; }
-.screening-person .participant-initials { width: auto; height: auto; border-radius: var(--radius-none); color: var(--muted); background: transparent; font-size: var(--text-lg); }
+.screening-person .participant-initials { border-radius: var(--radius-none); color: var(--muted); background: transparent; }
 
 :where(.screening-person) > .participant-name {
   inset-block-end: 5px;

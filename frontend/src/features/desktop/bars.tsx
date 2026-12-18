@@ -11,7 +11,7 @@ export function TopBar({ notificationButton, windows, requestCount = 0, openRequ
     bg-(--desktop-bar-default-background) py-1 px-2.5 text-xs leading-none text-[var(--text)] [--desktop-bar-height:--spacing(8)]">
     <span className="truncate">{windows.active ? apps[windows.active].name : 'Desktop'}</span>
     <span className="ms-auto" />
-    {requestCount > 0 && <Button variant="ghost" className="[--button-size:--spacing(6)]" onClick={openRequests}>
+    {requestCount > 0 && <Button variant="ghost" size="small" onClick={openRequests}>
       {requestCount} friend request{requestCount > 1 ? 's' : ''}
     </Button>}
     {notificationButton}
@@ -25,11 +25,11 @@ export function DesktopShortcuts({ windows, mobile, chatCount = 0, requestCount 
     {shortcutAppIds.map(id => {
       const active = windows.active === id
       const badgeCount = id === 'friends' ? requestCount : id === 'chat' ? chatCount : 0
-      return <Button variant="unstyled" key={id} onClick={() => windows.open(id)}
+      return <Button variant="unstyled" size="shortcut" key={id} onClick={() => windows.open(id)}
         aria-label={'Open ' + apps[id].name} aria-current={active || undefined}
         aria-description={badgeCount > 0 ? id === 'chat' ? badgeCount + ' unread' : badgeCount + ' pending friend ' + (badgeCount === 1 ? 'request' : 'requests') : undefined}
-        className="group flex h-auto min-h-12 min-w-0 w-full max-w-16 flex-col items-center justify-center gap-1.5 border-0
-          bg-transparent px-0 py-1 shadow-none hover:bg-(--desktop-shortcut-hover-background) focus-visible:bg-(--desktop-shortcut-focus-background)
+        className="group flex min-w-0 w-full flex-col items-center justify-center gap-1.5 border-0
+          bg-transparent shadow-none hover:bg-(--desktop-shortcut-hover-background) focus-visible:bg-(--desktop-shortcut-focus-background)
           [&_.desk-icon]:size-12 [&_.desk-icon]:rounded-xl [&_.desk-icon_svg]:size-6
           max-[660px]:[&_.desk-icon]:size-10 max-[660px]:[&_.desk-icon_svg]:size-5
           [&_.desk-icon]:transition-transform [&_.desk-icon]:duration-150 [&_.desk-icon]:ease-out

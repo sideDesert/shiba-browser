@@ -1,0 +1,10 @@
+[data-size='touch']:is([data-slot='menu-content'], [role='listbox']) {
+  padding: 5px;
+  font-size: var(--text-sm);
+}
+[data-slot='menu-content'][data-size='touch'] { min-width: 148px; }
+[data-size='touch']:is([data-slot='menu-content'], [role='listbox']) :is([role='menuitem'], [role='option']) {
+  min-height: 44px;
+  padding: 6px 10px;
+}
+[data-slot='menu-content'][data-size='compact'] { font-size: var(--text-xs); }

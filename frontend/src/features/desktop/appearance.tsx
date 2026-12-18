@@ -22,19 +22,20 @@ const sections = [
 ] as const
 
 type Props = {
+  mobile: boolean
   wallpaper: Wallpaper
   selectWallpaper: (next: Wallpaper) => void
   preview: boolean
 }
 
-export function Appearance({ wallpaper, selectWallpaper, preview }: Props) {
+export function Appearance({ mobile, wallpaper, selectWallpaper, preview }: Props) {
   const [section, setSection] = useState<(typeof sections)[number]['label']>('Appearance')
   const heading = useId()
 
   const items = sections.filter(entry => !preview || entry.label !== 'Account').map(({ label, icon: Icon }) => ({
     value: label, icon: <Icon size={16} aria-hidden="true" />,
   }))
-  return <SectionLayout label="Settings sections" items={items} value={section} onSelect={setSection} headingId={heading}>
+  return <SectionLayout mobile={mobile} label="Settings sections" items={items} value={section} onSelect={setSection} headingId={heading}>
     <WindowHeader><h2 id={heading}>{section}</h2></WindowHeader>
     <WindowContent>
       {section === 'Appearance' && <fieldset className="settings-theme">
@@ -59,10 +60,11 @@ function SoundSettings() {
   const [enabled, setEnabled] = useSoundPreference('all')
   const playSound = useSound('preview')
   return <div className="grid gap-1 text-xs">
-    <Checkbox className="min-h-8 pointer-coarse:min-h-11" checked={enabled} onCheckedChange={value => setEnabled(value === true)}>Notification sounds</Checkbox>
+    <Checkbox size="row" checked={enabled} onCheckedChange={value => setEnabled(value === true)}>Notification sounds</Checkbox>
     <div className="grid ps-5">
       {(Object.keys(soundLabels) as Array<keyof typeof soundLabels>).map(event =>
-        <SoundOption key={event} event={event} disabled={!enabled} preview={() => playSound(event).catch(() => toast.error('Couldn’t play sound. Try again.'))} />)}
+        <SoundOption key={event} event={event} disabled={!enabled} preview={() =>
+          playSound(event).catch(() => toast.error('Couldn’t play sound. Try again.'))} />)}
     </div>
   </div>
 }
@@ -70,10 +72,10 @@ function SoundSettings() {
 function SoundOption({ event, disabled, preview }: { event: keyof typeof soundLabels; disabled: boolean; preview: () => void }) {
   const [enabled, setEnabled] = useSoundPreference(event)
   return <div className="flex items-stretch gap-2">
-    <Checkbox className="flex-1 min-h-8 pointer-coarse:min-h-11" checked={enabled} disabled={disabled} onCheckedChange={value => setEnabled(value === true)}>
+    <Checkbox size="row" className="flex-1" checked={enabled} disabled={disabled} onCheckedChange={value => setEnabled(value === true)}>
       {soundLabels[event]}
     </Checkbox>
-    <IconTooltipButton className="self-center pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label={'Play ' + soundLabels[event].toLowerCase() + ' sound'}
+    <IconTooltipButton size="compact" className="self-center" aria-label={'Play ' + soundLabels[event].toLowerCase() + ' sound'}
       disabled={disabled || !enabled} onClick={preview}><PlayIcon size={14} aria-hidden="true" /></IconTooltipButton>
   </div>
 }

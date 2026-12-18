@@ -1,14 +1,14 @@
-.rooms-app-toolbar .shiba-search { flex: 1; min-inline-size: min(150px, 100%); }
+.rooms-app-toolbar .shiba-search { flex: 1 1 150px; }
 .rooms-app-card[data-slot='button'] {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0;
-  min-width: 0; height: auto; overflow: hidden; padding: 0;
+  min-width: 0; overflow: hidden;
   border: 1px solid var(--rim); border-radius: var(--radius-lg);
   background: var(--chrome); color: var(--text); text-align: start;
-  white-space: normal; font-size: var(--text-sm); font-weight: 500;
+  white-space: normal; font-weight: 500;
 }
 .rooms-app-card[data-featured] {
   position: relative; isolation: isolate; grid-column: 1 / -1; align-content: end;
-  min-height: 126px; background: var(--room-card-featured-background); color: var(--room-card-featured-text);
+  background: var(--room-card-featured-background); color: var(--room-card-featured-text);
 }
 .rooms-app-card[data-featured]::before { position: absolute; inset: 0; z-index: -1; content: ''; background: linear-gradient(0deg, var(--room-card-featured-scrim), transparent 90%); }
 .rooms-app-art { background: var(--wall-harbor) center / cover; min-height: 52px; grid-column: 1 / -1; }

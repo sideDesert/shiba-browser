@@ -18,12 +18,12 @@ export function LoginPage({ error, next }: LoginSearch) {
         [border:1px_solid_var(--rim)] rounded-lg [box-shadow:0_12px_40px_var(--login-card-default-shadow)]
         [overflow-wrap:anywhere]">
         <div className="mb-7 flex items-center gap-2.5">
-          <BrandMark size={34} />
+          <BrandMark size="login" />
           <span className="text-[23px] font-semibold tracking-tight">shiba</span>
         </div>
         <h1 id="login-title" className="text-2xl font-semibold tracking-tight">Sign in</h1>
         <p className="login-description [margin-block:6px_24px] [color:var(--muted)] text-[0.9375rem] leading-[1.5]">Use your Google account to join Shiba.</p>
-        {error && <Feedback tone="error" className="login-error [margin-block:6px_24px] [color:var(--text)] text-[0.9375rem] leading-[1.5] ps-[12px]
+        {error && <Feedback tone="error" size="callout" className="login-error [margin-block:6px_24px] [color:var(--text)]
         [border-inline-start:3px_solid_var(--accent)]">{loginMessage(error)}</Feedback>}
         <form action="/auth/google" method="get" onSubmit={event => {
           if (pending) event.preventDefault()

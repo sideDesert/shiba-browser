@@ -40,7 +40,7 @@ export function CinemaRoomTitle({ room, activeRoomId, onScreening }: RoomEntryPr
         onScreening(room)
       } else setShowFeedback(true)
     }}>{room.name}</Button></h3>
-    <Feedback as="span" className="cinema-entry-feedback">{showFeedback && !action && (room.presenceUnavailable
+    <Feedback as="span" size="small" className="cinema-entry-feedback">{showFeedback && !action && (room.presenceUnavailable
       ? 'Screening status is unavailable. Try again shortly.'
       : 'You can join once a host starts the screening.')}</Feedback>
   </>
@@ -110,7 +110,7 @@ export function RoomActivity({ room, activeRoomId, faces = false, people }: {
   return <span className="cinema-room-activity" data-live={Boolean(room.screening) || undefined}>
     {faces && people && viewers.length > 0
       ? <span className="cinema-viewer-faces" aria-hidden="true">
-          {viewers.slice(0, 3).map(id => <Avatar key={id} size="small" name={people[id].name} src={people[id].portrait} />)}
+          {viewers.slice(0, 3).map(id => <Avatar key={id} size="stacked" name={people[id].name} src={people[id].portrait} />)}
         </span>
       : room.screening && <i aria-hidden="true" />}
     {callSummary(room, activeRoomId)}

@@ -107,7 +107,7 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
       <span className="contents" ref={setTitlebar} />
       <CinemaTitleActions onBack={() => setShowDirectory(true)} onInvite={canInvite ? inviteFriends : undefined} />
     </>}
-    renderApp={id => {
+    renderApp={(id, _open, mobile) => {
       if (id === 'browser') return <>
         <LiveCinema visible={directoryVisible} refresh={Boolean(cinemaWindow && !cinemaWindow.minimized)}
           returnToScreening={roomId ? () => setShowDirectory(false) : undefined}
@@ -127,7 +127,7 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
       </>
       if (id === 'rooms') return <LiveRooms onOpen={openGroupChat} onScreening={openScreening} removedRoom={removedRoom}
         updatedRoom={conversation && conversation.kind === 'group' ? conversation.room : undefined} />
-      if (id === 'friends') return <FriendsApp {...friends} onMessage={openDirectChat}
+      if (id === 'friends') return <FriendsApp mobile={mobile} {...friends} onMessage={openDirectChat}
         onRemoved={id => {
           if (conversation?.kind === 'direct' && conversation.person.id === id) {
             setConversation(undefined)

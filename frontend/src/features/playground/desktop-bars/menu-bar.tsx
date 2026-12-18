@@ -8,7 +8,7 @@ export function MenuBar({ windows }: DesktopBarProps) {
   const active = windows.windows.find(item => item.id === windows.active)
   return <header className="relative z-10 flex h-9 items-center gap-1 border-b border-[var(--rim)] bg-(--desktop-bar-default-background) px-2 text-[var(--text)] sm:px-3">
     <div className="me-1 flex items-center gap-1.5 border-e border-[var(--rim)] pe-3">
-      <BrandMark size={22} />
+      <BrandMark size="menu" />
       <h1 className="text-sm font-bold tracking-tight">Shiba</h1>
     </div>
     <AppMenuBar label="Desktop commands">

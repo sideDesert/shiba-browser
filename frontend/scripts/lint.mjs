@@ -1,3 +1,4 @@
+import { sizingGuard } from './shared-sizing.mjs'
 import { elementFactories, primitiveViolation } from './primitive-owners.mjs'
 import { readdirSync, readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
@@ -16,8 +17,11 @@ function isRegExpConstructor(node) {
 
 const primitivesOnly = process.argv.includes('--primitives')
 
+const sizes = sizingGuard()
+
 function inspect(file) {
-  if (primitivesOnly && file.endsWith('.css')) return
+  const app = file.startsWith('src/')
+  const reportSize = (line, detail) => report(line, 'Use a named shared size variant instead of ' + detail)
   const source = readFileSync(file, 'utf8')
   function report(line, message) {
     console.error(file + ':' + line + ' ' + message)
@@ -29,7 +33,9 @@ function inspect(file) {
 
   const extension = extname(file)
   if (extension === '.css') {
-    postcss.parse(source, { from: file }).walkComments(comment => {
+    const css = postcss.parse(source, { from: file })
+    if (app) sizes.stylesheet(file, css, reportSize)
+    if (!primitivesOnly) css.walkComments(comment => {
       report(comment.source.start.line, 'Comments are forbidden')
     })
     return
@@ -41,12 +47,14 @@ function inspect(file) {
   const ast = parse(source, { sourceType: 'unambiguous', plugins, attachComment: false })
   if (!primitivesOnly) for (const comment of ast.comments) report(comment.loc.start.line, 'Comments are forbidden')
 
+  const checkSize = app && sizes.script(file, source, ast.program, reportSize)
   const factories = elementFactories(ast.program)
   const bannedHooks = new Set(['useMemo', 'useCallback'])
   const reportedHooks = new Set()
 
   function visit(node) {
     if (!node || typeof node !== 'object') return
+    if (checkSize) checkSize(node)
     const issue = primitiveViolation(file, node, factories)
     if (issue) report(node.loc.start.line, issue)
     for (const [key, child] of Object.entries(node)) {
@@ -82,3 +90,4 @@ function lintDirectory(directory) {
 }
 
 lintDirectory('.')
+sizes.finish()

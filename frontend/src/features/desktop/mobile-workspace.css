@@ -32,7 +32,6 @@
   }
   .window-titlebar-actions { flex: none; gap: 0; }
   .chat-settings-panel .desk-window-title { padding-inline-end: 4px; }
-  :is(.window-titlebar-actions, .screening-actions, .screening-empty) button { min-width: 44px; min-height: 44px; }
   .desk-main > nav {
     grid-column: 1; grid-row: 2;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -41,7 +40,7 @@
     background: var(--workbench);
   }
   .desk-main > nav button {
-    gap: 2px; max-width: none; min-height: 48px;
+    gap: 2px;
     color: light-dark(color-mix(in srgb, var(--muted) 87%, var(--workbench)), color-mix(in srgb, var(--muted) 72%, var(--workbench)));
   }
   .desk-main > nav button[aria-current] {
@@ -63,10 +62,6 @@
   }
   .mobile-call-status { position: absolute; top: 8px; left: 8px; display: flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: var(--radius-full); background: var(--mobile-call-live-background); color: var(--mobile-call-live-text); font-size: 12px; pointer-events: none; }
   .mobile-call-status span { width: 7px; height: 7px; background: var(--mobile-call-live-indicator); border-radius: var(--radius-circle); }
-  .room-chat-header button { min-width: 44px; min-height: 44px; }
-  .room-chat-footer { --composer-action-size: 2.75rem; }
-  .room-chat-footer textarea { font-size: 16px; }
-  :where(.room-chat-footer) button { min-width: 44px; min-height: 44px; }
   .desk-main:has(.desk-window[data-focused="true"] .screening-chat:not([hidden])) > nav { display: none; }
   .screening-chat .room-chat-footer { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
 }

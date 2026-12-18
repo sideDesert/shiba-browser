@@ -1,3 +1,4 @@
+import './menu.css'
 import type { ReactNode } from 'react'
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, MenuTrigger } from '@ui-sdk/react/menu'
 import { Menubar } from '@ui-sdk/react/menubar'

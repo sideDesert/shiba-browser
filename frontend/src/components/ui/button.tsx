@@ -5,7 +5,7 @@ import './button.css'
 
 type ButtonProps = Omit<ComponentProps<typeof SDKButton>, 'className' | 'size'> & {
   variant?: 'secondary' | 'primary' | 'ghost' | 'overlay' | 'unstyled'
-  size?: 'compact' | 'regular' | 'toolbar'
+  size?: 'launcher' | 'clear' | 'collapsible' | 'list' | 'small' | 'bar' | 'shortcut' | 'taskbar' | 'stack' | 'row' | 'notification' | 'conversation' | 'card' | 'tile' | 'compact' | 'regular' | 'toolbar' | 'reply' | 'reply-close' | 'composer' | 'mobile-touch' | 'touch'
   iconOnly?: boolean
   tone?: 'danger'
   className?: string

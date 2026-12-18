@@ -60,27 +60,27 @@ function InboxThread({ drafts, conversation, userId, onBack, onScreening, onSave
 
   return <section className="chat-inbox-thread" style={{'--chat-art': wallpaper.image} as CSSProperties} aria-label={name + (room ? ' group chat' : ' conversation')}>
     <WindowHeader className="chat-inbox-header" data-group={room ? '' : undefined}>
-      <Button variant="ghost" iconOnly className="chat-inbox-back" aria-label="Back to conversations"
+      <Button variant="ghost" iconOnly size="touch" className="chat-inbox-back" aria-label="Back to conversations"
         onClick={onBack}><AltArrowLeftIcon size={20} aria-hidden="true" /></Button>
       {conversation.kind === 'group' ? <>
         <h2 className="min-w-0 flex-1" aria-label={name}>
-          <Button ref={trigger} variant="unstyled" className="chat-inbox-group-trigger" aria-label={'Open group settings for ' + name}
+          <Button ref={trigger} variant="unstyled" size="touch" className="chat-inbox-group-trigger" aria-label={'Open group settings for ' + name}
             aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => openSettings(true)}>
-            <Avatar name={name} src={conversation.room.portrait} group colorKey={conversation.room.id} />
+            <Avatar size="compact" name={name} src={conversation.room.portrait} group colorKey={conversation.room.id} />
             <span className="min-w-0">
               <span className="block truncate text-sm font-semibold">{name}</span>
               <span className="block truncate text-xs text-(--muted)">Group chat</span>
             </span>
           </Button>
         </h2>
-        <ScreeningButton live={live} canStart={conversation.room.role !== 'member'} size="toolbar"
+        <ScreeningButton live={live} canStart={conversation.room.role !== 'member'} size="touch"
           onClick={() => onScreening(conversation.room.id, live ? 'join' : 'start')} />
       </> : <>
         <Avatar variant="message" name={name} colorKey={conversation.person.id} src={conversation.person.portrait} />
         <div className="min-w-0 flex-1"><h2 className="truncate text-sm">{name}</h2>
           <p className="truncate text-xs text-(--muted)">Direct message</p>
         </div>
-        <Button ref={trigger} variant="ghost" iconOnly className="chat-settings-button" aria-label="Chat settings"
+        <Button ref={trigger} variant="ghost" iconOnly size="touch" className="chat-settings-button" aria-label="Chat settings"
           aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => openSettings(true)}><SettingsIcon size={19}/></Button>
       </>}
     </WindowHeader>
@@ -155,7 +155,7 @@ export function ChatInbox({ unread, selected, select, openContacts, contactsOpen
           if (roomsFailed) reload()
           if (friendsFailed) void refetch()
         }}>Some conversations couldn’t load.</Feedback></div>}
-        {!pending && !failed && !shown.length && <Feedback className="chat-inbox-empty">
+        {!pending && !failed && !shown.length && <Feedback size="empty" className="text-(--muted)">
           {term ? 'No matching conversations.' : 'No conversations here yet.'}
         </Feedback>}
       </WindowContent>

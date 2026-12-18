@@ -119,7 +119,9 @@ test('Notification polling, chimes, badges and conversation reads', async t => {
       await view.click()
       await page.getByRole('button', { name: 'Accept request from Mika', exact: true }).waitFor()
       await notifications.waitFor({ state: 'hidden' })
-      const requests = page.getByRole('navigation', { name: 'People sections' }).getByRole('button', { name: 'Requests 2' })
+      const requests = width < 660
+        ? page.getByRole('tab', { name: 'Requests 2', selected: true })
+        : page.getByRole('navigation', { name: 'People sections' }).getByRole('button', { name: 'Requests 2' })
       const badgeStyle = element => {
         const { backgroundColor, color, height, borderRadius, boxShadow } = getComputedStyle(element)
         return { backgroundColor, color, height, borderRadius, boxShadow }
@@ -181,7 +183,7 @@ test('Notification polling, chimes, badges and conversation reads', async t => {
       await page.waitForFunction(() => window.appBadge === 4)
       assert.equal(await page.evaluate(() => window.sounds.length), 0)
       await page.getByRole('button', { name: 'Open Settings', exact: true }).click()
-      await page.getByRole('button', { name: 'Sounds', exact: true }).click()
+      await page.getByRole(width < 660 ? 'tab' : 'button', { name: 'Sounds', exact: true }).click()
       if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await page.screenshot({ path: '/tmp/shiba-sounds-' + width + '.png' })
       const toggle = name => page.getByRole('checkbox', { name, exact: true })
       assert.ok(await toggle('Room joins').isChecked())

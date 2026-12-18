@@ -114,7 +114,7 @@ for (const width of [1320, 390]) {
     await page.getByRole('button', { name: '1 friend request' }).waitFor({ state: 'detached' })
     await badge.waitFor({ state: 'detached' })
     assert.equal(await friendsShortcut.getAttribute('aria-description'), null)
-    await friends.getByRole('button', { name: 'Friends', exact: true }).click()
+    await friends.getByRole(width === 390 ? 'tab' : 'button', { name: 'Friends', exact: true }).click()
     if (width > 660) {
       const text = await friends.getByRole('heading', { name: 'Your friends', exact: true }).evaluate(element => {
         const range = document.createRange()
@@ -160,7 +160,7 @@ for (const width of [1320, 390]) {
     await notifications.getByText('Friend request sent', { exact: true }).waitFor()
     await notifications.getByText('Mika #100007', { exact: true }).waitFor()
     assert.equal(fixture.sent, true)
-    await friends.getByRole('button', { name: 'Requests', exact: true }).click()
+    await friends.getByRole(width === 390 ? 'tab' : 'button', { name: 'Requests', exact: true }).click()
     await friends.getByRole('button', { name: 'Withdraw request to Mika #100007' }).click()
     await friends.getByText('No sent requests.').waitFor()
     await notifications.getByText('Request withdrawn', { exact: true }).waitFor()
@@ -171,8 +171,10 @@ for (const width of [1320, 390]) {
     const chat = page.getByRole('region', { name: 'Chat window' })
     const filters = chat.getByRole('radiogroup', { name: 'Conversation type' })
     const findFriends = chat.getByRole('button', { name: 'Find friends' })
-    assert.equal(await filters.evaluate(node => getComputedStyle(node).borderTopLeftRadius), '6px')
-    assert.equal(await findFriends.evaluate(node => getComputedStyle(node).borderTopLeftRadius), '6px')
+    const fullRadius = await filters.evaluate(node => getComputedStyle(node).getPropertyValue('--radius-full').trim())
+    for (const control of [filters, findFriends]) {
+      assert.equal(await control.evaluate(node => getComputedStyle(node).borderTopLeftRadius), fullRadius)
+    }
     if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await chat.locator('.chat-inbox-toolbar')
       .screenshot({ path: '/tmp/shiba-radii-' + width + '.png' })
     await page.getByRole('button', { name: 'Open Rooms', exact: true }).click()
@@ -641,7 +643,7 @@ for (const width of [1320, 390]) {
     await capture(rooms, 'detail')
     await button(page, 'Open Friends').click()
     const friends = page.getByRole('region', { name: 'Friends window' })
-    await button(friends, 'Requests').click()
+    await friends.getByRole(width === 390 ? 'tab' : 'button', { name: 'Requests', exact: true }).click()
     await friends.getByRole('searchbox').fill('#100007')
     await button(friends, 'Send friend request to Mika #100007').click()
     await friends.getByText('Request sent', { exact: true }).waitFor()
@@ -649,7 +651,7 @@ for (const width of [1320, 390]) {
     assert.equal(await clear.evaluate(el => getComputedStyle(el).borderRadius), '100%')
     await clear.click()
     await button(friends, 'Withdraw request to Mika #100007').waitFor()
-    await button(friends, 'Friends').click()
+    await friends.getByRole(width === 390 ? 'tab' : 'button', { name: 'Friends', exact: true }).click()
     const message = button(friends, 'Message Aya #100006')
     assert.equal(await message.evaluate(el => getComputedStyle(el).justifyContent), 'flex-start')
     await capture(friends, 'actions')

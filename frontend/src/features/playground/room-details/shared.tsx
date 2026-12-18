@@ -54,7 +54,7 @@ export function RoomName({ room, showCount = false }: { room: RoomPreview; showC
 
 export function RoomActions({ room, onCover = false }: { room: RoomPreview; onCover?: boolean }) {
   return <div className="room-proto-actions">
-    <Button variant="primary" onClick={room.open('chat')}><ChatRoundDotsIcon size={17} aria-hidden="true" />Open chat</Button>
+    <Button variant="primary" size="toolbar" onClick={room.open('chat')}><ChatRoundDotsIcon size={17} aria-hidden="true" />Open chat</Button>
     <IconTooltipButton variant={onCover ? 'overlay' : 'ghost'} size="toolbar" iconOnly aria-label="Group settings"
       onClick={room.open('settings')}><SettingsIcon size={19} aria-hidden="true" /></IconTooltipButton>
   </div>
@@ -81,7 +81,7 @@ function InviteShare() {
   return <div className="room-proto-invite-methods">
     <ReferenceID label="Invite code" value={inviteCode} />
     <div className="room-proto-qr">
-      {url && <InviteQR url={url} title="QR code to join this room" size={92}>Scan to join</InviteQR>}
+      {url && <InviteQR url={url} title="QR code to join this room" size="compact">Scan to join</InviteQR>}
     </div>
   </div>
 }
@@ -156,7 +156,7 @@ export function RoomPanels({ room }: { room: RoomPreview }) {
     {panel && <div key={panel}>
       <div className="room-proto-dialog-heading">
         <DialogHeading title={title} />
-        <DialogClose className="room-proto-close" aria-label="Close"><CloseCircleIcon size={20} aria-hidden="true" /></DialogClose>
+        <DialogClose render={<Button iconOnly variant="ghost" size="regular" />} aria-label="Close"><CloseCircleIcon size={20} aria-hidden="true" /></DialogClose>
       </div>
       {panel === 'chat' && <Chat room={room} />}
       {panel === 'settings' && <Settings room={room} />}

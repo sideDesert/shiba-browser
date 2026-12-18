@@ -180,7 +180,7 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat, c
         <Video track={video} label="Shared browser video" controlled
           onInput={phase === "connected" && canStartBrowser && state.browserInputIdentity ? call.sendBrowserInput : undefined} />
         {(phase === "reconnecting" || state.browserBusy === "stop") &&
-          <Feedback className="screening-reconnect">{status}</Feedback>}
+          <Feedback size="badge" className="screening-reconnect">{status}</Feedback>}
       </> : <ScreeningPlaceholder className="screening-empty" busy={stageBusy} iconSize={28} status={status}>
           {idle && active !== null && !waitingForHost && <Button variant="primary" onClick={() => void call.connect()}>
             {active ? "Join call" : "Start call"}
