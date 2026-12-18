@@ -113,9 +113,11 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
     const stacked = actions.some(action => box(action).top >= box(actions[0]).bottom)
     const dynamic = wrapped || stacked || (label.matches('textarea') && (label.value || label.rows > 1))
     if (!dynamic) metrics.height = round(rect.height)
+    const railLabel = rail && [...label.childNodes].filter(n => n.nodeType === Node.TEXT_NODE)
+      .map(n => n.textContent.trim()).join(' ').trim()
     item.sizing = {
       component, variant, metrics, box: rect, selector: path(surface),
-      label: label.getAttribute('aria-label') || label.getAttribute('placeholder') || item.label,
+      label: railLabel || label.getAttribute('aria-label') || label.getAttribute('placeholder') || item.label,
       ...(dynamic && { excluded: 'content-dependent height' }),
     }
   }
@@ -328,6 +330,36 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
   return found
 }
 
+const navigationRails = [
+  ['chat', 'segmented-control-item', ['All', 'Direct', 'Groups']],
+  ['friends', 'tabs-tab', ['Friends', 'Requests']],
+  ['settings', 'tabs-tab', ['Appearance', 'Wallpaper', 'Sounds', 'Account']],
+]
+
+function compareNavigation(profile, observations, { mismatches, comparisons, gaps }) {
+  const component = 'MobileNavigation'
+  const metrics = ['fontSize', 'lineHeight', 'fontWeight']
+  const controls = []
+  for (const [state, slot, labels] of navigationRails) {
+    for (const label of labels) {
+      const matches = observations.filter(o => o.state === state && o.component === slot && o.label === label)
+      const missing = metrics.filter(key => !matches.length || matches.some(o => !Number.isFinite(o.metrics[key])))
+      if (missing.length) {
+        gaps.push({ profile, component, state, label, missing, required: true, reason: 'Missing navigation typography' })
+      }
+      controls.push(...matches)
+    }
+  }
+  for (const metric of metrics) {
+    const samples = controls.map(({ state, label, selector, screenshot, variant, metrics, owners }) =>
+      ({ state, label, selector, screenshot, variant, owners, value: metrics[metric] }))
+      .filter(s => Number.isFinite(s.value))
+    const result = { profile, component, variant: 'navigation', metric, tolerance: 0, samples }
+    if (new Set(samples.map(s => s.value)).size > 1) mismatches.push(result)
+    else if (!gaps.some(g => g.profile === profile && g.required && g.missing.includes(metric))) comparisons.push(result)
+  }
+}
+
 export function compareMobileSizes(frames) {
   const mismatches = [], review = [], variants = [], gaps = [], comparisons = []
   const profiles = Map.groupBy(frames.filter(f => !f.fixture), f => f.profile)
@@ -351,6 +383,7 @@ export function compareMobileSizes(frames) {
       }
       if (unsupported.size) gaps.push({ profile, state, reason: 'Unclassified or embedded controls', kinds: [...unsupported] })
     }
+    compareNavigation(profile, observations, { mismatches, comparisons, gaps })
     const groups = Map.groupBy(observations, o => o.component)
     for (const component of ['Input', 'Button', 'ListItem', 'ChatMessage']) {
       if (!groups.has(component)) gaps.push({ profile, component, reason: 'Not observed' })

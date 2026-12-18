@@ -141,3 +141,36 @@ test('mobile sizing compares matching controls across screens without flagging c
   assert.deepEqual(ambiguous.mismatches, [])
   assert.ok(ambiguous.review.some(issue => issue.metric === 'height'))
 })
+
+test('mobile navigation typography requires every label across rails regardless of size variant', () => {
+  const rail = (state, variant, labels, component = 'tabs-tab') => ({
+    profile: 'iphone', mobile: true, state, prefix: '/tmp/' + state,
+    items: labels.map(label => ({
+      sizing: { component, variant, label, selector: '#' + label, metrics: { fontSize: 15, lineHeight: 18, fontWeight: 500 } },
+    })),
+  })
+  const chat = rail('chat', 'filters/default', ['All', 'Direct', 'Groups'], 'segmented-control-item')
+  const friends = rail('friends', 'compact', ['Friends', 'Requests'])
+  const settings = rail('settings', 'stacked', ['Appearance', 'Wallpaper', 'Sounds', 'Account'])
+  const theme = rail('settings', 'preview/default', ['System', 'Light', 'Dark'], 'segmented-control-item')
+  for (const item of theme.items) item.sizing.metrics.fontSize = 10
+  settings.items.push(...theme.items)
+  const frames = [chat, friends, settings]
+  const clean = compareMobileSizes(frames)
+  const checks = clean.comparisons.filter(c => c.component === 'MobileNavigation')
+  assert.equal(checks.length, 3)
+  assert.ok(checks.every(c => c.samples.length === 9))
+  assert.deepEqual(clean.mismatches, [])
+  for (const metric of ['fontSize', 'lineHeight', 'fontWeight']) {
+    const changed = structuredClone(frames)
+    changed[2].items[2].sizing.metrics[metric] += 1
+    const failure = compareMobileSizes(changed).mismatches.find(m => m.component === 'MobileNavigation')
+    assert.equal(failure.metric, metric)
+    assert.equal(failure.samples.find(s => s.label === 'Sounds').state, 'settings')
+  }
+  friends.items.pop()
+  const missing = compareMobileSizes([...frames, rail('friends', 'compact', ['Requests'])].map((f, i) => ({ ...f, fixture: i === 3 })))
+  assert.deepEqual(missing.gaps.filter(g => g.required).map(g => g.label), ['Requests'])
+  assert.equal(compareMobileSizes([chat, settings]).gaps.filter(g => g.required).length, 2)
+  assert.ok(!compareMobileSizes([{ ...chat, profile: 'desktop', mobile: false }]).gaps.some(g => g.required))
+})

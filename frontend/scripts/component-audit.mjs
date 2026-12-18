@@ -327,6 +327,7 @@ export async function finishAudit(dir, index, frames, errors, theme) {
     if (missing.length) errors.push({ profile, missing })
   }
   const mobileSizes = compareMobileSizes(frames)
+  errors.push(...mobileSizes.gaps.filter(gap => gap.required))
   const summary = {
     mobileSizes: Object.fromEntries(Object.entries(mobileSizes).map(([key, rows]) => [key, rows.length])),
     inApp: app.size,
