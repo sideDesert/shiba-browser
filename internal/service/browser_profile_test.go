@@ -73,6 +73,10 @@ func TestPersonalBrowser(t *testing.T) {
 	if pod.Labels[callLabel] != a.ID.String() || *pod.Spec.AutomountServiceAccountToken || pod.Spec.Volumes[0].PersistentVolumeClaim.ClaimName != browserPVCName(alice.ID) {
 		t.Fatal("wrong pod identity or volume")
 	}
+	resources := pod.Spec.Containers[0].Resources
+	if resources.Limits.Memory().Value() != 1792<<20 || resources.Requests.Memory().Cmp(*resources.Limits.Memory()) != 0 {
+		t.Fatalf("expected a fully reserved 1792 MiB browser budget, got %v", resources)
+	}
 	for _, env := range pod.Spec.Containers[0].Env {
 		if strings.HasSuffix(env.Name, "TOKEN") && (env.Value != "" || env.ValueFrom.SecretKeyRef == nil) {
 			t.Fatal(env.Name)
