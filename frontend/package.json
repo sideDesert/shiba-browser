@@ -18,7 +18,8 @@
     "verify:components": "npm run --silent lint:primitives >&2 && npm run --silent build >&2 && node scripts/verify-alignment.mjs --components",
     "verify:alignment": "npm run --silent build >&2 && node scripts/verify-alignment.mjs",
     "verify:mobile": "npm run build && node scripts/verify-mobile.mjs",
-    "test:mobile": "npm run build && node --test test/browser/mobile.test.mjs"
+    "test:mobile": "npm run build && node --test test/browser/mobile.test.mjs",
+    "verify:flows": "npm run --silent build >&2 && node scripts/verify-flows.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",

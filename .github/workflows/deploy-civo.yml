@@ -40,6 +40,28 @@ jobs:
         run: |
           npx --no-install playwright-core install --with-deps chromium webkit
           node scripts/verify-alignment.mjs
+      - name: Traverse frontend flows and capture each transition
+        if: inputs.component == 'frontend'
+        working-directory: frontend
+        timeout-minutes: 12
+        run: |
+          node scripts/verify-flows.mjs desktop narrow &
+          desktop=$!
+          node scripts/verify-flows.mjs iphone ipad &
+          touch=$!
+          result=0
+          wait "$desktop" || result=1
+          wait "$touch" || result=1
+          exit "$result"
+      - name: Save screenshots and coverage for review
+        if: always() && inputs.component == 'frontend'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shiba-ui-review
+          path: |
+            tmp/flows-*/
+            tmp/alignment-*/
+          retention-days: 7
       - if: inputs.component == 'backend'
         uses: actions/setup-go@v6
         with:
