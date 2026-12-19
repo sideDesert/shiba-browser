@@ -34,6 +34,12 @@ jobs:
       - if: inputs.component == 'frontend'
         run: npm ci && npm test
         working-directory: frontend
+      - name: Check desktop and mobile layout before publishing
+        if: inputs.component == 'frontend'
+        working-directory: frontend
+        run: |
+          npx --no-install playwright-core install --with-deps chromium webkit
+          node scripts/verify-alignment.mjs
       - if: inputs.component == 'backend'
         uses: actions/setup-go@v6
         with:

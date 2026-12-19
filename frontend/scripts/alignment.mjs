@@ -217,7 +217,7 @@ export async function captureAlignment(page, spec, prefix) {
     const { x, width, bottom } = boxes.root
     boxes.root = rect(x, boxes.reply.y, width, bottom - boxes.reply.y)
   }
-  if (spec.metrics) Object.assign(boxes.root, await spec.metrics(root))
+  if (spec.metrics) Object.assign(boxes.root, await spec.metrics(root, boxes))
   const peers = await root.evaluate(toolbarChecks)
   const rules = [...spec.rules]
   for (const { name, label, box, height } of peers) {
@@ -240,6 +240,33 @@ export async function captureAlignment(page, spec, prefix) {
   const report = { prefix, scale, selectors: spec.elements, boxes, checks }
   await writeFile(prefix + '.json', JSON.stringify(report, null, 2))
   return report
+}
+
+export function shortcuts(mobile) {
+  const elements = {}
+  const rules = []
+  const apps = ['Rooms', 'Chat', 'Cinema', 'Friends', 'Settings']
+  for (const app of apps) {
+    const button = 'button[aria-label="Open ' + app + '"]'
+    elements[app] = button
+    elements[app + 'Icon'] = button + ' > .desk-icon'
+    elements[app + 'Label'] = button + ' > span:last-child'
+    rules.push([app + 'Icon.cx', app + '.cx'], [app + 'Label.cx', app + '.cx'],
+      [app + 'Icon.height', mobile ? 26 : 48], [app + '.overflow', 0], [app + '.overlap', 0])
+  }
+  return {
+    root: 'nav[aria-label="Desktop shortcuts"]', elements, rules,
+    metrics(_, boxes) {
+      for (const [index, app] of apps.entries()) {
+        const button = boxes[app], icon = boxes[app + 'Icon'], label = boxes[app + 'Label']
+        const next = apps[index + 1]
+        button.overflow = Math.max(0, button.y - icon.y, label.bottom - button.bottom,
+          button.x - label.x, label.right - button.right)
+        button.overlap = Math.max(0, icon.bottom - label.y,
+          !next ? 0 : mobile ? button.right - boxes[next].x : label.bottom - boxes[next + 'Icon'].y)
+      }
+    },
+  }
 }
 
 export const rooms = {

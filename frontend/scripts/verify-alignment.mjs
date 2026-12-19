@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { chromium, devices, webkit } from 'playwright-core'
 import { host, reset, roomId, startSocialPreview, stopSocialPreview } from '../test/browser/social-preview.mjs'
 import { parseArgs } from 'node:util'
-import { captureAlignment, compareCrop, composer, toolbar, rooms, friends, cinema } from './alignment.mjs'
+import { captureAlignment, compareCrop, composer, toolbar, rooms, friends, cinema, shortcuts } from './alignment.mjs'
 
 const profiles = {
   desktop: { viewport: { width: 1320, height: 840 }, deviceScaleFactor: 2 },
@@ -20,7 +20,8 @@ const {
   allowPositionals: true,
   options: { components: { type: 'boolean' }, baseline: { type: 'string' }, light: { type: 'boolean' } },
 })
-if (!components) Object.assign(profiles, { phone320: phone(320), phone402: phone(402) })
+const shortDesktop = { viewport: { width: 800, height: 390 }, deviceScaleFactor: 2 }
+if (!components) Object.assign(profiles, { phone320: phone(320), phone402: phone(402), shortDesktop, shortWebkit: shortDesktop })
 if (requested.some((name) => !Object.hasOwn(profiles, name)))
   throw new Error('Expected: ' + Object.keys(profiles).join(', '))
 if (components && baseline) throw new Error('Use --baseline with verify:alignment')
@@ -48,7 +49,7 @@ const fixture = {
 const origin = await startSocialPreview(() => fixture)
 async function run(profile) {
   const options = profiles[profile]
-  const browser = await (options.hasTouch ? webkit : chromium).launch()
+  const browser = await (options.hasTouch || profile === 'shortWebkit' ? webkit : chromium).launch()
   try {
     const page = await browser.newPage({ ...options, colorScheme: light ? 'light' : 'dark' })
     page.setDefaultTimeout(6000)
@@ -78,6 +79,19 @@ async function run(profile) {
       frames.push({ profile, state, ...result })
     }
     await button('Open Film club').waitFor()
+    await capture('shortcuts', shortcuts(await page.locator('.shiba-desktop[data-mobile]').count() > 0))
+    if (options === shortDesktop) {
+      const last = button('Open Settings')
+      await last.scrollIntoViewIfNeeded()
+      const reachable = await last.evaluate(button => {
+        const rail = button.parentElement
+        return rail.scrollTop > 0 && button.getBoundingClientRect().bottom <= rail.getBoundingClientRect().bottom + 0.5
+      })
+      if (!reachable) throw Error('Settings must scroll fully into view in the shortcut rail')
+      await last.click()
+      await page.getByRole('region', { name: 'Settings window' }).waitFor()
+      return
+    }
     await capture('rooms', rooms)
     await activate(button('Open Friends'))
     await page.locator('.people-settings').getByText('Aya', { exact: true }).waitFor()

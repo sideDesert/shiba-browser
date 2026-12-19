@@ -97,6 +97,7 @@
 [data-slot='button'][data-size='card'][data-featured] { min-height: 126px; }
 [data-slot='button'][data-size='tile'] { height: auto; padding: 8px; font-size: var(--text-xs); line-height: 16px; }
 
+.shiba-desktop:not([data-mobile]) [data-slot='button'][data-size='shortcut'] { height: max-content; }
 .shiba-desktop[data-mobile] [data-slot='button'][data-size='shortcut'] { max-width: none; }
 .shiba-desktop[data-mobile] [data-slot='button'][data-size='shortcut'][aria-current] { padding-block: 0; }
 .shiba-desktop[data-mobile] .shiba-button[data-size='bar'] { --button-size: 44px; min-width: 44px; }
