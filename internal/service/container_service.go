@@ -22,7 +22,7 @@ var (
 	ErrContainerConfigCreationFailed = errors.New("could not create in cluster config")
 	ErrContainerCreationFailed       = errors.New("could not create a new container")
 	ErrBrowserAlreadyActive          = errors.New("browser already active in call")
-	ErrCannotControlBrowser          = errors.New("only the chatroom master can control the browser")
+	ErrCannotControlBrowser          = errors.New("only an admin can control their own browser")
 	ErrContainerStartFailed          = errors.New("failed to start browser container")
 	ErrBrowserPodCreationFailed      = errors.New("failed to create browser pod")
 )
@@ -67,7 +67,21 @@ func NewContainerService(
 func (s *ContainerService) StartBrowser(ctx context.Context, callID, userID uuid.UUID) (*models.BrowserContainer, error) {
 	var browser *models.BrowserContainer
 	err := s.chatroomRepo.WithBrowserOwner(ctx, userID, callID, func(room string) error {
-		var err error
+		current, err := s.podForCall(ctx, callID)
+		if err != nil {
+			return err
+		}
+		if current != nil {
+			if current.DeletionTimestamp != nil {
+				return ErrProfileUnavailable
+			}
+			if current.Status.Phase != corev1.PodSucceeded && current.Status.Phase != corev1.PodFailed {
+				return ErrBrowserAlreadyActive
+			}
+			if err := s.deletePod(ctx, current); err != nil {
+				return err
+			}
+		}
 		if err := s.livekit.SetBrowserInput(ctx, room, userID.String(), true); err != nil {
 			return err
 		}
@@ -104,7 +118,7 @@ func (s *ContainerService) launch(ctx context.Context, userID, callID uuid.UUID,
 	if err := s.CreateUserPVCIfMissing(ctx, userID); err != nil {
 		return nil, err
 	}
-	browserIdentity := "browser-" + uuid.NewString()
+	browserIdentity := browserPodName(userID) + "-" + uuid.NewString()
 	credentials := "tokens-" + browserIdentity
 	browserToken, err := s.livekit.GenerateBrowserPublishToken(room, browserIdentity)
 	if err != nil {
@@ -203,11 +217,18 @@ func (s *ContainerService) StopBrowser(ctx context.Context, callID, userID uuid.
 		return err
 	}
 
-	if !member.Role.CanControlBrowser() {
+	if member.IsBanned || !member.Role.CanControlBrowser() {
 		return ErrCannotControlBrowser
 	}
 
-	return s.StopOwnerBrowser(ctx, userID, callID)
+	pod, err := s.podForCall(ctx, callID)
+	if err != nil || pod == nil {
+		return err
+	}
+	if pod.Labels[userLabel] != userID.String() {
+		return ErrCannotControlBrowser
+	}
+	return s.deletePod(ctx, pod)
 }
 
 // StopBrowserInternal stops the browser container without permission checks (for cleanup)

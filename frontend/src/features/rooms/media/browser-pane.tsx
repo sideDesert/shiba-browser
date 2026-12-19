@@ -135,7 +135,7 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat, c
     <SidebarMinimalisticIcon size={15} aria-hidden="true" />
   </IconTooltipButton>;
   const status = {
-    idle: active === null ? (error ? "Screening status unavailable." : "Checking screening…") : waitingForHost ? "Waiting for a room host to start the screening." : active ? "A screening is in progress." : "Ready to screen",
+    idle: active === null ? (error ? "Screening status unavailable." : "Checking screening…") : waitingForHost ? "Waiting for an admin to start the screening." : active ? "A screening is in progress." : "Ready to screen",
     connecting: "Connecting to LiveKit…",
     connected: connectedStageStatus(state),
     reconnecting: "Reconnecting to LiveKit…",
@@ -209,7 +209,7 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat, c
           <Button variant="ghost" disabled={phase !== "connected"} onClick={call.toggleShare}>
             {state.sharing ? "Stop sharing" : "Share tab"}
           </Button>}
-        {joined && canStartBrowser && browserActive && <>
+        {joined && canStartBrowser && browserActive && (state.browserOnline ? state.controlsBrowser : state.browserStarted) && <>
           <Button variant="ghost" className="screening-stop-label" {...stopAction}>{stopLabel}</Button>
           <IconTooltipButton className="screening-stop-icon" size="mobile-touch" aria-label={stopLabel} {...stopAction}>
             <StopCircleIcon size={18} aria-hidden="true" />

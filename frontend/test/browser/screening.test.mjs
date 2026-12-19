@@ -113,7 +113,7 @@ test('Cinema room cards handle host and guest entry independently of People', as
   const title = card.getByRole('heading', { name: 'test', exact: true })
   const artwork = card.locator('.cinema-room-art')
   const people = card.getByRole('button', { name: 'People in test', exact: true })
-  const waitingMessage = 'You can join once a host starts the screening.'
+  const waitingMessage = 'You can join once an admin starts the screening.'
   const waiting = card.getByRole('status').getByText(waitingMessage, { exact: true })
 
   async function openCinema(asHost) {
@@ -129,10 +129,10 @@ test('Cinema room cards handle host and guest entry independently of People', as
     const popover = page.getByRole('dialog', { name: 'test', exact: true })
     const member = (name, group = 'Room members') => popover.getByRole('region', { name: group })
       .getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) })
-    await member('Room host', live ? 'In screening' : 'Room members').getByText('Host', { exact: true }).waitFor()
-    await member('Room admin').getByText('Host', { exact: true }).waitFor()
+    await member('Room host', live ? 'In screening' : 'Room members').getByText('Admin', { exact: true }).waitFor()
+    await member('Room admin').getByText('Admin', { exact: true }).waitFor()
     await member('Room guest').waitFor()
-    assert.equal(await member('Room guest').getByText('Host', { exact: true }).count(), 0)
+    assert.equal(await member('Room guest').getByText('Admin', { exact: true }).count(), 0)
     assert.equal(new URL(page.url()).pathname, '/')
     assert.equal(await waiting.count(), 0)
     await page.keyboard.press('Escape')
@@ -149,7 +149,7 @@ test('Cinema room cards handle host and guest entry independently of People', as
     () => title.getByRole('button').press('Enter'), () => title.getByRole('button').press('Space')]
 
   await openCinema(false)
-  await card.getByText('Waiting for a host', { exact: true }).waitFor()
+  await card.getByText('Waiting for an admin', { exact: true }).waitFor()
   await checkPeople(() => people.click())
   await checkPeople(() => people.press('Enter'))
   for (const activate of activateRoom) {

@@ -36,7 +36,7 @@ func TestChatroomRepository_AddFriends(t *testing.T) {
 	if err := rooms.AddMember(ctx, room.ID, banned.ID, models.RoleMember); err != nil {
 		t.Fatal(err)
 	}
-	if err := rooms.BanMember(ctx, room.ID, banned.ID, nil); err != nil {
+	if err := rooms.BanMember(ctx, room.ID, banned.ID, nil, owner.ID); err != nil {
 		t.Fatal(err)
 	}
 	selection := []uuid.UUID{friend.ID, banned.ID, stranger.ID, friend.ID}
@@ -296,7 +296,7 @@ func TestChatroomRepository_UpdateMemberRole(t *testing.T) {
 	repo.AddMember(context.Background(), chatroom.ID, member.ID, models.RoleMember)
 
 	t.Run("updates member role", func(t *testing.T) {
-		err := repo.UpdateMemberRole(context.Background(), chatroom.ID, member.ID, models.RoleAdmin)
+		err := repo.ChangeRole(context.Background(), chatroom.ID, member.ID, creator.ID, models.RoleAdmin)
 		if err != nil {
 			t.Fatalf("expected no error, got %v", err)
 		}
@@ -308,7 +308,7 @@ func TestChatroomRepository_UpdateMemberRole(t *testing.T) {
 	})
 
 	t.Run("cannot change master role", func(t *testing.T) {
-		err := repo.UpdateMemberRole(context.Background(), chatroom.ID, creator.ID, models.RoleMember)
+		err := repo.ChangeRole(context.Background(), chatroom.ID, creator.ID, creator.ID, models.RoleMember)
 		if err != repository.ErrCannotRemoveMaster {
 			t.Errorf("expected ErrCannotRemoveMaster, got %v", err)
 		}
@@ -329,7 +329,7 @@ func TestChatroomRepository_RemoveMember(t *testing.T) {
 	repo.AddMember(context.Background(), chatroom.ID, member.ID, models.RoleMember)
 
 	t.Run("removes member", func(t *testing.T) {
-		err := repo.RemoveMember(context.Background(), chatroom.ID, member.ID, nil)
+		err := repo.RemoveMember(context.Background(), chatroom.ID, member.ID, nil, creator.ID)
 		if err != nil {
 			t.Fatalf("expected no error, got %v", err)
 		}
@@ -341,7 +341,7 @@ func TestChatroomRepository_RemoveMember(t *testing.T) {
 	})
 
 	t.Run("cannot remove master", func(t *testing.T) {
-		err := repo.RemoveMember(context.Background(), chatroom.ID, creator.ID, nil)
+		err := repo.RemoveMember(context.Background(), chatroom.ID, creator.ID, nil, creator.ID)
 		if err != repository.ErrCannotRemoveMaster {
 			t.Errorf("expected ErrCannotRemoveMaster, got %v", err)
 		}
@@ -362,7 +362,7 @@ func TestChatroomRepository_BanMember(t *testing.T) {
 	repo.AddMember(context.Background(), chatroom.ID, member.ID, models.RoleMember)
 
 	t.Run("bans member", func(t *testing.T) {
-		err := repo.BanMember(context.Background(), chatroom.ID, member.ID, nil)
+		err := repo.BanMember(context.Background(), chatroom.ID, member.ID, nil, creator.ID)
 		if err != nil {
 			t.Fatalf("expected no error, got %v", err)
 		}
@@ -381,7 +381,7 @@ func TestChatroomRepository_BanMember(t *testing.T) {
 	})
 
 	t.Run("cannot ban master", func(t *testing.T) {
-		err := repo.BanMember(context.Background(), chatroom.ID, creator.ID, nil)
+		err := repo.BanMember(context.Background(), chatroom.ID, creator.ID, nil, creator.ID)
 		if err != repository.ErrCannotRemoveMaster {
 			t.Errorf("expected ErrCannotRemoveMaster, got %v", err)
 		}
@@ -512,104 +512,6 @@ func TestChatroomRepository_RegenerateInviteCode(t *testing.T) {
 	})
 }
 
-func TestChatroomRepository_TransferMaster(t *testing.T) {
-	pool := testutil.GetTestDB(t)
-	defer pool.Close()
-	testutil.CleanupDB(t, pool)
-
-	repo := repository.NewChatroomRepository(pool)
-	master := testutil.CreateTestUser(t, pool, "Alice")
-	admin := testutil.CreateTestUser(t, pool, "Bob")
-	member := testutil.CreateTestUser(t, pool, "Charlie")
-
-	chatroom := &models.Chatroom{Name: "Test Room"}
-	repo.Create(context.Background(), chatroom, master.ID)
-	repo.AddMember(context.Background(), chatroom.ID, admin.ID, models.RoleAdmin)
-	repo.AddMember(context.Background(), chatroom.ID, member.ID, models.RoleMember)
-
-	t.Run("transfers master to another member", func(t *testing.T) {
-		err := repo.TransferMaster(context.Background(), chatroom.ID, admin.ID, master.ID)
-		if err != nil {
-			t.Fatalf("expected no error, got %v", err)
-		}
-
-		updatedRoom, _ := repo.GetByID(context.Background(), chatroom.ID)
-		if updatedRoom.MasterID != admin.ID {
-			t.Errorf("expected new master %s, got %s", admin.ID, updatedRoom.MasterID)
-		}
-
-		oldMaster, _ := repo.GetMember(context.Background(), chatroom.ID, master.ID)
-		if oldMaster.Role != models.RoleMember {
-			t.Errorf("expected old master to be member, got %s", oldMaster.Role)
-		}
-
-		newMaster, _ := repo.GetMember(context.Background(), chatroom.ID, admin.ID)
-		if newMaster.Role != models.RoleMaster {
-			t.Errorf("expected new master to have master role, got %s", newMaster.Role)
-		}
-	})
-}
-
-func TestChatroomRepository_GetNextMasterCandidate(t *testing.T) {
-	pool := testutil.GetTestDB(t)
-	defer pool.Close()
-	testutil.CleanupDB(t, pool)
-
-	repo := repository.NewChatroomRepository(pool)
-	master := testutil.CreateTestUser(t, pool, "Alice")
-	admin1 := testutil.CreateTestUser(t, pool, "Bob")
-	admin2 := testutil.CreateTestUser(t, pool, "Charlie")
-	member := testutil.CreateTestUser(t, pool, "Dave")
-
-	chatroom := &models.Chatroom{Name: "Test Room"}
-	repo.Create(context.Background(), chatroom, master.ID)
-	repo.AddMember(context.Background(), chatroom.ID, member.ID, models.RoleMember)
-	repo.AddMember(context.Background(), chatroom.ID, admin1.ID, models.RoleAdmin)
-	repo.AddMember(context.Background(), chatroom.ID, admin2.ID, models.RoleAdmin)
-
-	t.Run("returns earliest admin as candidate", func(t *testing.T) {
-		candidate, err := repo.GetNextMasterCandidate(context.Background(), chatroom.ID, master.ID)
-		if err != nil {
-			t.Fatalf("expected no error, got %v", err)
-		}
-
-		// member joined first, then admin1, then admin2
-		// So admin1 should be the candidate (earliest admin)
-		if candidate.UserID != admin1.ID {
-			t.Errorf("expected admin1 as candidate, got %s", candidate.UserID)
-		}
-	})
-
-	t.Run("returns member when no admins", func(t *testing.T) {
-		chatroom2 := &models.Chatroom{Name: "Test Room 2"}
-		repo.Create(context.Background(), chatroom2, master.ID)
-		repo.AddMember(context.Background(), chatroom2.ID, member.ID, models.RoleMember)
-
-		candidate, err := repo.GetNextMasterCandidate(context.Background(), chatroom2.ID, master.ID)
-		if err != nil {
-			t.Fatalf("expected no error, got %v", err)
-		}
-
-		if candidate.UserID != member.ID {
-			t.Errorf("expected member as candidate, got %s", candidate.UserID)
-		}
-	})
-
-	t.Run("returns nil when master is alone", func(t *testing.T) {
-		chatroom3 := &models.Chatroom{Name: "Test Room 3"}
-		repo.Create(context.Background(), chatroom3, master.ID)
-
-		candidate, err := repo.GetNextMasterCandidate(context.Background(), chatroom3.ID, master.ID)
-		if err != nil {
-			t.Fatalf("expected no error, got %v", err)
-		}
-
-		if candidate != nil {
-			t.Error("expected nil candidate when master is alone")
-		}
-	})
-}
-
 func TestChatroomRepository_LeaveWithReconciliation(t *testing.T) {
 	pool := testutil.GetTestDB(t)
 	defer pool.Close()
@@ -655,13 +557,9 @@ func TestChatroomRepository_LeaveWithReconciliation(t *testing.T) {
 			t.Fatalf("expected no error, got %v", err)
 		}
 
-		if result.Action != "transferred" {
-			t.Errorf("expected action 'transferred', got %s", result.Action)
+		if result.Action != "left" {
+			t.Fatal(result)
 		}
-		if result.NewMasterID == nil || *result.NewMasterID != admin.ID {
-			t.Errorf("expected new master to be admin")
-		}
-
 		isMember, _ := repo.IsMember(context.Background(), chatroom.ID, master.ID)
 		if isMember {
 			t.Error("expected old master to have left")
@@ -676,29 +574,7 @@ func TestChatroomRepository_LeaveWithReconciliation(t *testing.T) {
 		}
 	})
 
-	t.Run("deletes chatroom when master is alone", func(t *testing.T) {
-		testutil.CleanupDB(t, pool)
-		master := testutil.CreateTestUser(t, pool, "Alice")
-
-		chatroom := &models.Chatroom{Name: "Test Room"}
-		repo.Create(context.Background(), chatroom, master.ID)
-
-		result, err := repo.LeaveWithReconciliation(context.Background(), chatroom.ID, master.ID)
-		if err != nil {
-			t.Fatalf("expected no error, got %v", err)
-		}
-
-		if result.Action != "deleted" {
-			t.Errorf("expected action 'deleted', got %s", result.Action)
-		}
-
-		_, err = repo.GetByID(context.Background(), chatroom.ID)
-		if err != repository.ErrChatroomNotFound {
-			t.Errorf("expected ErrChatroomNotFound, got %v", err)
-		}
-	})
 }
-
 func TestChatroomRepository_GetMemberCount(t *testing.T) {
 	pool := testutil.GetTestDB(t)
 	defer pool.Close()
@@ -731,47 +607,48 @@ func TestChatroomRepository_GetMemberCount(t *testing.T) {
 	})
 }
 
-func TestChatroomRepository_LeaveWithHost(t *testing.T) {
+func TestAdminRace(t *testing.T) {
 	pool := testutil.GetTestDB(t)
 	defer pool.Close()
 	testutil.CleanupDB(t, pool)
 	ctx := context.Background()
+	a := testutil.CreateTestUser(t, pool, "Alice").ID
+	b := testutil.CreateTestUser(t, pool, "Bob").ID
+	id := testutil.CreateTestChatroom(t, pool, a, "Group").ID
 	repo := repository.NewChatroomRepository(pool)
-	host := testutil.CreateTestUser(t, pool, "Group host")
-	admin := testutil.CreateTestUser(t, pool, "Group admin")
-	chosen := testutil.CreateTestUser(t, pool, "Chosen host")
-	room := &models.Chatroom{Name: "Host handoff"}
-	if err := repo.Create(ctx, room, host.ID); err != nil {
+	if _, err := repo.LeaveWithReconciliation(ctx, id, a); !errors.Is(err, repository.ErrCannotLeaveMaster) {
 		t.Fatal(err)
 	}
-	if err := repo.AddMember(ctx, room.ID, admin.ID, models.RoleAdmin); err != nil {
+	if err := repo.AddMember(ctx, id, b, models.RoleMember); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.AddMember(ctx, room.ID, chosen.ID, models.RoleMember); err != nil {
+	if _, err := repo.LeaveWithReconciliation(ctx, id, a); !errors.Is(err, repository.ErrCannotLeaveMaster) {
 		t.Fatal(err)
 	}
-	if _, err := repo.LeaveWithHost(ctx, room.ID, host.ID, uuid.Nil); err != repository.ErrCannotLeaveMaster {
-		t.Fatalf("host leaving without a successor: %v", err)
+	if err := repo.ChangeRole(ctx, id, b, a, models.RoleAdmin); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := repo.LeaveWithHost(ctx, room.ID, admin.ID, chosen.ID); err != repository.ErrInsufficientRole {
-		t.Fatalf("admin attempting a handoff: %v", err)
+	results := make(chan error, 2)
+	go func() { results <- repo.ChangeRole(ctx, id, b, a, models.RoleMember) }()
+	go func() { results <- repo.ChangeRole(ctx, id, a, b, models.RoleMember) }()
+	first, second := <-results, <-results
+	if first != nil {
+		first, second = second, first
 	}
-	if _, err := repo.LeaveWithHost(ctx, room.ID, host.ID, uuid.New()); err != repository.ErrMemberNotFound {
-		t.Fatalf("host choosing an absent member: %v", err)
+	if first != nil || !errors.Is(second, repository.ErrInsufficientRole) {
+		t.Fatalf("expected one demotion and one rejection: %v %v", first, second)
 	}
-	stillHost, err := repo.GetMember(ctx, room.ID, host.ID)
-	if err != nil || stillHost.Role != models.RoleMaster {
-		t.Fatalf("failed handoff changed the host: %v", err)
+	admins := 0
+	for _, user := range []uuid.UUID{a, b} {
+		m, err := repo.GetMember(ctx, id, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.Role.CanStartCall() {
+			admins++
+		}
 	}
-	result, err := repo.LeaveWithHost(ctx, room.ID, host.ID, chosen.ID)
-	if err != nil || result.Action != "transferred" || result.NewMasterID == nil || *result.NewMasterID != chosen.ID {
-		t.Fatalf("expected handoff to the selected member, got %v (%v)", result, err)
-	}
-	if _, err := repo.GetMember(ctx, room.ID, host.ID); err != repository.ErrMemberNotFound {
-		t.Fatalf("former host still has membership: %v", err)
-	}
-	updated, err := repo.GetByID(ctx, room.ID)
-	if err != nil || updated.MasterID != chosen.ID {
-		t.Fatalf("group did not persist the chosen host: %v", err)
+	if admins != 1 {
+		t.Fatalf("got %d admins", admins)
 	}
 }

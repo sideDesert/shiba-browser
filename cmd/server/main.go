@@ -86,6 +86,7 @@ func main() {
 		logger.Fatal(err)
 	}
 	containerService := service.NewContainerService(callRepo, chatroomRepo, livekitClient, kubeClient, cfg.BrowserImage)
+	chatroomRepo.StopRoomBrowser = containerService.StopBrowserInternal
 	chatroomRepo.BeforeOwnerChange = containerService.BeforeOwnerChange
 	callService := service.NewCallService(callRepo, chatroomRepo, userRepo, livekitClient, containerService)
 
@@ -165,10 +166,9 @@ func main() {
 				r.Patch("/", chatroomHandler.Update)
 				r.Delete("/", chatroomHandler.Delete)
 				r.Post("/leave", chatroomHandler.LeaveWithReconciliation)
-				r.Post("/leave-with-host", chatroomHandler.LeaveWithHost)
+
 				r.Get("/invite", chatroomHandler.GetInvite)
 				r.Post("/regenerate-invite", chatroomHandler.RegenerateInvite)
-				r.Post("/transfer-master", chatroomHandler.TransferMaster)
 
 				r.Route("/members", func(r chi.Router) {
 					r.Get("/", chatroomHandler.ListMembers)

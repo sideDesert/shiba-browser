@@ -26,6 +26,7 @@ type Snapshot = {
   browserStarted: boolean;
   browserBusy: "start" | "stop" | null;
   browserOnline: boolean;
+  controlsBrowser: boolean;
   browserInputIdentity?: string;
   publisher: string;
   sharing: boolean;
@@ -54,6 +55,7 @@ const initial: Snapshot = {
   browserStarted: false,
   browserBusy: null,
   browserOnline: false,
+  controlsBrowser: false,
   browserInputIdentity: undefined,
 };
 
@@ -238,6 +240,10 @@ export class BrowserCall {
               : [],
           ),
         );
+        const ownPod = "browser-" + me.identity;
+        const legacy = browser && browser.identity.length === "browser-".length + 36;
+        const controlsBrowser = Boolean(browser && me.identity &&
+          (legacy ? credentials.browserPod === ownPod : browser.identity.startsWith(ownPod + "-")));
         const stopped = !browser && this.stopTimer !== undefined;
         if (stopped) {
           clearTimeout(this.stopTimer);
@@ -249,8 +255,9 @@ export class BrowserCall {
           audio,
           cameras,
           browserOnline: Boolean(browser),
+          controlsBrowser,
           browserInputIdentity:
-            browser && pick && pick.person === browser
+            controlsBrowser && browser && pick && pick.person === browser
               ? "input-" + browser.identity
               : undefined,
           browserStarted:

@@ -42,7 +42,7 @@ export function CinemaRoomTitle({ room, activeRoomId, onScreening }: RoomEntryPr
     }}>{room.name}</Button></h3>
     <Feedback as="span" size="small" className="cinema-entry-feedback">{showFeedback && !action && (room.presenceUnavailable
       ? 'Screening status is unavailable. Try again shortly.'
-      : 'You can join once a host starts the screening.')}</Feedback>
+      : 'You can join once an admin starts the screening.')}</Feedback>
   </>
 }
 
@@ -91,7 +91,7 @@ function PeopleList({ room, activeRoomId, people, loadPeople }: {
           {isCurrent && <li><PersonIdentity person={{ name: 'You' }} avatarSize="small" /></li>}
           {group.members.map(person => <li key={person.id}>
             <PersonIdentity person={person} avatarSize="small" />
-            {(person.role === 'master' || person.role === 'admin') && <small className="cinema-host-label">Host</small>}
+            {person.role === 'admin' && <small className="cinema-host-label">Admin</small>}
           </li>)}
         </ul>
       </section>

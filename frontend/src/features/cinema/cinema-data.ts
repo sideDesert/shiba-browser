@@ -32,7 +32,7 @@ export function callSummary(room: CinemaRoom, activeRoomId: string | null) {
   if (room.id === activeRoomId) return 'You’re in this screening'
   if (room.presenceUnavailable) return 'Screening status unavailable'
   if (room.screening) return formatCount(room.screening.viewerCount ?? room.screening.viewers.length, 'watching')
-  return room.canStart ? 'No screening' : 'Waiting for a host'
+  return room.canStart ? 'No screening' : 'Waiting for an admin'
 }
 
 export function presenceGroups(room: CinemaRoom, people: Record<PersonId, CinemaPerson>) {

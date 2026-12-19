@@ -72,7 +72,7 @@ func (h *CallHandler) StartCall(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrCannotStartCall):
-			Error(w, http.StatusForbidden, "forbidden", "only admins and master can start calls")
+			Error(w, http.StatusForbidden, "forbidden", "only admins can start calls")
 		case errors.Is(err, service.ErrNotChatroomMember):
 			Error(w, http.StatusForbidden, "not_member", "you are not a member of this chatroom")
 		case errors.Is(err, repository.ErrCallAlreadyActive):
@@ -201,7 +201,7 @@ func (h *CallHandler) EndCall(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, repository.ErrCallNotFound):
 			Error(w, http.StatusNotFound, "no_active_call", "no active call in this chatroom")
 		case errors.Is(err, service.ErrCannotEndCall):
-			Error(w, http.StatusForbidden, "forbidden", "only the call starter, admins, or master can end the call")
+			Error(w, http.StatusForbidden, "forbidden", "only admins can end the call")
 		default:
 			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
 		}
@@ -346,7 +346,7 @@ func (h *CallHandler) StartBrowser(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrCannotControlBrowser):
-			Error(w, http.StatusForbidden, "forbidden", "only the chatroom master can control the browser")
+			Error(w, http.StatusForbidden, "forbidden", "only an admin can control their own browser")
 		case errors.Is(err, service.ErrBrowserInUse):
 			Error(w, 409, "browser_in_use", "Your browser is already running in another room. Stop it there first.")
 		case errors.Is(err, service.ErrProfileUnavailable):
@@ -394,7 +394,7 @@ func (h *CallHandler) StopBrowser(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrCannotControlBrowser):
-			Error(w, http.StatusForbidden, "forbidden", "only the chatroom master can control the browser")
+			Error(w, http.StatusForbidden, "forbidden", "only an admin can control their own browser")
 		default:
 			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
 		}

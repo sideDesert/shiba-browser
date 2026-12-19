@@ -5,7 +5,7 @@ export const roomSchema = z.object({
   name: z.string(),
   portrait: z.string().optional(),
   description: z.string().optional(),
-  role: z.enum(['master', 'admin', 'member']),
+  role: z.enum(['master', 'admin', 'member']).transform(role => role === 'master' ? 'admin' as const : role),
   memberCount: z.number().int().nonnegative().optional(),
   presenceUnavailable: z.boolean().optional(),
   screeningViewers: z.number().int().nonnegative().optional(),
@@ -25,7 +25,7 @@ export const messageSchema = z.object({
   mentions: contextSchema.shape.mentions,
   id: z.string(), userId: z.string(), author: z.string(), portrait: z.url().refine(value => value.startsWith('https://')).optional(), content: z.string(), createdAt: z.iso.datetime({ offset: true }),
 })
-export const callSchema = z.object({ callId: z.string(), token: z.string(), url: z.string() })
+export const callSchema = z.object({ callId: z.string(), token: z.string(), url: z.string(), browserPod: z.string().optional() })
 
 export type LiveRoom = z.infer<typeof roomSchema>
 export type LiveMessage = z.infer<typeof messageSchema>

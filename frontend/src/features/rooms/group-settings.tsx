@@ -52,7 +52,6 @@ export function GroupSettings({ room, userId, onSaved, onRemoved, background, in
     if (editingName && nameInput.current) nameInput.current.focus()
   }, [editingName])
   const canUploadPictures = useRouteContext({ from: '/_desktop', select: context => context.session.canUploadPictures })
-  const isHost = room.role === 'master'
   const editable = room.role !== 'member'
   const busy = Boolean(pending)
 
@@ -113,20 +112,21 @@ export function GroupSettings({ room, userId, onSaved, onRemoved, background, in
     finally { setPending(undefined) }
   }
 
-  async function promote(person: GroupMember) {
-    if (busy || !isHost || person.role !== 'member') return
+  async function toggleAdmin(person: GroupMember) {
+    if (busy || !editable || !person.role || person.id === userId) return
+    const role = person.role === 'admin' ? 'member' : 'admin'
     setPending('promote')
     setStatus('')
     try {
-      await changeGroup(() => liveApi.promoteMember(room.id, person.id))
-      setMembers(current => current && current.map(member => member.id === person.id ? { ...member, role: 'admin' } : member))
-      setStatus(person.name + ' can now host screenings.')
-    } catch (error) { setStatus(error instanceof Error ? error.message : 'Couldn’t make this member an admin.') }
+      await changeGroup(() => liveApi.setAdmin(room.id, person.id, role === 'admin'))
+      setMembers(current => current && current.map(member => member.id === person.id ? { ...member, role } : member))
+      setStatus(person.name + (role === 'admin' ? ' is now an admin.' : ' is now a member.'))
+    } catch (error) { setStatus(error instanceof Error ? error.message : 'Couldn’t update the member’s role.') }
     finally { setPending(undefined) }
   }
 
   async function confirmAction() {
-    if (!action || busy || action.kind === 'choose-host') return
+    if (!action || busy) return
     setPending('confirm')
     setIssue('')
     setStatus('')
@@ -134,25 +134,17 @@ export function GroupSettings({ room, userId, onSaved, onRemoved, background, in
       if (action.kind === 'delete') {
         await changeGroup(() => liveApi.deleteRoom(room.id))
         onRemoved(room.id, 'deleted')
-      } else if (action.kind === 'leave' || action.kind === 'transfer-and-leave') {
-        await changeGroup(() => liveApi.leaveRoom(room.id, 'member' in action ? action.member.id : undefined))
+      } else if (action.kind === 'leave') {
+        await changeGroup(() => liveApi.leaveRoom(room.id))
         onRemoved(room.id, 'left')
       } else if ('member' in action) {
         const { member } = action
-        if (action.kind === 'transfer') {
-          await changeGroup(() => liveApi.transferHost(room.id, member.id))
-          onSaved(room.id, { role: 'member' })
-          setMembers(current => current && current.map(person => person.id === member.id ? { ...person, role: 'master' }
-            : person.role === 'master' ? { ...person, role: 'member' } : person))
-          setStatus(member.name + ' is now the host.')
-        } else {
-          await changeGroup(() => liveApi.removeMember(room.id, member.id))
-          const next = members && members.filter(person => person.id !== member.id)
-          if (next) onSaved(room.id, { memberCount: next.length })
-          setStatus('Member removed.')
-        }
+        await changeGroup(() => liveApi.removeMember(room.id, member.id))
+        const next = members && members.filter(person => person.id !== member.id)
+        if (next) onSaved(room.id, { memberCount: next.length })
+        setStatus('Member removed.')
       }
-      closeAction(action.kind === 'transfer' || action.kind === 'remove')
+      closeAction(action.kind === 'remove')
     } catch (error) {
       setIssue(error instanceof Error ? error.message : 'Couldn’t finish the group action.')
       void refetch()
@@ -163,9 +155,8 @@ export function GroupSettings({ room, userId, onSaved, onRemoved, background, in
     !members ? <PersonRowsSkeleton label="Loading members…" /> : undefined
   if (inviting && editable) return <InviteFriendsPanel room={room} members={members} status={loadStatus} />
 
-  const host = members && members.find(person => person.role === 'master')
-  const candidates = (members ?? []).filter(person => person !== host && person.id !== userId)
-  const roster = host && members ? [host, ...members.filter(person => person.id !== host.id)] : members
+  const lastAdmin = editable && members && !members.some(person => person.id !== userId && person.role === 'admin')
+  const roster = members
   const memberCount = members ? members.length : room.memberCount
   return <div className="group-settings-layout">
     <div className="group-settings-body">
@@ -193,30 +184,28 @@ export function GroupSettings({ room, userId, onSaved, onRemoved, background, in
       </div>
       {loadStatus}
       {roster && <ul className="group-member-list">{roster.map(person => {
-        const canRemove = person.id !== userId && (person.role === 'member' ? editable : person.role === 'admin' && isHost)
+        const canRemove = person.id !== userId && editable
         return <GroupMemberRow key={person.id} person={person} self={person.id === userId}>
-          {isHost && person.id !== userId && person.role !== 'master' &&
-            <Button size="compact" variant="ghost" aria-label={'Make host: ' + person.name} disabled={busy}
-              onClick={event => openAction({ kind: 'transfer', member: person }, event.currentTarget)}>Make host</Button>}
           {canRemove && <Menu>
             <MenuTrigger render={<Button variant="ghost" iconOnly size="compact" />} disabled={busy} aria-label={'More actions for ' + person.name}>
               <MenuDotsIcon size={16} aria-hidden="true" />
             </MenuTrigger>
             <MenuContent data-size="compact" className="group-member-menu">
-              {isHost && person.role === 'member' && <MenuItem onClick={() => void promote(person)}>Make admin</MenuItem>}
+              {person.role && <MenuItem onClick={() => void toggleAdmin(person)}>{person.role === 'admin' ? 'Dismiss as admin' : 'Make admin'}</MenuItem>}
               <MenuItem onClick={() => openAction({ kind: 'remove', member: person })}>Remove member</MenuItem>
             </MenuContent>
           </Menu>}
         </GroupMemberRow>
       })}</ul>}
       {pending === 'photo' && <Feedback>Uploading group photo…</Feedback>}
+      {lastAdmin && <Feedback>Make another member an admin before leaving, or delete the group.</Feedback>}
       {status && <Feedback>{status}</Feedback>}
     </div>
-    <GroupSettingsFooter busy={busy} leaveDisabled={isHost && !members} leaveRef={leaveButton}
-      onLeave={() => openAction({ kind: isHost ? 'choose-host' : 'leave' }, leaveButton.current ?? undefined)}
-      onDelete={isHost ? event => openAction({ kind: 'delete' }, event.currentTarget) : undefined} />
-    {action && <GroupActionDialog key={action.kind} action={action} name={room.name} candidates={candidates}
-      busy={busy} error={issue} close={() => closeAction()} choose={member => setAction({ kind: 'transfer-and-leave', member })}
+    <GroupSettingsFooter busy={busy} leaveDisabled={editable && (!members || lastAdmin === true)} leaveRef={leaveButton}
+      onLeave={() => openAction({ kind: 'leave' }, leaveButton.current ?? undefined)}
+      onDelete={editable ? event => openAction({ kind: 'delete' }, event.currentTarget) : undefined} />
+    {action && <GroupActionDialog key={action.kind} action={action} name={room.name}
+      busy={busy} error={issue} close={() => closeAction()}
       confirm={() => void confirmAction()} />}
   </div>
 }

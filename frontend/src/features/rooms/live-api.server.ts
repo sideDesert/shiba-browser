@@ -38,7 +38,7 @@ const backendMessage = z.object({
   content: messageSchema.shape.content,
   reply: messageSchema.shape.reply, mentions: messageSchema.shape.mentions,
 })
-const activeCall = z.object({ call: z.object({ id: callSchema.shape.callId }) })
+const activeCall = z.object({ call: z.object({ id: callSchema.shape.callId, browser_container: z.object({ pod_name: z.string() }).nullish() }) })
 const admission = activeCall.extend({ token: callSchema.shape.token, livekit_url: callSchema.shape.url })
 const messageEntry = z.union([z.object({ is_deleted: z.literal(true) }), backendMessage])
 const history = z.object({ messages: z.array(messageEntry).nullable() })
@@ -147,7 +147,7 @@ async function dispatch(request: Request) {
   }
   if (action === 'create' && values) {
     const name = textInput(values.name, 100, 'room name')
-    return json(readRoom(await backend('/api/chatrooms', backendRoom, posted({ name })), 'master'), 201)
+    return json(readRoom(await backend('/api/chatrooms', backendRoom, posted({ name })), 'admin'), 201)
   }
   if (action === 'join' && values) {
     const code = textInput(values.inviteCode, 64, 'invite code')
@@ -184,22 +184,20 @@ async function dispatch(request: Request) {
     await releaseBackendResponse(room, { method: 'PATCH', body: JSON.stringify({ name, icon_url: portrait }) })
     return noContent()
   }
-  if ((action === 'transfer-host' || action === 'leave-room') && values) {
-    const selected = z.uuid().optional().safeParse(values.memberId)
-    if (!selected.success || (action === 'transfer-host' && !selected.data)) throw invalid('Choose a valid room member.')
-    const path = room + (action === 'transfer-host' ? '/transfer-master' : '/leave-with-host')
-    await releaseBackendResponse(path, posted(selected.data ? { new_master_id: selected.data } : {}))
+  if (action === 'leave-room' && values) {
+    if (values.memberId !== undefined) throw invalid('Promote an admin before leaving.')
+    await releaseBackendResponse(room + '/leave', posted({}))
     return noContent()
   }
   if (action === 'delete-room' && values) {
     await releaseBackendResponse(room, { method: 'DELETE' })
     return noContent()
   }
-  if ((action === 'remove-member' || action === 'promote-member') && values) {
+  if ((action === 'remove-member' || action === 'promote-member' || action === 'demote-member') && values) {
     const member = z.uuid().safeParse(values.memberId)
     if (!member.success) throw invalid('Choose a valid room member.')
-    await releaseBackendResponse(room + '/members/' + member.data, action === 'promote-member'
-      ? { method: 'PATCH', body: JSON.stringify({ role: 'admin' }) }
+    await releaseBackendResponse(room + '/members/' + member.data, action !== 'remove-member'
+      ? { method: 'PATCH', body: JSON.stringify({ role: action === 'promote-member' ? 'admin' : 'member' }) }
       : { method: 'DELETE' })
     return noContent()
   }
@@ -253,7 +251,7 @@ async function dispatch(request: Request) {
   if ((action === 'start-call' || action === 'join-call') && values) {
     const result = await backend(room + '/call/' + (action === 'start-call' ? 'start' : 'join'), admission, posted())
     const url = process.env.SHIBA_PUBLIC_LIVEKIT_URL || result.livekit_url
-    return json({ callId: result.call.id, token: result.token, url })
+    return json({ callId: result.call.id, token: result.token, url, browserPod: result.call.browser_container ? result.call.browser_container.pod_name : undefined })
   }
   if ((action === 'start-browser' || action === 'stop-browser') && values) {
     const callId = values.callId

@@ -18,9 +18,9 @@ let previousBucket
 
 function reset() {
   return {
-    room: { id: roomId, name: 'Film club', my_role: 'master', member_count: 2 },
+    room: { id: roomId, name: 'Film club', my_role: 'admin', member_count: 2 },
     inviteRequests: 0,
-    members: [{ user: host, role: 'master' }, { user: match, role: 'member' }],
+    members: [{ user: host, role: 'admin' }, { user: match, role: 'member' }],
     accepted: false, sent: false, joined: false, messages: [],
   }
 }
@@ -78,8 +78,8 @@ async function respond(request, response, fixture) {
     return fixture.room.my_role === 'member' ? json({ error: 'forbidden' }, 403) : json({ invite_code: code })
   }
   if (path === roomPath + '/members') return json({ members: fixture.members })
-  if (path === roomPath + '/members/' + match.id && method === 'PATCH' && body.role === 'admin') {
-    if (fixture.room.my_role !== 'master') return json({}, 403)
+  if (path === roomPath + '/members/' + match.id && method === 'PATCH' && ['admin', 'member'].includes(body.role)) {
+    if (fixture.room.my_role !== 'admin') return json({}, 403)
     fixture.members.find(member => member.user.id === match.id).role = body.role
     return json({ message: 'role updated' })
   }

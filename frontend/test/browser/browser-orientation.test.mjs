@@ -24,7 +24,7 @@ const fixture = `
       detach() {},
     }
     this.sendBrowserInput = event => window.inputs.push(event)
-    this.update({ phase: 'connected', video, browserOnline: true, browserInputIdentity: 'input-browser-test',
+    this.update({ phase: 'connected', video, browserOnline: true, controlsBrowser: true, browserInputIdentity: 'input-browser-test',
       cameras: [{ id: 'local', name: 'You' }] })
   }
   window.inputs = []

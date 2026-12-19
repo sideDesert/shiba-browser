@@ -67,12 +67,12 @@ func (s *CallService) StartCall(ctx context.Context, chatroomID, userID uuid.UUI
 		return nil, err
 	}
 
-	if !member.Role.CanStartCall() {
+	if member.IsBanned || !member.Role.CanStartCall() {
 		return nil, ErrCannotStartCall
 	}
 
 	// A closed tab can leave an admission row after LiveKit has emptied the room.
-	// An authorized host can resume it; no active viewer means there is nothing to join.
+	// An admin can resume it; no active viewer means there is nothing to join.
 	existing, err := s.callRepo.GetActiveByChatroomID(ctx, chatroomID)
 	if err == nil {
 		viewers, err := s.livekit.ConnectedViewers(ctx, existing.LiveKitRoom)
@@ -201,14 +201,14 @@ func (s *CallService) admit(ctx context.Context, call *models.Call, userID uuid.
 		return nil, err
 	}
 
-	chatroom, err := s.chatroomRepo.GetByID(ctx, call.ChatroomID)
+	member, err := s.chatroomRepo.GetMember(ctx, call.ChatroomID, userID)
 	if err != nil {
 		return nil, err
 	}
-	isMaster := chatroom.MasterID == userID
-
-	// Master can publish data (for browser control), others cannot
-	token, err := s.livekit.GenerateParticipantToken(call.LiveKitRoom, userID.String(), user.DisplayName, isMaster)
+	if member.IsBanned {
+		return nil, repository.ErrUserBanned
+	}
+	token, err := s.livekit.GenerateParticipantToken(call.LiveKitRoom, userID.String(), user.DisplayName, member.Role.CanControlBrowser())
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate livekit token: %w", err)
 	}
@@ -262,7 +262,7 @@ func (s *CallService) EndCall(ctx context.Context, callID, userID uuid.UUID) err
 		return err
 	}
 
-	canEnd := call.StartedBy == userID || member.Role.CanStartCall()
+	canEnd := !member.IsBanned && member.Role.CanStartCall()
 	if !canEnd {
 		return ErrCannotEndCall
 	}
@@ -307,7 +307,7 @@ func (s *CallService) MuteParticipant(ctx context.Context, callID, targetUserID,
 		return err
 	}
 
-	if !actor.Role.CanManageMembers() {
+	if actor.IsBanned || !actor.Role.CanManageMembers() {
 		return ErrCannotMuteInCall
 	}
 
@@ -348,7 +348,7 @@ func (s *CallService) KickFromCall(ctx context.Context, callID, targetUserID, ac
 		return err
 	}
 
-	if !actor.Role.CanManageMembers() {
+	if actor.IsBanned || !actor.Role.CanManageMembers() {
 		return ErrCannotKickFromCall
 	}
 

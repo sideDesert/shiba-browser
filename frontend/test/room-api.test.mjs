@@ -267,7 +267,7 @@ test('room access distinguishes missing membership from service failures', async
   assert.equal((await unavailable.text()).includes('Couldn’t load this room'), true)
 })
 
-test('group host controls validate and forward authenticated transfer, leave and delete requests', async t => {
+test('group admin controls validate and forward authenticated leave and delete requests', async t => {
   const memberId = '9f7211ec-44a2-496f-ac88-ef89af252ee7'
   const calls = []
   backend(t, (path, options) => {
@@ -279,15 +279,12 @@ test('group host controls validate and forward authenticated transfer, leave and
   assert.equal((await browser('transfer-host', { body: { memberId: 'invalid' } })).status, 400)
   assert.equal((await browser('leave-room', { body: { memberId: 'invalid' } })).status, 400)
   assert.equal((await browser('delete-room', { body: {}, site: 'https://elsewhere.example' })).status, 403)
-  assert.equal((await browser('transfer-host', { body: { memberId } })).status, 204)
-  assert.equal((await browser('leave-room', { body: { memberId } })).status, 204)
+  assert.equal((await browser('leave-room', { body: { memberId } })).status, 400)
   assert.equal((await browser('leave-room', { body: {} })).status, 204)
   assert.equal((await browser('delete-room', { body: {} })).status, 204)
 
   assert.deepEqual(calls, [
-    [roomPath + '/transfer-master', 'POST', { new_master_id: memberId }],
-    [roomPath + '/leave-with-host', 'POST', { new_master_id: memberId }],
-    [roomPath + '/leave-with-host', 'POST', {}],
+    [roomPath + '/leave', 'POST', {}],
     [roomPath, 'DELETE', undefined],
   ])
 })

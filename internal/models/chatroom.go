@@ -1,6 +1,7 @@
 package models
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,18 +15,26 @@ const (
 	RoleMember MemberRole = "member"
 )
 
+// Older rows use master for the admin referenced by the non-null master_id FK.
+func (r MemberRole) MarshalJSON() ([]byte, error) {
+	if r == RoleMaster {
+		r = RoleAdmin
+	}
+	return json.Marshal(string(r))
+}
+
 type Chatroom struct {
 	ID          uuid.UUID `json:"id"`
 	Name        string    `json:"name"`
 	Description *string   `json:"description,omitempty"`
 	IconURL     *string   `json:"icon_url,omitempty"`
 	InviteCode  string    `json:"-"`
-	MasterID    uuid.UUID `json:"master_id"`
+	MasterID    uuid.UUID `json:"-"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 
 	// Populated on fetch
-	Master              *User             `json:"master,omitempty"`
+	Master              *User             `json:"-"`
 	MemberCount         int               `json:"member_count,omitempty"`
 	LiveKitRoom         *string           `json:"-"`
 	PresenceUnavailable bool              `json:"presence_unavailable,omitempty"`
@@ -79,7 +88,7 @@ func (r MemberRole) CanUpdateChatroom() bool {
 }
 
 func (r MemberRole) CanDeleteChatroom() bool {
-	return r == RoleMaster
+	return r == RoleMaster || r == RoleAdmin
 }
 
 func (r MemberRole) CanStartCall() bool {
@@ -87,5 +96,5 @@ func (r MemberRole) CanStartCall() bool {
 }
 
 func (r MemberRole) CanControlBrowser() bool {
-	return r == RoleMaster
+	return r == RoleMaster || r == RoleAdmin
 }

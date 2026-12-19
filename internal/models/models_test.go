@@ -124,7 +124,7 @@ func TestMemberRole_CanDeleteChatroom(t *testing.T) {
 		expected bool
 	}{
 		{RoleMaster, true},
-		{RoleAdmin, false},
+		{RoleAdmin, true},
 		{RoleMember, false},
 	}
 
@@ -164,7 +164,7 @@ func TestMemberRole_CanControlBrowser(t *testing.T) {
 		expected bool
 	}{
 		{RoleMaster, true},
-		{RoleAdmin, false},
+		{RoleAdmin, true},
 		{RoleMember, false},
 	}
 

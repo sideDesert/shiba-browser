@@ -12,12 +12,6 @@ import (
 	"shiba/internal/repository"
 )
 
-var (
-	ErrNotMaster            = errors.New("only the chatroom master can perform this action")
-	ErrCannotTransferToSelf = errors.New("cannot transfer master to yourself")
-	ErrTargetNotMember      = errors.New("target user is not a member of this chatroom")
-)
-
 type ScreeningPresence interface {
 	RemoveParticipant(context.Context, string, string) error
 	ConnectedViewers(context.Context, string) (map[uuid.UUID]bool, error)
@@ -49,6 +43,7 @@ func (s *ChatroomService) Create(ctx context.Context, input *models.CreateChatro
 		return nil, err
 	}
 
+	chatroom.MyRole = models.RoleAdmin
 	return chatroom, nil
 }
 
@@ -119,7 +114,7 @@ func (s *ChatroomService) Delete(ctx context.Context, chatroomID, userID uuid.UU
 		return err
 	}
 
-	if !member.Role.CanDeleteChatroom() {
+	if member.IsBanned || !member.Role.CanDeleteChatroom() {
 		return repository.ErrInsufficientRole
 	}
 
@@ -179,25 +174,10 @@ func (s *ChatroomService) GetMembers(ctx context.Context, chatroomID, userID uui
 }
 
 func (s *ChatroomService) UpdateMemberRole(ctx context.Context, chatroomID, targetUserID, actorID uuid.UUID, role models.MemberRole) error {
-	actor, err := s.chatroomRepo.GetMember(ctx, chatroomID, actorID)
-	if err != nil {
-		return err
-	}
-
-	if actor.IsBanned || !actor.Role.CanManageMembers() {
+	if role != models.RoleAdmin && role != models.RoleMember {
 		return repository.ErrInsufficientRole
 	}
-
-	if role == models.RoleAdmin && actor.Role != models.RoleMaster {
-		return repository.ErrInsufficientRole
-	}
-
-	// Cannot set role to master (master transfer would be separate)
-	if role == models.RoleMaster {
-		return repository.ErrInsufficientRole
-	}
-
-	return s.chatroomRepo.UpdateMemberRole(ctx, chatroomID, targetUserID, role)
+	return s.chatroomRepo.ChangeRole(ctx, chatroomID, targetUserID, actorID, role)
 }
 
 func (s *ChatroomService) disconnectViewer(ctx context.Context, room string, userID uuid.UUID) error {
@@ -210,79 +190,17 @@ func (s *ChatroomService) disconnectViewer(ctx context.Context, room string, use
 }
 
 func (s *ChatroomService) KickMember(ctx context.Context, chatroomID, targetUserID, actorID uuid.UUID) error {
-	actor, err := s.chatroomRepo.GetMember(ctx, chatroomID, actorID)
-	if err != nil {
-		return err
-	}
-
-	if actor.IsBanned || !actor.Role.CanManageMembers() {
-		return repository.ErrInsufficientRole
-	}
-
-	target, err := s.chatroomRepo.GetMember(ctx, chatroomID, targetUserID)
-	if err != nil {
-		return err
-	}
-
-	if target.Role == models.RoleAdmin && actor.Role != models.RoleMaster {
-		return repository.ErrInsufficientRole
-	}
-
-	return s.chatroomRepo.RemoveMember(ctx, chatroomID, targetUserID, s.disconnectViewer)
+	return s.chatroomRepo.RemoveMember(ctx, chatroomID, targetUserID, s.disconnectViewer, actorID)
 }
 
 func (s *ChatroomService) BanMember(ctx context.Context, chatroomID, targetUserID, actorID uuid.UUID) error {
-	actor, err := s.chatroomRepo.GetMember(ctx, chatroomID, actorID)
-	if err != nil {
-		return err
-	}
-
-	if actor.IsBanned || !actor.Role.CanManageMembers() {
-		return repository.ErrInsufficientRole
-	}
-
-	target, err := s.chatroomRepo.GetMember(ctx, chatroomID, targetUserID)
-	if err != nil {
-		return err
-	}
-
-	if target.Role == models.RoleAdmin && actor.Role != models.RoleMaster {
-		return repository.ErrInsufficientRole
-	}
-
-	return s.chatroomRepo.BanMember(ctx, chatroomID, targetUserID, s.disconnectViewer)
+	return s.chatroomRepo.BanMember(ctx, chatroomID, targetUserID, s.disconnectViewer, actorID)
 }
 
 func (s *ChatroomService) IsMember(ctx context.Context, chatroomID, userID uuid.UUID) (bool, error) {
 	return s.chatroomRepo.IsMember(ctx, chatroomID, userID)
 }
 
-func (s *ChatroomService) TransferMaster(ctx context.Context, chatroomID, newMasterID, actorID uuid.UUID) error {
-	actor, err := s.chatroomRepo.GetMember(ctx, chatroomID, actorID)
-	if err != nil {
-		return err
-	}
-
-	if actor.Role != models.RoleMaster {
-		return ErrNotMaster
-	}
-
-	if newMasterID == actorID {
-		return ErrCannotTransferToSelf
-	}
-
-	_, err = s.chatroomRepo.GetMember(ctx, chatroomID, newMasterID)
-	if err != nil {
-		if errors.Is(err, repository.ErrMemberNotFound) {
-			return ErrTargetNotMember
-		}
-		return err
-	}
-
-	return s.chatroomRepo.TransferMaster(ctx, chatroomID, newMasterID, actorID)
-}
-
-// LeaveWithReconciliation handles a member leaving with master succession logic
 func (s *ChatroomService) LeaveWithReconciliation(ctx context.Context, chatroomID, userID uuid.UUID) (*models.ReconciliationResult, error) {
 	result, err := s.chatroomRepo.LeaveWithReconciliation(ctx, chatroomID, userID)
 	if err != nil {
@@ -294,10 +212,6 @@ func (s *ChatroomService) LeaveWithReconciliation(ctx context.Context, chatroomI
 	}
 
 	return result, nil
-}
-
-func (s *ChatroomService) LeaveWithHost(ctx context.Context, chatroomID, userID, newHostID uuid.UUID) (*models.ReconciliationResult, error) {
-	return s.chatroomRepo.LeaveWithHost(ctx, chatroomID, userID, newHostID)
 }
 
 func (s *ChatroomService) GetMember(ctx context.Context, chatroomID, userID uuid.UUID) (*models.ChatroomMember, error) {

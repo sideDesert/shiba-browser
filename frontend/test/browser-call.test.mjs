@@ -16,7 +16,7 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
         export const Track = { Source: {} }
         export class Room extends EventEmitter {
           remoteParticipants = new Map()
-          localParticipant = { getTrackPublication() {} }
+          localParticipant = { identity: 'alice', getTrackPublication() {} }
           async connect() {}
         }
       ` : null,
@@ -26,7 +26,7 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
   const { BrowserCall, connectedStageStatus } = await vite.ssrLoadModule('/src/features/rooms/media/browser-call.ts')
   const { liveApi } = await vite.ssrLoadModule('/src/features/rooms/live-api.ts')
   const { createQueryClient } = await vite.ssrLoadModule('/src/lib/query.ts')
-  const browser = { identity: 'browser-test', videoTrackPublications: new Map(), audioTrackPublications: new Map() }
+  const browser = { identity: 'browser-alice-test', videoTrackPublications: new Map(), audioTrackPublications: new Map() }
   const { Room } = await vite.ssrLoadModule('\0offline-room')
   let room
   t.mock.method(Room.prototype, 'connect', async function () {
@@ -34,13 +34,25 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
     room.remoteParticipants.set(browser.identity, browser)
   })
   t.mock.method(liveApi, 'activeCall', async () => 'call')
-  t.mock.method(liveApi, 'joinCall', async () => ({ callId: 'call' }))
+  t.mock.method(liveApi, 'joinCall', async () => ({ callId: 'call', browserPod: 'browser-alice' }))
   const stop = t.mock.method(liveApi, 'stopBrowser', async () => {})
   const call = new BrowserCall(createQueryClient(), 'room', true, true, () => {})
   await call.connect()
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const status = () => connectedStageStatus(call.getSnapshot())
   assert.equal(status(), 'Waiting for a browser stream.')
+  assert.equal(call.getSnapshot().controlsBrowser, true)
+  room.localParticipant.identity = 'bob'
+  room.emit(RoomEvent.ParticipantConnected, browser)
+  assert.equal(call.getSnapshot().controlsBrowser, false)
+  browser.identity = 'browser-00000000-0000-0000-0000-000000000001'
+  room.emit(RoomEvent.ParticipantConnected, browser)
+  assert.equal(call.getSnapshot().controlsBrowser, false)
+  room.localParticipant.identity = 'alice'
+  room.emit(RoomEvent.ParticipantConnected, browser)
+  assert.equal(call.getSnapshot().controlsBrowser, true)
+  browser.identity = 'browser-alice-test'
+  room.emit(RoomEvent.ParticipantConnected, browser)
   assert.equal(call.getSnapshot().browserOnline, true)
   await call.stopBrowser()
   assert.equal(status(), 'Stopping the shared browser…')

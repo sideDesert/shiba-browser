@@ -150,7 +150,7 @@ export function LiveRooms({ onOpen, onScreening, updatedRoom, removedRoom }: {
       {ordered.map(room => <RoomCard key={room.id} name={room.name} portrait={room.portrait} featured={room === featured}
         cover={room === featured ? featuredRoomCover : roomCover(room.id)}
         description={room.presenceUnavailable ? 'Screening status unavailable' : room.screeningViewers ? formatCount(room.screeningViewers, 'watching')
-          : room.memberCount !== undefined ? formatCount(room.memberCount, 'member', 'members') : room.role === 'master' ? 'You manage this room' : 'Room member'}
+          : room.memberCount !== undefined ? formatCount(room.memberCount, 'member', 'members') : room.role === 'admin' ? 'You manage this room' : 'Room member'}
         onOpen={() => open({ mode: 'room', room, cover: room === featured ? featuredRoomCover : undefined })} />)}
       {!rooms && !failed && <RoomCardsSkeleton featured={!search} />}
       {failed && <div className="col-span-full p-2"><Feedback tone="error" onRetry={reload}>

@@ -61,7 +61,7 @@ export function ScreeningRoom({ room, open, setOpen }: RoomViewProps & { room: L
   }
 
   return <section className="live-screening" aria-label="Screening Room">
-    <LiveBrowserPane roomId={room.id} canStartCall={room.role !== 'member'} canStartBrowser={room.role === 'master'}
+    <LiveBrowserPane roomId={room.id} canStartCall={room.role !== 'member'} canStartBrowser={room.role === 'admin'}
       chat={
         <IconTooltipButton ref={chatButton} variant="ghost" aria-label={open ? 'Hide chat' : 'Show chat'}
           aria-expanded={open} aria-controls={chatId} onClick={() => open ? closeChat() : setOpen(true)}>

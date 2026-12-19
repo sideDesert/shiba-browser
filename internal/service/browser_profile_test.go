@@ -54,8 +54,26 @@ func TestPersonalBrowser(t *testing.T) {
 	k := fake.NewSimpleClientset()
 	svc := NewContainerService(calls, rooms, livekit.NewClient(server.URL, "key", "secret"), k, "browser")
 	rooms.BeforeOwnerChange = svc.BeforeOwnerChange
+	if _, err := svc.StartBrowser(ctx, a.ID, bob.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.StartBrowser(ctx, a.ID, alice.ID); !errors.Is(err, ErrBrowserAlreadyActive) {
+		t.Fatalf("duplicate browser: %v", err)
+	}
+	if err := svc.StopBrowser(ctx, a.ID, alice.ID); !errors.Is(err, ErrCannotControlBrowser) {
+		t.Fatalf("stopped another profile: %v", err)
+	}
+	if err := rooms.ChangeRole(ctx, a.ChatroomID, bob.ID, alice.ID, models.RoleMember); err != nil {
+		t.Fatal(err)
+	}
+	if pod, err := svc.userPod(ctx, bob.ID); err != nil || pod != nil {
+		t.Fatal("demoted admin browser remained")
+	}
 	if _, err := svc.StartBrowser(ctx, a.ID, bob.ID); !errors.Is(err, ErrCannotControlBrowser) {
-		t.Fatalf("admin: %v", err)
+		t.Fatal("member started browser")
+	}
+	if err := rooms.ChangeRole(ctx, a.ChatroomID, bob.ID, alice.ID, models.RoleAdmin); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := svc.StartBrowser(ctx, a.ID, alice.ID); err != nil {
 		t.Fatal(err)
@@ -85,11 +103,11 @@ func TestPersonalBrowser(t *testing.T) {
 	if err := svc.DeleteUserData(ctx, alice.ID, true); !errors.Is(err, repository.ErrOwnsRooms) {
 		t.Fatal(err)
 	}
-	if err := rooms.TransferMaster(ctx, a.ChatroomID, bob.ID, alice.ID); err != nil {
+	if err := rooms.ChangeRole(ctx, a.ChatroomID, alice.ID, bob.ID, models.RoleMember); err != nil {
 		t.Fatal(err)
 	}
 	if pod, err := svc.userPod(ctx, alice.ID); err != nil || pod != nil {
-		t.Fatal("old browser survived transfer")
+		t.Fatal("old browser survived demotion")
 	}
 	if _, err := svc.StartBrowser(ctx, b.ID, alice.ID); err != nil {
 		t.Fatal(err)
@@ -110,7 +128,7 @@ func TestPersonalBrowser(t *testing.T) {
 	if err := svc.DeleteUserData(ctx, bob.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := rooms.LeaveWithHost(ctx, b.ChatroomID, alice.ID, bob.ID); err != nil {
+	if _, err := rooms.LeaveWithReconciliation(ctx, b.ChatroomID, alice.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.DeleteUserData(ctx, alice.ID, true); err != nil {

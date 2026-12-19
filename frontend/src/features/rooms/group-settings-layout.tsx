@@ -13,13 +13,13 @@ export function GroupMemberRow({ person, self, children }: {
   self?: boolean
   children?: ReactNode
 }) {
-  return <li className="group-member-row" data-host={person.role === 'master' || undefined}>
+  return <li className="group-member-row" data-host={person.role === 'admin' || undefined}>
     <div className="group-member-identity">
       <PersonIdentity person={person} avatarSize="small" />
       {self && <small>(you)</small>}
-      {person.role === 'master' ? <span className="group-host-badge">
-        <CrownIcon size={13} aria-hidden="true" />Host
-      </span> : person.role === 'admin' && <small>Admin</small>}
+      {person.role === 'admin' ? <span className="group-host-badge">
+        <CrownIcon size={13} aria-hidden="true" />Admin
+      </span> : null}
     </div>
     {children && <div className="group-member-actions">{children}</div>}
   </li>

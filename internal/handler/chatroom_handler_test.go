@@ -70,8 +70,8 @@ func TestChatroomHandler_Create(t *testing.T) {
 		if bytes.Contains(bodyResponse, []byte(`"invite_code"`)) {
 			t.Error("create exposed the invite code")
 		}
-		if resp.MasterID != user.ID {
-			t.Errorf("expected master_id %s, got %s", user.ID, resp.MasterID)
+		if resp.MyRole != models.RoleAdmin {
+			t.Errorf("expected admin role, got %s", resp.MyRole)
 		}
 	})
 
@@ -267,7 +267,7 @@ func TestChatroomHandler_Join(t *testing.T) {
 			var joined models.Chatroom
 			expected := models.RoleMember
 			if user.ID == creator.ID {
-				expected = models.RoleMaster
+				expected = models.RoleAdmin
 			}
 			if err := json.Unmarshal(w.Body.Bytes(), &joined); err != nil || joined.ID != chatroom.ID || joined.MyRole != expected {
 				t.Fatalf("unexpected membership: %s", w.Body)
@@ -364,9 +364,13 @@ func TestChatroomHandler_Delete(t *testing.T) {
 	repo.Create(context.Background(), chatroom, master.ID)
 	repo.AddMember(context.Background(), chatroom.ID, admin.ID, models.RoleAdmin)
 
-	t.Run("admin cannot delete", func(t *testing.T) {
+	viewer := testutil.CreateTestUser(t, pool, "viewer")
+	if err := repo.AddMember(context.Background(), chatroom.ID, viewer.ID, models.RoleMember); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("member cannot delete", func(t *testing.T) {
 		r := httptest.NewRequest("DELETE", "/api/chatrooms/"+chatroom.ID.String(), nil)
-		r = withUserContext(r, admin.ID.String())
+		r = withUserContext(r, viewer.ID.String())
 
 		rctx := chi.NewRouteContext()
 		rctx.URLParams.Add("id", chatroom.ID.String())
@@ -381,9 +385,9 @@ func TestChatroomHandler_Delete(t *testing.T) {
 		}
 	})
 
-	t.Run("master can delete", func(t *testing.T) {
+	t.Run("promoted admin can delete", func(t *testing.T) {
 		r := httptest.NewRequest("DELETE", "/api/chatrooms/"+chatroom.ID.String(), nil)
-		r = withUserContext(r, master.ID.String())
+		r = withUserContext(r, admin.ID.String())
 
 		rctx := chi.NewRouteContext()
 		rctx.URLParams.Add("id", chatroom.ID.String())
