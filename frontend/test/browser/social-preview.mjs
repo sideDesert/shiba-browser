@@ -96,7 +96,7 @@ async function respond(request, response, fixture) {
     fixture.groupSend = body
     const original = fixture.groupMessages.find(message => message.id === body.replyToId)
     const message = { id: crypto.randomUUID(), user_id: host.id, user: host, content: body.content,
-      created_at: new Date().toISOString(), mentions: body.mentions,
+      created_at: fixture.messageTime ?? new Date().toISOString(), mentions: body.mentions,
       reply: original && { id: original.id, userId: match.id, author: match.display_name, content: original.content } }
     fixture.groupMessages.unshift(message)
     return json(message, 201)
@@ -108,7 +108,7 @@ async function respond(request, response, fixture) {
   if (path === '/api/friends/' + friend.id + '/messages') {
     if (method === 'GET') return json(fixture.messages)
     fixture.directSend = body
-    const message = { id: crypto.randomUUID(), author: host.display_name, userId: host.id, createdAt: new Date().toISOString(), content: body.content }
+    const message = { id: crypto.randomUUID(), author: host.display_name, userId: host.id, createdAt: fixture.messageTime ?? new Date().toISOString(), content: body.content }
     fixture.messages.push(message)
     return json(message, 201)
   }

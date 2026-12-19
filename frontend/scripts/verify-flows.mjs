@@ -36,6 +36,7 @@ async function run(profile) {
     fixture = {
       ...reset(),
       accepted: true,
+      messageTime: '2026-01-02T12:00:00Z',
       notifications: [],
       groupMessages: [
         {
@@ -47,8 +48,13 @@ async function run(profile) {
         },
       ],
     }
-    page = await browser.newPage({ ...options, colorScheme: light ? 'light' : 'dark', timezoneId: 'UTC' })
-    await page.clock.setFixedTime(new Date('2026-01-02T12:00:00Z'))
+    page = await browser.newPage({
+      ...options,
+      colorScheme: light ? 'light' : 'dark',
+      timezoneId: 'UTC',
+      reducedMotion: 'reduce',
+    })
+    await page.clock.setFixedTime(new Date(fixture.messageTime))
     await page.exposeFunction('recordAction', (name) => actions.push(name))
     await page.addInitScript(() => {
       for (const type of ['click', 'input'])
