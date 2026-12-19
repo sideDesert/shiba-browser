@@ -161,7 +161,7 @@ export function LiveRooms({ onOpen, onScreening, updatedRoom, removedRoom }: {
       </div>}
     </WindowContent>
     <Dialog open={Boolean(dialog)} dismissible={!busy} onOpenChange={open => { if (!open && !busy) setDialog(undefined) }}>
-      {dialog?.mode === 'start' ? <>
+      {dialog && dialog.mode === 'start' ? <>
         <DialogHeading title="Start a show" description="Choose a room to host in." />
         <div className="grid gap-2">
           {startable.map(room => <Button key={room.id} onClick={() => {

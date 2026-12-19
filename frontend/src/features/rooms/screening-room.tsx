@@ -16,7 +16,7 @@ export function RoomView({ room, open, setOpen, chat, browser }: RoomViewProps &
 
   function closeChat() {
     setOpen(false)
-    chatButton.current?.focus()
+    if (chatButton.current) chatButton.current.focus()
   }
 
   return <section className="room-lab min-w-0 [background:var(--workbench)]" aria-label="Screening Room">

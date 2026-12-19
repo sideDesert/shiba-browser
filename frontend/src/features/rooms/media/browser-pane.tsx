@@ -16,7 +16,7 @@ import type { Track } from "livekit-client";
 import { MobileKeyboard } from "../../browser/mobile-keyboard";
 import { ControlPad } from "../../browser/controlpad";
 import type { ControlPadInput } from "../../browser/use-control-pad";
-import { BrowserCall } from "./browser-call";
+import { BrowserCall, connectedStageStatus } from "./browser-call";
 import { IconTooltipButton } from "../../../components/ui/icon-tooltip-button";
 import { CinemaTitlebar, ScreeningIntent } from "../screening-intent";
 import { ParticipantHeading, ScreeningActions, ScreeningPlaceholder } from './screening-controls'
@@ -137,8 +137,7 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat, c
   const status = {
     idle: active === null ? (error ? "Screening status unavailable." : "Checking screening…") : waitingForHost ? "Waiting for a room host to start the screening." : active ? "A screening is in progress." : "Ready to screen",
     connecting: "Connecting to LiveKit…",
-    connected: state.browserBusy === "stop" ? "Stopping the shared browser…"
-      : state.browserStarted && !state.browserOnline ? "Starting the shared browser…" : "Waiting for a browser stream.",
+    connected: connectedStageStatus(state),
     reconnecting: "Reconnecting to LiveKit…",
     leaving: "Leaving the call…",
   }[phase];
@@ -206,7 +205,7 @@ export function LiveBrowserPane({ roomId, canStartCall, canStartBrowser, chat, c
         {joined && state.audioBlocked && audio.length > 0 && <Button variant="ghost" onClick={call.enableAudio}>
           <VolumeLoudIcon size={14} aria-hidden="true" />Enable audio
         </Button>}
-        {joined && (state.sharing || (!browserActive && typeof navigator.mediaDevices?.getDisplayMedia === "function")) &&
+        {joined && (state.sharing || (!browserActive && navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function")) &&
           <Button variant="ghost" disabled={phase !== "connected"} onClick={call.toggleShare}>
             {state.sharing ? "Stop sharing" : "Share tab"}
           </Button>}

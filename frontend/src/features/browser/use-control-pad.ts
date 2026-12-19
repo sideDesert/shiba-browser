@@ -82,7 +82,7 @@ export function useControlPad(
 
     const release = (event?: PointerEvent) => {
       if (contact && (!event || contact.pointerId === event.pointerId)) {
-        if (event?.type === "pointerup") {
+        if (event && event.type === "pointerup") {
           moveContact(event);
           const position = positionAt(event);
           if (!scrolling && position) onInput({ type: "click_normalized", data: { ...position, btn: 1 } });
@@ -103,7 +103,6 @@ export function useControlPad(
       if (!contact || event.pointerId !== contact.pointerId) return;
       const dx = contact.clientX - event.clientX;
       const dy = contact.clientY - event.clientY;
-      // Ignore finger jitter until the gesture becomes a swipe.
       if (!scrolling && Math.hypot(dx, dy) < 8) return;
       scrolling = true;
       contact = event;

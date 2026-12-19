@@ -95,9 +95,9 @@ async function previewSound(event: SoundEvent) {
     if (audio !== context || audio.state !== 'running') throw new Error('Audio unavailable')
     const source = playSound(event)
     if (source && restore) source.onended = restore
-    else restore?.()
+    else if (restore) restore()
   } catch (error) {
-    restore?.()
+    if (restore) restore()
     throw error
   } finally {
     window.clearTimeout(timer)

@@ -32,6 +32,14 @@ type Snapshot = {
   audioBlocked: boolean;
 };
 
+export function connectedStageStatus(state: Snapshot) {
+  if (state.browserBusy === "stop") return "Stopping the shared browser…";
+  if (state.browserOnline) return "Waiting for a browser stream.";
+  if (state.browserStarted) return "Starting the shared browser…";
+  if (state.sharing) return "Starting screen share…";
+  return "No browser running.";
+}
+
 const initial: Snapshot = {
   phase: "idle",
   active: null,
@@ -83,7 +91,7 @@ export class BrowserCall {
   updatePermissions(canStartCall: boolean, canStartBrowser: boolean) {
     this.canStartCall = canStartCall;
     this.canStartBrowser = canStartBrowser;
-    if (!canStartBrowser) this.clipboardCopy?.finish();
+    if (!canStartBrowser && this.clipboardCopy) this.clipboardCopy.finish();
   }
 
   getSnapshot = () => this.snapshot;
@@ -448,7 +456,6 @@ export class BrowserCall {
     try {
       await runMutation(this.client, () => liveApi.stopBrowser(roomId, callId));
       if (this.room !== room) return;
-      // The server acknowledges pod deletion before LiveKit drops the stream.
       if (!this.snapshot.browserOnline) {
         this.update({ browserStarted: false, browserBusy: null });
         return;

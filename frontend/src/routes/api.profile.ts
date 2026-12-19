@@ -44,7 +44,7 @@ async function browserOrAccount(request: Request) {
   const { response } = await authorizedBackend('/api/users/me' + path, { method: request.method })
   if (!response.ok) {
     const error = await response.json().catch(() => null)
-    return json({ message: error?.message || 'Could not complete your request.' }, response.status)
+    return json({ message: (error && error.message) || 'Could not complete your request.' }, response.status)
   }
   if (!deleting) return json(await response.json())
   if (target === 'account') clearSession()

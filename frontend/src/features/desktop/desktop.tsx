@@ -110,7 +110,7 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
     renderApp={(id, _open, mobile) => {
       if (id === 'browser') return <>
         <LiveCinema visible={directoryVisible} refresh={Boolean(cinemaWindow && !cinemaWindow.minimized)}
-          returnRoomId={room?.id} returnToScreening={() => setShowDirectory(false)}
+          returnRoomId={room ? room.id : undefined} returnToScreening={() => setShowDirectory(false)}
           onScreening={openScreening} openRooms={() => windows.open('rooms')} />
         {openingScreening && !directoryVisible && <ScreeningRoomPending delayed />}
         {roomId && <div className="h-full" hidden={directoryVisible || openingScreening}>
@@ -129,7 +129,7 @@ export function Desktop({ userId, roomId, room }: { userId?: string; roomId?: st
         updatedRoom={conversation && conversation.kind === 'group' ? conversation.room : undefined} />
       if (id === 'friends') return <FriendsApp mobile={mobile} {...friends} onMessage={openDirectChat}
         onRemoved={id => {
-          if (conversation?.kind === 'direct' && conversation.person.id === id) {
+          if (conversation && conversation.kind === 'direct' && conversation.person.id === id) {
             setConversation(undefined)
             setChatSettingsOpen(false)
           }

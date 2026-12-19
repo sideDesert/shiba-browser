@@ -16,6 +16,6 @@ test('flow traversal covers cycles and alternate entries once per edge', () => {
       'rooms/chat',
     ],
   )
-  assert.throws(() => paths({ ...graph, orphan: state() }), /Unreachable state orphan/)
-  assert.throws(() => paths({ rooms: state('bad') }), /Unknown state bad/)
+  assert.throws(() => paths({ ...graph, orphan: state() }), error => error.message.includes('Unreachable state orphan'))
+  assert.throws(() => paths({ rooms: state('bad') }), error => error.message.includes('Unknown state bad'))
 })

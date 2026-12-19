@@ -69,9 +69,9 @@ test('shared browser stays unobstructed and maps taps across mobile rotation', a
     const orientation = width > height ? 'horizontal' : 'vertical'
     await page.locator('.screening-layout[data-orientation="' + orientation + '"]').waitFor()
     for (const open of [true, false]) {
-      const toggle = page.getByRole('button', { name: /all videos/ })
+      const toggle = page.getByRole('button', { name: 'all videos' })
       if (await toggle.getAttribute('aria-expanded') !== String(open)) await toggle.tap()
-      await page.getByRole('button', { name: /all videos/, expanded: open }).waitFor()
+      await page.getByRole('button', { name: 'all videos', expanded: open }).waitFor()
       await page.getByRole('button', { name: 'Show keyboard' }).waitFor()
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
       if (width === 568 && open) {

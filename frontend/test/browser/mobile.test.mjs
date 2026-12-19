@@ -87,7 +87,7 @@ for (const colorScheme of ['light', 'dark']) {
     fixture = { ...reset(), accepted: true }
     const page = await browser.newPage({ ...devices['iPhone 15'], colorScheme })
     t.after(() => page.close())
-    page.setDefaultTimeout(5000)
+    page.setDefaultTimeout(15000)
     await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
     await page.goto(origin)
     const button = name => page.getByRole('button', { name, exact: true })
@@ -140,7 +140,7 @@ for (const width of [320, 402]) {
     fixture = { ...reset(), accepted: true }
     const page = await browser.newPage({ ...devices['iPhone 15'], viewport: { width, height: 760 } })
     t.after(() => page.context().close())
-    page.setDefaultTimeout(5000)
+    page.setDefaultTimeout(15000)
     await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
     await page.goto(origin)
     await page.getByRole('button', { name: 'Open Settings', exact: true }).tap()

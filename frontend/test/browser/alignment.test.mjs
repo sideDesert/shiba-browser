@@ -32,5 +32,5 @@ test('search toolbars measure wrapped actions and exclude the nested clear contr
   const fixed = await capture('fixed')
   assert.deepEqual(fixed.checks.map(check => check.pass), [true, true])
   await page.locator('.actions').evaluate(el => { el.hidden = true })
-  await assert.rejects(capture('missing'), /missing visible actions/)
+  await assert.rejects(capture('missing'), error => error.message.includes('missing visible actions'))
 })

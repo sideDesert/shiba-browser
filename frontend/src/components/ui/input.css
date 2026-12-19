@@ -1,4 +1,4 @@
-.room-chat-footer .shiba-input-action { --field-focus: var(--chat-action); }
+.room-chat-footer .shiba-input-action { --field-focus: var(--chat-focus); }
 
 @media (forced-colors: active) {
   :is([data-shiba-field], .shiba-search, .shiba-input-action, .shiba-command-search, .shiba-select, .shiba-photo-overlay):focus-within { --field-focus: Highlight; }

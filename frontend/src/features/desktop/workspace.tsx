@@ -1,3 +1,4 @@
+import { phoneLayout } from './phone-layout'
 import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 import { Button } from '../../components/ui/button'
 import { Window } from '../../components/ui/window'
@@ -26,7 +27,6 @@ type Props = WorkspaceBars & {
   renderApp: (id: Exclude<AppId, 'settings'>, open: (id: AppId) => void, mobile: boolean) => ReactNode
 }
 
-const phoneLayout = '(max-width: 660px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px)'
 function subscribeLayout(notify: () => void) {
   const layout = window.matchMedia(phoneLayout)
   layout.addEventListener('change', notify)
@@ -42,7 +42,6 @@ export function Workspace({ renderNotifications, windows, renderApp, chatCount, 
     if (preview || !viewport) return
     const element = shell.current
     if (!element) return
-    // Some mobile browsers shrink innerHeight along with the visual viewport.
     let restingHeight = window.innerHeight
     let width = window.innerWidth
     const fitKeyboard = () => {
@@ -114,7 +113,7 @@ export function Workspace({ renderNotifications, windows, renderApp, chatCount, 
         [@media(max-width:660px)]:[&_.desk-window[data-zoom='true']]:inset-0
         [@media(max-width:660px)]:[&_.desk-window[data-zoom='true']]:w-auto
         [@media(max-width:660px)]:[&_.desk-window[data-zoom='true']]:h-auto">
-      <Top notificationButton={!mobile && renderNotifications?.(false)} windows={windows} requestCount={requestCount} openRequests={openRequests} />
+      <Top notificationButton={!mobile && renderNotifications && renderNotifications(false)} windows={windows} requestCount={requestCount} openRequests={openRequests} />
       <div className="desk-main relative isolate grid min-h-0 min-w-0 grid-cols-[76px_minmax(0,1fr)] max-[660px]:grid-cols-1 max-[660px]:grid-rows-[auto_minmax(0,1fr)]">
         <DesktopShortcuts chatCount={chatCount} windows={windows} requestCount={requestCount} />
         <div className="desk-stage pointer-events-none absolute inset-0 overflow-hidden">
@@ -127,7 +126,7 @@ export function Workspace({ renderNotifications, windows, renderApp, chatCount, 
               titlebarActions={id === 'browser' ? cinemaActions : mobile && id === 'rooms' && <>
                 {Boolean(requestCount) &&
                   <Button variant="ghost" onClick={openRequests}>{requestCount} friend request{requestCount === 1 ? '' : 's'}</Button>}
-                {renderNotifications?.(true)}
+                {renderNotifications && renderNotifications(true)}
               </>}
               maximized={window.maximized} zIndex={position + 1} hidden={window.minimized}
               onFocus={() => windows.open(id)} onClose={() => windows.close(id)}

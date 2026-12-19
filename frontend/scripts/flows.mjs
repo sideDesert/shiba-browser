@@ -1,6 +1,4 @@
 import { roomId as fixtureRoom } from '../test/browser/social-preview.mjs'
-// Each destination has a visible postcondition. Edges are actions, including
-// returns and cross-feature links. Never visit an external identity provider.
 export function flows(page, origin, touch, fixture) {
   const role = (kind, name) => page.getByRole(kind, { name, exact: true })
   const button = (name) => role('button', name)
@@ -42,7 +40,7 @@ export function flows(page, origin, touch, fixture) {
       fixture.accepted = false
       await page.reload()
       await click('Open Friends')()
-      await tab(/^Requests/)()
+      await activate(page.getByRole('tab', { name: 'Requests' }).or(page.getByRole('button', { name: 'Requests' })))
     },
     login: async () => {
       await page.context().clearCookies()
@@ -135,15 +133,15 @@ export function flows(page, origin, touch, fixture) {
     wallpaper: tab('Wallpaper'),
     sounds: tab('Sounds'),
     account: tab('Account'),
-    light: () => activate(role('radio', /^light$/i)),
+    light: () => activate(role('radio', 'light')),
   })
   for (const title of ['Wallpaper', 'Sounds', 'Account']) {
     state(title.toLowerCase(), show(role('heading', title)), { settings: tab('Appearance') })
   }
-  state('light', show(page.getByRole('radio', { name: /^light$/i, checked: true })), {
-    dark: () => activate(role('radio', /^dark$/i)),
+  state('light', show(page.getByRole('radio', { name: 'light', checked: true })), {
+    dark: () => activate(role('radio', 'dark')),
   })
-  state('dark', show(page.getByRole('radio', { name: /^dark$/i, checked: true })))
+  state('dark', show(page.getByRole('radio', { name: 'dark', checked: true })))
   state(
     'cinema',
     async () => {

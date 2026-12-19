@@ -1,4 +1,3 @@
-// Triage list only. Different controls may have the same accessible label.
 export const gaps = {
   auth: 'Google consent and callback, session expiration, sign-out',
   desktop: 'Window movement, resize, minimize, maximize, taskbar and keyboard shortcuts',

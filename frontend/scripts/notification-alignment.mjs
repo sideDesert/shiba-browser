@@ -49,7 +49,7 @@ export async function notifications({ page, fixture, origin, activate, capture, 
       if (full) await bell.getByText('2').waitFor()
       await activate(bell)
       await panel.getByText(full ? items[0].preview : 'You’re all caught up').waitFor()
-      if (full) await panel.locator('.shiba-count-badge').filter({ hasText: /^2$/ }).waitFor()
+      if (full) await panel.locator('.shiba-count-badge').and(panel.getByText('2', { exact: true })).waitFor()
       await panel.evaluate(async node => {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
         await Promise.all(node.getAnimations().map(a => a.finished))

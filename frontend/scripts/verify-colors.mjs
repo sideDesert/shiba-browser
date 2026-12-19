@@ -165,7 +165,6 @@ try {
     await draft.focus()
     await page.evaluate(() => document.fonts.ready)
     await pane.screenshot({ path: dir + '/' + profile + '.png' })
-    // Compare each painted surface with its own backdrop, keeping glyphs and layout fixed.
     const preview = await pixels(reply)
     const input = await pixels(field)
     const bareReply = await pixels(reply, '.reply-preview, .reply-preview::before { background: transparent !important }')
@@ -195,7 +194,7 @@ try {
     await page.close()
   }
 } finally {
-  await browser?.close()
+  if (browser) await browser.close()
   await stopSocialPreview()
 }
 const failures = checks.filter(check => !check.pass)

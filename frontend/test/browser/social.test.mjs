@@ -1,3 +1,4 @@
+import { checkFriendActions } from './friend-actions.mjs'
 import { checkChatControls } from './chat-controls.mjs'
 import { checkAppLayout } from './window-layout.mjs'
 import { configureImageStore } from '../image-store-fixture.mjs'
@@ -618,55 +619,7 @@ for (const width of [1320, 390]) {
 for (const width of [1320, 390]) {
   test('Friend actions and idle rooms at ' + width, async t => {
     fixture = { ...reset(), accepted: true }
-    const page = await browser.newPage({ viewport: { width, height: 840 }, hasTouch: width === 390, colorScheme: 'dark' })
-    t.after(() => page.close())
-    page.setDefaultTimeout(5000)
-    await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
-    await page.goto(origin)
-    const button = (root, name) => root.getByRole('button', { name, exact: true })
-    const capture = async (root, name) => {
-      if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await root.screenshot({ path: '/tmp/shiba-' + name + width + '.png' })
-    }
-    await button(page, 'Open Rooms').click()
-    const rooms = page.getByRole('region', { name: 'Rooms window' })
-    await rooms.getByText('No shows going on right now').waitFor()
-    assert.equal(await rooms.locator('[data-featured]').count(), 0)
-    await capture(rooms, 'idle')
-    await button(rooms, 'Start a show').click()
-    const picker = page.getByRole('dialog', { name: 'Start a show' })
-    await button(picker, 'Film club').waitFor()
-    await button(picker, 'Cancel').click()
-    await button(rooms, 'Open Film club').click()
-    await rooms.getByText('Rowan', { exact: true }).waitFor()
-    await capture(rooms, 'detail')
-    await button(page, 'Open Friends').click()
-    const friends = page.getByRole('region', { name: 'Friends window' })
-    await friends.getByRole(width === 390 ? 'tab' : 'button', { name: 'Requests', exact: true }).click()
-    await friends.getByRole('searchbox').fill('#100007')
-    await button(friends, 'Send friend request to Mika #100007').click()
-    await friends.getByText('Request sent', { exact: true }).waitFor()
-    const clear = button(friends, 'Clear search')
-    assert.equal(await clear.evaluate(el => getComputedStyle(el).borderRadius), '100%')
-    await clear.click()
-    await button(friends, 'Withdraw request to Mika #100007').waitFor()
-    await friends.getByRole(width === 390 ? 'tab' : 'button', { name: 'Friends', exact: true }).click()
-    const message = button(friends, 'Message Aya #100006')
-    assert.equal(await message.evaluate(el => getComputedStyle(el).justifyContent), 'flex-start')
-    await capture(friends, 'actions')
-    await button(friends, 'Copy User ID #100006').click()
-    await friends.getByText('User ID copied.').waitFor()
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), '#100006')
-    await message.click()
-    await page.getByRole('region', { name: 'Chat window' }).getByRole('heading', { name: 'Aya' }).waitFor()
-    await button(page, 'Open Friends').click()
-    await button(friends, 'Unfriend Aya #100006').click()
-    await button(page.getByRole('dialog'), 'Cancel').click()
-    assert.ok(fixture.accepted)
-    await button(friends, 'Unfriend Aya #100006').click()
-    await button(page.getByRole('dialog'), 'Unfriend').click()
-    await friends.getByText(/No friends yet/).waitFor()
-    assert.ok(fixture.removed)
+    await checkFriendActions(t, browser, origin, width, fixture)
   })
 }
 

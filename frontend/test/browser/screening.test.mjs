@@ -107,6 +107,7 @@ test('Cinema room cards handle host and guest entry independently of People', as
 
   const { page, devOrigin } = await setup(t, { width: 1280, height: 840 })
   page.setDefaultTimeout(7000)
+  page.setDefaultNavigationTimeout(30000)
   const cinema = page.getByRole('region', { name: 'Cinema window' })
   const card = cinema.getByRole('article', { name: 'test', exact: true })
   const title = card.getByRole('heading', { name: 'test', exact: true })

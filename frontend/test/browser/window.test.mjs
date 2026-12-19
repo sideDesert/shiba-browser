@@ -1,3 +1,4 @@
+import { checkDesktopVariants, checkRoomVariants } from './prototype-variants.mjs'
 import { checkBox, checkRadius, checkSendAlignment, checkRoomsReopen, checkToolbarHeights, checkPreviewLayout } from './window-layout.mjs'
 import { configureImageStore } from '../image-store-fixture.mjs'
 import assert from 'node:assert/strict'
@@ -45,7 +46,7 @@ test('Rooms reopens from cache, refreshes in place and scrolls inside the deskto
   const page = await browser.newPage({ viewport: { width: 1320, height: 735 } })
   t.after(() => page.close())
   await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
-  const rooms = Array.from({ length: 40 }, (_, i) => ({ id: 'room-' + i, name: 'Room ' + i, inviteCode: 'test', role: 'master' }))
+  const rooms = Array.from({ length: 40 }, (_, i) => ({ id: 'room-' + i, name: 'Room ' + i, inviteCode: 'test', role: 'master', screeningViewers: i === 0 ? 1 : 0 }))
   let roomCount = 4
   await page.route('**/api/rooms?action=rooms', request => request.fulfill({ json: rooms.slice(0, roomCount) }))
   await page.route('**/api/friends?*', request => request.fulfill({ json: { friends: [], received: [], sent: [] } }))
@@ -76,7 +77,7 @@ test('Rooms reopens from cache, refreshes in place and scrolls inside the deskto
   const menuBar = await page.locator('.desk-topbar').boundingBox()
   assert.equal(menuBar.y, 0)
   assert.equal(menuBar.height, 32)
-  assert.equal(await page.locator('.desk-topbar button, .desk-topbar img').count(), 0)
+  assert.equal(await page.locator('.desk-topbar button[aria-label=Notifications]').count(), 1)
   const clock = await page.locator('.desk-topbar time').boundingBox()
   assert.equal(menuBar.x + menuBar.width - clock.x - clock.width, 10)
   await page.context().clearCookies()
@@ -84,7 +85,7 @@ test('Rooms reopens from cache, refreshes in place and scrolls inside the deskto
   assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY), 'auto')
 })
 
-test('theme selection and Send use fully rounded corners', async t => {
+test('theme has a compact radius and Send stays circular', async t => {
   const page = await browser.newPage({ viewport: { width: 390, height: 790 } })
   t.after(() => page.close())
 
@@ -93,7 +94,7 @@ test('theme selection and Send use fully rounded corners', async t => {
   await page.getByRole('button', { name: 'Open Settings', exact: true }).press('Enter')
   const theme = page.getByRole('region', { name: 'Settings window' }).getByRole('radio', { name: 'dark' })
   await theme.waitFor()
-  await checkRadius(theme)
+  assert.equal(await theme.evaluate(el => getComputedStyle(el).borderRadius), '12px')
 
   await page.goto(devOrigin + '/playground?component=browser-room')
   await page.waitForLoadState('networkidle')
@@ -369,7 +370,7 @@ test('a live room stays mounted while its Cinema window is minimized and release
   await back.waitFor()
   filmCallActive = false
   await refresh()
-  await back.waitFor({ state: 'hidden' }) // The directory still advertises a viewer after the call ends.
+  await back.waitFor({ state: 'hidden' })
   filmCallActive = true
   await refresh()
   await back.waitFor()
@@ -637,37 +638,9 @@ test('Spotlight filters apps and opens the highlighted result from the keyboard'
   await page.getByRole('region', { name: 'Settings window' }).waitFor()
 })
 
-test('desktop bar URLs select one valid variant before hydration and default to Menu Bar', async () => {
-  const names = ['Menu Bar', 'Taskbar', 'Spotlight']
-  for (const version of [...Array.from({ length: 25 }, (_, index) => index - 10), 1.5, 99, '', 'null', 'true', 'broken']) {
-    const name = typeof version === 'number' && Number.isInteger(version) ? names[version - 1] ?? names[0] : names[0]
-    const url = new URL('/playground?component=desktop-bars', devOrigin)
-    url.searchParams.set('v', version)
-    let response = await fetch(url, { redirect: 'manual' })
-    if (response.status === 307) {
-      const location = new URL(response.headers.get('location'), url)
-      assert.equal(location.href, devOrigin + '/playground?component=desktop-bars')
-      response = await fetch(location, { redirect: 'manual' })
-    }
-    assert.equal(response.status, 200, 'variant ' + version)
-    const html = await response.text()
-    const picker = html.split('aria-label="Prototype variants"')[1].split('</nav>')[0]
-    const selectedButton = picker.split('<button').find(markup => markup.includes('aria-current="true"'))
-    assert.ok(selectedButton && selectedButton.split('</button>')[0].endsWith('>' + name), 'variant ' + version)
-    assert.equal(picker.split('aria-current="true"').length, 2)
-    assert.ok(html.includes('Rooms window'))
-  }
-})
+test('desktop bar URLs select one valid variant before hydration and default to Menu Bar', () => checkDesktopVariants(devOrigin))
 
-test('all room layout variants render directly and unknown prototypes return 404', async () => {
-  for (const [index, direction] of ['rail', 'speaker', 'gallery'].entries()) {
-    const response = await fetch(devOrigin + '/playground?component=room-layouts&v=' + (index + 1))
-    assert.equal(response.status, 200)
-    assert.ok((await response.text()).includes('data-direction="' + direction + '"'))
-  }
-  const missing = await fetch(devOrigin + '/playground?component=missing')
-  assert.equal(missing.status, 404)
-})
+test('all room layout variants render directly and unknown prototypes return 404', () => checkRoomVariants(devOrigin))
 
 for (const width of [1320, 390]) {
   test('playground windows keep headers outside the scrolling pane at ' + width + 'px', async t => {

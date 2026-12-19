@@ -32,7 +32,7 @@ async function run(profile) {
   const errors = []
   const actions = []
   async function restart() {
-    await page?.context().close()
+    if (page) await page.context().close()
     fixture = {
       ...reset(),
       accepted: true,
@@ -80,7 +80,6 @@ async function run(profile) {
       const image = (light ? 'light-' : '') + profile + '-' + path.slice(-2).join('-') + '.png'
       let step = 0
       try {
-        // A sibling must not inherit a previous branch's mutations or open dialogs.
         if (previous && previous.length === path.length - 1 && previous.every((n, i) => n === path[i]))
           step = previous.length - 1
         else if (path.length > 1) await restart()
@@ -96,7 +95,7 @@ async function run(profile) {
           await Promise.allSettled(
             document
               .getAnimations()
-              .filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime < 1000)
+              .filter((a) => a.playState === 'running' && a.effect && a.effect.getComputedTiming().endTime < 1000)
               .map((a) => a.finished),
           )
         })
@@ -173,7 +172,7 @@ try {
       '"><img loading="lazy" src="' +
       image +
       '"></a>' +
-      (comparison?.changed ? '<a href="diff-' + image + '">Inspect diff</a>' : '') +
+      (comparison && comparison.changed ? '<a href="diff-' + image + '">Inspect diff</a>' : '') +
       '</figure>',
   )
   await writeFile(

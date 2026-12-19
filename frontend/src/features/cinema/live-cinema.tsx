@@ -29,8 +29,8 @@ export function LiveCinema({ visible, refresh: refreshEnabled, onScreening, retu
 }) {
   const { rooms, failed, reload } = useLiveRoomList(visible && refreshEnabled)
 
-  const target = rooms?.find(room => room.id === returnRoomId)
-  const candidate = visible && refreshEnabled && !failed && !target?.presenceUnavailable && target?.screeningViewers
+  const target = rooms && rooms.find(room => room.id === returnRoomId)
+  const candidate = visible && refreshEnabled && !failed && target && !target.presenceUnavailable && target.screeningViewers
   const call = useQuery({ ...activeCall(candidate ? target.id : ''), enabled: Boolean(candidate) })
   const canReturn = candidate && call.isFetchedAfterMount && call.isSuccess && call.data
 

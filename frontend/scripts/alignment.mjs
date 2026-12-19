@@ -168,7 +168,6 @@ export async function captureAlignment(page, spec, prefix) {
     if (spec.rules.some(([actual]) => actual.startsWith(name + '.radius'))) {
       const radii = await node.evaluate((el, corners) => {
         const css = getComputedStyle(el)
-        // CSS caps uniform corner radii at half the shorter side.
         const { width, height } = el.getBoundingClientRect()
         const limit = Math.min(width, height) / 2
         return Object.fromEntries(

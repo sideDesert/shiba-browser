@@ -11,7 +11,7 @@
     "test": "npm run build && node --test test/*.test.mjs",
     "lint:primitives": "node scripts/lint.mjs --primitives",
     "lint": "node scripts/lint.mjs",
-    "test:window": "npm run build && node --test test/browser/*.test.mjs",
+    "test:window": "npm run build && node --test --test-concurrency=1 test/browser/*.test.mjs",
     "lint:colors": "node scripts/lint-colors.mjs",
     "verify:colors": "npm run --silent lint:colors >&2 && npm run --silent build >&2 && node scripts/verify-colors.mjs",
     "verify:borders": "node scripts/field-borders.mjs",

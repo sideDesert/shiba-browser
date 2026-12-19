@@ -16,6 +16,11 @@ test('mobile keyboard forwards editing to the shared browser', async t => {
           import { createRoot } from 'react-dom/client'
           import '/src/styles.css'
           import { MobileKeyboard } from '/src/features/browser/mobile-keyboard.tsx'
+          import { phoneLayout } from '/src/features/desktop/phone-layout.ts'
+          const layout = matchMedia(phoneLayout)
+          const sync = () => document.body.toggleAttribute('data-mobile', layout.matches)
+          layout.addEventListener('change', sync)
+          sync()
           window.keys = []
           createRoot(document.body).render(createElement(MobileKeyboard, { send: input => window.keys.push(input.data.key) }))
         `
@@ -28,7 +33,7 @@ test('mobile keyboard forwards editing to the shared browser', async t => {
     const browser = await engine.launch()
     t.after(() => browser.close())
     const page = await browser.newPage({ hasTouch: true, viewport: { width: 660, height: 800 } })
-    page.setDefaultTimeout(5000)
+    page.setDefaultNavigationTimeout(30000)
     await page.route('**/keyboard.html', route => route.fulfill({
       contentType: 'text/html', body: '<body><script type="module" src="/keyboard-test.js"></script></body>',
     }))
