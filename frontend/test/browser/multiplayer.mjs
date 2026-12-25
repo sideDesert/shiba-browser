@@ -183,6 +183,12 @@ export function multiplayerTests(session) {
     await admission
     await button('Leave call').waitFor()
     assert.equal(invitation.accepted, false)
+    if (mode === 'screening') {
+      await button('Invites (1)').waitFor()
+      invitation.solo = true
+      await button('Invites').waitFor()
+      await button('Leave call').waitFor()
+    }
     assert.deepEqual(actions, [{ action: mode, id: friend.id }])
     release.resolve()
     await button('Call / Screen').waitFor()

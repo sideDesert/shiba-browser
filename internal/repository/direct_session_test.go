@@ -154,3 +154,84 @@ func TestDirectSession(t *testing.T) {
 		t.Fatal(expired)
 	}
 }
+
+func TestDirectScreeningWithoutGuest(t *testing.T) {
+	ctx := context.Background()
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	testutil.CleanupDB(t, pool)
+	rooms := repository.NewChatroomRepository(pool)
+	host := testutil.CreateTestUser(t, pool, "Host").ID
+	guest := testutil.CreateTestUser(t, pool, "Guest").ID
+	other := testutil.CreateTestUser(t, pool, "Other").ID
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("INSERT INTO friendships(user_id,friend_id) VALUES($1,$2),($2,$1),($2,$3),($3,$2)", host, guest, other)
+	for _, outcome := range []string{"decline", "timeout"} {
+		t.Run(outcome, func(t *testing.T) {
+			id, err := rooms.InviteDirect(ctx, host, guest, "screening")
+			if err != nil {
+				t.Fatal(err)
+			}
+			exec("INSERT INTO calls(chatroom_id,started_by,livekit_room) VALUES ($1,$2,$3)", id, host, outcome)
+			if outcome == "decline" {
+				if err := rooms.EndDirect(ctx, guest, id); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				exec("UPDATE direct_sessions SET expires_at=now() WHERE id=$1", id)
+			}
+			s, err := rooms.DirectSession(ctx, host, id)
+			if err != nil || s == nil || s.ID != id || !s.RoomReady || !s.Solo || s.Accepted || s.Declined {
+				t.Fatal(s, err)
+			}
+			if s, err := rooms.DirectSession(ctx, guest, id); err != nil || s != nil {
+				t.Fatal(s, err)
+			}
+			if err := rooms.AcceptDirect(ctx, guest, id); !errors.Is(err, repository.ErrDirectUnavailable) {
+				t.Fatal("late acceptance", err)
+			}
+			if _, err := rooms.InviteDirect(ctx, host, guest, "call"); !errors.Is(err, repository.ErrDirectBusy) {
+				t.Fatal("host not busy", err)
+			}
+			otherID, err := rooms.InviteDirect(ctx, guest, other, "call")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := rooms.EndDirect(ctx, guest, otherID); err != nil {
+				t.Fatal(err)
+			}
+			online, checked, removed := true, false, false
+			present := func(_ context.Context, _ string, caller, recipient uuid.UUID) (bool, error) {
+				checked = true
+				return online && caller == host && recipient == uuid.Nil, nil
+			}
+			remove := func(context.Context, string) error { removed = true; return nil }
+			exec("UPDATE direct_sessions SET next_check=now() WHERE id=$1", id)
+			if err := rooms.SweepDirect(ctx, present, remove); err != nil {
+				t.Fatal(err)
+			}
+			if !checked || removed {
+				t.Fatal("host lost screening")
+			}
+			if outcome == "decline" {
+				if err := rooms.EndDirect(ctx, host, id); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				online = false
+				exec("UPDATE direct_sessions SET next_check=now() WHERE id=$1", id)
+			}
+			if err := rooms.SweepDirect(ctx, present, remove); err != nil {
+				t.Fatal(err)
+			}
+			if !removed {
+				t.Fatal("abandoned screening still running")
+			}
+		})
+	}
+}

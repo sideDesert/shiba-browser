@@ -21,7 +21,7 @@ func (s *CallService) RunDirectCleanup(ctx context.Context, logger *log.Logger) 
 		case <-tick.C:
 			err := s.chatroomRepo.SweepDirect(ctx, func(ctx context.Context, room string, caller, recipient uuid.UUID) (bool, error) {
 				viewers, err := s.livekit.ConnectedViewers(ctx, room)
-				return viewers[caller] && viewers[recipient], err
+				return viewers[caller] && (recipient == uuid.Nil || viewers[recipient]), err
 			}, s.livekit.DeleteRoom)
 			if err != nil && !errors.Is(err, context.Canceled) {
 				logger.Printf("direct call cleanup: %v", err)

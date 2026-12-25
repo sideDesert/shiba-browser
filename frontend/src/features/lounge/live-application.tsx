@@ -228,13 +228,13 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
     if (view === 'Direct call' || view === 'Call or screen') {
       if (session) {
         const type = session.mode === 'call' ? 'call' : 'screening'
-        const hint = session.accepted ? privateCall.owned ? 'Connecting…' : 'Active in another tab'
+        const hint = session.solo ? 'Screening alone' : session.accepted ? privateCall.owned ? 'Connecting…' : 'Active in another tab'
           : session.outgoing ? 'Waiting for an answer…' : 'Incoming ' + type
         return <>
           <SheetEmpty icon={icon(session.peer)} hint={hint}>{session.name}</SheetEmpty>
           <SheetActions>
             <Key disabled={privateCall.busy} onClick={() => { privateCall.end(); show() }}>
-              {session.accepted ? 'End call' : session.outgoing ? 'Cancel' : 'Decline'}
+              {session.solo ? 'End screening' : session.accepted ? 'End call' : session.outgoing ? 'Cancel' : 'Decline'}
             </Key>
             {!session.accepted && !session.outgoing && <Key primary disabled={privateCall.busy || call.inCall}
               onClick={() => privateCall.act({ action: 'accept', id: session.id })}>Accept</Key>}
@@ -354,7 +354,7 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
     loungeDock={call.dock}
     lounge={<Frame watching={call.watching} screen={call.screen(call.watching ? thread : null)}>
       <Toolbar directLabel={peer && !call.inCall && !showInvites ? privateCall.label : undefined}
-        showInvites={showInvites} count={received.length + invites.length + (session && !session.accepted ? 1 : 0)} status={status} open={show} current={title}
+        showInvites={showInvites} count={received.length + invites.length + (session && !session.solo && !session.accepted ? 1 : 0)} status={status} open={show} current={title}
         inCall={call.inCall} busy={call.busy || (!call.inCall && checking)} screen={() => {
           if (showInvites) show('Invites')
           else if (peer && !call.inCall) show(session ? 'Direct call' : 'Call or screen')
