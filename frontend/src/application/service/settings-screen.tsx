@@ -110,7 +110,7 @@ export function SettingsScreen({ state, inert }: { state: ReturnType<typeof useS
       <GlyphScreen density="fine">
         <Tabs
           inert={inert}
-          className="tube-content absolute [inset:8%_6%] grid grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] text-(--amber) font-normal"
+          className="tube-content absolute [inset:8%_6%] grid grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] text-(--amber) font-normal pointer-coarse:will-change-transform"
           data-page={page}
           value={tab.id}
           activation="automatic"
