@@ -15,7 +15,7 @@ import { moveBetweenControls } from './settings-keys'
 import type { AccountSource } from './account-preview'
 import { useSettings } from './use-settings'
 import { previewStage, AppWindow, radio } from '../app-window'
-import { toast } from '../../components/ui/toast'
+import { preloadPanel, Rig } from './rig'
 
 export type LoungeProps = Notifications & {
   lounge: ReactNode
@@ -36,7 +36,7 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
   const state = useSettings(account)
   const { value, wallpaper } = state.settings
   const factory = value('icon style') === 'Factory'
-  const [panel, setPanel] = useState<typeof import('./rig')>()
+  const [mounted, setMounted] = useState(false)
   const requested = stack.active === 'Settings'
   const active = stack.active
   const statuses = {
@@ -62,19 +62,10 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
   }
   const cancelSettings = useEffectEvent(closeSettings)
   useEffect(() => {
-    if (!requested || panel) return
-    let cancelled = false
-    import('./rig').then(module => {
-      if (cancelled) return
-      module.preloadPanel()
-      setPanel(module)
-    }, () => {
-      if (cancelled) return
-      cancelSettings()
-      toast.error('Couldn’t load Settings. Try again.')
-    })
-    return () => { cancelled = true }
-  }, [requested, panel])
+    if (!requested || mounted) return
+    preloadPanel()
+    setMounted(true)
+  }, [requested, mounted])
 
   useEffect(() => {
     const room = root.current
@@ -102,7 +93,7 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
     }
   }, [])
   const [volume, setVolume] = useState(65)
-  const { shutter, phosphorCanvas, open, moving, settledOpen, closing, rackPowered } = useCarriage(requested, !!panel, power, volume)
+  const { shutter, phosphorCanvas, open, moving, settledOpen, closing, rackPowered } = useCarriage(requested, mounted, power, volume)
   const focusedSide = useRef<boolean | undefined>(open)
   const showLounge = useEffectEvent(() => {
     closeSettings()
@@ -221,7 +212,7 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
               event.stopPropagation()
             }}>
             <HardwareVolume.Provider value={power && settledOpen ? volume : 0}>
-              {panel && <panel.Rig state={state} active={rackPowered && power} moving={moving} onReturn={closeSettings} />}
+              {mounted && <Rig state={state} active={rackPowered && power} moving={moving} onReturn={closeSettings} />}
             </HardwareVolume.Provider>
           </div>
           <div aria-hidden="true" className="sv-shade pointer-events-none absolute inset-0 bg-(--dark) opacity-0 will-change-[opacity]" />

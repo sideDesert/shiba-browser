@@ -44,7 +44,6 @@ export function DesktopDock({ factory, stack }: DockProps) {
       <DockBase>
         <div className="dock-bays grid grid-cols-4 h-full gap-[4.4%] p-[3%]">
           {apps.map(([label, artwork, Icon, color]) => <div key={label}
-            onPointerDown={label === 'Settings' ? () => { void import('./service/rig').catch(() => {}) } : undefined}
             className={`
             dock-bay [&>.os-tooltip-trigger]:place-self-stretch [&>.os-tooltip-trigger]:isolate
             [&>.os-tooltip-trigger]:justify-center grid grid-cols-1 grid-rows-1 place-items-center relative

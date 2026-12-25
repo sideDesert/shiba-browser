@@ -543,34 +543,16 @@ for (const mobile of [false, true]) test('A stale watch invite joins the room wi
   await page.getByText('No pending invitations').waitFor()
 })
 
-for (const mobile of [false, true]) test('Settings loads on demand and preserves drafts on ' + (mobile ? 'phone' : 'desktop'), async t => {
+for (const mobile of [false, true]) test('Settings mounts without another script request and preserves drafts on ' + (mobile ? 'phone' : 'desktop'), async t => {
   const { page, button } = await session(t, mobile)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const press = mobile ? 'tap' : 'click'
-  const release = Promise.withResolvers()
-  let loads = 0
-  page.on('request', request => {
-    if (request.url().includes('/assets/rig-')) loads++
-  })
-  if (!mobile) await page.route('**/assets/rig-*.js', async route => {
-    await release.promise
-    await route.continue()
-  })
   await page.goto(origin)
   await button('Settings').waitFor()
   const panel = page.locator('.sv-back .rig')
   assert.equal(await panel.count(), 0)
-  assert.equal(loads, 0)
-  const request = page.waitForRequest('**/assets/rig-*.js')
+  await page.route('**/*.js', route => route.abort())
   await button('Settings')[press]()
-  await request
-  if (!mobile) {
-    assert.equal(await page.locator('main.sv-room').getAttribute('data-open'), 'false')
-    await page.keyboard.press('Escape')
-    await page.locator('.desktop-dock [aria-label="Settings"][aria-pressed="false"]').waitFor()
-    release.resolve()
-    await button('Settings')[press]()
-  }
   await page.getByRole('tab', { name: 'Account' })[press]()
   const name = page.getByRole('textbox', { name: 'Display name' })
   await name.fill('Kei')
@@ -582,16 +564,10 @@ for (const mobile of [false, true]) test('Settings loads on demand and preserves
   await button('Settings')[press]()
   await name.waitFor()
   assert.equal(await name.inputValue(), 'Kei')
-  assert.equal(loads, 1)
 })
 
-test('Settings cancels a pending load without moving and opens on retry', async t => {
+test('Settings cancels preparation without moving and opens on retry', async t => {
   const { page, button } = await session(t)
-  const release = Promise.withResolvers()
-  await page.route('**/assets/rig-*.js', async route => {
-    await release.promise
-    await route.continue()
-  })
   await page.goto(origin)
   await page.evaluate(() => {
     const animate = Element.prototype.animate
@@ -601,17 +577,13 @@ test('Settings cancels a pending load without moving and opens on retry', async 
       return animate.apply(this, args)
     }
   })
-  try {
-    const loading = page.waitForRequest('**/assets/rig-*.js')
-    await button('Settings').click()
-    await loading
-    assert.deepEqual(await page.evaluate(() => window.transitions), [])
-    await page.keyboard.press('Escape')
-    await button('Settings').waitFor()
-    assert.equal(await page.locator('.sv-sparks canvas').count(), 0)
-  } finally {
-    release.resolve()
-  }
+  await button('Settings').evaluate(button => {
+    button.click()
+    queueMicrotask(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  })
+  await page.locator('.desktop-dock [aria-label="Settings"][aria-pressed="false"]').waitFor()
+  assert.deepEqual(await page.evaluate(() => window.transitions), [])
+  assert.equal(await page.locator('.sv-sparks canvas').count(), 0)
   await button('Settings').click()
   await button('Return to desktop').waitFor()
   assert.deepEqual(await page.evaluate(() => window.transitions), ['sv-shutter', 'sv-front'])
