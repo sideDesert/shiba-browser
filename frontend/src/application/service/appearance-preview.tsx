@@ -1,3 +1,4 @@
+import { getMany, setMany } from 'idb-keyval'
 import { ServiceKey, Stepper } from './selection-label'
 import { wallpaperUpload } from './wallpaper-upload'
 import { pictureActions } from './service-classes'
@@ -43,21 +44,46 @@ export function useAppearance(prefix: string) {
     report(message)
   }
   useEffect(() => {
-    try { setCustom(sessionStorage.getItem(uploadKey) ?? '') } catch {}
-    try {
-      const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? '{}')
-      setValues(Object.fromEntries(Object.entries(choices)
+    let active = true
+    async function restore() {
+      let saved: Record<string, string> = {}
+      let image = ''
+      try {
+        saved = JSON.parse(sessionStorage.getItem(storageKey) ?? '{}') ?? {}
+        image = sessionStorage.getItem(uploadKey) ?? ''
+      } catch {}
+      try {
+        const [wallpaper, fit, upload] = await getMany<string>([prefix + 'wallpaper', prefix + 'fit', uploadKey])
+        saved = { ...saved, wallpaper: wallpaper ?? saved.wallpaper, fit: fit ?? saved.fit }
+        image = upload ?? image
+      } catch {}
+      if (!active) return
+      setCustom(current => current || image)
+      const restored = Object.fromEntries(Object.entries(choices)
         .filter(([field, options]) => options.includes(saved[field]))
-        .map(([field]) => [field, saved[field]])))
-    } catch { setValues({}) }
-  }, [storageKey, uploadKey])
+        .map(([field]) => [field, saved[field]]))
+      setValues(current => ({ ...restored, ...current }))
+    }
+    void restore()
+    return () => { active = false }
+  }, [prefix, storageKey, uploadKey])
   useEffect(() => {
     if (values) try { sessionStorage.setItem(storageKey, JSON.stringify(values)) } catch {}
   }, [values, storageKey])
+  async function persist(entries: [string, string][]) {
+    try {
+      await setMany(entries)
+    } catch { report('Available until reload') }
+  }
   function value(field: string) {
     return (values && values[field]) ?? choices[field][0]
   }
-  function set(field: string, next: string) {
+  function set(field: string, next: string, upload?: string) {
+    if (field === 'wallpaper' || field === 'fit') {
+      const entries: [string, string][] = [[prefix + field, next]]
+      if (upload) entries.push([uploadKey, upload])
+      void persist(entries)
+    }
     if (field === 'wallpaper') uploadTask.cancel()
     setValues(current => ({ ...current, [field]: next }))
   }
@@ -73,12 +99,8 @@ export function useAppearance(prefix: string) {
     const url = await uploadTask.read(file)
     if (!url) return
     setCustom(url)
-    set('wallpaper', 'Custom')
-    try {
-      sessionStorage.removeItem(uploadKey)
-      sessionStorage.setItem(uploadKey, url)
-      setError('')
-    } catch { setError('Available until reload') }
+    setError('')
+    set('wallpaper', 'Custom', url)
   }
   return {
     wallpaper: { name, image, fit: value('fit') === 'Fit', error, setError, upload, picture, pictures,

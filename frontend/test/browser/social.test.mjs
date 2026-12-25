@@ -13,7 +13,8 @@ async function session(t, mobile = false, path = '/') {
   fixture = { ...reset(), accepted: true }
   const browser = await (mobile ? webkit : chromium).launch()
   t.after(() => browser.close())
-  const page = await browser.newPage(mobile ? devices['iPhone 15'] : { viewport: { width: 1320, height: 840 } })
+  const context = await browser.newContext(mobile ? devices['iPhone 15'] : { viewport: { width: 1320, height: 840 } })
+  const page = await context.newPage()
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   t.after(() => assert.deepEqual(errors, []))
@@ -590,4 +591,32 @@ test('Settings cancels preparation without moving and opens on retry', async t =
   await button('Settings').click()
   await button('Return to desktop').waitFor()
   assert.deepEqual(await page.evaluate(() => window.transitions), ['sv-shutter', 'sv-front'])
+})
+
+for (const mobile of [false, true]) test('wallpaper survives closing the tab on ' + (mobile ? 'phone' : 'desktop'), async t => {
+  const { page, button } = await session(t, mobile)
+  const context = page.context()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(origin)
+  await button('Settings').click()
+  await page.getByRole('tab', { name: 'Appearance' }).click()
+  await page.getByRole('button', { name: 'Wallpaper' }).click()
+  if (mobile) {
+    const buffer = await sharp({ create: { width: 4, height: 4, channels: 3, background: 'red' } }).png().toBuffer()
+    await page.getByLabel('Wallpaper file').setInputFiles({ name: 'red.png', mimeType: 'image/png', buffer })
+    await button('Custom').waitFor()
+  } else {
+    await button('Midnight Express').click()
+  }
+  await button('FILL').click()
+  const selected = await page.locator('.sv-paper').evaluate(node => node.style.backgroundImage)
+  assert.ok(selected.includes(mobile ? 'data:image/png' : 'midnight'))
+  await page.close()
+  const reopened = await context.newPage()
+  await reopened.goto(origin)
+  await reopened.getByRole('button', { name: 'Settings', exact: true }).waitFor()
+  await reopened.waitForFunction(expected => {
+    const paper = document.querySelector('.sv-paper')
+    return paper && paper.style.backgroundImage === expected && paper.style.backgroundSize === 'contain'
+  }, selected, { timeout: 5000 })
 })
