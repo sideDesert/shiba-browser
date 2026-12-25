@@ -1,8 +1,8 @@
 import { observeSize } from '../../lib/observe-size'
 import { dragSurface, usePanelDrag } from './panel-drag'
 import { camera } from './camera-styles'
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
-import { EndCallIcon, PinIcon, PinOffIcon, VideocameraIcon, VideocameraOffIcon } from '@solar-icons/react/linear'
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
+import { AltArrowDownIcon, AltArrowUpIcon, EndCallIcon, PinIcon, PinOffIcon, VideocameraIcon, VideocameraOffIcon } from '@solar-icons/react/linear'
 import { DockBase } from '../../features/desktop/dock-base'
 import { Button } from '../../components/ui/button'
 
@@ -110,6 +110,7 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
   }, true)
 
   const [presence, setPresence] = useState<'visible' | 'exiting' | 'hidden'>(open ? 'visible' : 'hidden')
+  const [expanded, setExpanded] = useState(false)
   const present = open || presence !== 'hidden'
   useLayoutEffect(() => {
     const el = dock.current
@@ -118,7 +119,10 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
     if (footer instanceof HTMLElement && footer.matches('.desktop-dock')) {
       el.style.setProperty('--camera-height-delta', (footer.offsetHeight - el.offsetHeight) + 'px')
     }
-    if (open) return setPresence('visible')
+    if (open) {
+      setExpanded(false)
+      return setPresence('visible')
+    }
     const exit = el.getAnimations().find(a => a instanceof CSSAnimation && a.animationName === 'aq-camera-out')
     if (!exit) return setPresence('hidden')
     setPresence('exiting')
@@ -137,23 +141,33 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
     return observeSize(() => placePanel(panel), panel, panel.parentElement!, dragSurface(panel))
   }, [present])
   const [pinned, setPinned] = useState<string>()
+  const controlsId = useId()
   const list = useRef<HTMLUListElement>(null)
   if (!present) return null
   return (
-    <aside ref={dock} inert={!open} className={camera.cameraDock} aria-label="Participants" {...drag}>
+    <aside ref={dock} inert={!open} className={camera.cameraDock + (expanded ? '' : ' ' + camera.cameraCompact)}
+      aria-label="Participants" {...drag}>
       <DockBase>
-        <div aria-hidden="true" className="hidden any-pointer-coarse:grid shrink-0 -mt-(--space-10) h-(--space-32) touch-none place-items-center">
+        <div aria-hidden="true" className={camera.cameraGrip + (expanded ? '' : ' handheld:mt-0 handheld:h-(--space-8)')}>
           <span className="w-(--space-32) h-(--space-4) rounded-full bg-(--hardware-steel-glint)" />
         </div>
-        <ul ref={list} tabIndex={0} aria-label="Participant videos">
-          {participants.map(person => <Camera key={person.id} person={person} pinned={pinned === person.id}
-            pin={() => {
-              setPinned(pinned === person.id ? undefined : person.id)
-              if (list.current) list.current.scrollTo(0, 0)
-            }} />)}
-        </ul>
+        <div className={camera.cameraRoster}>
+          <ul ref={list} tabIndex={0} aria-label="Participant videos">
+            {participants.map(person => <Camera key={person.id} person={person} pinned={pinned === person.id}
+              pin={() => {
+                setPinned(pinned === person.id ? undefined : person.id)
+                if (list.current) list.current.scrollTo(0, 0)
+              }} />)}
+          </ul>
+          <div className={camera.cameraToggle}>
+            <Button variant="overlay" iconOnly aria-expanded={expanded} aria-controls={controlsId}
+              aria-label={expanded ? 'Hide call controls' : 'Show call controls'} onClick={() => setExpanded(!expanded)}>
+              {expanded ? <AltArrowUpIcon size={16} /> : <AltArrowDownIcon size={16} />}
+            </Button>
+          </div>
+        </div>
         {status && <div className={camera.cameraStatus} role="status">{status}</div>}
-        <div className={camera.cameraControls}>
+        <div id={controlsId} className={camera.cameraControls + (expanded ? '' : ' handheld:any-pointer-coarse:hidden')}>
           {controls}
           <Button className="camera-leave scheme-light" variant="primary" iconOnly disabled={leaving}
             aria-label="Leave call" title="Leave call" onClick={leave}>

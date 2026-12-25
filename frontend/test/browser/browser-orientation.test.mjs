@@ -88,6 +88,10 @@ test('shared browser stays unobstructed and maps taps across mobile rotation', a
     const rail = await page.locator('.aq-rail').boundingBox()
     assert.ok(rail.y >= box.y + box.height - 1)
     const view = await page.locator('.aq-browser').boundingBox()
+    const showControls = page.getByRole('button', { name: 'Show call controls' })
+    await showControls.waitFor()
+    const leave = page.getByRole('button', { name: 'Leave call' })
+    assert.equal(await leave.isVisible(), false)
     if (box.x - view.x > 6 || box.y - view.y > 6) {
       await page.touchscreen.tap(Math.round(view.x + 3), Math.round(view.y + 3))
       assert.deepEqual(await page.evaluate(() => inputs), [])
@@ -98,6 +102,10 @@ test('shared browser stays unobstructed and maps taps across mobile rotation', a
     assert.equal(events.length, 1, JSON.stringify({ width, height, box, view, target: await page.evaluate(b => { const node = document.elementFromPoint(b.x+b.width*0.75,b.y+b.height*0.8); return node && node.outerHTML.slice(0,250) }, box) }))
     assert.equal(events[0].type, 'click_normalized')
     assert.ok(Math.abs(events[0].data.x - 0.75) < 0.01 && Math.abs(events[0].data.y - 0.8) < 0.01)
+    await showControls.tap()
+    await leave.waitFor()
+    await page.getByRole('button', { name: 'Hide call controls' }).tap()
+    await leave.waitFor({ state: 'hidden' })
   }
   assert.ok(letterbox)
 })
@@ -206,6 +214,8 @@ test('screening keeps controls and floating chat usable over bright video', asyn
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height })
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      const showControls = button('Show call controls')
+      if (await showControls.isVisible()) await showControls.click()
       await chat.click()
       await page.locator('.aq-float .aq-bubble').waitFor()
       const bounds = await page.evaluate(() => {
