@@ -124,7 +124,7 @@ export function bindControls(element: HTMLDivElement, send: Send) {
     if (element.hasPointerCapture(id)) element.releasePointerCapture(id)
   }
 
-  for (const type of ['pointermove', 'pointerenter'] as const) element.addEventListener(type, motion, { signal })
+  element.addEventListener('pointermove', motion, { signal })
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) element.addEventListener(type, release, { signal })
   element.addEventListener('pointerleave', () => { move = undefined }, { signal })
   element.addEventListener('contextmenu', event => event.preventDefault(), { signal })

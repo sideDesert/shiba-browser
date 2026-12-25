@@ -29,6 +29,10 @@ test('shared browser forwards mobile gestures', async t => {
     await t.test(device, async t => {
       const page = await load(t, engine, devices[device], 5000)
       const pad = page.getByRole('group')
+      await pad.evaluate(async element => {
+        element.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse', clientX: 0, clientY: 0 }))
+        await new Promise(resolve => requestAnimationFrame(resolve))
+      })
       await pad.tap()
       assert.deepEqual(await page.evaluate(() => inputs), [
         { type: 'click_normalized', data: { x: 0.5, y: 0.5, btn: 1 } },
