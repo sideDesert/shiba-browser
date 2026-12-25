@@ -48,7 +48,10 @@ const run = profile => withProfile(profile, profiles[profile], light, async (bro
     page.on('pageerror', (e) => errors.push(e.message))
     await signIn(page, origin)
     graph = flows(page)
-    await page.goto(origin)
+    await Promise.all([
+      page.waitForResponse(response => response.url() === origin + '/api/notifications' && response.ok()),
+      page.goto(origin),
+    ])
     await graph.desktop.ready()
   }
   await restart()
