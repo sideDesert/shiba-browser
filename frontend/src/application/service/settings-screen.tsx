@@ -53,7 +53,7 @@ export function SettingsScreen({ state }: { state: ReturnType<typeof useSettings
       panel.current.querySelector<HTMLElement>('[data-current="true"]') ??
       panel.current.querySelector<HTMLElement>('button:enabled, input:not([hidden]), a[href]'))
     if (panel.current) panel.current.scrollTop = 0
-    if (view === 'sections') target?.scrollIntoView({ block: 'nearest' })
+    if (view === 'sections' && target) target.scrollIntoView({ block: 'nearest' })
     const focusTarget = target ?? backButton.current
     if (focusTarget) focusTarget.focus({ preventScroll: true })
   }, [page, prompt, account.signedOut])
