@@ -137,5 +137,6 @@ export function useCarriage(requested: boolean, loaded: boolean, power: boolean,
       motor.current = undefined
     }
   }, [open, power])
-  return { shutter, open, moving, closing: motion === 'closing', settledOpen: open && motion === 'open' }
+  const rackPowered = motion === 'open' || motion === 'closing'
+  return { shutter, open, moving, closing: motion === 'closing', settledOpen: open && motion === 'open', rackPowered }
 }

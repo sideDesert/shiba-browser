@@ -50,8 +50,16 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
   const [powerMode, setPowerMode] = useState<'off' | 'on' | 'startup'>(initiallyPowered ? 'on' : 'off')
   const power = powerMode !== 'off'
   const boot = powerMode === 'startup'
+  const root = useRef<HTMLElement>(null)
+  const bay = useRef<HTMLDivElement>(null)
 
-  const closeSettings = () => stack.close('Settings')
+  function focusConsole() {
+    if (root.current) root.current.focus({ preventScroll: true })
+  }
+  const closeSettings = () => {
+    if (bay.current && bay.current.contains(document.activeElement)) focusConsole()
+    stack.close('Settings')
+  }
   const cancelSettings = useEffectEvent(closeSettings)
   useEffect(() => {
     if (!requested || panel) return
@@ -68,7 +76,6 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
     return () => { cancelled = true }
   }, [requested, panel])
 
-  const root = useRef<HTMLElement>(null)
   useEffect(() => {
     const room = root.current
     const viewport = window.visualViewport
@@ -95,10 +102,10 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
     }
   }, [])
   const [volume, setVolume] = useState(65)
-  const { shutter, open, moving, settledOpen, closing } = useCarriage(requested, !!panel, power, volume)
+  const { shutter, open, moving, settledOpen, closing, rackPowered } = useCarriage(requested, !!panel, power, volume)
   const focusedSide = useRef<boolean | undefined>(open)
   const showLounge = useEffectEvent(() => {
-    stack.close('Settings')
+    closeSettings()
     stack.open('Lounge')
   })
   useEffect(() => {
@@ -180,6 +187,7 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
         onKeyDown={moveBetweenControls}
         className={`${svRoom} hibari-console hibari-startup`}
         ref={root}
+        tabIndex={-1}
         data-open={open}
         data-closing={closing || undefined}
         data-moving={moving || undefined}
@@ -200,12 +208,25 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
           />
         </div>
         <div className="sv-stage relative overflow-clip isolate" hidden={!power}>
-          <div className="sv-back service-bay pointer-coarse:transform-gpu absolute inset-0 overflow-auto flex" aria-hidden={!settledOpen}>
+          <div ref={bay} className="sv-back service-bay pointer-coarse:transform-gpu absolute inset-0 overflow-auto flex"
+            aria-hidden={!settledOpen}
+            onFocusCapture={event => {
+              if (settledOpen) return
+              event.stopPropagation()
+              focusConsole()
+            }}
+            onKeyDownCapture={event => {
+              if (settledOpen) return
+              event.preventDefault()
+              event.stopPropagation()
+            }}>
             <HardwareVolume.Provider value={power && settledOpen ? volume : 0}>
-              {panel && <panel.Rig state={state} active={settledOpen && power} closing={closing} onReturn={closeSettings} />}
+              {/* Leave the rack's controls and running gear painted until the shutter covers them. */}
+              {panel && <panel.Rig state={state} active={rackPowered && power} onReturn={closeSettings} />}
             </HardwareVolume.Provider>
           </div>
-          <div className="sv-shutter absolute inset-0 [transform:translateX(0)]" ref={shutter} inert={open || moving}>
+          <div aria-hidden="true" className="sv-shade pointer-events-none absolute inset-0 bg-(--dark) opacity-0 will-change-[opacity]" />
+          <div className="sv-shutter absolute inset-0 bg-(--dark) [transform:translateX(0)]" ref={shutter} inert={open || moving}>
             <div
               className={`sv-front service-desktop absolute inset-0 isolate flex flex-col justify-end bg-ink overflow-auto ${boot ? 'hibari-desktop motion-safe:animate-[hibari-reception_calc(2_*_var(--beat))_var(--ease-control)_var(--desktop-start)_both]' : ''}`}
               data-drag-surface=""

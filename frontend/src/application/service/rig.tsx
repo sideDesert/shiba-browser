@@ -115,9 +115,8 @@ const wiring = <>
   </div>
 </>
 
-export function Rig({ active, closing, onReturn, state }: {
+export function Rig({ active, onReturn, state }: {
   active: boolean
-  closing: boolean
   onReturn: () => void
   state: ReturnType<typeof useSettings>
 }) {
@@ -125,7 +124,7 @@ export function Rig({ active, closing, onReturn, state }: {
   const { index, select, settings } = state
   return (
     <div className={rig}>
-      <Backplane active={!closing} />
+      <Backplane active />
       <CoolingFan spinning={active} />
       <ResonantStone active={active} />
       <Capacitors active={active} />
@@ -137,7 +136,7 @@ export function Rig({ active, closing, onReturn, state }: {
       <aside className="[&>*]:relative [inset:10%_14%_27%_60%] grid grid-rows-[34%_47%_19%] rig-compact:[inset:59%_19%_11%_5%] rig-compact:[grid-template:64%_36%/46%_54%]">
         <Meter index={index} />
         <RotarySelector active={active} index={index} select={select} />
-        <WireBank index={closing ? -1 : index} />
+        <WireBank index={index} />
       </aside>
       {wiring}
       <ReturnSwitch active={active} onReturn={onReturn} />

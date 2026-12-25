@@ -1568,25 +1568,14 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   & .sv-front[data-position=Left] { @apply flex-row-reverse; }
   & .sv-front[data-position=Right] { @apply flex-row; }
   &.settings-study { @apply place-items-center; grid-template: 1fr/1fr; }
-  &[data-closing] .analog-button { --key-halo: transparent; --key-light: var(--text-on-artwork); }
-  &[data-closing] .analog-keycap svg { @apply opacity-47 filter-none; }
-  &[data-closing] .knurl i::before, &[data-closing] .relay i { box-shadow: none; background: var(--rim); }
-  &[data-closing] .meter svg { background: var(--rim); }
-  &[data-closing] .return-socket button::before, &[data-closing] .return-socket span {
-    @apply text-shadow-none;
-    box-shadow: none;
-    filter: brightness(.48);
-    transition: none;
-  }
-  &[data-closing] .return-socket::before { content: none; }
-  &[data-closing] .rig { filter: brightness(.56); --lamp: transparent; }
-  &[data-closing] .tube-glass, &[data-moving] .action-display .shiba-screen, &[data-moving] .sv-shutter {
+  &[data-closing] .sv-shade { @apply pointer-events-auto; opacity: .44; }
+  &[data-moving] .action-display .shiba-screen {
     background: var(--dark);
   }
-  &[data-closing] .tube-glass .shiba-screen, &[data-moving] .action-display .shiba-screen::after, &[data-moving] .action-display .shiba-screen::before, &[data-moving] .action-display .shiba-screen > * {
+  &[data-moving] .action-display .shiba-screen::after, &[data-moving] .action-display .shiba-screen::before, &[data-moving] .action-display .shiba-screen > * {
     @apply invisible;
   }
-  &[data-moving] .sv-front { @apply opacity-0; }
+  &:is([data-moving], [data-open=true]) .sv-front { @apply opacity-0; }
   @variant handheld { & .sv-bloom { @apply hidden; } }
   &[data-occluded]:has(.aq-compose input:focus) {
     & .desktop-dock { @apply hidden; }
