@@ -57,7 +57,7 @@ async function respond(request, response, fixture) {
     return response.end(fixture.attachment.bytes)
   }
   if (path === '/api/direct-sessions') {
-    if (fixture.onDirect) return fixture.onDirect(method, body, json)
+    if (fixture.onDirect) return fixture.onDirect(method, body, json, url)
     return json(null)
   }
   if (path === '/api/notifications' && fixture.onNotifications) return fixture.onNotifications(url, method, body, json)

@@ -19,16 +19,20 @@ type DirectSession struct {
 	Mode     string    `json:"mode"`
 	Outgoing bool      `json:"outgoing"`
 	Accepted bool      `json:"accepted"`
+	Declined bool      `json:"declined,omitempty"`
 }
 
-func (r *ChatroomRepository) DirectSession(ctx context.Context, user uuid.UUID) (*DirectSession, error) {
+func (r *ChatroomRepository) DirectSession(ctx context.Context, user, watching uuid.UUID) (*DirectSession, error) {
 	var s DirectSession
 	err := r.pool.QueryRow(ctx, `
-		SELECT d.id,u.id,u.display_name,d.mode,d.caller=$1,d.room_id IS NOT NULL
+		SELECT d.id,u.id,u.display_name,d.mode,d.caller=$1,d.room_id IS NOT NULL,
+			d.room_id IS NULL AND d.next_check IS NOT NULL AS declined
 		FROM direct_sessions d JOIN users u ON u.id=CASE WHEN d.caller=$1 THEN d.recipient ELSE d.caller END
 		JOIN friendships f ON f.user_id=$1 AND f.friend_id=u.id
-		WHERE (d.caller=$1 OR d.recipient=$1) AND (d.expires_at IS NULL OR d.expires_at>now())`, user).
-		Scan(&s.ID, &s.Peer, &s.Name, &s.Mode, &s.Outgoing, &s.Accepted)
+		WHERE ((d.caller=$1 OR d.recipient=$1) AND (d.expires_at IS NULL OR d.expires_at>now()))
+		   OR (d.caller=$1 AND d.id=$2 AND d.room_id IS NULL AND d.next_check>now())
+		ORDER BY declined DESC LIMIT 1`, user, watching).
+		Scan(&s.ID, &s.Peer, &s.Name, &s.Mode, &s.Outgoing, &s.Accepted, &s.Declined)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -87,9 +91,13 @@ func (r *ChatroomRepository) AcceptDirect(ctx context.Context, user, id uuid.UUI
 	})
 }
 
-// Only the two participants can end a session. Keep the row until media cleanup succeeds.
+// Before a room exists, only a decline schedules cleanup via next_check.
+// Expire immediately for redial, but let the caller poll for the result for a minute.
 func (r *ChatroomRepository) EndDirect(ctx context.Context, user, id uuid.UUID) error {
-	_, err := r.pool.Exec(ctx, `UPDATE direct_sessions SET expires_at=now() WHERE id=$1 AND $2 IN (caller,recipient)`, id, user)
+	_, err := r.pool.Exec(ctx, `UPDATE direct_sessions SET expires_at=now(),
+		next_check=CASE WHEN recipient=$2 AND room_id IS NULL AND mode='call'
+			THEN now()+interval '1 minute' ELSE next_check END
+		WHERE id=$1 AND $2 IN (caller,recipient) AND (expires_at IS NULL OR expires_at>now())`, id, user)
 	return err
 }
 
@@ -103,7 +111,8 @@ type CheckViewers func(context.Context, string, uuid.UUID, uuid.UUID) (bool, err
 type DeleteMedia func(context.Context, string) error
 
 func (r *ChatroomRepository) SweepDirect(ctx context.Context, present CheckViewers, remove DeleteMedia) error {
-	if _, err := r.pool.Exec(ctx, `DELETE FROM direct_sessions WHERE room_id IS NULL AND (expires_at<=now() OR recipient IS NULL
+	if _, err := r.pool.Exec(ctx, `DELETE FROM direct_sessions WHERE room_id IS NULL AND (
+		COALESCE(next_check,expires_at)<=now() OR recipient IS NULL
 		OR NOT EXISTS (SELECT 1 FROM friendships WHERE user_id=caller AND friend_id=recipient))`); err != nil {
 		return err
 	}

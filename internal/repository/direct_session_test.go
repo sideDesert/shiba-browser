@@ -39,7 +39,7 @@ func TestDirectSession(t *testing.T) {
 	if (first == nil) == (second == nil) || !errors.Is(errors.Join(first, second), repository.ErrDirectBusy) {
 		t.Fatal(first, second)
 	}
-	ring, err := rooms.DirectSession(ctx, b)
+	ring, err := rooms.DirectSession(ctx, b, uuid.Nil)
 	must(err)
 	if ring == nil || ring.Accepted {
 		t.Fatal(ring)
@@ -47,6 +47,22 @@ func TestDirectSession(t *testing.T) {
 	must(rooms.EndDirect(ctx, b, ring.ID))
 	if err := rooms.AcceptDirect(ctx, a, ring.ID); !errors.Is(err, repository.ErrDirectUnavailable) {
 		t.Fatal(err)
+	}
+	pending, err := rooms.InviteDirect(ctx, a, b, "call")
+	must(err)
+	must(rooms.EndDirect(ctx, b, pending))
+	must(rooms.SweepDirect(ctx, nil, nil))
+	declined, err := rooms.DirectSession(ctx, a, pending)
+	must(err)
+	if declined == nil || !declined.Declined || declined.Name != "B" {
+		t.Fatal(declined)
+	}
+	for _, lookup := range [][2]uuid.UUID{{a, uuid.Nil}, {b, pending}, {c, pending}} {
+		s, err := rooms.DirectSession(ctx, lookup[0], lookup[1])
+		must(err)
+		if s != nil {
+			t.Fatal(s)
+		}
 	}
 	id, err := rooms.InviteDirect(ctx, a, b, "screening")
 	must(err)
@@ -61,7 +77,7 @@ func TestDirectSession(t *testing.T) {
 	must(rooms.EndDirect(ctx, c, id))
 	must(rooms.AcceptDirect(ctx, b, id))
 	for _, user := range []uuid.UUID{a, b} {
-		s, err := rooms.DirectSession(ctx, user)
+		s, err := rooms.DirectSession(ctx, user, id)
 		must(err)
 		if s == nil || !s.Accepted || s.ID != id || s.Outgoing != (user == a) || s.Mode != "screening" {
 			t.Fatal(s)
@@ -110,5 +126,11 @@ func TestDirectSession(t *testing.T) {
 	sql("UPDATE direct_sessions SET expires_at=now() WHERE id=$1", id)
 	if err := rooms.AcceptDirect(ctx, b, id); !errors.Is(err, repository.ErrDirectUnavailable) {
 		t.Fatal("expired invitation", err)
+	}
+	must(rooms.EndDirect(ctx, b, id))
+	expired, err := rooms.DirectSession(ctx, a, id)
+	must(err)
+	if expired != nil {
+		t.Fatal(expired)
 	}
 }

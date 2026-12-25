@@ -9,12 +9,13 @@ export function useDirectSession(userId: string | undefined, peer: string | unde
   const client = useQueryClient()
   const key = ['direct-session', userId]
   const [owned, setOwned] = useState<string>()
-  const { data: session, refetch } = useQuery({
-    queryKey: key, queryFn: ({ signal }) => liveApi.directSession(signal),
+  const { data: result, refetch } = useQuery({
+    queryKey: key, queryFn: ({ signal }) => liveApi.directSession(signal, owned),
     enabled: !!userId && typeof window !== 'undefined', retry: false,
     refetchInterval: query => query.state.data ? 2000 : 5000,
     refetchIntervalInBackground: true,
   })
+  const session = result && result.declined ? null : result
   const change = useMutation({
     mutationFn: liveApi.changeDirect,
     onSuccess: async (next, command) => {
@@ -63,13 +64,13 @@ export function useDirectSession(userId: string | undefined, peer: string | unde
     if (!owned) return
     if (session !== undefined && (!session || owned !== session.id)) {
       setOwned(undefined)
-      toast.info('Direct call ended.')
+      toast.info(result && result.declined && result.id === owned ? result.name + ' declined the call' : 'Direct call ended.')
       return
     }
     const leave = () => { void liveApi.changeDirect({ action: 'end', id: owned }).catch(() => {}) }
     window.addEventListener('pagehide', leave)
     return () => window.removeEventListener('pagehide', leave)
-  }, [owned, session])
+  }, [owned, session, result])
   return { session, label, owned: !!mine, room, mode, end, busy: change.isPending, act: change.mutate }
 }
 

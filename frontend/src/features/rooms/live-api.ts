@@ -23,7 +23,7 @@ const send = (action: string) => (id: string, content: string, context?: Message
   api.post(endpoint(action, id), { content, ...context }, messageSchema)
 
 export const liveApi = {
-  directSession: (signal: AbortSignal) => api.get(endpoint('session'), directSession, { signal }),
+  directSession: (signal: AbortSignal, watching?: string) => api.get(endpoint('session', watching), directSession, { signal }),
   changeDirect: (body: z.infer<typeof directCommand>) =>
     api.post(endpoint('session'), body, directSession, { keepalive: body.action === 'end' }),
   moderation: query('moderation', moderation),

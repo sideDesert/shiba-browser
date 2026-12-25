@@ -112,7 +112,9 @@ async function dispatch(request: Request) {
   const values = request.method === 'POST' ? await input(request) : undefined
   if (action === 'session') {
     const options = values ? posted(required(directCommand, values, 'Invalid call action.')) : undefined
-    return backend('/api/direct-sessions', directSession, options)
+    const watching = params.get('room')
+    const query = !values && watching && isRoomId(watching) ? '?watching=' + watching : ''
+    return backend('/api/direct-sessions' + query, directSession, options)
   }
   if (action === 'direct-history' || action === 'direct-send') {
     const peer = params.get('peer')

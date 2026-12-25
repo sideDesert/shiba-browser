@@ -42,7 +42,8 @@ func DirectSessions(rooms *repository.ChatroomRepository) http.HandlerFunc {
 		}
 		var session *repository.DirectSession
 		if err == nil {
-			session, err = rooms.DirectSession(ctx, user)
+			watching, _ := uuid.Parse(r.URL.Query().Get("watching"))
+			session, err = rooms.DirectSession(ctx, user, watching)
 			if err == nil && expected != uuid.Nil && (session == nil || session.ID != expected) {
 				err = repository.ErrDirectUnavailable
 			}

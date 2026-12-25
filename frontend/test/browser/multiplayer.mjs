@@ -181,6 +181,21 @@ export function multiplayerTests(session) {
     assert.equal(starts, 1)
   })
 
+  test('direct call names the friend who declined', async t => {
+    const { page, open, button, fixture } = await session(t)
+    const call = { id: requestId, name: 'Aya', peer: friend.id, mode: 'call', outgoing: true, accepted: false }
+    fixture.onDirect = (method, body, json, url) => {
+      if (method === 'POST') return json(call)
+      return json(url.searchParams.get('watching') === requestId ? { ...call, declined: true } : null)
+    }
+    await open()
+    await button('Aya').click()
+    await button('Call / Screen').click()
+    await button('Call').click()
+    await page.getByText('Aya declined the call').first().waitFor()
+    await button('Call / Screen').waitFor()
+  })
+
   for (const accept of [true, false]) test('incoming direct call ' + (accept ? 'accepts and joins' : 'declines'), async t => {
     const { page, open, button, fixture } = await session(t, !accept)
     let invitation = { id: requestId, name: 'Aya', peer: friend.id, mode: 'call', outgoing: false, accepted: false }
