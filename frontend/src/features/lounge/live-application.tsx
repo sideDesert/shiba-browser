@@ -107,16 +107,34 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
   const peer = direct || (room ? undefined : peers[0])
   const name = room ? room.name : peer ? peer.name : 'Lounge'
   const key: ChatKey | '' = room ? `group:${room.id}` : peer ? `direct:${peer.id}` : ''
-  const roster = useQuery({ ...roomMembers(room ? room.id : ''), enabled: !!room && visible })
+  const showMembers = sidebar || page === 'Members'
+  const needRoster = showMembers || page === 'Invite' || page === 'Add friends'
+    || (typeof page === 'object' && page.kind === 'info')
+  const roster = useQuery({
+    ...roomMembers(room ? room.id : ''), enabled: visible && !!room && (needRoster || room.memberCount === undefined),
+  })
   const members = room ? roster.data ?? [] : peer ? [peer] : []
   const received = contacts ? contacts.received : []
-  const { icon } = useIdentity([...members, ...peers, ...received.map(r => r.person)].map(p => p.id))
-  const participants = members.map(({ id, name }) => {
+  const privateCall = useDirectSession(userId, peer && peer.id, () => {
+    setLaunch(n => n + 1)
+    show('Direct call')
+  }, id => choose('direct:' + id))
+  const session = privateCall.session
+  const caller = session ? session.peer : peer && peer.id
+  const showCaller = page === 'Direct call' || page === 'Call or screen' || (page === 'Invites' && !!session)
+  const listedMembers = showMembers ? members : []
+  const listedPeers = navigation || page === 'New Chat' ? peers : []
+  const listedRequests = navigation || page === 'Invites' ? received : []
+  const { icon } = useIdentity([
+    ...listedMembers.map(p => p.id), ...listedPeers.map(p => p.id), ...listedRequests.map(r => r.person.id),
+    ...(showCaller && caller ? [caller] : []),
+  ])
+  const participants = listedMembers.map(({ id, name }) => {
     const self = id === userId
     const relation = contacts && contacts.relationships.get(id)
     return { id, name: self ? 'You' : name, self, friend: relation && relation.kind === 'friend', icon: icon(id) }
   })
-  const pending = received.map(({ id, person }) => ({
+  const pending = listedRequests.map(({ id, person }) => ({
     id, name: person.name, icon: icon(person.id),
   }))
   const respond = useMutation({
@@ -147,11 +165,6 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
     void rooms.refetch()
   }
 
-  const privateCall = useDirectSession(userId, peer && peer.id, () => {
-    setLaunch(n => n + 1)
-    show('Direct call')
-  }, id => choose('direct:' + id))
-  const session = privateCall.session
   const call = useScreening({
     room: privateCall.room ?? room, onLeave: privateCall.room ? privateCall.end : exitRoom,
     onStart: () => {
@@ -199,8 +212,9 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
   }
   const status = call.callSize ? (call.streaming ? 'screening' : 'call')
     : room && roomStatus(room)
-  const roomRows = groups.map(r => ({ status: room && r.id === room.id ? status : rooms.isError ? 'unavailable' : roomStatus(r), id: 'group:' + r.id, name: label('group:' + r.id, r.name), icon: 'film' as const }))
-  const friendRows = peers.map(p => ({ id: 'direct:' + p.id, name: label('direct:' + p.id, p.name), icon: icon(p.id) }))
+  const listedRooms = navigation || page === 'Rooms' || page === 'New Chat' ? groups : []
+  const roomRows = listedRooms.map(r => ({ status: room && r.id === room.id ? status : rooms.isError ? 'unavailable' : roomStatus(r), id: 'group:' + r.id, name: label('group:' + r.id, r.name), icon: 'film' as const }))
+  const friendRows = listedPeers.map(p => ({ id: 'direct:' + p.id, name: label('direct:' + p.id, p.name), icon: icon(p.id) }))
   const details = (request: Request) => show({ kind: 'request', request })
   const admin = !!room && room.role === 'admin'
   const selection = { selected: key, choose }
@@ -332,7 +346,7 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
   }
 
   const title = typeof page === 'object' ? page.kind === 'request' ? 'Friend request' : 'Member info' : page === 'Invite' ? 'Invite to ' + name : page
-  const count = room ? members.length || room.memberCount || 0 : members.length
+  const count = room && (!showMembers || !roster.data) ? room.memberCount ?? members.length : members.length
   return <Shell openLounge={routeRoom ? routeRoom.id + ':' + launch : launch ? String(launch) : undefined}
     onLoungeVisible={setVisible} onCloseLounge={() => { if (privateCall.owned) privateCall.end(); exitRoom() }} notices={notifications.notices} notificationCount={notifications.notificationCount}
     appStatus={{ Lounge: { text: room ? count + ' members' : peer ? 'Direct chat' : 'Lounge', action: call.watching ? undefined :
@@ -340,7 +354,7 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
     loungeDock={call.dock}
     lounge={<Frame watching={call.watching} screen={call.screen(call.watching ? thread : null)}>
       <Toolbar directLabel={peer && !call.inCall && !showInvites ? privateCall.label : undefined}
-        showInvites={showInvites} count={pending.length + invites.length + (session && !session.accepted ? 1 : 0)} status={status} open={show} current={title}
+        showInvites={showInvites} count={received.length + invites.length + (session && !session.accepted ? 1 : 0)} status={status} open={show} current={title}
         inCall={call.inCall} busy={call.busy || (!call.inCall && checking)} screen={() => {
           if (showInvites) show('Invites')
           else if (peer && !call.inCall) show(session ? 'Direct call' : 'Call or screen')
