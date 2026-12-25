@@ -88,7 +88,7 @@ sleep 1
 # Launch the browser (fullscreen, 1920x1080)
 # --------------------------------------------------
 echo "Starting $(shiba-browser --version)..."
-shiba-browser \
+python3 /usr/local/lib/shiba/tab_limit.py shiba-browser \
   --no-first-run \
   --no-default-browser-check \
   --disable-dev-shm-usage \

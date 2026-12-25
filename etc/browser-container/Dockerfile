@@ -75,7 +75,7 @@ FROM browser
 COPY --from=build /out/ /usr/local/bin/
 COPY --chmod=755 resize-display /usr/local/bin/resize-display
 COPY --chmod=755 entrypoint.sh /entrypoint.sh
-COPY editable-fields.py /usr/local/lib/shiba/editable-fields.py
+COPY editable-fields.py tab_limit.py /usr/local/lib/shiba/
 
 RUN useradd --uid 1000 --create-home --user-group browser && mkdir /data && chown browser:browser /data
 ENV HOME=/home/browser
