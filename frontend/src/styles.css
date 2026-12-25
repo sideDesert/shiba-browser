@@ -1554,6 +1554,11 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   & .sv-front[data-position=Right] { @apply flex-row; }
   &.settings-study { @apply place-items-center; grid-template: 1fr/1fr; }
   &[data-closing] .sv-shade { @apply pointer-events-auto; opacity: .44; }
+  @variant pointer-coarse {
+    &[data-closing] .sv-workspace:not([inert]) .aq-log:has([data-message-id]):not(.sv-workspace :is([hidden], [inert]) *) {
+      @apply visible;
+    }
+  }
   &[data-moving] .action-display .shiba-screen {
     background: var(--dark);
   }
