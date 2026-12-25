@@ -43,10 +43,12 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
     if (last.call === call && last.inCall && !inCall) onLeave()
   }, [call, inCall, onLeave])
 
-  function start() {
+  function start(mode?: 'call' | 'screening' | 'join') {
     if (!room) return
     onStart()
-    void call.connect(connected || roomStatus(room) === 'idle' ? 'start' : 'join')
+    if (mode === 'call') void call.connect()
+    else if (mode === 'join') void call.connect('join')
+    else void call.connect(connected || roomStatus(room) === 'idle' ? 'start' : 'join')
   }
 
   const Mic = microphone ? MicrophoneIcon : MicrophoneOffIcon

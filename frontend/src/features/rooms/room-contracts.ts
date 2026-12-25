@@ -48,3 +48,9 @@ export function roomStatus(room: LiveRoom): RoomStatus {
   return room.screeningState ?? 'screening'
 }
 export type LiveMessage = z.infer<typeof messageSchema>
+
+export const directSession = z.object({
+  id: z.uuid(), peer: z.uuid(), name: z.string(), mode: z.enum(['call', 'screening']),
+  outgoing: z.boolean(), accepted: z.boolean(),
+}).nullable()
+export const directCommand = z.object({ action: z.enum(['call', 'screening', 'accept', 'end']), id: z.uuid() })

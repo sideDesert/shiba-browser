@@ -91,14 +91,14 @@ const tools = { 'New Chat': 'write', Friends: 'friends', Rooms: 'rooms', Invites
 export type Tool = keyof typeof tools
 type ToolbarProps = {
   count: number; current?: string; open: (name: Tool) => void
-  screen: () => void; showInvites?: boolean; inCall?: boolean; status?: RoomStatus; busy?: boolean
+  screen: () => void; directLabel?: string; showInvites?: boolean; inCall?: boolean; status?: RoomStatus; busy?: boolean
 }
 
-export function Toolbar({ count, current, open, screen, showInvites, inCall, status = 'idle', busy }: ToolbarProps) {
-  const label = showInvites ? 'View Invites' : busy ? 'Please wait…' : inCall ? 'Start Browser'
+export function Toolbar({ count, current, open, screen, directLabel, showInvites, inCall, status = 'idle', busy }: ToolbarProps) {
+  const label = directLabel || (showInvites ? 'View Invites' : busy ? 'Please wait…' : inCall ? 'Start Browser'
     : status === 'unavailable' ? 'Retry Status'
     : status === 'call' ? 'Join Call'
-    : status === 'screening' ? 'Join Screening' : 'Start Screening'
+    : status === 'screening' ? 'Join Screening' : 'Start Screening')
   return <header className={aqua.bar + ' shiba-faceplate'}>
     <LoungeBadge />
     {(Object.keys(tools) as Tool[]).map(name => {

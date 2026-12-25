@@ -1,6 +1,6 @@
 import type { Tool, Request } from '../../application/lounge/aqua/parts'
 
-export type Page = 'My icon' | 'Room settings' | Tool | 'Invite' | 'Add friends' | 'Members' | 'Create room' | 'Join room'
+export type Page = 'Direct call' | 'Call or screen' | 'My icon' | 'Room settings' | Tool | 'Invite' | 'Add friends' | 'Members' | 'Create room' | 'Join room'
   | { kind: 'request'; request: Request } | { kind: 'info'; id: string }
 type Selection = { kind: 'group' | 'direct'; id: string }
 type Navigation = { routeId?: string; selected?: Selection; page?: Page; trail?: Page[]; finding?: string }

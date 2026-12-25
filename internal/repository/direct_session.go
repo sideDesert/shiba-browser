@@ -1,0 +1,176 @@
+package repository
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+var ErrDirectBusy = errors.New("a direct call is already pending or active")
+var ErrDirectUnavailable = errors.New("direct invitation unavailable")
+
+type DirectSession struct {
+	ID       uuid.UUID `json:"id"`
+	Peer     uuid.UUID `json:"peer"`
+	Name     string    `json:"name"`
+	Mode     string    `json:"mode"`
+	Outgoing bool      `json:"outgoing"`
+	Accepted bool      `json:"accepted"`
+}
+
+func (r *ChatroomRepository) DirectSession(ctx context.Context, user uuid.UUID) (*DirectSession, error) {
+	var s DirectSession
+	err := r.pool.QueryRow(ctx, `
+		SELECT d.id,u.id,u.display_name,d.mode,d.caller=$1,d.room_id IS NOT NULL
+		FROM direct_sessions d JOIN users u ON u.id=CASE WHEN d.caller=$1 THEN d.recipient ELSE d.caller END
+		JOIN friendships f ON f.user_id=$1 AND f.friend_id=u.id
+		WHERE (d.caller=$1 OR d.recipient=$1) AND (d.expires_at IS NULL OR d.expires_at>now())`, user).
+		Scan(&s.ID, &s.Peer, &s.Name, &s.Mode, &s.Outgoing, &s.Accepted)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return &s, err
+}
+
+func (r *ChatroomRepository) InviteDirect(ctx context.Context, caller, peer uuid.UUID, mode string) (uuid.UUID, error) {
+	var id uuid.UUID
+	if caller == peer || (mode != "call" && mode != "screening") {
+		return id, ErrDirectUnavailable
+	}
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		// Lock both people in stable order so simultaneous and crossed invitations have one winner.
+		if _, err := tx.Exec(ctx, "SELECT id FROM users WHERE id IN ($1,$2) ORDER BY id FOR UPDATE", caller, peer); err != nil {
+			return err
+		}
+		var eligible, busy bool
+		err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM friendships WHERE user_id=$1 AND friend_id=$2),
+		EXISTS (SELECT 1 FROM direct_sessions WHERE (caller IN ($1,$2) OR recipient IN ($1,$2)) AND (expires_at IS NULL OR expires_at>now()))`, caller, peer).Scan(&eligible, &busy)
+		if err != nil {
+			return err
+		}
+		if !eligible {
+			return ErrDirectUnavailable
+		}
+		if busy {
+			return ErrDirectBusy
+		}
+		return tx.QueryRow(ctx, "INSERT INTO direct_sessions (caller,recipient,mode) VALUES ($1,$2,$3) RETURNING id", caller, peer, mode).Scan(&id)
+	})
+	return id, err
+}
+
+func (r *ChatroomRepository) AcceptDirect(ctx context.Context, user, id uuid.UUID) error {
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		var caller uuid.UUID
+		err := tx.QueryRow(ctx, `
+		SELECT d.caller FROM direct_sessions d JOIN friendships f ON f.user_id=d.recipient AND f.friend_id=d.caller
+		WHERE d.id=$1 AND d.recipient=$2 AND d.room_id IS NULL AND d.expires_at>now()
+		FOR UPDATE OF d,f`, id, user).Scan(&caller)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrDirectUnavailable
+		}
+		if err != nil {
+			return err
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO chatrooms(id,name,invite_code,master_id) VALUES($1,'Direct call',$2,$3)`, id, generateInviteCode(), caller); err != nil {
+			return err
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO chatroom_members(chatroom_id,user_id,role) VALUES($1,$2,'master'),($1,$3,'member')`, id, caller, user); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE direct_sessions SET room_id=id,expires_at=NULL,next_check=now()+interval '90 seconds' WHERE id=$1`, id)
+		return err
+	})
+}
+
+// Only the two participants can end a session. Keep the row until media cleanup succeeds.
+func (r *ChatroomRepository) EndDirect(ctx context.Context, user, id uuid.UUID) error {
+	_, err := r.pool.Exec(ctx, `UPDATE direct_sessions SET expires_at=now() WHERE id=$1 AND $2 IN (caller,recipient)`, id, user)
+	return err
+}
+
+func (r *ChatroomRepository) IsDirect(ctx context.Context, id uuid.UUID) (bool, error) {
+	var direct bool
+	err := r.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM direct_sessions WHERE id=$1)", id).Scan(&direct)
+	return direct, err
+}
+
+type CheckViewers func(context.Context, string, uuid.UUID, uuid.UUID) (bool, error)
+type DeleteMedia func(context.Context, string) error
+
+func (r *ChatroomRepository) SweepDirect(ctx context.Context, present CheckViewers, remove DeleteMedia) error {
+	if _, err := r.pool.Exec(ctx, `DELETE FROM direct_sessions WHERE room_id IS NULL AND (expires_at<=now() OR recipient IS NULL
+		OR NOT EXISTS (SELECT 1 FROM friendships WHERE user_id=caller AND friend_id=recipient))`); err != nil {
+		return err
+	}
+	rows, err := r.pool.Query(ctx, `SELECT id FROM direct_sessions WHERE room_id IS NOT NULL AND
+		(expires_at IS NOT NULL OR next_check<=now() OR NOT EXISTS (SELECT 1 FROM friendships WHERE user_id=caller AND friend_id=recipient))`)
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return err
+	}
+	var failed error
+	for _, id := range ids {
+		if err := r.reconcileDirect(ctx, id, present, remove); err != nil {
+			failed = errors.Join(failed, err)
+		}
+	}
+	return failed
+}
+
+func (r *ChatroomRepository) reconcileDirect(ctx context.Context, id uuid.UUID, present CheckViewers, remove DeleteMedia) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		var caller, recipient uuid.UUID
+		var ended, due bool
+		err := tx.QueryRow(ctx, `
+		SELECT caller,coalesce(recipient,caller),expires_at IS NOT NULL OR NOT EXISTS
+		(SELECT 1 FROM friendships WHERE user_id=caller AND friend_id=recipient),next_check<=now()
+		FROM direct_sessions WHERE room_id=$1 FOR UPDATE SKIP LOCKED`, id).Scan(&caller, &recipient, &ended, &due)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil || (!ended && !due) {
+			return err
+		}
+		if _, err = tx.Exec(ctx, "SELECT id FROM chatrooms WHERE id=$1 FOR UPDATE", id); err != nil {
+			return err
+		}
+		var call uuid.UUID
+		var room string
+		err = tx.QueryRow(ctx, `SELECT id,livekit_room FROM calls WHERE chatroom_id=$1 ORDER BY started_at DESC LIMIT 1 FOR UPDATE`, id).Scan(&call, &room)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if room != "" {
+			if !ended {
+				connected, err := present(ctx, room, caller, recipient)
+				if err != nil {
+					return err
+				}
+				if connected {
+					_, err = tx.Exec(ctx, `UPDATE direct_sessions SET next_check=now()+interval '45 seconds' WHERE id=$1`, id)
+					return err
+				}
+			}
+			if r.StopRoomBrowser != nil {
+				if err := r.StopRoomBrowser(ctx, call); err != nil {
+					return err
+				}
+			}
+			if err := remove(ctx, room); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec(ctx, "DELETE FROM chatrooms WHERE id=$1", id)
+		return err
+	})
+}

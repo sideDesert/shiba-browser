@@ -46,6 +46,10 @@ func (c *Client) DeleteRoom(ctx context.Context, roomName string) error {
 	_, err := c.roomSvc.DeleteRoom(ctx, &livekit.DeleteRoomRequest{
 		Room: roomName,
 	})
+	var rpcErr twirp.Error
+	if errors.As(err, &rpcErr) && rpcErr.Code() == twirp.NotFound {
+		return nil
+	}
 	return err
 }
 

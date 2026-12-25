@@ -56,6 +56,10 @@ async function respond(request, response, fixture) {
     response.writeHead(200, { 'Content-Type': 'image/webp' })
     return response.end(fixture.attachment.bytes)
   }
+  if (path === '/api/direct-sessions') {
+    if (fixture.onDirect) return fixture.onDirect(method, body, json)
+    return json(null)
+  }
   if (path === '/api/notifications' && fixture.onNotifications) return fixture.onNotifications(url, method, body, json)
   if (path === '/api/notifications' && fixture.notifications) return json(fixture.notifications)
   if (path === '/api/users/me/browser/status') return json({ is_active: !fixture.resetBrowser })

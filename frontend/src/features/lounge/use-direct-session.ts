@@ -1,0 +1,84 @@
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from '../../components/ui/toast'
+import { pingOnce } from '../../shared/audio/use-sound'
+import { liveApi, type LiveRoom } from '../rooms/live-api'
+import { activeCall } from '../rooms/room-queries'
+
+export function useDirectSession(userId: string | undefined, peer: string | undefined, review: () => void, select: (id: string) => void) {
+  const client = useQueryClient()
+  const key = ['direct-session', userId]
+  const [owned, setOwned] = useState<string>()
+  const { data: session, refetch } = useQuery({
+    queryKey: key, queryFn: ({ signal }) => liveApi.directSession(signal),
+    enabled: !!userId && typeof window !== 'undefined', retry: false,
+    refetchInterval: query => query.state.data ? 2000 : 5000,
+    refetchIntervalInBackground: true,
+  })
+  const change = useMutation({
+    mutationFn: liveApi.changeDirect,
+    onSuccess: async (next, command) => {
+      await client.cancelQueries({ queryKey: key })
+      client.setQueryData(key, next)
+      if (command.action === 'end' || !next) setOwned(undefined)
+      else {
+        setOwned(next.id)
+        select(next.peer)
+      }
+    },
+    onError: error => { toast.error(error.message); void refetch() },
+  })
+  const incoming = session && !session.outgoing && !session.accepted ? session : undefined
+  const open = useEffectEvent(review)
+  useEffect(() => {
+    if (!incoming) return
+    const id = 'direct-' + incoming.id
+    void pingOnce([incoming.id], 'invite')
+    toast.info(incoming.mode === 'call' ? incoming.name + ' is calling' : incoming.name + ' invited you to watch', {
+      id, duration: 45000, action: { label: 'View', onAction: () => open() },
+    })
+    return () => toast.dismiss(id)
+  }, [incoming])
+
+  const mine = session && session.id === owned ? session : undefined
+  const active = mine && mine.accepted && mine.peer === peer ? mine : undefined
+  const room: LiveRoom | undefined = active && {
+    id: active.id, name: active.name, role: active.outgoing ? 'admin' : 'member', memberCount: 2,
+  }
+  const waiting = active && !active.outgoing ? active.id : undefined
+  const ready = useQuery({
+    ...activeCall(waiting ?? ''), enabled: !!waiting, retry: false, gcTime: 0,
+    refetchInterval: query => query.state.data ? false : 1000,
+  })
+  const mode = active && (active.outgoing ? active.mode : ready.data ? 'join' as const : undefined)
+  const label = !session ? 'Call / Screen' : !mine ? 'View call' : active ? 'Connecting…' : 'Calling…'
+  const end = () => {
+    if (session && !change.isPending) change.mutate({ action: 'end', id: session.id })
+  }
+  const finish = useEffectEvent(end)
+  useEffect(() => {
+    if (mine && peer !== mine.peer) finish()
+  }, [mine, peer])
+  useEffect(() => {
+    if (!owned) return
+    if (session !== undefined && (!session || owned !== session.id)) {
+      setOwned(undefined)
+      toast.info('Direct call ended.')
+      return
+    }
+    const leave = () => { void liveApi.changeDirect({ action: 'end', id: owned }).catch(() => {}) }
+    window.addEventListener('pagehide', leave)
+    return () => window.removeEventListener('pagehide', leave)
+  }, [owned, session])
+  return { session, label, owned: !!mine, room, mode, end, busy: change.isPending, act: change.mutate }
+}
+
+export function useConnectDirect(id: string | undefined, mode: 'call' | 'screening' | 'join' | undefined,
+  start: (mode: 'call' | 'screening' | 'join') => void) {
+  const started = useRef<string>(undefined)
+  useEffect(() => {
+    if (!id || !mode || started.current === id) return
+    started.current = id
+    start(mode)
+  }, [id, mode, start])
+}

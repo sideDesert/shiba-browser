@@ -96,6 +96,7 @@ func main() {
 	chatroomRepo.BeforeOwnerChange = containerService.BeforeOwnerChange
 	callService := service.NewCallService(callRepo, chatroomRepo, userRepo, livekitClient, containerService)
 
+	go callService.RunDirectCleanup(ctx, logger)
 	hub := ws.NewHub(natsClient, publisher, chatroomRepo, logger)
 	go hub.Run()
 
@@ -145,6 +146,9 @@ func main() {
 		r.Post("/attachments", lounge.Images)
 		r.Get("/attachments", lounge.Images)
 
+		direct := handler.DirectSessions(chatroomRepo)
+		r.Get("/direct-sessions", direct)
+		r.Post("/direct-sessions", direct)
 		notifications := handler.Notifications(repository.Notifications{Pool: db.Pool})
 		r.Get("/notifications", notifications)
 		r.Post("/notifications", notifications)
@@ -181,27 +185,29 @@ func main() {
 			r.Post("/", chatroomHandler.Create)
 			r.Post("/join/{code}", chatroomHandler.Join)
 			r.Route("/{id}", func(r chi.Router) {
-				r.Get("/", chatroomHandler.Get)
-				r.Patch("/", chatroomHandler.Update)
-				r.Delete("/", chatroomHandler.Delete)
-				r.Post("/leave", chatroomHandler.LeaveWithReconciliation)
+				r.Group(func(r chi.Router) {
+					r.Use(handler.GroupOnly(chatroomRepo))
+					r.Get("/", chatroomHandler.Get)
+					r.Patch("/", chatroomHandler.Update)
+					r.Delete("/", chatroomHandler.Delete)
+					r.Post("/leave", chatroomHandler.LeaveWithReconciliation)
 
-				r.Get("/invite", chatroomHandler.GetInvite)
-				r.Post("/regenerate-invite", chatroomHandler.RegenerateInvite)
+					r.Get("/invite", chatroomHandler.GetInvite)
+					r.Post("/regenerate-invite", chatroomHandler.RegenerateInvite)
 
-				r.Route("/members", func(r chi.Router) {
-					r.Get("/", chatroomHandler.ListMembers)
-					r.Post("/", chatroomHandler.AddFriends)
-					r.Patch("/{uid}", chatroomHandler.UpdateMemberRole)
-					r.Delete("/{uid}", chatroomHandler.KickMember)
-					r.Post("/{uid}/ban", chatroomHandler.BanMember)
+					r.Route("/members", func(r chi.Router) {
+						r.Get("/", chatroomHandler.ListMembers)
+						r.Post("/", chatroomHandler.AddFriends)
+						r.Patch("/{uid}", chatroomHandler.UpdateMemberRole)
+						r.Delete("/{uid}", chatroomHandler.KickMember)
+						r.Post("/{uid}/ban", chatroomHandler.BanMember)
+					})
+
+					r.Route("/messages", func(r chi.Router) {
+						r.Get("/", messageHandler.GetMessages)
+						r.Post("/", messageHandler.SendMessage)
+					})
 				})
-
-				r.Route("/messages", func(r chi.Router) {
-					r.Get("/", messageHandler.GetMessages)
-					r.Post("/", messageHandler.SendMessage)
-				})
-
 				r.Route("/call", func(r chi.Router) {
 					r.Get("/", callHandler.GetActiveCall)
 					r.Post("/start", callHandler.StartCall)

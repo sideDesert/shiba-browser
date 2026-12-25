@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { code, roomId } from './social-preview.mjs'
+import { code, roomId, friend, requestId } from './social-preview.mjs'
 
 export function multiplayerTests(session) {
   test('first screening keeps its pending admission during slow room navigation', async t => {
@@ -111,5 +111,64 @@ export function multiplayerTests(session) {
     await notify('room-deleted')
     await guest.waitForURL(origin + '/')
     assert.equal(await guest.getByText('Film club', { exact: true }).count(), 0)
+  })
+
+  for (const mode of ['call', 'screening']) test('direct ' + mode + ' waits for acceptance and keeps the DM selected', async t => {
+    const { page, open, button, fixture, origin } = await session(t)
+    let invitation = null
+    const actions = []
+    fixture.onDirect = (method, body, json) => {
+      if (method === 'POST') {
+        actions.push(body)
+        invitation = body.action === 'end' ? null :
+          { id: requestId, name: 'Aya', peer: friend.id, mode, outgoing: true, accepted: false }
+      }
+      return json(invitation)
+    }
+    const start = '**/api/rooms?action=start-call&room=' + requestId
+    let starts = 0
+    await page.route(start, route => { starts++; return route.fulfill({ status: 503, json: {} }) })
+    await page.route('**/api/rooms?action=call&room=' + requestId, route => route.fulfill({ json: null }))
+    await open()
+    await button('Aya').click()
+    await button('Call / Screen').click()
+    await button(mode === 'call' ? 'Call' : 'Start Screening').click()
+    await button('Calling…').waitFor()
+    assert.deepEqual(actions, [{ action: mode, id: friend.id }])
+    assert.equal(starts, 0)
+    const admission = page.waitForRequest(start)
+    invitation.accepted = true
+    await admission
+    await button('Call / Screen').waitFor()
+    assert.deepEqual(actions[1], { action: 'end', id: requestId })
+    assert.equal(page.url(), origin + '/')
+    assert.equal(starts, 1)
+  })
+
+  for (const accept of [true, false]) test('incoming direct call ' + (accept ? 'accepts and joins' : 'declines'), async t => {
+    const { page, open, button, fixture } = await session(t, !accept)
+    let invitation = { id: requestId, name: 'Aya', peer: friend.id, mode: 'call', outgoing: false, accepted: false }
+    const actions = []
+    fixture.onDirect = (method, body, json) => {
+      if (method === 'POST') {
+        actions.push(body)
+        invitation = body.action === 'end' ? null : { ...invitation, accepted: true }
+      }
+      return json(invitation)
+    }
+    let live = false
+    const join = '**/api/rooms?action=join-call&room=' + requestId
+    await page.route('**/api/rooms?action=call&room=' + requestId, route => route.fulfill({ json: live ? roomId : null }))
+    await page.route(join, route => route.fulfill({ status: 503, json: {} }))
+    await open()
+    await button('View').click()
+    await button(accept ? 'Accept' : 'Decline').click()
+    if (accept) {
+      await button('Connecting…').waitFor()
+      const admission = page.waitForRequest(join)
+      live = true
+      await admission
+    } else await button('Invites').waitFor()
+    assert.deepEqual(actions[0], { action: accept ? 'accept' : 'end', id: requestId })
   })
 }

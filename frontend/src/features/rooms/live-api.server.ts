@@ -3,7 +3,7 @@ import { httpsPicture } from '../../shared/picture'
 import { isRoomId, isInvitePath } from '../../lib/identifiers'
 import { backendClient, jsonInput, posted } from '../auth/server/identity.server'
 import { z } from 'zod'
-import { roomInvitations, moderation, tombstone, contextSchema, addFriendsSchema, callSchema, messageSchema, roomSchema, type LiveRoom } from './room-contracts'
+import { directCommand, directSession, roomInvitations, moderation, tombstone, contextSchema, addFriendsSchema, callSchema, messageSchema, roomSchema, type LiveRoom } from './room-contracts'
 import { roomEventStream } from './live-api-events.server'
 
 const invalid = (message: string) => new RequestFailure(400, message, 'invalid_request')
@@ -110,6 +110,10 @@ async function dispatch(request: Request) {
   const params = new URL(request.url).searchParams
   const action = params.get('action')
   const values = request.method === 'POST' ? await input(request) : undefined
+  if (action === 'session') {
+    const options = values ? posted(required(directCommand, values, 'Invalid call action.')) : undefined
+    return backend('/api/direct-sessions', directSession, options)
+  }
   if (action === 'direct-history' || action === 'direct-send') {
     const peer = params.get('peer')
     if (!peer || !isRoomId(peer)) throw invalid('Select a valid friend.')

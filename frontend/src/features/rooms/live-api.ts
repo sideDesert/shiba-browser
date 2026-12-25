@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { api } from '../../lib/api'
-import { roomInvitations, moderation, tombstone, type MessageContext, addFriendsSchema, callSchema, roomMemberSchema, messageSchema, roomSchema } from './room-contracts'
+import { directCommand, directSession, roomInvitations, moderation, tombstone, type MessageContext, addFriendsSchema, callSchema, roomMemberSchema, messageSchema, roomSchema } from './room-contracts'
 
 export { ApiError as LiveApiError } from '../../lib/api'
 
@@ -23,6 +23,9 @@ const send = (action: string) => (id: string, content: string, context?: Message
   api.post(endpoint(action, id), { content, ...context }, messageSchema)
 
 export const liveApi = {
+  directSession: (signal: AbortSignal) => api.get(endpoint('session'), directSession, { signal }),
+  changeDirect: (body: z.infer<typeof directCommand>) =>
+    api.post(endpoint('session'), body, directSession, { keepalive: body.action === 'end' }),
   moderation: query('moderation', moderation),
   manageCall: (id: string, callId: string, action: 'end-call' | 'mute' | 'unmute' | 'kick', memberId?: string) =>
     command(action, id, memberId ? { callId, memberId } : { callId }),

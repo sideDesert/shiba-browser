@@ -96,7 +96,7 @@ func (r *ChatroomRepository) GetByID(ctx context.Context, id uuid.UUID) (*models
 }
 
 func (r *ChatroomRepository) GetByInviteCode(ctx context.Context, code string) (*models.Chatroom, error) {
-	return scanRoom(r.pool.QueryRow(ctx, selectRoom+"WHERE c.invite_code = $1", code), ErrInvalidInviteCode)
+	return scanRoom(r.pool.QueryRow(ctx, selectRoom+"WHERE c.invite_code = $1 AND NOT EXISTS (SELECT 1 FROM direct_sessions WHERE room_id=c.id)", code), ErrInvalidInviteCode)
 }
 
 func scanRoom(row pgx.Row, notFound error) (*models.Chatroom, error) {
@@ -240,6 +240,7 @@ func (r *ChatroomRepository) GetUserChatrooms(ctx context.Context, userID uuid.U
 		FROM chatrooms c
 		JOIN chatroom_members cm ON cm.chatroom_id = c.id
 		WHERE cm.user_id = $1 AND cm.is_banned = false
+		  AND NOT EXISTS (SELECT 1 FROM direct_sessions WHERE room_id=c.id)
 		ORDER BY c.name
 	`, userID)
 	if err != nil {
@@ -295,7 +296,7 @@ func (r *ChatroomRepository) AddFriends(ctx context.Context, roomID, actorID uui
 	err := r.pool.QueryRow(ctx, `
 		WITH manager AS (
 			SELECT user_id FROM chatroom_members
-			WHERE chatroom_id = $1 AND user_id = $2 AND NOT is_banned AND role IN ('master', 'admin')
+			WHERE chatroom_id = $1 AND user_id = $2 AND NOT EXISTS (SELECT 1 FROM direct_sessions WHERE room_id=$1) AND NOT is_banned AND role IN ('master', 'admin')
 		), added AS (
 			INSERT INTO chatroom_members (chatroom_id, user_id, role)
 			SELECT $1, f.friend_id, 'member'

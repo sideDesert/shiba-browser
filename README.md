@@ -28,6 +28,12 @@ npm run storybook
 
 Open [Application in Storybook](http://127.0.0.1:6006/?path=/story/shiba-ii-application--application) to try Lounge with sample data and simulated calls. Start the full stack below to use real accounts and a shared browser.
 
+## Call a friend
+
+Open a direct chat in Lounge and select **Call / Screen**. Choose **Call** for audio and video or **Start Screening** to launch a shared browser too. Microphones and cameras start off. Your friend has 45 seconds to respond through the in-app alert or **Invites**.
+
+Acceptance creates a private two-person room. It stays out of the room list and has no usable invite link. Leaving the call or switching conversations ends the session for both people. Messages stay in the direct chat. The server checks LiveKit presence to reclaim abandoned rooms.
+
 ## How a screening works
 
 1. **Join the call.** The Go API checks room membership and issues a LiveKit token scoped to the call. Each participant connects directly to LiveKit for audio and video.
