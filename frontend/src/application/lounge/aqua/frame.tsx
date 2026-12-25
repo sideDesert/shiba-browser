@@ -3,7 +3,7 @@ import { usePanelDrag } from '../panel-drag'
 import { aqua } from './styles'
 import { Key } from '../../../components/ui/aqua-key'
 import { ChatRoundLineIcon, CloseIcon, MenuDotsIcon } from '@solar-icons/react/linear'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { RailButton } from './parts'
 
 export function Frame({ watching = false, children, screen }: {
@@ -61,15 +61,17 @@ export function TheatreLayout({ playing, fullscreen = false, title, children, st
   const [chat, setChat] = useState(false)
   const [options, setOptions] = useState(false)
   const rail = useRef<HTMLDivElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!playing) return
     const controls = rail.current!
     const housing = controls.closest<HTMLElement>('.aq-case')
     if (!housing) return
-    return observeSize(() => {
+    const measure = () => {
       housing.style.setProperty('--aq-rail-height', controls.offsetHeight + 'px')
-    }, controls)
-  }, [playing])
+    }
+    measure()
+    return observeSize(measure, controls)
+  }, [playing, chat, fullscreen, options])
   useEffect(() => {
     if (!playing) setChat(false)
     if (!fullscreen) setOptions(false)
