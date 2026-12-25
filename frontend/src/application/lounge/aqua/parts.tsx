@@ -14,7 +14,7 @@ import displacement from './crt-displacement.png?inline'
 
 export { Key }
 
-export const compactField = { className: 'tomoshibi-input', 'data-density': 'compact' }
+export const compactField = { touchLabel: true, className: 'tomoshibi-input', 'data-density': 'compact' }
 export const searchField = { ...compactField, 'data-field-size': 'search' }
 
 export function Action(props: ComponentProps<typeof Button>) {

@@ -1,3 +1,4 @@
+import { Label } from './field'
 import type { ComponentProps } from 'react'
 import { Input as SDKInput } from '@ui-sdk/react/input'
 import { Textarea } from '@ui-sdk/react/textarea'
@@ -28,7 +29,7 @@ const fieldInputClasses = `w-full min-w-0 min-h-[34px] py-(--space-6) px-(--spac
   @max-[535px]/aqua:[[data-finish='Tape_deck']_&.tomoshibi-input[data-field-size=message]]:px-(--space-8)`
 
 export type TextInputProps =
-  | (ComponentProps<typeof SDKInput> & { embedded?: boolean; multiline?: false })
+  | (ComponentProps<typeof SDKInput> & { touchLabel?: boolean; embedded?: boolean; multiline?: false })
   | (ComponentProps<typeof Textarea> & { multiline: true })
 
 type InputProps =
@@ -63,7 +64,8 @@ export function Input(props: InputProps) {
     return <Textarea {...field} data-shiba-field=""
       className={state => [fieldInputClasses, fieldChromeClasses, typeof field.className === 'function' ? field.className(state) : field.className].filter(Boolean).join(' ')} />
   }
-  const { kind, multiline, embedded, ...field } = props
-  return <SDKInput {...field} data-shiba-field={embedded ? undefined : ''}
+  const { kind, multiline, embedded, touchLabel, ...field } = props
+  const input = <SDKInput {...field} data-shiba-field={embedded ? undefined : ''}
       className={embedded ? field.className : state => [fieldInputClasses, fieldChromeClasses, typeof field.className === 'function' ? field.className(state) : field.className].filter(Boolean).join(' ')} />
+  return touchLabel ? <Label className="contents pointer-coarse:[&&]:flex pointer-coarse:min-w-0 pointer-coarse:min-h-11 pointer-coarse:items-center">{input}</Label> : input
 }

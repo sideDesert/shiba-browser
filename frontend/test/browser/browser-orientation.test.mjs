@@ -1,3 +1,4 @@
+import { checkTouchTarget } from './touch-target.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { chromium, devices, webkit } from 'playwright-core'
@@ -200,6 +201,9 @@ test('iPhone can enlarge and pinch the stream, and the console slider sets media
   await page.waitForFunction(() => window.mediaVolume === 1)
   await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { value: false }))
   const unit = page.locator('.aq-unit')
+  await button('Pin Guest 2').evaluate(el => el.closest('li').scrollIntoView({ inline: 'center' }))
+  await checkTouchTarget(button('Pin Guest 2'))
+  await checkTouchTarget(button('Hide Guest 2 video'))
   await button('Pin Guest 2').tap()
   await button('Expand browser stream').tap()
   await button('Exit fullscreen').waitFor()

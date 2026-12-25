@@ -5,7 +5,7 @@ export const camera = {
     [@media(max-width:600px)_and_(orientation:portrait)]:p-0`,
   cameraTile: `camera-tile flex-none relative grid place-items-center aspect-[1.6] overflow-hidden
     [background:var(--lounge-video)] text-(--lounge-video-ink) rounded-(--radius-hardware-14) [@media(max-width:600px)_and_(orientation:portrait)]:w-[118px]`,
-  cameraActions: "camera-actions absolute top-(--space-4) right-(--space-4) flex gap-(--space-4) z-1",
+  cameraActions: "camera-actions absolute top-(--space-4) right-(--space-4) flex gap-(--space-4) pointer-coarse:[&&]:gap-6 pointer-coarse:[&&]:top-3 pointer-coarse:[&&]:right-3 z-1",
   cameraControls: "camera-controls flex flex-wrap justify-center items-center gap-(--space-6) mt-(--space-8)",
   cameraCompact: "handheld:[&&&>.dock-base]:p-(--space-6)",
   cameraGrip: "hidden any-pointer-coarse:grid shrink-0 -mt-(--space-10) h-(--space-32) touch-none place-items-center",

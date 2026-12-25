@@ -25,16 +25,18 @@ const latch = `screen-latch absolute inset-x-0 -bottom-(--space-8) w-full h-(--s
   before:absolute before:left-1/2 before:rounded-xs before:opacity-55 before:top-(--space-4) before:h-(--space-4) before:w-[64px]
   before:[transform:translateX(-50%)] before:[background:repeating-linear-gradient(90deg,var(--screen-reflection)_0_1px,var(--screen-bezel)_1px_3px)]
   focus-visible:before:[outline:1px_solid_var(--screen-phosphor)] [&:is(:hover,:active,:focus-visible)]:before:opacity-100
-  pointer-coarse:[&::after]:[inset:0_0_calc(-1_*_var(--space-12))]`
+  pointer-coarse:[&::after]:[inset:0_0_calc(-1_*_var(--space-12))]
+  pointer-coarse:[.hibari-startup:has(.aqua-window:not([hidden]))_&[aria-expanded=false]::after]:-bottom-1.5`
 
 const sizes = {
   hardware: 'appearance-none border-0 p-0 min-w-0 min-h-0 w-max h-max [background:transparent] outline-none [box-shadow:none] transform-none',
   display,
   latch,
-  row: 'h-auto p-0 [font:inherit]',
+  row: 'h-auto p-0 [font:inherit] pointer-coarse:[.aq-unit_&]:min-h-11 pointer-coarse:[.aq-unit_&]:min-w-11',
   settings: 'h-auto p-0 [font:inherit] ' + settingsTarget,
   video: videoButton + ' size-[28px] handheld:size-11',
-  'video-tile': videoButton + ' size-(--space-24)',
+  'video-tile': videoButton + ` relative size-(--space-24) pointer-coarse:after:absolute pointer-coarse:after:size-11
+    pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:-translate-1/2`,
 }
 
 export function Button({ size, tone, className, ...props }: ButtonProps) {

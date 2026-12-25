@@ -2048,6 +2048,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   & > :is(.window-move, .aq-unit) {
     --aq-bezel: clamp(7px, 1.15cqw, 16px);
     --aq-footer: clamp(16px, 3cqh, 24px);
+    @media (pointer: coarse) { --aq-footer: var(--space-22); }
     --aq-seam: clamp(6px, 1.65cqh, 12px);
     --aq-toolbar: clamp(48px, min(13cqh, 10cqw), 110px);
   }
@@ -2126,6 +2127,9 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   border-radius: 9px 9px 2px 2px;
   box-shadow: 0 0 0 2px var(--lounge-seam), inset 0 1px var(--lounge-highlight);
   & .aq-start > button { @apply grid items-stretch self-stretch; margin-block: 4px 6px; }
+  @media (pointer: coarse) {
+    & .aq-start > button { margin-block: 0; }
+  }
 }
 
 @utility aq-body {
@@ -2154,6 +2158,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     @apply min-h-0 w-full gap-(--space-em-75) p-(--space-em-100) wrap-anywhere overscroll-contain;
     --muted: var(--lounge-muted);
     & > * { flex-shrink: 0; }
+    @media (pointer: coarse) { row-gap: var(--space-4); padding-block: var(--space-6); }
     margin-bottom: 0.6em;
     background: var(--raised);
     border: 1px solid var(--rim);
@@ -2320,6 +2325,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   background: var(--stripe), var(--silver);
   border: 1px solid var(--rim);
   --aq-cap: var(--space-32);
+  @media (pointer: coarse) { --aq-cap: var(--toolbar-touch-height); }
   & .aq-content {
     height: calc(100cqh - var(--aq-cap) - 2px);
     background: var(--raised);

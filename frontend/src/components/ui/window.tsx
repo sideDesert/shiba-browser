@@ -34,7 +34,7 @@ const deskWindowHeaderClasses = `desk-window-header flex-none min-w-0 py-(--spac
 
 const windowGripClasses = `window-grip absolute z-2 block size-[12px] min-h-0 min-w-0 m-0 p-0 border-0 [background:transparent]
   rounded-none touch-none [box-shadow:none] focus-visible:outline-none
-  pointer-coarse:data-[resize-handle=se]:size-[26px] pointer-coarse:[&:not([data-resize-handle=se])]:hidden`
+  pointer-coarse:[.aqua-window_&::after]:top-0 pointer-coarse:data-[resize-handle=se]:size-[26px] pointer-coarse:[&:not([data-resize-handle=se])]:hidden`
 
 const sidedesertDisplayClasses = `sidedesert-display [--screen-phosphor:var(--sidedesert-ink)] [--screen-dormant:var(--sidedesert-dormant)]
   [--screen-glass:var(--sidedesert-glass)]`

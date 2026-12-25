@@ -1,3 +1,4 @@
+import { checkTouchTarget } from './touch-target.mjs'
 import { multiplayerTests } from './multiplayer.mjs'
 import sharp from 'sharp'
 import assert from 'node:assert/strict'
@@ -43,6 +44,33 @@ for (const mobile of [false, true]) test('Lounge sends group messages and joins 
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   assert.ok(fixture.joined)
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+})
+
+test('Lounge keeps adjacent iPhone targets separate and field padding tappable', async t => {
+  const { page, open, button, input } = await session(t, true)
+  await open()
+  await page.setViewportSize({ width: 320, height: 568 })
+  for (const tool of ['New Chat', 'Friends', 'Rooms', 'Invites', 'Start Screening']) await checkTouchTarget(button(tool))
+  await page.setViewportSize({ width: 393, height: 852 })
+  await checkTouchTarget(input)
+  await checkTouchTarget(button('Attach image'))
+  await input.fill('Check targets')
+  await checkTouchTarget(button('Send'))
+  await button('Send').tap()
+  await checkTouchTarget(button('Reply to You'))
+  await checkTouchTarget(button('Message options'))
+  await button('Reply to You').tap()
+  await page.locator('.aq-quote').evaluate(el => Promise.all(el.parentElement.getAnimations().map(a => a.finished)))
+  await checkTouchTarget(button('Cancel reply'))
+  await button('Cancel reply').tap()
+  await button('Rooms').tap()
+  const search = page.getByRole('textbox', { name: 'Search rooms' })
+  await checkTouchTarget(search)
+  const box = await search.boundingBox()
+  await page.touchscreen.tap(box.x + 30, box.y - 7)
+  assert.ok(await search.evaluate(el => el === document.activeElement))
+  const dialog = page.getByRole('dialog')
+  for (const row of await dialog.getByRole('button').all()) await checkTouchTarget(row)
 })
 
 test('a deep link preserves group drafts when switching to direct chat', async t => {

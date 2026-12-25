@@ -18,9 +18,10 @@ export const aqua = {
   theatre: `aq-theatre absolute inset-0 grid grid-cols-1 p-[var(--aq-bezel)_var(--aq-bezel)_var(--space-4)]
     grid-rows-[0px_0px_minmax(0,1fr)_auto]`,
   bar: `aq-bar aqua-brushed grid grid-cols-[16%_repeat(4,1fr)_32%] items-stretch min-h-0
-    @max-[535px]/aqua:grid-cols-[17%_repeat(4,minmax(0,1fr))_23%]`,
+    @max-[535px]/aqua:grid-cols-[17%_repeat(4,minmax(0,1fr))_23%]
+    pointer-coarse:@max-[310px]/aqua:[&&]:grid-cols-[16%_repeat(4,45px)_minmax(0,1fr)]`,
   body: `aq-body aqua-brushed grid grid-cols-[23.5%_minmax(0,1fr)_26.5%] [--aq-gap:clamp(4px,0.5cqw,9px)]
-    gap-(--aq-gap) min-h-0 p-(--aq-gap) [--panel-cap:calc(clamp(22px,4.1cqh,38px)_+_2px)]
+    gap-(--aq-gap) min-h-0 p-(--aq-gap) [--panel-cap:calc(clamp(22px,4.1cqh,38px)_+_2px)] pointer-coarse:[--panel-cap:var(--toolbar-touch-height)]
     aqua-narrow:data-[watch=false]:grid-cols-[31%_minmax(0,1fr)] aqua-narrow:[&_aside:last-child]:hidden
     @max-[535px]/aqua:[&&[data-watch=false]]:grid-cols-1 @max-[535px]/aqua:[&_aside]:hidden
     [@container_aqua_(height_<_340px)]:[&&[data-watch=false]]:grid-cols-1
@@ -104,7 +105,7 @@ export const aqua = {
     [&:is(:hover,:focus-within)_button]:opacity-100 @max-[840px]/aqua:gap-(--space-em-38)
     [&_button_svg]:block [&_button:is(:hover,:focus-visible)]:text-(--field-focus)
     [@media_(hover:none)]:[&_button]:opacity-100 @max-[535px]/aqua:[&_time]:hidden
-    @max-[535px]/aqua:m-[0.28em_0] [@container_aqua_(height_<_525px)]:[&_.aq-icon]:w-[1.45em]`,
+    @max-[535px]/aqua:m-[0.28em_0] pointer-coarse:[&&]:my-0 [@container_aqua_(height_<_525px)]:[&_.aq-icon]:w-[1.45em]`,
   quote: `aq-quote text-[length:var(--type-scale-90)] p-[var(--space-em-20)_var(--space-em-60)]
     rounded-(--radius-relative-65)
     [box-shadow:inset_0_1px_2px_var(--lounge-inset),0_1px_var(--lounge-highlight)]
@@ -116,7 +117,7 @@ export const aqua = {
     [background:var(--stripe),var(--lounge-panel)] p-[var(--space-em-40)_var(--space-em-60)]
     [border-top:1px_solid_var(--lounge-panel)]
     @max-[535px]/aqua:gap-(--space-em-30) @max-[535px]/aqua:p-(--space-em-35)
-    [@container_aqua_(height_<_340px)]:py-(--space-em-15)`,
+    [@container_aqua_(height_<_340px)]:py-(--space-em-15) pointer-coarse:[&&]:py-0 pointer-coarse:[&&]:gap-y-0`,
   shade: `aq-shade absolute inset-0 z-3 grid grid-cols-1 grid-rows-1 place-items-center
     [background:var(--lounge-scrim)]`,
   viewport: "aq-viewport absolute inset-0 p-[var(--aq-bezel)_var(--aq-bezel)_var(--rail-bottom)]",
