@@ -1,15 +1,20 @@
 import { renderSparks } from './spark-discharge'
 import { liftMs } from './shutter-motor'
 
-export function prepareSparks(panel: HTMLElement) {
+export function measureSparks(panel: HTMLElement) {
   const host = panel.parentElement!.querySelector<HTMLElement>('.sv-sparks')!
   const style = getComputedStyle(host)
-  const options = {
-    start: 0, liftMs, w: host.clientWidth, h: host.clientHeight, scale: Math.min(2, devicePixelRatio),
+  const geometry = {
+    w: host.clientWidth, h: host.clientHeight,
     hot: style.getPropertyValue('--shine').trim(),
     amber: style.color,
     ember: style.getPropertyValue('--hardware-brass-stripe').trim(),
   }
+  return { host, geometry }
+}
+
+export function prepareSparks({ host, geometry }: ReturnType<typeof measureSparks>) {
+  const options = { start: 0, liftMs, scale: Math.min(2, devicePixelRatio), ...geometry }
   let worker: Worker | undefined
   let cancel: (() => void) | undefined
   let stopped = false

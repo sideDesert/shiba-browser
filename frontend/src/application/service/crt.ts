@@ -38,7 +38,7 @@ export function animateCRT(panel: HTMLElement, open: boolean, closedAt: number) 
   return animations
 }
 
-export function glowSurface(canvas: HTMLCanvasElement) {
+function glowSurface(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
   const scale = Math.min(2, devicePixelRatio)
@@ -50,7 +50,7 @@ export function glowSurface(canvas: HTMLCanvasElement) {
   return { ctx, w, h, style: getComputedStyle(canvas) }
 }
 
-export function phosphor(canvas: HTMLCanvasElement, open: boolean, closedAt: number) {
+export function phosphor(canvas: HTMLCanvasElement) {
   const surface = glowSurface(canvas)
   if (!surface) return () => {}
   const { ctx, w, h, style } = surface
@@ -76,8 +76,7 @@ export function phosphor(canvas: HTMLCanvasElement, open: boolean, closedAt: num
   })
 
   let lit = false
-  return (elapsed: number) => {
-    const time = open ? elapsed : closedAt + crtMs - elapsed
+  return (time: number) => {
     if (lit) ctx.clearRect(-w / 2, -h / 2, w, h)
     lit = time > 184 && time < crtMs
     if (!lit) return

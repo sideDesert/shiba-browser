@@ -1,6 +1,7 @@
 import { animateCRT, phosphor } from './crt'
-import { prepareSparks } from './sparks'
+import { measureSparks, prepareSparks } from './sparks'
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { observeSize } from '../../lib/observe-size'
 import { useHardwareSound } from '../../shared/audio/use-sound'
 import { lower, raise, crtOn, crtMs, lidClosedMs } from './shutter-motor'
 
@@ -32,9 +33,28 @@ function travel(panel: HTMLElement, open: boolean, progress: number) {
 
 export function useCarriage(requested: boolean, loaded: boolean, power: boolean, volume: number) {
   const shutter = useRef<HTMLDivElement>(null)
+  const phosphorCanvas = useRef<HTMLCanvasElement>(null)
+  const paintPhosphor = useRef<ReturnType<typeof phosphor>>(undefined)
+  const sparkSurface = useRef<ReturnType<typeof measureSparks>>(undefined)
   const play = useHardwareSound()
   const [prepared, setPrepared] = useState(false)
   const open = requested && prepared
+
+  useLayoutEffect(() => {
+    const canvas = phosphorCanvas.current
+    const panel = shutter.current
+    if (!canvas || !panel || !loaded || !power) return
+    const disconnect = observeSize(() => {
+      paintPhosphor.current = phosphor(canvas)
+      sparkSurface.current = measureSparks(panel)
+    }, panel.parentElement)
+    return () => {
+      disconnect()
+      if (paintPhosphor.current) paintPhosphor.current(0)
+      paintPhosphor.current = undefined
+      sparkSurface.current = undefined
+    }
+  }, [loaded, power])
 
   useLayoutEffect(() => {
     if (!loaded || prepared) return
@@ -87,11 +107,13 @@ export function useCarriage(requested: boolean, loaded: boolean, power: boolean,
     const drive = open ? raise : lower
     const progress = interrupted.current ?? 1
     interrupted.current = undefined
-    const canvas = panel.parentElement!.querySelector<HTMLCanvasElement>('.sv-phosphor')!
-    const sparks = open ? prepareSparks(panel) : undefined
+    const canvas = phosphorCanvas.current!
+    const sparks = open ? prepareSparks(sparkSurface.current ?? measureSparks(panel)) : undefined
     const { slide, stop } = travel(panel, open, progress)
     const crt = animateCRT(panel, open, stop)
-    const beam = phosphor(canvas, open, stop)
+    const beam = (elapsed: number) => {
+      if (paintPhosphor.current) paintPhosphor.current(open ? elapsed : stop + crtMs - elapsed)
+    }
     const cue = open ? play(raise.sound, volume) : undefined
     if (cue) cue.source.stop(cue.gain.context.currentTime + crtMs / 1000)
     motor.current = play(drive.sound, volume, open ? crtMs / 1000 : 0)
@@ -138,5 +160,5 @@ export function useCarriage(requested: boolean, loaded: boolean, power: boolean,
     }
   }, [open, power])
   const rackPowered = motion === 'open' || motion === 'closing'
-  return { shutter, open, moving, closing: motion === 'closing', settledOpen: open && motion === 'open', rackPowered }
+  return { shutter, phosphorCanvas, open, moving, closing: motion === 'closing', settledOpen: open && motion === 'open', rackPowered }
 }
