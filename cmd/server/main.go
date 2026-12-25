@@ -97,6 +97,7 @@ func main() {
 	callService := service.NewCallService(callRepo, chatroomRepo, userRepo, livekitClient, containerService)
 
 	go callService.RunDirectCleanup(ctx, logger)
+	go containerService.RunBrowserCleanup(ctx, logger)
 	hub := ws.NewHub(natsClient, publisher, chatroomRepo, logger)
 	go hub.Run()
 

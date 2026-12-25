@@ -85,15 +85,20 @@ func browserStatus(browser *models.BrowserContainer) *models.BrowserStatusRespon
 	return &models.BrowserStatusResponse{IsActive: browser != nil && (browser.Phase == "Running" || browser.Phase == "Pending"), Container: browser}
 }
 
-func (s *ContainerService) deletePod(ctx context.Context, pod *corev1.Pod) error {
+func (s *ContainerService) requestPodDeletion(ctx context.Context, pod *corev1.Pod) error {
 	pods := s.kubeClient.CoreV1().Pods(browserNamespace)
 	err := pods.Delete(ctx, pod.Name, metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &pod.UID}})
 	if apierrors.IsNotFound(err) {
 		return nil
 	}
-	if err != nil {
+	return err
+}
+
+func (s *ContainerService) deletePod(ctx context.Context, pod *corev1.Pod) error {
+	if err := s.requestPodDeletion(ctx, pod); err != nil {
 		return err
 	}
+	pods := s.kubeClient.CoreV1().Pods(browserNamespace)
 	return wait.PollUntilContextTimeout(ctx, 200*time.Millisecond, 25*time.Second, true, func(ctx context.Context) (bool, error) {
 		current, err := pods.Get(ctx, pod.Name, metav1.GetOptions{})
 		if apierrors.IsNotFound(err) {

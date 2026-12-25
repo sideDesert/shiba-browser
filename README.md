@@ -123,7 +123,7 @@ The [LiveKit Deployment](k8s/civo-livekit.yml) runs one replica on the node labe
 
 ## Browser and messaging operations
 
-Each browser user gets a 1 GiB claim on first use. Civo uses ReadWriteOncePod. Local KIND uses ReadWriteOnce and enforces one Pod per user by name. Closing the browser retains site data. The browser streams its whole display, including sign-in prompts, to the screening. Only the person who launched the browser can control it.
+Each browser user gets a 1 GiB claim on first use. Civo uses ReadWriteOncePod. Local KIND uses ReadWriteOnce and enforces one Pod per user by name. Closing the browser retains site data. The browser streams its whole display, including sign-in prompts, to the screening. Only the person who launched the browser can control it. If they disconnect while others stay, Shiba waits 30 seconds after detecting their absence before closing the browser. Rejoining during that time keeps it running. Once it closes, anyone in the call can start their own browser.
 
 | Signed-in frontend request | Backend request |
 | --- | --- |
