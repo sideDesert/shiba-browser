@@ -1,3 +1,5 @@
+import { createPortal } from 'react-dom'
+import { Speaker } from './speaker'
 import { observeSize } from '../../lib/observe-size'
 import { dragSurface, usePanelDrag } from './panel-drag'
 import { camera } from './camera-styles'
@@ -23,10 +25,10 @@ export function CallButton({ label, children, tile, disabled, pressed, onClick, 
     aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick} {...disclosure}>{children}</Button>
 }
 
-function Camera({ person, pinned, pin }: { person: Participant; pinned: boolean; pin: () => void }) {
+function Camera({ person, pinned, pin, visible, toggle }: {
+  person: Participant; pinned: boolean; pin: () => void; visible: boolean; toggle: () => void
+}) {
   const { name, local, media } = person
-  const [shown, setVisible] = useState(true)
-  const visible = local || shown
   const Pin = pinned ? PinOffIcon : PinIcon
   const Toggle = visible ? VideocameraOffIcon : VideocameraIcon
   const label = (visible ? 'Hide ' : 'Show ') + name + ' video'
@@ -37,7 +39,7 @@ function Camera({ person, pinned, pin }: { person: Participant; pinned: boolean;
       <CallButton tile label={(pinned ? 'Unpin ' : 'Pin ') + name} onClick={pin}>
         <Pin size={14} />
       </CallButton>
-      {!local && <CallButton tile label={label} onClick={() => setVisible(!shown)}>
+      {!local && <CallButton tile label={label} onClick={toggle}>
         <Toggle size={14} />
       </CallButton>}
     </div>
@@ -86,7 +88,8 @@ function expandLounge(dock: HTMLElement, exit: Animation) {
   return () => animations.forEach(animation => animation.cancel())
 }
 
-export function CameraDock({ open = true, leave, leaving, participants, controls, status }: {
+export function CameraDock({ open = true, leave, leaving, participants, controls, status, fullscreenStage }: {
+  fullscreenStage?: HTMLElement | null
   open?: boolean
   leave: () => void
   leaving?: boolean
@@ -144,10 +147,21 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
     return observeSize(() => placePanel(panel), panel, panel.parentElement!, dragSurface(panel))
   }, [present])
   const [pinned, setPinned] = useState<string>()
+  const [hidden, setHidden] = useState<string[]>([])
+  const visible = (person: Participant) => person.local || !hidden.includes(person.id)
+  const videos = fullscreenStage ? participants.filter(person => person.media && visible(person)) : []
+  const speaker = videos.find(person => person.id === pinned) ?? videos.find(person => !person.local) ?? videos[0]
   const controlsId = useId()
   const list = useRef<HTMLUListElement>(null)
   if (!present) return null
-  return (
+  return <>
+    {fullscreenStage && speaker && createPortal(
+      <Speaker>
+        <li className={camera.cameraTile + ' w-full!'}>
+          {speaker.media}
+          <span>{speaker.name}</span>
+        </li>
+      </Speaker>, fullscreenStage)}
     <aside ref={dock} inert={!open} className={camera.cameraDock + (expanded ? '' : ' ' + camera.cameraCompact)}
       aria-label="Participants" {...drag}>
       <DockBase>
@@ -156,7 +170,10 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
         </div>
         <div className={camera.cameraRoster}>
           <ul ref={list} tabIndex={0} aria-label="Participant videos">
-            {participants.map(person => <Camera key={person.id} person={person} pinned={pinned === person.id}
+            {participants.map(person => <Camera key={person.id} person={person}
+              visible={visible(person) && speaker !== person}
+              toggle={() => setHidden(ids => ids.includes(person.id) ? ids.filter(id => id !== person.id) : [...ids, person.id])}
+              pinned={pinned === person.id}
               pin={() => {
                 setPinned(pinned === person.id ? undefined : person.id)
                 if (list.current) list.current.scrollTo(0, 0)
@@ -180,5 +197,5 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
         </div>
       </DockBase>
     </aside>
-  )
+  </>
 }

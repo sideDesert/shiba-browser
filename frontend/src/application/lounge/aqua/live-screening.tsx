@@ -67,7 +67,8 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
     if (field && call.isEditableBrowserPoint(point)) field.focus({ preventScroll: true })
   }
   const status = phase === 'connecting' ? 'Connecting…' : phase === 'reconnecting' ? 'Reconnecting…' : phase === 'leaving' ? 'Leaving…' : undefined
-  const dock = <CameraDock key={id} open={inCall} leave={() => void call.leave()} leaving={phase === 'leaving'} status={status}
+  const [fullscreen, setFullscreen] = useState(false)
+  const dock = <CameraDock key={id} fullscreenStage={fullscreen && watching ? stage : null} open={inCall} leave={() => void call.leave()} leaving={phase === 'leaving'} status={status}
     participants={state.cameras.map((tile, index) => ({
       id: tile.id, name: tile.name,
       media: tile.video && <Video track={tile.video} label={tile.name + ' camera'} />,
@@ -94,14 +95,14 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
     return <Session call={call}>
       {state.audio.map(({ id, track }) => <Audio key={id} track={track} />)}
       <TheatreLayout playing={watching} title={room ? room.name : ''}
-        stage={<div ref={setStage} className={aqua.browser + ' grid place-items-center overflow-hidden [container-type:size]'}>
+        stage={<div ref={setStage} className={aqua.browser + ' relative grid place-items-center overflow-hidden [container-type:size] has-[+.aq-float-area:not([inert])]:[--inset-x:0%]'}>
           {video && <Video track={video} label="Shared browser video" controlled onInput={send} onTouchTap={openKeyboard} />}
           {watching && (!video || browser.stopping || phase === 'reconnecting') &&
             <span className={aqua.keyFeedback} role="status">{phase === 'reconnecting' ? 'Reconnecting…' : connectedStageStatus(state)}</span>}
         </div>}
         controls={<>
           {send && <MobileKeyboard key={browserInputIdentity} send={send} inputRef={keyboardInput} />}
-          {watching && <Fullscreen />}
+          {watching && <Fullscreen fullscreen={fullscreen} setFullscreen={setFullscreen} />}
           {connected && admin && browser.canStop && !browser.busy && <BrowserStop stop={call.stopBrowser} />}
         </>}>
         {thread}
@@ -117,9 +118,8 @@ function Session({ call, children }: { call: BrowserCall; children: ReactNode })
   return children
 }
 
-function Fullscreen() {
+function Fullscreen({ fullscreen, setFullscreen }: { fullscreen: boolean; setFullscreen: (value: boolean) => void }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [fullscreen, setFullscreen] = useState(false)
   useEffect(() => {
     const pane = ref.current && ref.current.closest<HTMLElement>('.aq-unit')
     if (!pane) return
@@ -127,10 +127,11 @@ function Fullscreen() {
     document.addEventListener('fullscreenchange', change)
     return () => {
       document.removeEventListener('fullscreenchange', change)
+      setFullscreen(false)
       if (document.fullscreenElement === pane) void document.exitFullscreen().catch(() => {})
       pane.removeAttribute('popover')
     }
-  }, [])
+  }, [setFullscreen])
   async function expand() {
     const pane = ref.current && ref.current.closest<HTMLElement>('.aq-unit')
     if (!pane) return

@@ -1,8 +1,8 @@
 import { useRef, useState, type ReactNode, type TouchEvent } from 'react'
-import { usePanelDrag } from '../../src/application/lounge/panel-drag'
-import { DockBase } from '../../src/features/desktop/dock-base'
-import { camera } from '../../src/application/lounge/camera-styles'
-import { aqua } from '../../src/application/lounge/aqua/styles'
+import { usePanelDrag } from './panel-drag'
+import { DockBase } from '../../features/desktop/dock-base'
+import { camera } from './camera-styles'
+import { aqua } from './aqua/styles'
 
 export function Speaker({ children, detached = false }: { children: ReactNode; detached?: boolean }) {
   const [position, place] = useState<{ x: number; y: number }>()

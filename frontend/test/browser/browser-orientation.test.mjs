@@ -163,6 +163,28 @@ test('live camera controls, browser stop, call leave and spectator permissions',
   assert.equal(await page.locator('.aq-browser [role=group]').count(), 0)
 })
 
+test('native fullscreen keeps a draggable camera and restores the dock on exit', async t => {
+  const page = await open(t, chromium)
+  const camera = page.locator('.aq-unit video[aria-label="Maya camera"]')
+  await page.getByRole('button', { name: 'Expand browser stream' }).click()
+  await page.waitForFunction(() => document.fullscreenElement)
+  await camera.waitFor()
+  const before = await camera.boundingBox()
+  await page.mouse.move(before.x + 30, before.y + 30)
+  await page.mouse.down()
+  await page.mouse.move(before.x - 70, before.y - 70)
+  await page.mouse.up()
+  assert.ok((await camera.boundingBox()).x < before.x - 80)
+  await page.evaluate(() => document.exitFullscreen())
+  await camera.waitFor({ state: 'detached' })
+  const restored = page.locator('.camera-dock video[aria-label="Maya camera"]')
+  await restored.hover()
+  await page.getByRole('button', { name: 'Hide Maya video' }).click()
+  await page.getByRole('button', { name: 'Expand browser stream' }).click()
+  await page.locator('.aq-unit video[aria-label="You camera"]').waitFor()
+  assert.equal(await camera.count(), 0)
+})
+
 test('iPhone can enlarge and pinch the stream, and the console slider sets media gain', async t => {
   const load = await serveFixture(t, 'screening', fixture, '<main></main>', ['src/application/service/service.tsx'])
   const page = await load(t, webkit, {
@@ -177,16 +199,18 @@ test('iPhone can enlarge and pinch the stream, and the console slider sets media
   await page.waitForFunction(() => window.mediaVolume === 1)
   await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { value: false }))
   const unit = page.locator('.aq-unit')
+  await button('Pin Guest 2').tap()
   await button('Expand browser stream').tap()
   await button('Exit fullscreen').waitFor()
   for (const [width, height] of [[393, 852], [852, 393], [320, 568]]) {
     await page.setViewportSize({ width, height })
     await page.screenshot({ path: process.env.SHIBA_CAPTURE_DIR && process.env.SHIBA_CAPTURE_DIR + '/iphone-expanded-' + width + '.png' })
     assert.equal(await unit.evaluate(el => el.matches(':popover-open')), true)
+    await unit.locator('video[aria-label="Guest 2 camera"]').waitFor()
     assert.deepEqual(await unit.boundingBox(), { x: 0, y: 0, width, height })
   }
   assert.equal(await button('Pinch to zoom').count(), 0)
-  const video = unit.locator('.aq-browser video')
+  const video = unit.getByLabel('Shared browser video')
   const original = await video.boundingBox()
   const pinch = (from, to) => video.evaluate((video, [start, end]) => {
     window.inputs.length = 0
