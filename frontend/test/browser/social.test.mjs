@@ -1,3 +1,4 @@
+import { loungeSoundTests } from './lounge-sound.mjs'
 import { chatKeyboardTests } from './chat-keyboard.mjs'
 import { checkTouchTarget } from './touch-target.mjs'
 import { multiplayerTests } from './multiplayer.mjs'
@@ -11,11 +12,11 @@ let origin, fixture
 before(async () => { origin = await startSocialPreview(() => fixture) })
 after(stopSocialPreview)
 
-async function session(t, mobile = false, path = '/') {
+async function session(t, mobile = false, path = '/', options = {}) {
   fixture = { ...reset(), accepted: true }
   const browser = await (mobile ? webkit : chromium).launch()
   t.after(() => browser.close())
-  const context = await browser.newContext(mobile ? devices['iPhone 15'] : { viewport: { width: 1320, height: 840 } })
+  const context = await browser.newContext(mobile ? devices['iPhone 15'] : { viewport: { width: 1320, height: 840 }, ...options })
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
@@ -45,6 +46,30 @@ for (const mobile of [false, true]) test('Lounge sends group messages and joins 
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   assert.ok(fixture.joined)
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+})
+
+test('phone Appearance steppers stay inside separate rows and Reset is reachable', async t => {
+  const { page, button } = await session(t, false, '/', { hasTouch: true, isMobile: true, viewport: { width: 393, height: 696 } })
+  await page.goto(origin)
+  await button('Settings').tap()
+  const settings = page.locator('.sv-back:not([inert]) .settings-study')
+  await settings.waitFor({ timeout: 15000 })
+  for (const section of ['Hardware', 'Display', 'Dock', 'Windows', 'Action bar']) {
+    await settings.getByRole('button', { name: section, exact: true }).tap()
+    const rows = settings.locator('.picture-option')
+    await rows.first().waitFor()
+    const overflow = await rows.evaluateAll(rows => rows.filter(row => {
+      const bounds = row.getBoundingClientRect()
+      return [...row.querySelectorAll('button')].some(button => {
+        const box = button.getBoundingClientRect()
+        return box.top < bounds.top || box.bottom > bounds.bottom ||
+          box.left < bounds.left || box.right > bounds.right
+      })
+    }).map(row => row.dataset.field))
+    assert.deepEqual(overflow, [], section)
+    await settings.locator('.picture-actions button').tap()
+    await settings.getByRole('button', { name: 'Back', exact: true }).tap()
+  }
 })
 
 test('Lounge keeps adjacent iPhone targets separate and field padding tappable', async t => {
@@ -407,6 +432,7 @@ test('Lounge keeps the composer visible through phone rotation', async t => {
 })
 
 chatKeyboardTests(session)
+loungeSoundTests(session)
 
 test('iOS shows installation steps only in a browser tab', async t => {
   const { page, button } = await session(t, true)

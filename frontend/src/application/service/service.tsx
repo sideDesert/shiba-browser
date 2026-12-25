@@ -257,15 +257,15 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
                     className={`sv-workspace z-2 flex flex-1 min-w-0 min-h-0 pointer-coarse:transform-gpu
                       [&[inert]]:-z-2 [&[inert]_.aq-display_*]:[animation-play-state:paused]
                       [@media(max-width:600px)_and_(orientation:portrait)]:has-[.camera-dock]:flex-col`}>
-                    <div className={previewStage}>
-                      <HardwareVolume.Provider value={volume}>
+                    <HardwareVolume.Provider value={volume}>
+                      <div className={previewStage}>
                         <ChatEnabled.Provider value={!preparing}>
                           {windows.map((entry, index) => entry.id !== 'Settings' &&
                             <AppWindow lounge={lounge} key={entry.id} entry={entry} layer={index + 1} stack={stack} />)}
                         </ChatEnabled.Provider>
-                      </HardwareVolume.Provider>
-                    </div>
-                    {stack.windows.some(entry => entry.id === 'Lounge' && !entry.minimized) && loungeDock}
+                      </div>
+                      {stack.windows.some(entry => entry.id === 'Lounge' && !entry.minimized) && loungeDock}
+                    </HardwareVolume.Provider>
                   </div>
                   <DesktopDock stack={stack} factory={factory} />
                 </>

@@ -1723,12 +1723,31 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   & [data-page=sections] .settings-list { max-height: 45cqw; grid-auto-rows: 4.5cqw; --pitch: .32cqw; }
   @variant handheld {
     & [data-page=sections] .settings-list { @apply auto-rows-auto max-h-full; }
+    & .settings-gallery { @apply auto-rows-max; }
+    & .tube-center .tube-menu { @apply min-h-0 self-stretch gap-y-0; }
+    & .settings-panel .tube-center { @apply h-[97%]; }
+    & .picture-controls {
+      @apply auto-rows-max content-start overscroll-contain gap-y-0;
+      & .picture-option {
+        @apply grid-cols-[24%_minmax(0,1fr)_24%] grid-rows-[auto];
+        & > .glyph-text { @apply hidden; }
+        & > button[data-current] { @apply flex-col gap-[1cqw]; }
+        & .option-name { @apply flex max-w-full; --pitch: .4cqw; }
+      }
+    }
     @media (pointer: coarse) {
-      & .tube-center:has(.settings-list) {
-        @apply grid-cols-[34%_66%];
-        & > figure { @apply min-w-0 mr-[2cqw]; }
-        & .tube-menu { @apply min-h-0 self-stretch; }
+      & .tube-center:has(.settings-list, .picture-controls, .account-controls, .about-record, .manual-copy) {
+        @apply grid-cols-[33%_67%];
+        & > figure { @apply min-w-0 grid-cols-1 mr-[3cqw]; }
         & .tube-menu h2 { --pitch: .42cqw; }
+      }
+      & .picture-option button { --pitch: .46cqw; }
+      & .picture-actions, & .account-controls .account-row, & .service-about .tube-menu, & .manual-copy { --pitch: .4cqw; }
+      & .account-controls, & .about-record { @apply auto-rows-max; }
+      & .tube-menu:has(.manual-pager) { @apply grid-rows-[auto_minmax(0,1fr)_auto]; }
+      & .settings-monitor:has(.picture-actions) { @apply min-h-0 overflow-y-auto; }
+      @media (max-height: 500px) {
+        & .tube-menu:has(.manual-pager) { @apply block overflow-y-auto; }
       }
       & [data-page=sections] .settings-list {
         @apply auto-rows-[44px] max-h-none ms-0 ps-0 overscroll-contain;

@@ -61,7 +61,7 @@ export function About({ manual: reading, open, panel }: {
     </figure>}
     <ServiceMenu title={reading ? manual.label : 'About'}>
       {reading ? <>
-        <div className="manual-copy grid gap-[1.8cqw] py-[1.5cqw] [--pitch:.265cqw] overflow-y-auto content-start [&_p]:flex [&_p]:flex-wrap [&_p]:gap-[1.05cqw_1.25cqw]" aria-live="polite">
+        <div key={index} className="manual-copy grid gap-[1.8cqw] py-[1.5cqw] [--pitch:.265cqw] overflow-y-auto content-start [&_p]:flex [&_p]:flex-wrap [&_p]:gap-[1.05cqw_1.25cqw]" aria-live="polite">
           <GlyphText emphasis="peak">{manual.contents[index].toUpperCase()}</GlyphText>
           {pages[index].map(line => <p key={line} aria-label={line}>
             {line.split(' ').map((word, i) => <GlyphText key={i}>{word}</GlyphText>)}

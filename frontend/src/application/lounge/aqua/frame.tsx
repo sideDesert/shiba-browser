@@ -1,4 +1,5 @@
 import { observeSize } from '../../../lib/observe-size'
+import { useLoungeSound } from '../use-lounge-sound'
 import { usePanelDrag } from '../panel-drag'
 import { aqua } from './styles'
 import { Key } from '../../../components/ui/aqua-key'
@@ -11,6 +12,7 @@ export function Frame({ watching = false, children, screen }: {
   children: ReactNode
   screen?: ReactNode
 }) {
+  const sound = useLoungeSound()
   const [showing, setShowing] = useState(watching)
   useEffect(() => {
     if (showing === watching) return
@@ -19,7 +21,7 @@ export function Frame({ watching = false, children, screen }: {
     return () => cancelAnimationFrame(frame)
   }, [watching, showing])
   return (
-    <div className={aqua.unit}>
+    <div className={aqua.unit} onClickCapture={sound}>
       <div className={aqua.case} data-screening={showing}>
         {(screen || !watching) && <div className={aqua.lobby} inert={showing}>{children}</div>}
         {(screen || watching) && (

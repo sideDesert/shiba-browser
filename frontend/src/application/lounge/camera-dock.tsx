@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom'
+import { useLoungeSound } from './use-lounge-sound'
 import { Speaker } from './speaker'
 import { observeSize } from '../../lib/observe-size'
 import { cameraBounds, dragSurface, usePanelDrag } from './panel-drag'
@@ -97,6 +98,7 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
   controls?: ReactNode
   status?: string
 }) {
+  const sound = useLoungeSound()
   const dock = useRef<HTMLElement>(null)
   const position = useRef<{ x: number; y: number } | null>(null)
   function placePanel(panel: HTMLElement) {
@@ -163,7 +165,7 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
         </li>
       </Speaker>, fullscreenStage)}
     <aside ref={dock} inert={!open} className={camera.cameraDock + (expanded ? '' : ' ' + camera.cameraCompact)}
-      aria-label="Participants" {...drag}>
+      aria-label="Participants" onClickCapture={sound} {...drag}>
       <DockBase>
         <div tabIndex={-1} className={camera.cameraGrip + (expanded ? '' : ' handheld:mt-0 handheld:h-(--space-8)')}>
           <span className="w-(--space-32) h-(--space-4) rounded-full bg-(--hardware-steel-glint)" />
