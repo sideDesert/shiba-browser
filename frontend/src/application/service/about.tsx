@@ -1,3 +1,4 @@
+import { settingsTarget } from '../../components/ui/settings-target'
 import { ServiceKey, Stepper, ServiceMenu } from './selection-label'
 import { tubeCenter } from './service-classes'
 import { useState, type Ref } from 'react'
@@ -71,7 +72,7 @@ export function About({ manual: reading, open, panel }: {
             <GlyphText>{'0' + (index + 1) + ' / 0' + pages.length}</GlyphText>
           </Stepper>
         </div>
-      </> : <div className="about-record [&_button>.glyph-text:first-child]:[--pitch:.5cqw] [&_button>svg]:[grid-area:1/2/3/3] grid gap-[2.4cqw] py-[1.5cqw]">
+      </> : <div className="about-record handheld:overflow-y-auto [&_button>.glyph-text:first-child]:[--pitch:.5cqw] [&_button>svg]:[grid-area:1/2/3/3] grid gap-[2.4cqw] py-[1.5cqw]">
         <ServiceKey aria-label="Shiba II household manual" onClick={open}>
           <GlyphText emphasis="peak">SHIBA II</GlyphText>
           <GlyphText>HOUSEHOLD MANUAL</GlyphText>
@@ -79,7 +80,7 @@ export function About({ manual: reading, open, panel }: {
         </ServiceKey>
         <GlyphText>S/N A2810376</GlyphText>
         <GlyphText>{'BUILD ' + (import.meta.env.SHIBA_REVISION ?? 'local').toUpperCase()}</GlyphText>
-        <a className="flex items-center justify-between text-inherit pt-[1.4cqw] [border-top:.23cqw_dotted]" href="https://github.com/sideDesert/shiba-browser/issues" target="_blank" rel="noreferrer">
+        <a className={`${settingsTarget} flex items-center justify-between text-inherit pt-[1.4cqw] [border-top:.23cqw_dotted]`} href="https://github.com/sideDesert/shiba-browser/issues" target="_blank" rel="noreferrer">
           <GlyphText emphasis="peak">SUPPORT</GlyphText><AltArrowRightIcon />
         </a>
       </div>}

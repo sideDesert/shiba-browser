@@ -19,7 +19,7 @@ const accountControls = `account-controls grid grid-cols-1 gap-[2.4cqw] [--pitch
   [scrollbar-color:var(--amber)_transparent] [&_button]:[--pitch:.31cqw] [&_button:disabled]:opacity-50
   [&>.account-actions]:pt-[2cqw] [&>.account-actions]:[border-top:.23cqw_dotted]`
 
-const settingsGallery = 'settings-gallery grid grid-cols-2 auto-rows-[10.5cqw] gap-[1.8cqw] max-h-[40cqw] p-[1cqw] overflow-y-auto overscroll-contain [scroll-padding:1cqw]'
+const settingsGallery = 'settings-gallery grid grid-cols-2 auto-rows-[10.5cqw] handheld:auto-rows-auto gap-[1.8cqw] max-h-[40cqw] p-[1cqw] overflow-y-auto overscroll-contain [scroll-padding:1cqw]'
 
 const pictureControls = 'picture-controls grid gap-[1.5cqw] [--pitch:.29cqw] [&_.picture-actions]:justify-end [&_.picture-actions]:gap-[3cqw]'
 
@@ -53,6 +53,7 @@ export function SettingsScreen({ state }: { state: ReturnType<typeof useSettings
       panel.current.querySelector<HTMLElement>('[data-current="true"]') ??
       panel.current.querySelector<HTMLElement>('button:enabled, input:not([hidden]), a[href]'))
     if (panel.current) panel.current.scrollTop = 0
+    if (view === 'sections') target?.scrollIntoView({ block: 'nearest' })
     const focusTarget = target ?? backButton.current
     if (focusTarget) focusTarget.focus({ preventScroll: true })
   }, [page, prompt, account.signedOut])

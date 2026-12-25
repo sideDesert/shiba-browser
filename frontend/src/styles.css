@@ -1720,6 +1720,9 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   }
   & [aria-disabled=true] { @apply cursor-default; }
   & [data-page=sections] .settings-list { max-height: 45cqw; grid-auto-rows: 4.5cqw; --pitch: .32cqw; }
+  @variant handheld {
+    & [data-page=sections] .settings-list { @apply auto-rows-auto max-h-full; }
+  }
   & footer button { @apply flex cursor-pointer items-center; gap: 1cqw; }
   & footer button > svg { @apply h-auto w-[4cqw]; }
   &.settings-study .tube-content .about-record button:focus-visible { outline-offset: .65cqw; }

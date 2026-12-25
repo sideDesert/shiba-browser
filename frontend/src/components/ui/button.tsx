@@ -1,9 +1,10 @@
+import { settingsTarget } from './settings-target'
 import { Button as SDKButton } from '@ui-sdk/react/button'
 import type { ComponentProps } from 'react'
 
 type ButtonProps = Omit<ComponentProps<typeof SDKButton>, 'className' | 'size'> & {
   variant?: 'secondary' | 'primary' | 'ghost' | 'overlay' | 'unstyled'
-  size?: 'latch' | 'display' | 'hardware' | 'clear' | 'small' | 'row' | 'compact' | 'touch'
+  size?: 'latch' | 'display' | 'hardware' | 'clear' | 'small' | 'row' | 'settings' | 'compact' | 'touch'
   iconOnly?: boolean
   tone?: 'danger'
   className?: string
@@ -43,6 +44,7 @@ const plainSizes = {
   clear: '',
   small: '',
   row: '',
+  settings: 'h-auto p-0 [font:inherit] ' + settingsTarget,
   latch: '',
 }
 

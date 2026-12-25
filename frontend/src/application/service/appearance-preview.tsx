@@ -106,7 +106,7 @@ export function AppearanceControls({ section, settings }: Props) {
       const field = label.toLowerCase()
       const value = settings.value(field)
       const change = (step: -1 | 1) => settings.change(field, step)
-      return <div className="picture-option [&_button>svg]:h-auto [&_button>svg]:w-[3.4cqw] [&>.glyph-text]:self-center [&>.glyph-text]:col-span-full grid grid-cols-[5cqw_minmax(0,1fr)_5cqw] grid-rows-[3.5cqw_5cqw] items-stretch" key={field} data-field={field}>
+      return <div className="picture-option [&_button>svg]:h-auto [&_button>svg]:w-[3.4cqw] [&>.glyph-text]:self-center [&>.glyph-text]:col-span-full grid grid-cols-[5cqw_minmax(0,1fr)_5cqw] grid-rows-[3.5cqw_5cqw] handheld:grid-cols-[auto_minmax(0,1fr)_auto] handheld:grid-rows-[3.5cqw_auto] items-stretch" key={field} data-field={field}>
         <GlyphText>{field.toUpperCase()}</GlyphText>
         <Stepper field={field} change={change}>
           <ServiceKey data-current={i === 0} aria-label={field + ': ' + value} onClick={() => change(1)}>

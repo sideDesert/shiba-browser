@@ -19,6 +19,7 @@ const tab = `flex flex-1 items-center justify-center gap-(--space-7) [min-inline
   pointer-fine:hover:[[data-slot=tabs-list]:not([data-variant=screen])>&:not([data-selected],:disabled)]:bg-(--raised)
   [[data-variant=screen]>&]:flex-none
   [[data-variant=screen]>&]:[min-block-size:5cqw] [[data-variant=screen]>&]:h-auto
+  handheld:[[data-variant=screen]>&]:[min-block-size:clamp(2rem,8dvh,2.75rem)] handheld:[[data-variant=screen]>&]:min-w-11
   [[data-variant=screen]>&]:mb-0 [[data-variant=screen]>&]:p-0 [[data-variant=screen]>&]:border-0
   [[data-variant=screen]>&]:rounded-none [[data-variant=screen]>&]:text-inherit
   [[data-variant=screen]>&]:[background:transparent] [[data-variant=screen]>&]:[box-shadow:none]

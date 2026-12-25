@@ -1,7 +1,8 @@
+import { settingsTarget } from './settings-target'
 import type { ComponentProps } from 'react'
 import { Input } from './input'
 
-const glyphInputClasses = `glyph-input appearance-none w-full min-w-0 border-0 rounded-none p-0 [background:transparent]
+const glyphInputClasses = `glyph-input ${settingsTarget} appearance-none w-full min-w-0 border-0 rounded-none p-0 [background:transparent]
   text-(--screen-peak) caret-current uppercase focus:outline-none [font:400_calc(10_*_var(--pitch))/1.5_Shiba_Matrix,monospace]
   [text-shadow:0_0_var(--bloom)_currentColor] [&::selection]:text-(--screen-glass) [&::selection]:bg-(--screen-peak)
   focus:[background:radial-gradient(circle,var(--screen-phosphor)_46%,transparent_58%)_left_bottom/var(--pitch)_var(--pitch)_repeat-x]`
