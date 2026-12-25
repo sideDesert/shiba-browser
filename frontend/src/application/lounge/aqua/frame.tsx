@@ -2,7 +2,7 @@ import { observeSize } from '../../../lib/observe-size'
 import { usePanelDrag } from '../panel-drag'
 import { aqua } from './styles'
 import { Key } from '../../../components/ui/aqua-key'
-import { ChatRoundLineIcon, CloseIcon } from '@solar-icons/react/linear'
+import { ChatRoundLineIcon, CloseIcon, MenuDotsIcon } from '@solar-icons/react/linear'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { RailButton } from './parts'
 
@@ -50,14 +50,16 @@ export function FloatingChat({ title, children, close }: { title: string; childr
     </div>
   )
 }
-export function TheatreLayout({ playing, title, children, stage, controls }: {
+export function TheatreLayout({ playing, fullscreen = false, title, children, stage, controls }: {
   playing: boolean
+  fullscreen?: boolean
   title: string
   children: ReactNode
   stage: ReactNode
   controls: ReactNode
 }) {
   const [chat, setChat] = useState(false)
+  const [options, setOptions] = useState(false)
   const rail = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!playing) return
@@ -70,7 +72,8 @@ export function TheatreLayout({ playing, title, children, stage, controls }: {
   }, [playing])
   useEffect(() => {
     if (!playing) setChat(false)
-  }, [playing])
+    if (!fullscreen) setOptions(false)
+  }, [playing, fullscreen])
   return (
     <>
       <div className={aqua.viewport}>
@@ -81,7 +84,11 @@ export function TheatreLayout({ playing, title, children, stage, controls }: {
           </div>
         </div>
       </div>
-      <div ref={rail} className={aqua.rail}>
+      <div ref={rail} className={fullscreen ? aqua.fullscreenRail : aqua.rail}
+        data-collapsed={(fullscreen && !options) || undefined}>
+        {fullscreen && <RailButton label="Video options" pressed={options} onClick={() => setOptions(!options)}>
+          {options ? <CloseIcon size={18} /> : <MenuDotsIcon size={18} />}
+        </RailButton>}
         {controls}
         <RailButton label="Room chat" pressed={chat} onClick={() => setChat(!chat)}>
           <ChatRoundLineIcon size={18} />

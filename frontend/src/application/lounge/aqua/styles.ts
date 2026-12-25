@@ -125,6 +125,11 @@ export const aqua = {
     min-h-[calc(var(--toolbar-control-height)_+_var(--space-8))] [&>div]:flex
     [&>.browser-rail-keys]:hidden flex-wrap pointer-coarse:pr-(--space-24) handheld:[&>.browser-rail-keys]:flex
     handheld:[&>.browser-rail-keys]:me-auto`,
+  fullscreenRail: `absolute z-4 top-(--space-8) inset-x-(--space-8) flex flex-wrap items-center gap-(--space-8)
+    pointer-events-none [&>div]:pointer-events-auto [&>div]:flex
+    [&>.browser-rail-keys]:hidden handheld:[&>.browser-rail-keys]:flex [&>.browser-rail-keys]:order-last
+    data-collapsed:[&>div:not(:first-child,.browser-rail-keys)]:hidden
+    data-collapsed:[&:not(:has(textarea:focus))>.browser-rail-keys_button]:hidden`,
   keyFeedback: `aq-key-feedback absolute bottom-(--space-8) left-(--space-8) [background:var(--lounge-video)]
     text-(--lounge-video-ink) p-[var(--space-4)_var(--space-8)] rounded-md pointer-events-none`,
   floatArea: "aq-float-area absolute inset-[clamp(5px,1.4cqh,14px)] pointer-events-none",

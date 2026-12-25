@@ -94,7 +94,7 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
   function screen(thread: ReactNode) {
     return <Session call={call}>
       {state.audio.map(({ id, track }) => <Audio key={id} track={track} />)}
-      <TheatreLayout playing={watching} title={room ? room.name : ''}
+      <TheatreLayout playing={watching} fullscreen={fullscreen} title={room ? room.name : ''}
         stage={<div ref={setStage} className={aqua.browser + ' relative grid place-items-center overflow-hidden [container-type:size] has-[+.aq-float-area:not([inert])]:[--inset-x:0%]'}>
           {video && <Video track={video} label="Shared browser video" controlled onInput={send} onTouchTap={openKeyboard} />}
           {watching && (!video || browser.stopping || phase === 'reconnecting') &&

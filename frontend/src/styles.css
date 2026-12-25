@@ -1883,6 +1883,15 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 }
 
 @utility aq-unit {
+  &:is(:fullscreen, :popover-open) {
+    & > .aq-case { @apply border-0 rounded-none; }
+    & .aq-theatre { @apply p-0; }
+    & .aq-viewport {
+      @apply p-0 [clip-path:none];
+      &::after { @apply hidden; }
+      & > .aq-body { @apply rounded-none; }
+    }
+  }
   &:popover-open {
     @apply fixed inset-0 m-0 size-auto max-h-none max-w-none overflow-hidden border-0;
     background: var(--lounge-video);
