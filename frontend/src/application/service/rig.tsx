@@ -38,16 +38,17 @@ function RotarySelector({ active, index, select }: { active: boolean; index: num
   }
   const onWheel = useDialWheel(index, select)
   return (
-    <div inert={!active} className={`selector flex items-center justify-evenly rig-compact:[grid-area:1/2/3/3] rig-compact:flex-col ${metal}`}>
+    <div className={`selector flex items-center justify-evenly rig-compact:[grid-area:1/2/3/3] rig-compact:flex-col ${metal}`}>
       <div className="rotary relative w-[min(15cqw,27cqh)] aspect-square rig-compact:w-[min(30cqw,20cqh)]">
         {sections.map((section, i) => (
           <div key={section} className="detent absolute [inset:0_40%_38%] origin-bottom text-center" style={{ '--detent-angle': `${i * 32 - 48}deg` } as CSSProperties}>
-            <ServiceKey aria-label={`Dial 0${i + 1} ${section}`} onClick={() => select(i)}>
+            <ServiceKey inert={!active} aria-label={`Dial 0${i + 1} ${section}`} onClick={() => select(i)}>
               <span>0{i + 1}</span>
             </ServiceKey>
           </div>
         ))}
         <div
+          inert={!active}
           className="rig-wheel absolute [inset:26%_14%_2%] cursor-grab rounded-(--radius-circle) touch-none"
           onWheel={onWheel}
           onPointerDown={(event) => {
@@ -115,8 +116,9 @@ const wiring = <>
   </div>
 </>
 
-export function Rig({ active, moving, onReturn, state }: {
+export function Rig({ active, powered, moving, onReturn, state }: {
   active: boolean
+  powered: boolean
   moving: boolean
   onReturn: () => void
   state: ReturnType<typeof useSettings>
@@ -127,11 +129,11 @@ export function Rig({ active, moving, onReturn, state }: {
     <div className={rig}>
       <Backplane active />
       <CoolingFan spinning={active} />
-      <ResonantStone active={active} paused={moving} />
-      <Capacitors active={active} />
-      <div inert={!active} className={tubeFrame} style={settings.hardware}
+      <ResonantStone active={active} powered={powered} paused={moving || !active} />
+      <Capacitors />
+      <div className={tubeFrame} style={settings.hardware}
         data-finish={settings.value('chassis finish')} data-colour={settings.value('display colour')}>
-        <SettingsScreen state={state} />
+        <SettingsScreen state={state} inert={!active} />
       </div>
       {nameplate}
       <aside className="[&>*]:relative [inset:10%_14%_27%_60%] grid grid-rows-[34%_47%_19%] rig-compact:[inset:59%_19%_11%_5%] rig-compact:[grid-template:64%_36%/46%_54%]">

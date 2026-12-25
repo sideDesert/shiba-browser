@@ -16,7 +16,7 @@ function aim(event: PointerEvent<HTMLElement>): Point {
   return { x, y: Math.max(crown, Math.min(100, y)) }
 }
 
-export function CrystalCreature({ active, paused }: { active: boolean; paused: boolean }) {
+export function CrystalCreature({ active, powered, paused }: { active: boolean; powered: boolean; paused: boolean }) {
   const video = useRef<HTMLVideoElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const pointer = useRef<number | null>(null)
@@ -30,6 +30,10 @@ export function CrystalCreature({ active, paused }: { active: boolean; paused: b
     suspended.current = paused
     syncPlayback.current()
   }, [paused])
+
+  useEffect(() => {
+    if (!active && world.current) world.current.save()
+  }, [active])
 
   function fire(point: Point, first = true) {
     const now = performance.now()
@@ -46,7 +50,7 @@ export function CrystalCreature({ active, paused }: { active: boolean; paused: b
   useEffect(() => {
     const surface = canvas.current!
     const clip = video.current!
-    if (!active) return
+    if (!powered) return
     const interior = (world.current ??= new CrystalInterior())
     const reduced = matchMedia('(prefers-reduced-motion: reduce)')
     let gpu: ReturnType<typeof crystalMaterial> = null
@@ -106,7 +110,7 @@ export function CrystalCreature({ active, paused }: { active: boolean; paused: b
     const empty = new Image()
     function init() {
       try {
-        if (gpu || suspended.current || !empty.complete || !image.complete || !empty.naturalWidth || !image.naturalWidth) return
+        if (gpu || document.hidden || !empty.complete || !image.complete || !empty.naturalWidth || !image.naturalWidth) return
         gpu = crystalMaterial(surface, image, empty)
         schedule()
       } catch (error) {
@@ -144,7 +148,7 @@ export function CrystalCreature({ active, paused }: { active: boolean; paused: b
       events.abort()
       if (gpu) gpu.dispose()
     }
-  }, [active])
+  }, [powered])
 
   return (
     <>
@@ -157,6 +161,7 @@ export function CrystalCreature({ active, paused }: { active: boolean; paused: b
         <div className="crystal-face absolute [inset:2%_12%_43%_13%] grid">
           <Button
             size="row"
+            inert={!active}
             className="crystal-tap not-focus-visible:crystal-shot overflow-hidden pointer-events-auto cursor-pointer touch-none select-none border-0 bg-transparent"
             aria-label="Wake the crystal creature"
             onPointerDown={(event) => {

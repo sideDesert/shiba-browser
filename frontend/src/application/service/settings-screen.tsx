@@ -25,7 +25,7 @@ const pictureControls = 'picture-controls grid gap-[1.5cqw] [--pitch:.29cqw] [&_
 
 const appearance = navigation.tabs[initialTab]
 
-export function SettingsScreen({ state }: { state: ReturnType<typeof useSettings> }) {
+export function SettingsScreen({ state, inert }: { state: ReturnType<typeof useSettings>; inert: boolean }) {
   const { index, select, settings, account, page, navigate } = state
   const onWheel = useDialWheel(index, select)
   const upload = useRef<HTMLInputElement>(null)
@@ -109,6 +109,7 @@ export function SettingsScreen({ state }: { state: ReturnType<typeof useSettings
     <div className={`tube-glass [box-shadow:0_0_0_0.55cqw_var(--ink),0_0_1.4cqw_1cqw_var(--dark)] grid min-h-0 overflow-hidden rounded-[1.4cqw] ${settingsStudy}`} ref={screen}>
       <GlyphScreen density="fine">
         <Tabs
+          inert={inert}
           className="tube-content absolute [inset:8%_6%] grid grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] text-(--amber) font-normal"
           data-page={page}
           value={tab.id}

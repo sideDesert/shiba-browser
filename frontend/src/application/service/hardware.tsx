@@ -134,9 +134,9 @@ export function CopperWinding({ turns = 15 }: { turns?: number }) {
   )
 }
 
-export const Capacitors = memo(function Capacitors({ active }: { active: boolean }) {
+export const Capacitors = memo(function Capacitors() {
   return (
-    <div inert={!active} className="capacitors [inset:14%_auto_18%_2%] w-[7.1%] grid gap-[1.6cqh] grid-rows-[1fr_1fr_0.84fr]">
+    <div className="capacitors [inset:14%_auto_18%_2%] w-[7.1%] grid gap-[1.6cqh] grid-rows-[1fr_1fr_0.84fr]">
       <Capacitor rotation={20} />
       <Capacitor rotation={75} />
       <CopperWinding />
@@ -164,9 +164,9 @@ export const WireBank = memo(function WireBank({ index }: { index: number }) {
 export function ReturnSwitch({ active, onReturn }: { active: boolean; onReturn: () => void }) {
   const sounds = useAnalogButtonSound()
   return (
-    <div inert={!active} className={`return-housing [inset:60%_2%_10%_87%] grid place-items-center rig-compact:[inset:77%_3%_4%_82%] ${metal}`}>
+    <div className={`return-housing [inset:60%_2%_10%_87%] grid place-items-center rig-compact:[inset:77%_3%_4%_82%] ${metal}`}>
       <div className="return-socket z-1 w-[min(94%,24cqh)] aspect-square rounded-(--radius-circle) @container relative rig-compact:w-[min(94%,15cqh)]">
-        <Button {...sounds} size="row" aria-label="Return to desktop" onClick={onReturn}>
+        <Button {...sounds} size="row" inert={!active} aria-label="Return to desktop" onClick={onReturn}>
           <span>RETURN</span>
         </Button>
       </div>
