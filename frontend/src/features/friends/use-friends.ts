@@ -9,18 +9,19 @@ function directory(contacts: Contacts) {
 }
 
 export const contactsQuery = queryOptions({
-  queryKey: ['friends'],
+  queryKey: ['friends'], staleTime: 10000,
   queryFn: ({ signal }) => friendsApi.list(signal),
 })
 
 export function useFriends(requestIds: string | undefined, active: boolean) {
   const client = useQueryClient()
   const { data: contacts, isError } = useQuery({ ...contactsQuery, select: directory, enabled: active || requestIds === undefined })
-  const previous = useRef(requestIds)
+  const ids = requestIds ?? ''
+  const previous = useRef(ids)
   useEffect(() => {
-    if (previous.current !== requestIds) void client.invalidateQueries({ queryKey: contactsQuery.queryKey })
-    previous.current = requestIds
-  }, [client, requestIds])
+    if (previous.current !== ids) void client.invalidateQueries({ queryKey: contactsQuery.queryKey })
+    previous.current = ids
+  }, [client, ids])
   return { contacts, error: isError ? 'Couldn’t load friends.' : '',
     refresh: () => { void client.invalidateQueries({ queryKey: contactsQuery.queryKey }) } }
 }

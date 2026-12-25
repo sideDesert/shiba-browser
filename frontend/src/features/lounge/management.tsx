@@ -222,8 +222,10 @@ function CallManagement({ roomId, memberId }: { roomId: string; memberId?: strin
       liveApi.manageCall(roomId, call.data!.id, action, memberId),
     onSuccess: async (_, action) => {
       setConfirm(undefined)
-      await client.invalidateQueries({ queryKey: roomList.queryKey })
-      if (action !== 'end-call') await call.refetch()
+      await Promise.all([
+        client.invalidateQueries({ queryKey: roomList.queryKey }),
+        action !== 'end-call' && call.refetch(),
+      ])
     },
   })
   if (call.isError) return <Key onClick={() => void call.refetch()}>Retry call status</Key>

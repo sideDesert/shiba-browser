@@ -1,7 +1,7 @@
 import { RequestFailure } from '../../../lib/private-response.server'
 import { z } from 'zod'
 import { fetchResponse } from '../../../lib/api'
-import { deleteCookie, getCookie, getRequestUrl, setCookie } from '@tanstack/react-start/server'
+import { deleteCookie, getCookie, getRequest, getRequestUrl, setCookie } from '@tanstack/react-start/server'
 
 const accessCookie = 'shiba_access'
 const refreshCookie = 'shiba_refresh'
@@ -54,6 +54,23 @@ export function clearSession() {
   deleteCookie(refreshCookie, cookieOptions())
 }
 
+const requestRenewals = new WeakMap<Request, Promise<string | 401 | 502>>()
+
+async function renewSession(): Promise<string | 401 | 502> {
+  const refresh = getCookie(refreshCookie)
+  if (!refresh) return 401
+  const renewal = await requestBackend('/auth/refresh', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: refresh }),
+  })
+  if (renewal.ok) return establishSession(await renewal.json())
+  if (renewal.body) await renewal.body.cancel()
+  if (renewal.status !== 401) return 502
+  clearSession()
+  return 401
+}
+
 export async function authorizedBackend(path: string, options: RequestInit = {}) {
   const send = (access: string) => {
     const headers = new Headers(options.headers)
@@ -67,20 +84,13 @@ export async function authorizedBackend(path: string, options: RequestInit = {})
   let attempt: Attempt = access ? { phase: 'initial', access } : { phase: 'renew' }
   while (true) {
     if (attempt.phase === 'renew') {
-      const refresh = getCookie(refreshCookie)
-      if (!refresh) return denied()
-      const renewal = await requestBackend('/auth/refresh', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: refresh }),
-      })
-      if (!renewal.ok) {
-        if (renewal.body) await renewal.body.cancel()
-        if (renewal.status !== 401) return { response: new Response(null, { status: 502 }), access: null }
-        clearSession()
-        return denied()
-      }
-      attempt = { phase: 'retry', access: establishSession(await renewal.json()) }
+      const request = getRequest()
+      const renewal = requestRenewals.get(request) ?? renewSession()
+      requestRenewals.set(request, renewal)
+      const token = await renewal
+      if (token === 401) return denied()
+      if (token === 502) return { response: new Response(null, { status: 502 }), access: null }
+      attempt = { phase: 'retry', access: token }
     }
 
     const response = await send(attempt.access)

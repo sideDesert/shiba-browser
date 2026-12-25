@@ -137,12 +137,7 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
       front.style.removeProperty('--dock-y')
     }
   }, [active, power, shutter])
-  const reportVisible = useEffectEvent(() => { if (onLoungeVisible) onLoungeVisible(visible) })
-  useEffect(() => {
-    if (!visible) return reportVisible()
-    const frame = requestAnimationFrame(() => reportVisible())
-    return () => cancelAnimationFrame(frame)
-  }, [visible])
+  useEffect(() => { if (onLoungeVisible) onLoungeVisible(visible) }, [onLoungeVisible, visible])
   function playChime() {
     const player = ignition.current
     if (player && soundEnabled('all') && soundEnabled('startup')) void player.play().catch(() => {})

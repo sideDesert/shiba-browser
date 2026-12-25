@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/google/uuid"
+	"golang.org/x/sync/errgroup"
 
 	"shiba/internal/middleware"
 	"shiba/internal/models"
@@ -105,14 +106,19 @@ func (h *FriendshipHandler) ListPendingRequests(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	received, err := h.friendshipService.GetPendingRequests(r.Context(), id)
-	if err != nil {
-		Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		return
-	}
-
-	sent, err := h.friendshipService.GetSentRequests(r.Context(), id)
-	if err != nil {
+	var received, sent []*models.FriendRequest
+	group, ctx := errgroup.WithContext(r.Context())
+	group.Go(func() error {
+		var err error
+		received, err = h.friendshipService.GetPendingRequests(ctx, id)
+		return err
+	})
+	group.Go(func() error {
+		var err error
+		sent, err = h.friendshipService.GetSentRequests(ctx, id)
+		return err
+	})
+	if err := group.Wait(); err != nil {
 		Error(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}

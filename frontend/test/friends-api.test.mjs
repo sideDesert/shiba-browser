@@ -56,3 +56,30 @@ test('invalid friend directory data is rejected without exposing backend details
   assert.equal(response.status, 502)
   assert.deepEqual(await response.json(), { message: 'Could not reach Friends.' })
 })
+
+test('directory and search start independent reads together and renew once per request', async t => {
+  let inFlight = 0
+  let peak = 0
+  let renewals = 0
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    const path = new URL(url).pathname
+    if (path === '/auth/refresh') {
+      renewals++
+      return Response.json({ access_token: 'new', refresh_token: 'next', expires_in: 600 })
+    }
+    if (opts.headers.Authorization === 'Bearer expired') return new Response(null, { status: 401 })
+    assert.equal(opts.headers.Authorization, 'Bearer new')
+    peak = Math.max(peak, ++inFlight)
+    await new Promise(resolve => setImmediate(resolve))
+    inFlight--
+    return Response.json({ ...account, friends: [], received: [], sent: [], users: [] })
+  })
+  const cookie = 'shiba_access=expired; shiba_refresh=refresh'
+  assert.equal((await browser({ cookie })).status, 200)
+  assert.equal(peak, 3)
+  assert.equal(renewals, 1)
+  peak = 0
+  assert.equal((await browser({ cookie, search: '?q=mina' })).status, 200)
+  assert.equal(peak, 2)
+  assert.equal(renewals, 2)
+})

@@ -33,13 +33,17 @@ async function get(request: Request) {
   if (query !== null) {
     const term = query.trim()
     if (term.length < 2 || term.length > 100) throw new RequestFailure(400, 'Enter between 2 and 100 characters.')
-    const me = await backend('/api/users/me', accountId)
-    const { users } = await backend('/api/users/search?' + new URLSearchParams({ q: term, limit: '10' }), searchResults)
+    const [me, { users }] = await Promise.all([
+      backend('/api/users/me', accountId),
+      backend('/api/users/search?' + new URLSearchParams({ q: term, limit: '10' }), searchResults),
+    ])
     return users.filter(user => user.id !== me.id)
   }
-  const { friends } = await backend('/api/friends', accepted)
-  const { sent, received } = await backend('/api/friends/requests', requests)
-  const me = await backend('/api/users/me', accountNumber)
+  const [{ friends }, { sent, received }, me] = await Promise.all([
+    backend('/api/friends', accepted),
+    backend('/api/friends/requests', requests),
+    backend('/api/users/me', accountNumber),
+  ])
   return {
     myFriendNumber: me.friend_number,
     friends: friends.map(({ friend }) => friend),
