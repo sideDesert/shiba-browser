@@ -4,7 +4,6 @@ type Point = { x: number; y: number }
 const fraction = (offset: number, space: number) => Math.max(0, Math.min(1, offset / Math.max(1, space)))
 export const dragSurface = (panel: HTMLElement) => panel.closest('[data-drag-surface]') ?? panel.parentElement!
 
-// The wrapper reserves extra space on the right while docked.
 export const cameraBounds = (panel: HTMLElement) => panel.firstElementChild!.getBoundingClientRect()
 
 export function usePanelDrag(place: (position: Point, panel: HTMLElement) => void, dock = false) {
