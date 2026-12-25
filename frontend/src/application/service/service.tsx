@@ -196,6 +196,7 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
         <audio ref={ignition} src={chime} preload="auto" />
         <div className="sv-fixed service-toolbar relative z-1">
           <ActionBar {...notifications} title={active ?? 'SHIBA II'} status={active && statuses[active]}
+            preparedLounge={preparing ? statuses.Lounge : undefined}
             value={value} volume={volume} onVolumeChange={setVolume} powered={power}
             onPowerChange={(next) => {
               if (!next && onCloseLounge) onCloseLounge()

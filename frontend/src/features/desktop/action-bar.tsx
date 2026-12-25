@@ -1,6 +1,6 @@
 import { ActionToast, useActionToast } from './action-toast'
 import { CountBadge } from '../../components/ui/count-badge'
-import { useEffect, useId, useReducer, useState } from 'react'
+import { memo, useEffect, useId, useReducer, useState } from 'react'
 import { ExtendedGlyphScreen } from './extended-glyph-screen'
 import { SignalReceiver, stations } from './signal-receiver'
 import type { DisplayNotice, NoticeActions } from './use-notifications'
@@ -14,7 +14,7 @@ import { GlyphScreen } from '../../components/ui/glyph-screen'
 import { GlyphMarquee, GlyphText } from '../../components/ui/glyph-text'
 import { ClockTime } from './clock-time'
 import { FactoryMark } from './factory-mark'
-import { Weather } from './weather'
+import { Weather, type WeatherCondition } from './weather'
 import { OsTooltip, OsTooltipRail } from '../../components/ui/os-tooltip'
 import { NotificationButton, WifiButton } from './signal-buttons'
 import { AnalogSlider } from '../../components/ui/analog-slider'
@@ -28,10 +28,30 @@ export type Notifications = {
 }
 type Panel = 'wifi' | 'notifications'
 
-export function ActionBar({ title, status, value, volume, onVolumeChange, powered: on, onPowerChange,
+const Readout = memo(function Readout({ title, text, format, condition }: {
+  title: string
+  text?: string
+  format: 12 | 24
+  condition?: WeatherCondition
+}) {
+  return (
+    <GlyphMarquee onlyOverflow>
+      <span className="digital-display flex items-center justify-between gap-[calc(12_*_var(--pitch))] leading-none">
+        <GlyphText>{title}</GlyphText>
+        {text && <GlyphText>{text}</GlyphText>}
+        <ClockTime format={format} />
+        {condition && <Weather condition={condition} />}
+        <FactoryMark />
+      </span>
+    </GlyphMarquee>
+  )
+})
+
+export function ActionBar({ title, status, preparedLounge, value, volume, onVolumeChange, powered: on, onPowerChange,
   notices = [], notificationCount, noticeActions, openLounge }: Notifications & {
   title: string
   status?: DisplayStatus
+  preparedLounge?: DisplayStatus
   value: (field: string) => string
   volume: number
   onVolumeChange: (volume: number) => void
@@ -64,28 +84,29 @@ export function ActionBar({ title, status, value, volume, onVolumeChange, powere
   )
   const station = selected === undefined ? undefined : stations[selected]
   const condition = !station || (station.name === 'Unknown' && !unlocked) ? 'Second sunset' : station.weather
-  const content = (
-    <GlyphMarquee onlyOverflow>
-      <span className="digital-display flex items-center justify-between gap-[calc(12_*_var(--pitch))] leading-none">
-        <GlyphText>{title}</GlyphText>
-        {status && <GlyphText>{status.text}</GlyphText>}
-        <ClockTime format={value('clock format') === '24 hour' ? 24 : 12} />
-        {value('weather') === 'On' && <Weather condition={condition} />}
-        <FactoryMark />
-      </span>
-    </GlyphMarquee>
-  )
-  const display = <GlyphScreen size="compact" density="fine">
-    {status && status.action ? (
-      <Button type="button" size="row" className={`
-        digital-status grid min-w-0 border-0 bg-transparent text-inherit cursor-pointer
-        focus-visible:[outline:1px_solid_currentColor] focus-visible:[outline-offset:var(--space-4)]
-      `}
-        aria-label={status.action.label} aria-haspopup="dialog" onClick={status.action.open}>
-        {content}
-      </Button>
-    ) : content}
-  </GlyphScreen>
+  function screen(title: string, status?: DisplayStatus) {
+    const content = <Readout title={title} text={status && status.text}
+      format={value('clock format') === '24 hour' ? 24 : 12}
+      condition={value('weather') === 'On' ? condition : undefined} />
+    return <GlyphScreen size="compact" density="fine">
+      {status && status.action ? (
+        <Button type="button" size="row" className={`
+          digital-status grid min-w-0 border-0 bg-transparent text-inherit cursor-pointer
+          focus-visible:[outline:1px_solid_currentColor] focus-visible:[outline-offset:var(--space-4)]
+        `}
+          aria-label={status.action.label} aria-haspopup="dialog" onClick={status.action.open}>
+          {content}
+        </Button>
+      ) : content}
+    </GlyphScreen>
+  }
+  const display = <div className="relative min-w-0">
+    <div key={preparedLounge || title === 'Lounge' ? 'lounge' : 'current'} inert={!!preparedLounge} aria-hidden={preparedLounge ? true : undefined}
+      className={preparedLounge ? 'opacity-0 [&_.screen-pass]:[animation-play-state:paused]!' : undefined}>
+      {preparedLounge ? screen('Lounge', preparedLounge) : screen(title, status)}
+    </div>
+    {preparedLounge && <div key="current" className="absolute inset-0">{screen(title, status)}</div>}
+  </div>
   return <HardwareVolume.Provider value={volume}>
     <OsTooltipRail><div className="action-bar-base w-full min-h-[44px] rounded-b-md" onKeyDown={event => {
       if (event.key !== 'Escape' || !active) return
