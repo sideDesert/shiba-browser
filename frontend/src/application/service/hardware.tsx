@@ -166,7 +166,7 @@ export function ReturnSwitch({ active, onReturn }: { active: boolean; onReturn: 
   return (
     <div inert={!active} className={`return-housing [inset:60%_2%_10%_87%] grid place-items-center rig-compact:[inset:77%_3%_4%_82%] ${metal}`}>
       <div className="return-socket z-1 w-[min(94%,24cqh)] aspect-square rounded-(--radius-circle) @container relative rig-compact:w-[min(94%,15cqh)]">
-        <Button {...sounds} variant="unstyled" size="row" aria-label="Return to desktop" onClick={onReturn}>
+        <Button {...sounds} size="row" aria-label="Return to desktop" onClick={onReturn}>
           <span>RETURN</span>
         </Button>
       </div>

@@ -36,7 +36,10 @@ const run = profile => withProfile(profile, profiles[profile], light, async (bro
   page.setDefaultTimeout(12000)
   page.on('pageerror', (e) => errors.push({ profile, error: e.message }))
   await signIn(page, origin)
-  await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 30000 })
+  await Promise.all([
+    page.waitForResponse(response => response.url() === origin + '/api/notifications' && response.ok()),
+    page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 30000 }),
+  ])
   if (audit) {
     await audit.discover(page, profile, dir, index, frames, errors)
     const { samples } = await import('./component-samples.mjs')

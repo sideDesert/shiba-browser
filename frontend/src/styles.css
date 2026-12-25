@@ -74,23 +74,14 @@
     --secondary: light-dark(var(--palette-periwinkle), var(--palette-rose));
     --accent: light-dark(var(--palette-sky), var(--palette-orange));
     --ink: light-dark(var(--palette-aubergine), var(--palette-peach));
-    --action-primary-fill: light-dark(var(--palette-sky), var(--palette-orange));
     --focus-ring: light-dark(var(--palette-sky), var(--palette-orange));
     --action-danger-fill: light-dark(var(--color-red-700), var(--color-red-200));
     --action-danger-text: light-dark(var(--color-white), var(--color-red-950));
-    --call-leave-fill: var(--color-red-700);
-    --call-leave-fill-hover: var(--color-red-800);
-    --call-leave-text: var(--color-white);
     --badge-contrast-fill: var(--color-black);
-    --selection-background: light-dark(
-      color-mix(in srgb, var(--workbench) 62%, var(--secondary)),
-      color-mix(in srgb, var(--workbench) 84%, var(--secondary))
-    );
     --status-success-text: light-dark(var(--color-emerald-700), var(--color-emerald-300));
-    --status-danger-text-light: var(--color-red-700);
+    --status-danger-text-light: var(--color-red-800);
+    --status-danger-text-dark: var(--color-red-200);
     --status-danger-text: light-dark(var(--color-red-700), var(--color-red-200));
-    --action-primary-text: var(--color-stone-950);
-    --action-primary-fill-hover: color-mix(in srgb, var(--action-primary-fill) 85%, var(--color-white));
     --chrome-focus-ring: color-mix(in srgb, var(--text) 54%, var(--secondary));
     --media-background: var(--color-stone-950);
     --text-on-artwork: var(--color-stone-50);
@@ -108,9 +99,6 @@
     --invite-qr-default-background: var(--tomoshibi-linen);
     --desktop-default-glow: color-mix(in srgb, var(--accent) 22%, transparent);
     --desktop-default-gradient-end: color-mix(in srgb, var(--canvas) 70%, var(--secondary));
-    --button-ghost-hover-background: #493641;
-    --button-ghost-hover-text: var(--color-stone-100);
-    --button-danger-hover-text: var(--color-red-200);
     --button-overlay-default-background: rgb(18 12 22 / .8);
     --button-overlay-default-border: rgb(255 255 255 / .34);
     --button-overlay-default-text: var(--color-stone-50);
@@ -644,9 +632,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   --lounge-badge-edge: var(--lounge-badge-edge-light);
   --lounge-video: black;
   --lounge-video-ink: var(--hardware-reflection);
-  --lounge-leave: var(--call-leave-fill);
-  --lounge-leave-hover: var(--call-leave-fill-hover);
-  --lounge-leave-ink: var(--call-leave-text);
 }
 
 [data-lounge-theme] { --lounge-outgoing: var(--lounge-primary); --lounge-focus: var(--lounge-primary); }
@@ -960,7 +945,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   }
 }
 
-@utility mention-picker { box-shadow: 0 4px 18px var(--chat-settings-open-shadow); }
+@utility mention-picker { box-shadow: 0 4px 18px var(--lounge-shadow); }
 
 @utility login-panel {
   & footer {
@@ -1921,28 +1906,27 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     --tomoshibi-linen: var(--lounge-paper-shade);
   }
   [data-lounge-theme=dark] & {
-    --status-danger-text: var(--button-danger-hover-text);
+    --status-danger-text: var(--status-danger-text-dark);
     --field-focus: var(--lounge-focus, color-mix(in srgb, var(--lounge-primary) 55%, white));
     --lounge-faint: color-mix(in srgb, var(--lounge-chrome) 85%, white);
     --lounge-row-hover: color-mix(in srgb, var(--lounge-primary) 18%, var(--lounge-panel));
     --silver: linear-gradient(var(--lounge-highlight), var(--lounge-panel) 42%, var(--lounge-chrome) 67%, var(--lounge-panel));
   }
   [data-lounge-theme=dark] & .shiba-faceplate { background: var(--faceplate-texture); }
-  & button[data-variant=unstyled][data-size=row] {
+  & button[data-size=row] {
     @apply block cursor-pointer text-inherit;
     box-shadow: none;
     background: none;
     border: 0;
   }
-  & .aq-bar > button[data-variant=unstyled] { @apply grid grid-cols-1 place-items-center; }
+  & .aq-bar > button[data-size=row] { @apply grid grid-cols-1 place-items-center; }
   & .aq-label { border-radius: var(--radius-relative-100); }
   & .aq-panel > button:focus-visible { outline: none; }
   & :is(.aq-bubble, input, textarea) { @apply select-text; }
   & :is(.aq-tool, .aq-row) { border-radius: var(--radius-relative-50); }
-  & [aria-pressed=true] .aq-label { @apply aq-selected; }
+  & :is([aria-pressed=true], [aria-selected=true]) .aq-label { @apply aq-selected; }
   & [aria-pressed=true] .aq-tool { box-shadow: inset 0 1px 3px var(--rim); background: var(--silver); }
   & button:disabled { @apply cursor-default; }
-  & button[data-variant=unstyled]:disabled { @apply opacity-100; }
   & button:disabled .aq-key { @apply opacity-64; }
   & button:enabled:is(:active, [data-pressed]) :is(.aq-key, .aq-label, .aq-tool, .aq-row:has(> svg:not(.aq-icon))) {
     box-shadow: inset 0 2px 4px color-mix(in srgb, var(--selection-shadow) 40%, transparent);
@@ -1957,7 +1941,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     & button:enabled:hover .aq-tool .aq-icon {
       filter: brightness(1.1) drop-shadow(0 1px 1px var(--lounge-art-shadow));
     }
-    & button:enabled:hover:not([aria-pressed=true]) :is(.aq-label, .aq-row:has(> svg:not(.aq-icon))) {
+    & button:enabled:hover:not([aria-pressed=true], [aria-selected=true]) :is(.aq-label, .aq-row:has(> svg:not(.aq-icon))) {
       box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--selection-shadow) 33%, transparent);
       background: var(--lounge-row-hover);
     }
@@ -2262,7 +2246,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     background: linear-gradient(color-mix(in srgb, var(--face) 90%, white), var(--face) 70%, color-mix(in srgb, var(--face) 85%, black));
     text-shadow: 0 1px var(--lip);
   }
-  [data-finish="Tape deck"] button[data-tone=danger] & { color: var(--status-danger-text); }
+  button[data-tone=danger] && { color: var(--status-danger-text); }
   [data-finish='Tape deck'] & > span { font: 1.45em/1 var(--lounge-script); }
   [data-finish='Tape deck'] button:enabled:hover && { @apply filter-none; box-shadow: var(--key-shadow); }
   [data-finish='Tape deck'] button:enabled:is(:active, [data-pressed]) &&& {
@@ -2335,9 +2319,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   background: var(--stripe), var(--silver);
   border: 1px solid var(--rim);
   --aq-cap: var(--space-32);
-  --button-ghost-default-text: var(--lounge-text);
-  --button-ghost-hover-text: var(--lounge-text);
-  --button-ghost-hover-background: var(--lounge-row-hover);
   & .aq-content {
     height: calc(100cqh - var(--aq-cap) - 2px);
     background: var(--raised);
@@ -2406,14 +2387,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   }
   @media (max-height:500px) { &[data-pinned] { @apply relative; } }
   @media (max-width:600px) and (orientation:portrait) { &[data-pinned] { @apply left-0; } }
-}
-
-@utility camera-leave {
-  background-image: linear-gradient(var(--hardware-glint-85), transparent 45%, var(--tomoshibi-scanline) 52%, transparent);
-  box-shadow: inset 0 1px 1px var(--hardware-glint-170), 0 1px 3px var(--hardware-shade-153);
-  --action-primary-fill-hover: var(--lounge-leave-hover);
-  --action-primary-fill: var(--lounge-leave);
-  --action-primary-text: var(--lounge-leave-ink);
 }
 
 @utility welcome {

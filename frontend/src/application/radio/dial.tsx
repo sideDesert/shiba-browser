@@ -345,7 +345,6 @@ export function Dial({ position, volume, onKey, onTurn, onRelease, onVolume }: D
           className={`absolute grid aspect-square ${key === 'center' ? 'w-[38%]' : 'w-[30%]'} ${keys[key][1]}`}
         >
           <Button
-            variant="unstyled"
             size="row"
             data-key={key}
             className={`border-0 bg-transparent rounded-circle cursor-pointer ${dragging ? '' : 'active:bg-(--window-shade)'} focus-visible:outline-2`}

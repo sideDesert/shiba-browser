@@ -86,7 +86,7 @@ export function AnalogButton({ label, light, children, width, height, size, tone
     style: { width: width ?? dimensions.width, height: height ?? dimensions.height },
   }
   if (onClick) {
-    return <Button {...shared} variant="unstyled" type="button" disabled={props.disabled}
+    return <Button {...shared} type="button" disabled={props.disabled}
       aria-pressed={props.pressed} onClick={onClick}>
       <span className={analogKeycapClasses}>{children}</span>
     </Button>

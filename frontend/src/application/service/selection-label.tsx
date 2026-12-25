@@ -4,8 +4,8 @@ import { tubeMenu } from './service-classes'
 import { Button } from '../../components/ui/button'
 import { GlyphText } from '../../components/ui/glyph-text'
 
-export function ServiceKey({ children, ...props }: Omit<ComponentProps<typeof Button>, 'variant' | 'size'>) {
-  return <Button variant="unstyled" size="settings" {...props}>
+export function ServiceKey({ children, ...props }: Omit<ComponentProps<typeof Button>, 'size'>) {
+  return <Button size="settings" {...props}>
     {typeof children === 'string' ? <GlyphText>{children}</GlyphText> : children}
   </Button>
 }

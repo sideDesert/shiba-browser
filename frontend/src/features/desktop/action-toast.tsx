@@ -74,11 +74,11 @@ export function ActionToast({ item, waiting, onDismiss, fullscreen }: {
     <div className="flex items-center flex-wrap justify-end gap-(--space-8)">
       {waiting > 0 && <GlyphText>{'+' + waiting + ' MORE'}</GlyphText>}
       <span className="flex" aria-hidden="true"><GlyphText>{seconds + 's'}</GlyphText></span>
-      {item.action && <Button variant="unstyled" size="display" onClick={() => {
+      {item.action && <Button size="display" onClick={() => {
         onDismiss()
         if (item.action) item.action.onAction()
       }}><GlyphText>{item.action.label}</GlyphText></Button>}
-      <Button variant="unstyled" size="display" onClick={onDismiss}><GlyphText>DISMISS</GlyphText></Button>
+      <Button size="display" onClick={onDismiss}><GlyphText>DISMISS</GlyphText></Button>
     </div>
   </div>
   return fullscreen ? createPortal(<div className="fixed inset-x-0 top-0 z-50">

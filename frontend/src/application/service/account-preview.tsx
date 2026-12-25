@@ -72,7 +72,7 @@ export function AccountPreview({ account }: { account: Account }) {
 }
 
 function Action({ children, run, disabled }: { children: string; run: () => void; disabled?: boolean }) {
-  return <Button variant="unstyled" size="settings" disabled={disabled} aria-label={children} onClick={run}>
+  return <Button size="settings" disabled={disabled} aria-label={children} onClick={run}>
     <GlyphText emphasis="peak">{children.toUpperCase()}</GlyphText>
   </Button>
 }
@@ -126,7 +126,7 @@ export function AccountControls({ account, onExit }: { account: Account; onExit:
         const form = event.currentTarget
         try { if (source.logout) await source.logout() } finally { form.submit() }
       }}>
-        <Button type="submit" variant="unstyled" size="settings" disabled={busy || dirty} aria-label={logoutLabel}>
+        <Button type="submit" size="settings" disabled={busy || dirty} aria-label={logoutLabel}>
           <GlyphText emphasis="peak">{logoutLabel.toUpperCase()}</GlyphText>
         </Button>
       </form> : <Action disabled={busy || dirty} run={() => dispatch({ type: 'sign-out' })}>{logoutLabel}</Action>}

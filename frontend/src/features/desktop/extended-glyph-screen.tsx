@@ -66,7 +66,7 @@ export function ExtendedGlyphScreen({ id, label, light = 'amber', compact, open,
         </GlyphScreen>
       </div>
     </section>
-    <Button variant="unstyled" size="latch" aria-label="Screen latch"
+    <Button size="latch" aria-label="Screen latch"
       aria-controls={id} aria-expanded={open}
       onPointerDown={event => {
         if (!event.isPrimary || event.button !== 0) return

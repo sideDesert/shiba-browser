@@ -77,7 +77,7 @@ export function ActionBar({ title, status, value, volume, onVolumeChange, powere
   )
   const display = <GlyphScreen size="compact" density="fine">
     {status && status.action ? (
-      <Button type="button" variant="unstyled" size="row" className={`
+      <Button type="button" size="row" className={`
         digital-status grid min-w-0 border-0 bg-transparent text-inherit cursor-pointer
         focus-visible:[outline:1px_solid_currentColor] focus-visible:[outline-offset:var(--space-4)]
       `}

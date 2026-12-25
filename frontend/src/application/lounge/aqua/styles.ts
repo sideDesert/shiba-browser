@@ -8,7 +8,8 @@ export const aqua = {
     p-[calc(var(--space-em-15)_+_var(--space-1))_var(--space-em-80)] font-medium
     @max-[840px]/aqua:px-(--space-em-56)`,
   aquaWindow: "aqua-window",
-  case: `aq-case text-[length:clamp(var(--type-body),min(1.7cqw,2.5cqh),var(--type-callout))] leading-[1.2]
+  case: `aq-case [--lounge-control-font-size:clamp(var(--type-body),min(1.7cqw,2.5cqh),var(--type-callout))]
+    text-[length:var(--lounge-control-font-size)] leading-[1.2]
     relative h-full rounded-[inherit] isolate`,
   panel: "aq-panel flex flex-col min-w-0 min-h-0 rounded-(--radius-relative-65) overflow-hidden",
   lobby: `aq-lobby absolute inset-0 grid grid-cols-1
@@ -97,8 +98,7 @@ export const aqua = {
   chat: "aq-chat h-full grid grid-rows-[minmax(0,1fr)_auto]",
   date: `aq-date text-[length:var(--type-label)] flex items-center gap-(--space-em-60) text-(--lounge-muted)
     justify-center min-h-[3.4cqh]`,
-  line: `aq-line [--button-ghost-default-text:var(--lounge-muted)] [--button-ghost-hover-text:var(--field-focus)]
-    [--button-ghost-hover-background:var(--lounge-row-hover)] [&_time]:text-[length:var(--type-label)] [&_time]:text-(--lounge-muted) [&_time]:ml-auto
+  line: `aq-line [&_time]:text-[length:var(--type-label)] [&_time]:text-(--lounge-muted) [&_time]:ml-auto
     [&_time]:whitespace-nowrap flex items-center gap-(--space-em-68) min-h-[clamp(1.6em,3.2cqh,2em)]
     my-(--space-4) [&_.aq-icon]:w-[1.6em] [&_button]:opacity-0 [&_button[aria-expanded=true]]:opacity-100
     [&:is(:hover,:focus-within)_button]:opacity-100 @max-[840px]/aqua:gap-(--space-em-38)
@@ -108,8 +108,7 @@ export const aqua = {
   quote: `aq-quote text-[length:var(--type-scale-90)] p-[var(--space-em-20)_var(--space-em-60)]
     rounded-(--radius-relative-65)
     [box-shadow:inset_0_1px_2px_var(--lounge-inset),0_1px_var(--lounge-highlight)]
-    [--button-ghost-default-text:var(--lounge-quote)] [--button-ghost-hover-text:var(--lounge-text)]
-    [--button-ghost-hover-background:color-mix(in_srgb,var(--lounge-text)_10%,transparent)] py-(--space-2)
+    py-(--space-2)
     pe-(--space-4) gap-(--space-4) items-center text-(--lounge-quote) [background:var(--raised)] flex
     justify-between col-span-full [&_span]:whitespace-nowrap [&_span]:overflow-hidden
     [&_span]:text-ellipsis`,

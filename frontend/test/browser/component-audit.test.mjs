@@ -11,14 +11,14 @@ test('discovers instances without a page-specific selector and catches actual pa
   const page = await testPage(t, { deviceScaleFactor: 2, viewport: { width: 480, height: 240 } })
   const index = sourceIndex()
   await page.setContent(`<style>
-    .shiba-search {display:block; width:120px; padding:3px; border:1px solid; border-radius:6px}
-    .shiba-search span {display:block;height:20px;background:black;border-radius:2px}
+    .shiba-photo-overlay {display:block; width:120px; padding:3px; border:1px solid; border-radius:6px}
+    .shiba-photo-overlay span {display:block;height:20px;background:black;border-radius:2px}
     .shiba-icon-button {width:44px;height:44px;padding:0;display:grid;place-items:center;border:8px solid transparent;background-clip:padding-box}
     svg {display:block}
   </style>
-  <div class="shiba-search"><span data-checked></span></div>
-  <div class="shiba-search" style="display:none"><span data-checked></span></div>
-  <button class="shiba-button shiba-icon-button"><svg width="20" height="20"><rect x="5" y="5" width="10" height="10"/></svg></button>`)
+  <div class="shiba-photo-overlay"><span data-checked></span></div>
+  <div class="shiba-photo-overlay" style="display:none"><span data-checked></span></div>
+  <button class="shiba-icon-button"><svg width="20" height="20"><rect x="5" y="5" width="10" height="10"/></svg></button>`)
   const clean = await scanFrame(page, index, dir + '/clean')
   assert.equal(clean.items.length, 2)
   assert.deepEqual(
@@ -26,7 +26,7 @@ test('discovers instances without a page-specific selector and catches actual pa
     [],
   )
   await page.addStyleTag({
-    content: '.shiba-search span {border-radius:4px} svg rect {transform:translateX(3px)}',
+    content: '.shiba-photo-overlay span {border-radius:4px} svg rect {transform:translateX(3px)}',
   })
   const broken = await scanFrame(page, index, dir + '/broken')
   const findings = broken.items.flatMap((i) => i.findings)
@@ -42,9 +42,9 @@ test('discovers instances without a page-specific selector and catches actual pa
 test('excludes hidden, offscreen and covered controls and reports inconsistent peers', async (t) => {
   const page = await testPage(t)
   await page.setContent(`<style>button{height:36px;width:80px;border:1px solid black;border-radius:6px}</style>
- <button class="shiba-button">A</button><button class="shiba-button" style="border-radius:2px">B</button>
- <button class="shiba-button" style="position:absolute;left:-300px">Offscreen</button>
- <button class="shiba-button" style="position:absolute;top:100px;left:0">Covered</button>
+ <button class="shiba-icon-button">A</button><button class="shiba-icon-button" style="border-radius:2px">B</button>
+ <button class="shiba-icon-button" style="position:absolute;left:-300px">Offscreen</button>
+ <button class="shiba-icon-button" style="position:absolute;top:100px;left:0">Covered</button>
  <div style="position:absolute;top:100px;left:0;width:150px;height:50px;background:red"></div>`)
   const items = await page.evaluate(inspectControls, sourceIndex())
   assert.deepEqual(
@@ -96,15 +96,16 @@ test('mobile sizing compares matching controls across screens without flagging c
   const index = sourceIndex()
   async function screen(state, html) {
     await page.setContent(`<style>
-      button { display: block; box-sizing: border-box; height: 44px; font: 14px/20px sans-serif }
+      button, .shiba-aqua-key { display: block; box-sizing: border-box; font: 14px/20px sans-serif }
+      .shiba-aqua-key, .shiba-icon-button { height: 44px }
     </style>${html}`)
     return { profile: 'iphone', state, prefix: '/tmp/' + state, items: await page.evaluate(inspectControls, index) }
   }
   const button = (label, style = '', size = 'toolbar') =>
-    `<button class="shiba-button" data-slot="button" data-size="${size}" data-variant="secondary" style="${style}">${label}</button>`
+    `<button data-slot="button"><span class="shiba-aqua-key" data-size="${size}" style="${style}">${label}</span></button>`
   const rooms = await screen('rooms', button('Join'))
   const chat = await screen('chat', button('Start screening'))
-  const wrapped = await screen('friends', button('Find friends by username', 'width:90px;height:auto'))
+  const wrapped = await screen('friends', button('Find friends by username or friend number', 'width:90px;height:auto'))
   const compact = await screen('settings', button('Save', 'height:28px;font-size:12px', 'compact'))
   assert.notEqual(rooms.items[0].box.width, chat.items[0].box.width)
   assert.ok(wrapped.items[0].box.height > chat.items[0].box.height)
@@ -123,7 +124,7 @@ test('mobile sizing compares matching controls across screens without flagging c
   }
 
   const icon = width =>
-    `<button class="shiba-button shiba-icon-button" data-size="toolbar" data-variant="secondary"
+    `<button class="shiba-icon-button" data-slot="button" data-size="video"
       aria-label="Find friends" style="width:${width}px"><svg width="16" height="16"></svg></button>`
   const icons = compareMobileSizes([await screen('friends', icon(44)), await screen('chat', icon(36))])
   assert.deepEqual(icons.mismatches.map(issue => issue.metric), ['width'])

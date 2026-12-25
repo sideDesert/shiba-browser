@@ -9,13 +9,10 @@ test('mobile keyboard forwards editing to the shared browser', async t => {
     import { createRoot } from 'react-dom/client'
     import '/src/styles.css'
     import { MobileKeyboard } from '/src/features/browser/mobile-keyboard.tsx'
-    const phoneLayout = '(max-width: 660px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px)'
-    const layout = matchMedia(phoneLayout)
-    const sync = () => document.body.toggleAttribute('data-mobile', layout.matches)
-    layout.addEventListener('change', sync)
-    sync()
+    import { aqua } from '/src/application/lounge/aqua/styles.ts'
     window.keys = []
-    createRoot(document.body).render(createElement(MobileKeyboard, { send: input => window.keys.push(input.data.key) }))
+    createRoot(document.body).render(createElement('div', { className: aqua.rail },
+      createElement(MobileKeyboard, { send: input => window.keys.push(input.data.key) })))
   `)
   for (const engine of [chromium, webkit]) {
     const page = await load(t, engine, { hasTouch: true, viewport: { width: 660, height: 800 } })
@@ -30,12 +27,14 @@ test('mobile keyboard forwards editing to the shared browser', async t => {
       assert.equal(await page.locator('textarea').evaluate(field => field === document.activeElement), true)
     }
     await page.keyboard.type('z')
+    await page.getByRole('button', { name: 'Send Escape to shared browser' }).tap()
     assert.deepEqual(await page.evaluate(() => window.keys.slice(5)),
-      ['Tab', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight', 'Backspace', 'Enter', 'z'])
+      ['Tab', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight', 'Backspace', 'Enter', 'z', 'Escape'])
     await page.getByRole('button', { name: 'Hide keyboard' }).tap()
     await shortcuts.waitFor({ state: 'hidden' })
-    await page.getByRole('button', { name: 'Show keyboard' }).waitFor()
+    const keyboard = page.getByRole('button', { name: 'Show keyboard' })
+    await keyboard.waitFor()
     await page.setViewportSize({ width: 661, height: 800 })
-    await page.locator('button').waitFor({ state: 'hidden' })
+    await keyboard.waitFor({ state: 'hidden' })
   }
 })

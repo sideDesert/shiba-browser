@@ -88,7 +88,6 @@ export function Directory({
         return (
           <div key={name} className="relative grid h-[11.65cqw] border-b border-(--hardware-tape-lettering)/30">
             <Button
-              variant="unstyled"
               size="row"
               aria-current={selected === i}
               onClick={() => onSelect(i)}

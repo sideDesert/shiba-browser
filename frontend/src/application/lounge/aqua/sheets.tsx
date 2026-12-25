@@ -1,7 +1,6 @@
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import { AltArrowRightIcon } from '@solar-icons/react/linear'
 import { Dialog, DialogContent, DialogTitle } from '../../../components/ui/dialog'
-import { Button } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
 import { Action, Key, searchField } from './parts'
 import { Icon, type IconName } from './icons'
@@ -71,8 +70,8 @@ export function SheetEmpty({ icon, children, hint }: { icon: IconName; children:
   </div>
 }
 
-export function DangerAction(props: ComponentProps<typeof Button>) {
-  return <Button type="button" {...props} variant="ghost" size="compact" tone="danger" />
+export function DangerAction(props: ComponentProps<typeof Key>) {
+  return <Key {...props} size="compact" tone="danger" />
 }
 
 export function SheetConfirm({ children, label, busy, cancel, confirm, standalone }: {

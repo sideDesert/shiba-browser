@@ -76,7 +76,7 @@ function Theatre({ title, children, stop, playing = true }: { playing?: boolean;
       {feedback && <span className={aqua.keyFeedback} role="status">{feedback}</span>}
     </>}
     controls={<>
-        <MobileKeyboard rail send={input => {
+        <MobileKeyboard send={input => {
           const key = input.type === 'key_press' ? input.data.key : ''
           setFeedback(key.length > 1 ? key : 'Typing…')
           clearTimeout(timeout.current)

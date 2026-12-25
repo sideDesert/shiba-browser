@@ -5,6 +5,7 @@ import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 import { AltArrowDownIcon, AltArrowUpIcon, EndCallIcon, PinIcon, PinOffIcon, VideocameraIcon, VideocameraOffIcon } from '@solar-icons/react/linear'
 import { DockBase } from '../../features/desktop/dock-base'
 import { Button } from '../../components/ui/button'
+import { AnalogButton } from '../../components/ui/analog-button'
 
 type Participant = {
   id: string
@@ -13,11 +14,13 @@ type Participant = {
   local?: boolean
 }
 
-export function CallButton({ label, children, tile, disabled, pressed, onClick }: {
+export function CallButton({ label, children, tile, disabled, pressed, onClick, ...disclosure }: {
   label: string; children: ReactNode; tile?: boolean; disabled?: boolean; pressed?: boolean; onClick: () => void
+  'aria-expanded'?: boolean
+  'aria-controls'?: string
 }) {
-  return <Button type="button" variant="overlay" size={tile ? 'small' : undefined} iconOnly title={label}
-    aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>{children}</Button>
+  return <Button type="button" size={tile ? 'video-tile' : 'video'} title={label}
+    aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick} {...disclosure}>{children}</Button>
 }
 
 function Camera({ person, pinned, pin }: { person: Participant; pinned: boolean; pin: () => void }) {
@@ -160,19 +163,20 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
               }} />)}
           </ul>
           <div className={camera.cameraToggle}>
-            <Button variant="overlay" iconOnly aria-expanded={expanded} aria-controls={controlsId}
-              aria-label={expanded ? 'Hide call controls' : 'Show call controls'} onClick={() => setExpanded(!expanded)}>
+            <CallButton aria-expanded={expanded} aria-controls={controlsId}
+              label={expanded ? 'Hide call controls' : 'Show call controls'} onClick={() => setExpanded(!expanded)}>
               {expanded ? <AltArrowUpIcon size={16} /> : <AltArrowDownIcon size={16} />}
-            </Button>
+            </CallButton>
           </div>
         </div>
         {status && <div className={camera.cameraStatus} role="status">{status}</div>}
         <div id={controlsId} className={camera.cameraControls + (expanded ? '' : ' handheld:any-pointer-coarse:hidden')}>
           {controls}
-          <Button className="camera-leave scheme-light" variant="primary" iconOnly disabled={leaving}
-            aria-label="Leave call" title="Leave call" onClick={leave}>
-            <EndCallIcon size={16} aria-hidden />
-          </Button>
+          <div className="camera-leave" data-window-variant="tomoshibi">
+            <AnalogButton label="Leave call" light="amber" size="rail" tone="danger" disabled={leaving} onClick={leave}>
+              <EndCallIcon size={18} aria-hidden />
+            </AnalogButton>
+          </div>
         </div>
       </DockBase>
     </aside>

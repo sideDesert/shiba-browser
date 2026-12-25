@@ -90,7 +90,7 @@ function SignalMap({ selected, onTune }: ReceiverProps) {
     <Matrix />
     {stations.map(({ name, x, y }, index) =>
       <span key={name} className="receiver-marker absolute" style={{ left: x + '%', top: y + '%' }}>
-        <Button variant="unstyled" size="hardware" aria-label={'Locate ' + name} aria-pressed={selected === index}
+        <Button size="hardware" aria-label={'Locate ' + name} aria-pressed={selected === index}
           onClick={() => onTune(index)}>
           <svg viewBox="0 0 9 9" width="18" height="18" aria-hidden="true">
             <path stroke="currentColor" strokeLinecap="round" strokeWidth=".94"
@@ -131,7 +131,7 @@ export function SignalReceiver({ selected, onTune, unlocked, active }: ReceiverP
       station-list grid content-center-safe max-[880.01px]:[grid-area:1_/_2_/_3_/_3]
       max-[630.01px]:[grid-area:auto]
     `}>
-      {stations.map(({ name, strength }, index) => <Button key={name} variant="unstyled" size="display"
+      {stations.map(({ name, strength }, index) => <Button key={name} size="display"
         aria-pressed={index === selected} aria-label={name} onClick={() => tune(index)}>
         <span className={`
           station-arrow size-0 [border-block:5px_solid_transparent] [border-left:8px_solid_currentColor] opacity-0

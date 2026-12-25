@@ -100,14 +100,14 @@ export function NotificationDrawer({ items, actions }: { items: DisplayNotice[];
     `}>
       <GlyphText emphasis="peak">NOTIFICATIONS</GlyphText>
       <GlyphText>{unread + ' UNREAD'}</GlyphText>
-      {showInstall ? <Button variant="unstyled" size="display" aria-label="Install Shiba"
+      {showInstall ? <Button size="display" aria-label="Install Shiba"
         aria-expanded={instructions} onClick={() => setInstructions(!instructions)}>
         <GlyphText emphasis="peak">INSTALL SHIBA</GlyphText>
-      </Button> : push && <Button variant="unstyled" size="display" aria-label="Browser alerts" aria-pressed={push.enabled}
+      </Button> : push && <Button size="display" aria-label="Browser alerts" aria-pressed={push.enabled}
         disabled={push.busy} onClick={push.toggle}>
         <GlyphText>{push.enabled ? 'ALERTS ON' : 'ALERTS OFF'}</GlyphText>
       </Button>}
-      {dismissed.length > 0 && <Button variant="unstyled" size="display" disabled={changing} onClick={() => void change()}>
+      {dismissed.length > 0 && <Button size="display" disabled={changing} onClick={() => void change()}>
         <GlyphText>UNDO</GlyphText>
       </Button>}
     </div>
@@ -121,7 +121,7 @@ export function NotificationDrawer({ items, actions }: { items: DisplayNotice[];
         notice-list instrument-divider pr-(--space-16) grid content-center-safe max-h-[180px] overflow-auto
         [scrollbar-width:none] [&_svg]:signal-glow max-[630.01px]:border-r-0 max-[630.01px]:pr-0
       `}>
-        {visible.map(item => <Button key={item.id} variant="unstyled" size="display"
+        {visible.map(item => <Button key={item.id} size="display"
           aria-pressed={item === current} onClick={() => {
             play(sounds.select)
             select(item.id)
@@ -150,7 +150,7 @@ export function NotificationDrawer({ items, actions }: { items: DisplayNotice[];
             ? <span role="status"><GlyphText emphasis="peak">{outcome.result}</GlyphText></span>
             : <div className="notice-commands flex flex-wrap gap-(--space-8) items-center" aria-busy={pending}>
               {current.actions.map(action =>
-                <Button key={action.id} variant="unstyled" size="display" disabled={pending}
+                <Button key={action.id} size="display" disabled={pending}
                   onClick={() => execute(current.id, action)}>
                   <GlyphText emphasis="peak">{action.label}</GlyphText>
                 </Button>)}
@@ -158,11 +158,11 @@ export function NotificationDrawer({ items, actions }: { items: DisplayNotice[];
               {outcome === 'error' && <span role="alert"><GlyphText>FAILED / RETRY</GlyphText></span>}
             </div>}
           <div className="notice-commands flex flex-wrap gap-(--space-8) items-center">
-            <Button variant="unstyled" size="display" onClick={() => {
+            <Button size="display" onClick={() => {
               play(seen ? sounds.unread : sounds.read)
               update(current.id, { read: !seen })
             }}><GlyphText>{seen ? 'MARK UNREAD' : 'MARK READ'}</GlyphText></Button>
-            <Button variant="unstyled" size="display" disabled={changing || pending} onClick={() => void change(current)}><GlyphText>DISMISS</GlyphText></Button>
+            <Button size="display" disabled={changing || pending} onClick={() => void change(current)}><GlyphText>DISMISS</GlyphText></Button>
           </div>
         </div>
       </div>

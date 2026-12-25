@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { RoutePending } from '../features/auth/route-pending'
 import { BrandMark } from '../components/ui/brand-mark'
 import { Feedback } from '../components/ui/feedback'
-import { Button } from '../components/ui/button'
+import { TicketAction } from '../components/ui/ticket-button'
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { requireDesktopSession } from '../features/auth/require-session'
 import { roomDestination } from '../features/auth/login-state'
@@ -37,7 +37,7 @@ function JoinRoom() {
         <div><h1 className="text-2xl tracking-tight">Room invitation</h1>
           <p className="mt-1 text-sm text-(--muted)">Join this room to chat and watch together.</p></div>
         {error && <Feedback tone="error">{error}</Feedback>}
-        <Button size="touch" variant="primary" onClick={() => mutate(code)} disabled={pending}>{pending ? 'Joining…' : 'Join room'}</Button>
+        <TicketAction disabled={pending} onClick={() => mutate(code)}>{pending ? 'Joining…' : 'Join room'}</TicketAction>
         <Link to="/" className="grid min-h-11 place-items-center text-sm underline underline-offset-4">Back to Shiba</Link>
       </div>
     </section>

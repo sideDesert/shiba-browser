@@ -156,7 +156,6 @@ export function CrystalCreature({ active, paused }: { active: boolean; paused: b
           w-[calc(340/894*100%)] [mask-image:radial-gradient(ellipse_closest-side,var(--dark)_86%,transparent)]" aria-hidden="true" ref={video} src={motion} muted loop playsInline preload="none" />
         <div className="crystal-face absolute [inset:2%_12%_43%_13%] grid">
           <Button
-            variant="unstyled"
             size="row"
             className="crystal-tap not-focus-visible:crystal-shot overflow-hidden pointer-events-auto cursor-pointer touch-none select-none border-0 bg-transparent"
             aria-label="Wake the crystal creature"

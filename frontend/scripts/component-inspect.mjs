@@ -60,16 +60,20 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
   }
   function measure(el, item) {
     let component, role, label = el, surface = el
-    const icon = el.matches('.shiba-icon-button')
+    let icon = el.matches('.shiba-icon-button')
     if (el.matches('.shiba-search,.shiba-input-action,.shiba-command-search,[data-shiba-field],.shiba-select')) {
       label = el.querySelector('input,textarea') || el
       component = 'Input'
       role = el.matches('.shiba-search') ? 'search' : el.matches('.shiba-command-search') ? 'command'
         : el.matches('.shiba-select') ? 'select' : label.matches('textarea') ? 'multiline' : label.type || 'text'
-    } else if (el.matches('.shiba-person-name')) {
-      component = 'ListItem'
-      surface = el.closest('li') || el.parentElement
-      role = 'person'
+    } else if (el.matches('.glyph-input')) {
+      component = 'Input'
+      role = 'glyph'
+    } else if (el.matches('button:has(> .shiba-aqua-key)')) {
+      component = 'AquaKey'
+      surface = el.querySelector(':scope > .shiba-aqua-key')
+      label = surface.querySelector(':scope > span') || surface
+      icon = surface.dataset.size === 'icon'
     } else if (el.matches('.aq-bar > button:has(.aq-tool)')) {
       component = 'LoungeTool'
       label = el.querySelector('.aq-tool')
@@ -77,14 +81,10 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
       component = 'ListItem'
       role = 'conversation'
       label = el.querySelector('.aq-label') || el.querySelector('.aq-row > span') || el.querySelector('.aq-row')
-    } else if (el.matches('.shiba-button:not(.friend-message)')) {
+    } else if (el.matches('.shiba-icon-button')) {
       component = 'Button'
       role = icon ? 'icon' : 'text'
-    } else if (el.matches('.shiba-avatar')) {
-      component = 'Avatar'
-      role = el.hasAttribute('data-group') ? 'group' : 'individual'
-      label = el.querySelector('[data-slot="avatar-fallback"]') || el
-    } else if (el.matches('.shiba-chat-message')) {
+    } else if (el.matches('.aq-bubble')) {
       component = 'ChatMessage'
       label = el.querySelector('p') || el
     } else if (el.matches('[data-slot="tabs-tab"],[data-slot="segmented-control-item"]')) {
@@ -104,10 +104,10 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
       metrics.lineHeight = parseFloat(text.lineHeight) || text.lineHeight
     }
     if (component === 'ListItem') {
-      const secondary = surface.querySelector('.conversation-summary small, .shiba-person-name small, .shiba-copy-reference')
+      const secondary = surface.querySelector('.shiba-copy-reference')
       if (secondary && visible(secondary)) metrics.secondaryFontSize = parseFloat(getComputedStyle(secondary).fontSize)
     }
-    if (icon || component === 'Avatar') metrics.width = round(rect.width)
+    if (icon) metrics.width = round(rect.width)
     const range = document.createRange()
     const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT)
     let wrapped = false
@@ -119,28 +119,28 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
     }
     const actions = component === 'ListItem' ? [...surface.querySelectorAll('button')].filter(visible) : []
     const stacked = actions.some(action => box(action).top >= box(actions[0]).bottom)
-    const dynamic = wrapped || stacked || (label.matches('textarea') && (label.value || label.rows > 1))
+    const dynamic = component === 'ChatMessage' || wrapped || stacked || (label.matches('textarea') && (label.value || label.rows > 1))
     if (!dynamic) metrics.height = round(rect.height)
     const railLabel = rail && [...label.childNodes].filter(n => n.nodeType === Node.TEXT_NODE)
       .map(n => n.textContent.trim()).join(' ').trim()
     item.sizing = {
       component, variant, metrics, box: rect, selector: surface === el ? item.selector : path(surface),
       label: railLabel || el.getAttribute('aria-label') || label.getAttribute('aria-label') || label.getAttribute('placeholder') || item.label,
-      ...(dynamic && { excluded: 'content-dependent height' }),
+      ...(dynamic && component !== 'ChatMessage' && { excluded: 'content-dependent height' }),
     }
   }
   const samples = new Map(
     Object.entries(targets).map(([name, selector]) => [document.querySelector(selector), name]),
   )
   for (const el of new Set([
-    ...document.querySelectorAll('[class],[data-slot],[data-shiba-field],.shiba-select,.shiba-command-search'),
+    ...document.querySelectorAll('[class],[data-slot],[data-shiba-field],.shiba-select,.shiba-command-search,input[type=range]'),
     ...samples.keys(),
   ])) {
     const sample = samples.get(el)
     if (!(el instanceof HTMLElement) && !(sample && el instanceof SVGSVGElement)) continue
     const classes = [...el.classList].filter((k) => Object.hasOwn(owners, k))
     const slot = el.dataset.slot
-    if (!sample && !classes.length && !slot && !el.matches('[data-shiba-field],.shiba-select,.shiba-command-search')) continue
+    if (!sample && !classes.length && !slot && !el.matches('[data-shiba-field],.shiba-select,.shiba-command-search,.aq-bubble,input[type=range]')) continue
     if (slot === 'window-grip' || !visible(el)) continue
     const b = box(el)
     const css = getComputedStyle(el)
@@ -168,6 +168,13 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
       item.findings.push({ rule, actual: display(actual), expected: display(expected), tolerance, level, sources: source(target, prop) })
     }
     if (sample) check('viewport.vertical', Math.max(0, -b.y, b.bottom - innerHeight), 0, 'height', 1)
+    if (el.matches('.analog-slider input[type=range]:focus-visible')) {
+      item.focus = { outline: css.outline, offset: css.outlineOffset, border: css.borderTop }
+      check('slider.focus.style', css.outlineStyle, 'solid', 'outline')
+      check('slider.focus.width', parseFloat(css.outlineWidth), 2, 'outline', 0)
+      check('slider.focus.offset', parseFloat(css.outlineOffset), 1, 'outline-offset', 0)
+      check('slider.border.width', parseFloat(css.borderTopWidth), 0, 'border', 0)
+    }
     if (
       el.matches(
         '[data-shiba-field]:focus,.shiba-search:focus-within,.shiba-input-action:focus-within,.shiba-command-search:focus-within,.shiba-select:focus,.shiba-photo-overlay:focus-within',
@@ -195,21 +202,21 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
       }
     }
     check('viewport.horizontal', Math.max(0, -b.x, b.right - innerWidth), 0, 'width', 1, el, 'review')
-    if (el.matches('.shiba-button,[data-slot="segmented-control-item"],.settings-nav')) {
+    if (el.matches('.shiba-icon-button,[data-slot="segmented-control-item"],.settings-nav')) {
       item.hoverable = !el.matches(':disabled,[aria-disabled="true"]')
       item.hoverKey = [item.kind, el.dataset.variant, ...classes].join('/')
       item.hoverSources = source(el, 'padding')
     }
     if (
       el.matches(
-        '.desk-window-content[data-padded],.shiba-toolbar,.shiba-action-group,.shiba-button:not(.shiba-icon-button),.settings-nav',
+        '.desk-window-content[data-padded],.shiba-toolbar,.shiba-action-group,.settings-nav',
       )
     ) {
       const padding = side => parseFloat(css['padding' + side])
       for (const [a, b] of [['Left', 'Right'], ['Top', 'Bottom']])
         check('padding.' + a.toLowerCase(), padding(a), padding(b), 'padding', 0.25, el, 'review')
     }
-    if (el.matches('.shiba-icon-button,.shiba-avatar')) {
+    if (el.matches('.shiba-icon-button')) {
       const width = b.width - inset(css, 'Left') - inset(css, 'Right')
       const height = b.height - inset(css, 'Top') - inset(css, 'Bottom')
       check('shape.square', width, height, 'width')
@@ -223,7 +230,7 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
         check('icon.centerY', item.icon.cy, b.cy, 'translate', 0.5, icon)
       }
     }
-    if (el.matches('.shiba-button,.shiba-segments,[data-slot="segmented-control-item"]')) {
+    if (el.matches('.shiba-icon-button,.shiba-segments,[data-slot="segmented-control-item"]')) {
       const range = document.createRange()
       for (const n of el.childNodes)
         if (n.nodeType === Node.TEXT_NODE && n.textContent.trim()) {
@@ -234,13 +241,13 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
         }
     }
     if (
-      el.matches('.shiba-search,.shiba-segments,.shiba-button:not(.shiba-search *)') &&
+      el.matches('.shiba-search,.shiba-segments,.shiba-icon-button') &&
       el.closest('.shiba-toolbar')
     ) {
       const height = css.getPropertyValue('--toolbar-control-height').trim()
       if (height.endsWith('px')) check('toolbar.height', b.height, parseFloat(height), 'height')
     }
-    if (el.matches('.shiba-search,.shiba-segments,.shiba-input-action,.shiba-button[data-variant="secondary"]')) {
+    if (el.matches('.shiba-search,.shiba-segments,.shiba-input-action')) {
       check('border.width', parseFloat(css.borderTopWidth), 1, 'border', 0)
       const token = el.matches('.shiba-search,.shiba-input-action') ? '--field-border' : '--rim'
       if (css.getPropertyValue(token).trim() && !el.matches(':focus-within,:hover')) {
@@ -248,7 +255,7 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
         check('border.color', css.borderTopColor, expected, 'border', 0, el, 'review')
       }
     }
-    if (el.matches('.shiba-input-action,.shiba-search,.shiba-segments')) {
+    if (el.matches('.shiba-input-action,.shiba-search,.shiba-photo-overlay,.shiba-segments')) {
       for (const child of el.querySelectorAll(
         ':scope > .shiba-icon-button,:scope > [data-checked]',
       )) {
@@ -269,7 +276,7 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
         }
       }
     }
-    if (el.matches('.shiba-button,.shiba-segments,.shiba-search')) {
+    if (el.matches('.shiba-icon-button,.shiba-segments,.shiba-search')) {
       const key = [
         item.kind,
         el.dataset.variant,
@@ -330,21 +337,21 @@ export function compareMobileSizes(frames) {
     }
     const observations = []
     for (const { state, prefix, items } of mobile) {
-      const unsupported = new Set()
-      for (const { sizing, owners, kind, slot } of items) {
+      const unsupported = []
+      for (const { sizing, owners, kind, slot, label, selector } of items) {
         if (!sizing) {
-          if (slot === 'button' || slot === 'input' || slot === 'textarea') unsupported.add(kind)
+          if (slot === 'button' || slot === 'input' || slot === 'textarea') unsupported.push({ kind, label, selector, owners })
           continue
         }
         const sample = { ...sizing, owners, state, screenshot: prefix + '.png' }
         observations.push(sample)
         if (sizing.excluded) gaps.push({ profile, state, selector: sizing.selector, reason: sizing.excluded })
       }
-      if (unsupported.size) gaps.push({ profile, state, reason: 'Unclassified or embedded controls', kinds: [...unsupported] })
+      if (unsupported.length) gaps.push({ profile, state, reason: 'Controls without a cross-screen sizing rule', controls: unsupported })
     }
     compareNavigation(profile, observations, { mismatches, comparisons, gaps })
     const groups = Map.groupBy(observations, o => o.component)
-    for (const component of ['Input', 'Button', 'ListItem', 'ChatMessage']) {
+    for (const component of ['Input', 'AquaKey', 'ListItem', 'ChatMessage']) {
       if (!groups.has(component)) gaps.push({ profile, component, reason: 'Not observed' })
     }
     for (const [component, rows] of groups) {

@@ -10,7 +10,7 @@ Run these commands from `frontend`.
 
 ```sh
 npm run --silent tokens -- --static "primary"
-npm run --silent tokens -- action-primary-fill
+npm run --silent tokens -- action-danger-fill
 npm run --silent tokens -- button.tsx
 npm run --silent tokens -- '#e76a3c'
 npm run --silent tokens > ../tmp/shiba-tokens.json
@@ -42,7 +42,7 @@ Use the existing Tailwind scale for relative spacing. Fixed pixel steps retain e
 
 ## Trace an action
 
-`RoomDirectoryToolbar` requests the toolbar size and primary variant of Button. The [owner](../../frontend/src/components/ui/button.tsx) consumes `--action-primary-fill`, `--action-primary-text` and `--action-primary-fill-hover`. The outline uses `--focus-ring`. The composer overrides these roles locally. Verify it alongside Rooms. The primary fill and inset focus ring still match in the current palette. That known focus visibility issue needs a separate visual decision.
+The Lounge Leave call control uses [AnalogButton](../../frontend/src/components/ui/analog-button.tsx) with the danger tone. Its keycap consumes `--action-danger-fill` and `--action-danger-text`.
 
 ## Enforcement
 

@@ -43,8 +43,6 @@ const states = {
   },
   directory: {
     'message-log': '[role=log]',
-    'person-row': 'li:has(.shiba-person-name)',
-    avatar: '.shiba-avatar',
     'invite-code-field': 'input[readonly]',
     'invite-qr': 'figure:has(svg)',
     'person-rows-skeleton': '.shiba-skeleton-art > div',
@@ -52,9 +50,7 @@ const states = {
   },
   upload: { 'photo-input': '.shiba-photo-overlay:focus-within' },
   choices: { tabs: '[role=tablist]' },
-  tooltip: { 'icon-tooltip-button': 'button[aria-label="More information"]', tooltip: '.shiba-tooltip' },
   standalone: { input: '[data-shiba-field]:focus' },
-  search: { 'search-field': '.shiba-search:focus-within' },
   toast: { toast: '.action-toast' },
 }
 export async function samples(page, profile, dir, index, frames, errors) {
@@ -74,18 +70,15 @@ export async function samples(page, profile, dir, index, frames, errors) {
       await page.mouse.move(0, 0)
       await page.evaluate((s) => window.renderAuditSample(s), state)
       if (state === 'toast') await page.getByText('Notify', { exact: true }).click()
-      if (state === 'tooltip') {
-        await page.locator(targets['icon-tooltip-button']).waitFor()
+      if (state === 'hardware') {
+        const slider = page.getByRole('slider', { name: 'Volume' })
+        await slider.waitFor()
         await page.keyboard.press('Tab')
-        await page.locator(targets['icon-tooltip-button']).focus()
-        if (!(await page.locator(targets.tooltip).isVisible()))
-          await page.locator(targets['icon-tooltip-button']).hover()
+        await slider.focus()
+        await page.locator('input[type=range]:focus-visible').waitFor()
       }
       if (state === 'account' || state === 'upload') await page.locator('input[type=file]').focus()
-      const field = { standalone: 'Standalone', search: 'Search' }[
-        state
-      ]
-      if (field) await page.getByLabel(field, { exact: true }).focus()
+      if (state === 'standalone') await page.getByLabel('Standalone', { exact: true }).focus()
       await page.locator(Object.values(targets).at(-1)).first().waitFor()
       await page.evaluate(() => Promise.all([...document.images].map((img) => img.decode())))
       await page.waitForTimeout(250)

@@ -31,7 +31,7 @@ export function GuestFrame({ children }: { children: ReactNode }) {
     style={{ backgroundImage: 'url(' + wallpapers[wallpaper] + ')' }}>
     <header className="action-bar-base">
       <nav aria-label="Main" className={wrap + ' flex items-center gap-1 py-2 sm:gap-3 sm:py-3'}>
-        <span className="mr-auto"><Button variant="unstyled" size="hardware" aria-label="Shiba home" render={<a href="/welcome" />}><BrandMark wordmarkOnly /></Button></span>
+        <span className="mr-auto"><Button size="hardware" aria-label="Shiba home" render={<a href="/welcome" />}><BrandMark wordmarkOnly /></Button></span>
         <div className="absolute left-1/2 hidden w-1/3 -translate-x-1/2 md:block">
           <GlyphScreen size="compact" density="fine"><span className="text-center"><GlyphText>SHIBA OS / GUEST</GlyphText></span></GlyphScreen>
         </div>

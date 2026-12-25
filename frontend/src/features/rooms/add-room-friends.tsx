@@ -59,7 +59,10 @@ export function AddRoomFriends({ roomId, roomName, members, inviteCode }: {
   const term = query.trim().toLocaleLowerCase()
   const matches = term && available ? available.filter(friend => friend.name.toLocaleLowerCase().includes(term)) : available ?? []
   const { icon } = useIdentity(matches.map(friend => friend.id))
-  if (failed) return <Feedback tone="error" onRetry={() => void refetch()}>Couldn’t load friends.</Feedback>
+  if (failed) return <>
+    <Feedback tone="error">Couldn’t load friends.</Feedback>
+    <SheetActions><Key onClick={() => void refetch()}>Retry</Key></SheetActions>
+  </>
   if (!available) return <PersonRowsSkeleton label="Loading friends…" className="w-full" />
   if (empty) return <SheetEmpty icon="friends">{inviteCode ? 'No friends available to invite.' : 'No friends available to add.'}</SheetEmpty>
   return <form onSubmit={submit} className="grid min-w-0 gap-(--space-em-75)">

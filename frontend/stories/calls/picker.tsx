@@ -57,11 +57,11 @@ export function Compare(props: Options) {
     <div ref={el => { if (el) mount(el.shadowRoot ?? el.attachShadow({ mode: 'open' })) }} />
     {root && createPortal(<><style>{pickerStyle}</style><nav ref={nav} className="proto-picker" data-position="top" aria-label="Prototype variants">
       <span className="proto-picker-highlight" aria-hidden />
-      {layouts.map((name, i) => <Button key={name} variant="unstyled" className="proto-picker-item"
+      {layouts.map((name, i) => <Button key={name} className="proto-picker-item"
         data-active={current === i ? '' : undefined} aria-current={current === i || undefined}
         onClick={() => change(i)}>{name}</Button>)}
       <span className="proto-picker-divider" aria-hidden />
-      <Button variant="unstyled" className="proto-picker-item proto-picker-replay"
+      <Button className="proto-picker-item proto-picker-replay"
         aria-label="Replay animation (R)" onClick={() => change(current)}>↻</Button>
     </nav></>, root)}
   </>

@@ -9,14 +9,6 @@
   },
   {
     "names": [
-      "--media-background",
-      "--action-primary-text"
-    ],
-    "value": "var(--color-stone-950)",
-    "reason": "Video and featured art have independent fallback surfaces. Composer, preview controls, count badge and primary actions each track their own fill."
-  },
-  {
-    "names": [
       "--button-overlay-default-text",
       "--text-on-artwork"
     ],
@@ -26,11 +18,10 @@
   {
     "names": [
       "--accent",
-      "--action-primary-fill",
       "--focus-ring"
     ],
     "value": "light-dark(var(--palette-sky), var(--palette-orange))",
-    "reason": "Brand emphasis, action fill and keyboard focus need independent contrast tuning."
+    "reason": "Brand emphasis and keyboard focus need independent contrast tuning."
   },
   {
     "names": [

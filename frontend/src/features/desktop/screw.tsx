@@ -24,7 +24,7 @@ export function Screw({ rotation = 0, size }: { rotation?: number; size?: 'small
     frame.current = requestAnimationFrame(turn)
   }, () => cancelAnimationFrame(frame.current), true)
 
-  return <Button variant="unstyled" size="hardware" className={`
+  return <Button size="hardware" className={`
     screw-handle focus-visible:[&_.desktop-screw]:[outline:1px_solid_var(--screen-reflection)] focus-visible:[&_.desktop-screw]:outline-offset-3 relative inline-flex cursor-grab touch-none select-none [-webkit-touch-callout:none]
     rounded-circle before:absolute before:[inset:-7px] active:cursor-grabbing
   `} aria-label="Hold to turn screw"

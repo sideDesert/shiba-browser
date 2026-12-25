@@ -92,7 +92,7 @@ function kebab(name) {
 
 export function sizingGuard() {
   const classes = new Set(['shiba-button', 'shiba-icon-button', 'shiba-field', 'shiba-search', 'shiba-segments',
-    'shiba-input-action', 'shiba-person-name', 'shiba-avatar', 'settings-nav', 'ticket-button'])
+    'shiba-input-action', 'settings-nav', 'ticket-button', 'shiba-aqua-key'])
   const sheets = []
   const descendants = []
   function script(file, source, program, report) {

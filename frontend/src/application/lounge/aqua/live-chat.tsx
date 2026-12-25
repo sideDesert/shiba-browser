@@ -8,7 +8,6 @@ import { MessageText, useMentionPicker } from '../../../features/rooms/chat/ment
 import { isInvitePath } from '../../../lib/identifiers'
 import { PictureFile } from '../../../components/ui/photo-input'
 import { ReplyIcon, CloseIcon, MenuDotsIcon, PaperclipIcon } from '@solar-icons/react/linear'
-import { Button } from '../../../components/ui/button'
 import { Icon, type IconName } from './icons'
 import type { LiveMessage } from '../../../features/rooms/room-contracts'
 import { useIdentity } from '../../../features/lounge/identity'
@@ -45,11 +44,13 @@ const Message = memo(function Message({ message, icon, input, userId, setReply, 
         {message.reply && <blockquote>{quote(message.reply, userId)}</blockquote>}
         <b>{from}:</b> {invitation ? <a href={invite.pathname}>Open room invitation</a> : <MessageText message={message} />}
       </div>
-      <Button type="button" variant="ghost" size="small" iconOnly aria-label={'Reply to ' + from} onClick={() => {
+      <Key size="icon" aria-label={'Reply to ' + from} onClick={() => {
         setReply(message)
         if (input.current) input.current.focus({ preventScroll: true })
-      }}><ReplyIcon size={16} /></Button>
-      {roomId && <Button type="button" variant="ghost" size="small" iconOnly aria-label="Message options" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><MenuDotsIcon size={16} /></Button>}
+      }}><ReplyIcon size={16} aria-hidden /></Key>
+      {roomId && <Key size="icon" aria-label="Message options" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        <MenuDotsIcon size={16} aria-hidden />
+      </Key>}
       <time>{clock.format(new Date(message.createdAt))}</time>
     </div>
     {roomId && expanded && <MessageOptions roomId={roomId} message={message} own={userId === message.userId} close={() => setExpanded(false)} />}
@@ -174,9 +175,9 @@ export function LiveChat({ source, userId, drafts, onDeleted, finding, closeSear
         <Reveal className={aqua.replyMount}>
           {chat.reply && <div className={aqua.quote}>
             <span>{quote(chat.reply, userId)}</span>
-            <Button type="button" variant="ghost" iconOnly size="small" aria-label="Cancel reply" onClick={cancel}>
-              <CloseIcon size={14} />
-            </Button>
+            <Key size="icon" aria-label="Cancel reply" onClick={cancel}>
+              <CloseIcon size={14} aria-hidden />
+            </Key>
           </div>}
         </Reveal>
         {picker.popup}

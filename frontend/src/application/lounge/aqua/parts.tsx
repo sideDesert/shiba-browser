@@ -18,7 +18,7 @@ export const compactField = { className: 'tomoshibi-input', 'data-density': 'com
 export const searchField = { ...compactField, 'data-field-size': 'search' }
 
 export function Action(props: ComponentProps<typeof Button>) {
-  return <Button type="button" {...props} size="row" variant="unstyled" />
+  return <Button type="button" {...props} size="row" />
 }
 
 const orbit = [...new Set(Array.from({ length: 240 }, (_, i) => {
@@ -151,9 +151,15 @@ export function Panel({ title, folder, children, center = false }: PanelProps) {
 
 type RowData = { name: string; icon: IconName; status?: RoomStatus }
 
-export function Row({ name, icon, status, active = false, click }: RowData & { active?: boolean; click: () => void }) {
-  return <Action onClick={click} aria-pressed={active}>
-    <span className={aqua.row}>
+export function Row({ name, icon, status, active = false, click, optionId }: RowData & {
+  active?: boolean; click: () => void; optionId?: string
+}) {
+  const state = optionId === undefined ? { 'aria-pressed': active } : {
+    id: optionId, role: 'option', 'aria-selected': active, tabIndex: -1,
+    onMouseDown: (event: React.MouseEvent) => event.preventDefault(),
+  }
+  return <Action onClick={click} {...state}>
+    <span className={aqua.row + (optionId === undefined ? '' : ' pointer-coarse:[&&]:min-h-(--toolbar-touch-height)')}>
       <Icon name={icon} />
       <span className={aqua.label} title={name}>{name}</span>
       {(status === 'screening' || status === 'call') && <span role="img"

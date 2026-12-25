@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { SheetActions, SheetConfirm, SheetSection, DangerAction } from '../../application/lounge/aqua/sheets'
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query'
 import { Feedback } from '../../components/ui/feedback'
+import { Key } from '../../components/ui/aqua-key'
 import { InviteCodeField } from '../../components/ui/invite-code-field'
 import { AddRoomFriends } from './add-room-friends'
 import { RoomInviteQR } from './room-invite-qr'
@@ -23,7 +24,10 @@ export function InviteFriendsPanel({ room, members }: { room: LiveRoom; members?
     },
   })
   const { data: code, isError: failed, refetch } = useQuery(invite)
-  if (failed) return <Feedback tone="error" onRetry={() => { void refetch() }}>Couldn’t load the invite.</Feedback>
+  if (failed) return <>
+    <Feedback tone="error">Couldn’t load the invite.</Feedback>
+    <SheetActions><Key onClick={() => void refetch()}>Retry</Key></SheetActions>
+  </>
   if (!code) return <Feedback>Loading invite…</Feedback>
   return <>
     {members && <SheetSection title="Send an invitation">

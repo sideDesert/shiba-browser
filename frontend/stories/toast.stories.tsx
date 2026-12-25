@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
-import { Button } from '../src/components/ui/button'
+import { TicketAction } from '../src/components/ui/ticket-button'
 import { toast } from '../src/components/ui/toast'
 import { ActionBar } from '../src/features/desktop/action-bar'
 
@@ -13,12 +13,12 @@ function ToastPreview() {
   return <main className="min-h-dvh">
     <ActionBar title={title} powered onPowerChange={() => {}} volume={50} onVolumeChange={() => {}} value={() => ''} />
     <div className="flex justify-center gap-3 pt-12">
-      <Button onClick={send}>Show toast</Button>
-      <Button onClick={() => {
+      <TicketAction onClick={send}>Show toast</TicketAction>
+      <TicketAction onClick={() => {
         send()
         toast.success('Invitation sent', { description: 'Ren' })
         toast.error('Couldn’t update notifications. Try again.')
-      }}>Send 3 toasts</Button>
+      }}>Send 3 toasts</TicketAction>
     </div>
   </main>
 }

@@ -4,7 +4,6 @@ Current working tree, 19 December 2026. This is a discovery snapshot for [the mi
 
 | Shared owner | Light | Dark |
 | --- | --- | --- |
-| [avatar.tsx](../../frontend/src/components/ui/avatar.tsx) | chat | chat |
 | [brand-mark.tsx](../../frontend/src/components/ui/brand-mark.tsx) | sample-account | sample-account |
 | [button.tsx](../../frontend/src/components/ui/button.tsx) | rooms | rooms |
 | [chat-message.tsx](../../frontend/src/components/ui/chat-message.tsx) | chat-conversation | chat-conversation |
@@ -16,7 +15,6 @@ Current working tree, 19 December 2026. This is a discovery snapshot for [the mi
 | [dialog.tsx](../../frontend/src/components/ui/dialog.tsx) | rooms-join | rooms-join |
 | [feedback.tsx](../../frontend/src/components/ui/feedback.tsx) | sample-account | sample-account |
 | [field.tsx](../../frontend/src/components/ui/field.tsx) | rooms-join | rooms-join |
-| [icon-tooltip-button.tsx](../../frontend/src/components/ui/icon-tooltip-button.tsx) | sample-tooltip | sample-tooltip |
 | [image-choice.tsx](../../frontend/src/components/ui/image-choice.tsx) | settings-wallpaper | settings-wallpaper |
 | [input.tsx](../../frontend/src/components/ui/input.tsx) | rooms | rooms |
 | [invite-code-field.tsx](../../frontend/src/components/ui/invite-code-field.tsx) | sample-directory | sample-directory |
@@ -24,12 +22,10 @@ Current working tree, 19 December 2026. This is a discovery snapshot for [the mi
 | [menu.tsx](../../frontend/src/components/ui/menu.tsx) | sample-menu | sample-menu |
 | [message-composer.tsx](../../frontend/src/components/ui/message-composer.tsx) | chat-conversation | chat-conversation |
 | [pagination.tsx](../../frontend/src/components/ui/pagination.tsx) | sample-directory | sample-directory |
-| [person-row.tsx](../../frontend/src/components/ui/person-row.tsx) | friends | friends |
 | [person-rows-skeleton.tsx](../../frontend/src/components/ui/person-rows-skeleton.tsx) | sample-directory | sample-directory |
 | [photo-input.tsx](../../frontend/src/components/ui/photo-input.tsx) | sample-account | sample-account |
 | [popover.tsx](../../frontend/src/components/ui/popover.tsx) | sample-popover | sample-popover |
 | [reference-id.tsx](../../frontend/src/components/ui/reference-id.tsx) | sample-account | sample-account |
-| [search-field.tsx](../../frontend/src/components/ui/search-field.tsx) | rooms | rooms |
 | [section-layout.tsx](../../frontend/src/components/ui/section-layout.tsx) | friends | friends |
 | [segmented-control.tsx](../../frontend/src/components/ui/segmented-control.tsx) | chat | chat |
 | [select.tsx](../../frontend/src/components/ui/select.tsx) | sample-choices | sample-choices |
@@ -39,7 +35,6 @@ Current working tree, 19 December 2026. This is a discovery snapshot for [the mi
 | [ticket-button.tsx](../../frontend/src/components/ui/ticket-button.tsx) | sample-account | sample-account |
 | [toast.tsx](../../frontend/src/components/ui/toast.tsx) | sample-toast | sample-toast |
 | [toolbar.tsx](../../frontend/src/components/ui/toolbar.tsx) | rooms | rooms |
-| [tooltip.tsx](../../frontend/src/components/ui/tooltip.tsx) | sample-tooltip | sample-tooltip |
 | [window.tsx](../../frontend/src/components/ui/window.tsx) | rooms | rooms |
 
 **light** — 17 screen owners, 20 sample only, 0 measured failures, 0 mobile size mismatches. 4602 checks across 116 captures.

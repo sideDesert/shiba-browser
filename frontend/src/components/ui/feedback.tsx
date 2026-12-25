@@ -1,5 +1,4 @@
 import type { HTMLAttributes } from 'react'
-import { Button } from './button'
 
 const sizes = {
   small: 'text-xs',
@@ -16,12 +15,9 @@ type FeedbackProps = Omit<HTMLAttributes<HTMLElement>, 'role'> & {
   size?: keyof typeof sizes
   tone?: 'status' | 'error'
   as?: 'p' | 'div' | 'span' | 'small'
-  onRetry?: () => void
 }
 
-export function Feedback({ tone = 'status', as: Text = 'p', onRetry, children, size, className = '', ...props }: FeedbackProps) {
-  return <>
-    <Text data-size={size} className={size ? sizes[size] + ' ' + className : className} role={tone === 'error' ? 'alert' : 'status'} {...props}>{children}</Text>
-    {onRetry && <Button type="button" onClick={onRetry}>Retry</Button>}
-  </>
+export function Feedback({ tone = 'status', as: Text = 'p', children, size, className = '', ...props }: FeedbackProps) {
+  return <Text data-size={size} className={size ? sizes[size] + ' ' + className : className}
+    role={tone === 'error' ? 'alert' : 'status'} {...props}>{children}</Text>
 }

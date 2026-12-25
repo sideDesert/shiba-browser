@@ -113,10 +113,8 @@ export async function fieldUtilities() {
   const groups = [
     ['input', 'fieldChromeClasses', '[data-shiba-field]'],
     ['input', 'fieldInputClasses', '[data-shiba-field]'],
-    ['input', 'embeddedFieldClasses', '.shiba-search'],
-    ['search-field', 'shibaSearchClasses', '.shiba-search'],
+    ['input', 'embeddedFieldClasses', '.shiba-photo-overlay'],
     ['photo-input', 'shibaPhotoOverlayClasses', '.shiba-photo-overlay'],
-    ['analog-slider', 'analogSliderClasses', '.analog-slider'],
   ].map(([owner, name, selector]) => {
     const path = 'src/components/ui/' + owner + '.tsx'
     return { path, selector, tokens: utilities(path, name) }

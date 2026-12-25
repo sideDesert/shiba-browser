@@ -1,7 +1,7 @@
 import { observeSize } from '../../../lib/observe-size'
 import { usePanelDrag } from '../panel-drag'
 import { aqua } from './styles'
-import { Button } from '../../../components/ui/button'
+import { Key } from '../../../components/ui/aqua-key'
 import { ChatRoundLineIcon, CloseIcon } from '@solar-icons/react/linear'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { RailButton } from './parts'
@@ -41,9 +41,9 @@ export function FloatingChat({ title, children, close }: { title: string; childr
       <div className={aqua.float + ' shiba-faceplate'}>
         <div className={aqua.heading} {...drag}>
           <h2 className="flex-1 truncate text-center" title={title}>{title}</h2>
-          <Button type="button" variant="ghost" iconOnly size="small" aria-label="Close room chat" onMouseDown={event => event.preventDefault()} onClick={close}>
-            <CloseIcon aria-hidden />
-          </Button>
+          <Key size="icon" aria-label="Close room chat" onMouseDown={event => event.preventDefault()} onClick={close}>
+            <CloseIcon size={16} aria-hidden />
+          </Key>
         </div>
         <div className={aqua.content}>{children}</div>
       </div>

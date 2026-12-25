@@ -2,9 +2,8 @@ import { mentionOptions, mentionTerm } from './mentions'
 import { useQuery } from '@tanstack/react-query'
 import { roomMembers } from '../room-queries'
 import { useId, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { Icon } from '../../../application/lounge/aqua/icons'
+import { Row } from '../../../application/lounge/aqua/parts'
 import { useIdentity } from '../../lounge/identity'
-import { Button } from '../../../components/ui/button'
 import type { GroupMember, LiveMessage } from '../room-contracts'
 import type { RoomChat } from './room-chat'
 
@@ -57,18 +56,12 @@ export function useMentionPicker(chat: RoomChat, composer: RefObject<HTMLTextAre
     return true
   }
   const popup = options.length ? <div id={id} className={`
-    mention-picker absolute bottom-full inset-x-(--window-content-padding) max-h-[min(32dvh,230px)]
-    overflow-auto overscroll-contain border border-(--rim) rounded-lg bg-(--workbench) text-(--text) z-1000
-    [&_button[data-slot]]:flex [&_button[data-slot]]:w-full [&_button[data-slot]]:justify-start
-    [&_button[data-slot]]:items-center [&_button[data-slot]]:gap-(--space-8) [&_button[data-slot]]:rounded-md
-    [&_button[data-slot]]:font-normal [&_button[data-slot]]:cursor-pointer
-    [&_[aria-selected=true][data-slot]]:bg-(--selection-background)
-  `} data-size="touch" role="listbox" aria-label="Mention a member">
-    {options.map((person, i) => <Button type="button" variant="ghost" size="touch" tabIndex={-1} key={person.id}
-      id={id + i} role="option" aria-selected={i === current} onMouseDown={e => e.preventDefault()}
-      onClick={() => choose(person)}>
-      <Icon name={icon(person.id)} />{person.name}
-    </Button>)}
+    mention-picker aqua-scroll absolute bottom-full inset-x-(--window-content-padding) max-h-[min(32dvh,230px)]
+    grid overflow-auto overscroll-contain border border-(--lounge-rim) rounded-lg bg-(--lounge-surface) z-1000
+    p-(--space-em-45)
+  `} role="listbox" aria-label="Mention a member">
+    {options.map((person, i) => <Row key={person.id} name={person.name} icon={icon(person.id)}
+      optionId={id + i} active={i === current} click={() => choose(person)} />)}
   </div> : active && failed ? <span role="status">Couldn’t load members.</span> : null
   return { popup, update, keyDown, dismiss,
     controls: options.length ? id : undefined, selected: options.length ? id + current : undefined }

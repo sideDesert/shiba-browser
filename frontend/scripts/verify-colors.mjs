@@ -19,7 +19,10 @@ try {
     const page = await browser.newPage({ colorScheme, hasTouch, viewport: { width, height: 840 } })
     page.setDefaultTimeout(6000)
     await signIn(page, url)
-    await page.goto(cinema ? url + '/rooms/' + roomId : url)
+    await Promise.all([
+      page.waitForResponse(response => response.url() === url + '/api/notifications' && response.ok()),
+      page.goto(cinema ? url + '/rooms/' + roomId : url),
+    ])
     const click = name => page.getByRole('button', { name, exact: true }).click()
     if (!cinema) await click('Lounge')
     const pane = page.locator('.aq-chat:visible')
@@ -32,6 +35,10 @@ try {
       const target = locator.first()
       await target.waitFor()
       check(name, ratio(await foreground(target), background(await pixels(target))), 4.5)
+    }
+    const iconContrast = async (name, button) => {
+      const face = button.locator('.aq-key')
+      check(name, ratio(await foreground(face), background(await pixels(face))), 3)
     }
     await textContrast('toolbar', lobby.locator('.aq-tool'))
     await textContrast('screening action', lobby.locator('.aq-start .aq-key'))
@@ -47,6 +54,8 @@ try {
       await textContrast('footer brand', lobby.locator('.aq-mark'))
     }
     if (!hasTouch) await pane.locator('.aq-bubble').first().hover()
+    await iconContrast('reply icon', pane.getByRole('button', { name: 'Reply to Mika' }))
+    await iconContrast('message options icon', pane.getByRole('button', { name: 'Message options' }))
     await click('Reply to Mika')
     await page.mouse.move(0, 0)
     const reply = pane.locator('.aq-quote')
@@ -55,6 +64,7 @@ try {
     await field.focus()
     await page.evaluate(() => document.fonts.ready)
     await pane.screenshot({ path: dir + '/' + profile + '.png' })
+    await iconContrast('cancel reply icon', reply.getByRole('button', { name: 'Cancel reply' }))
     const preview = await pixels(reply)
     const input = await pixels(field)
     const bareReply = await pixels(reply, '.aq-quote { background: transparent !important }')
@@ -70,6 +80,12 @@ try {
     check('send label', ratio(await foreground(send.locator('.aq-key')), background(enabled)), 3)
     check('draft text', ratio(await foreground(field), background(input)), 4.5)
     await pane.locator('.aq-compose').screenshot({ path: dir + '/' + profile + '-draft.png' })
+    await field.fill('@Mi')
+    const mentions = pane.getByRole('listbox', { name: 'Mention a member' })
+    const selected = mentions.getByRole('option', { name: 'Mika', selected: true })
+    await textContrast('selected mention', selected.locator('.aq-label'))
+    await mentions.screenshot({ path: dir + '/' + profile + '-mentions.png' })
+    await field.press('Escape')
     if (!cinema && !hasTouch) {
       await click('Friends')
       const dialog = page.getByRole('dialog')
@@ -87,13 +103,13 @@ try {
       const danger = dialog.getByRole('button', { name: 'Delete room' })
       await danger.waitFor()
       await page.mouse.move(0, 0)
-      for (const [name, selector] of [['heading', 'h3'], ['field label', '[data-slot="field-label"]'], ['action', '[data-tone=danger]']]) {
+      for (const [name, selector] of [['heading', 'h3'], ['field label', '[data-slot="field-label"]'], ['action', '[data-tone=danger] .aq-key']]) {
         const item = surface.locator(selector).first()
         check('settings ' + name, ratio(await foreground(item), background(await pixels(item))), 4.5)
       }
       await dialog.screenshot({ path: dir + '/' + profile + '-settings.png' })
       await danger.hover()
-      check('delete hover', ratio(await foreground(danger), background(await pixels(danger))), 4.5)
+      check('delete hover', ratio(await foreground(danger.locator('.aq-key')), background(await pixels(danger.locator('.aq-key')))), 4.5)
       await dialog.screenshot({ path: dir + '/' + profile + '-hover.png' })
     }
     await page.close()

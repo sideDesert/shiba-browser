@@ -88,7 +88,7 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
             <span className={aqua.keyFeedback} role="status">{phase === 'reconnecting' ? 'Reconnecting…' : connectedStageStatus(state)}</span>}
         </div>}
         controls={<>
-          {send && <MobileKeyboard key={browserInputIdentity} rail send={send} />}
+          {send && <MobileKeyboard key={browserInputIdentity} send={send} />}
           {video && <div className="pointer-fine:[&&]:hidden">
             <RailButton label="Pinch to zoom" pressed={zoom} onClick={() => setZoomTrack(zoom ? undefined : video)}>
               <MagnifierZoomInIcon size={18} />

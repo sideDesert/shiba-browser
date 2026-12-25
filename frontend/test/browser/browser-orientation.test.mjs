@@ -235,7 +235,7 @@ test('screening keeps controls and floating chat usable over bright video', asyn
         for (const theme of ['dark', 'light']) {
           await page.locator('[data-lounge-theme]').evaluate((node, value) => { node.dataset.loungeTheme = value }, theme)
           for (const [name, target] of [
-            ['name', tile.locator(':scope > span')], ['leave', button('Leave call')],
+            ['name', tile.locator(':scope > span')], ['leave', button('Leave call').locator('.analog-keycap')],
             ['stop', button('Stop Browser').locator('.analog-keycap')], ['title', page.locator('.aq-float .aq-heading')],
           ]) {
             const contrast = ratio(await foreground(target), background(await pixels(target)))

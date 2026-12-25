@@ -141,7 +141,7 @@ test('classifies typed browser probes separately from color aliases', async () =
     ['motion', '--ease-control', 'transition-timing-function'],
     ['spacing', '--space-2', 'width'],
     ['typography', '--type-body', 'font-size'],
-    ['semantic', '--action-primary-fill', 'color'],
+    ['semantic', '--action-danger-fill', 'color'],
     ['primitives', '--radius-full', 'border-radius'],
   ])
     assert.equal(propertyFor({ group, name }), property)
