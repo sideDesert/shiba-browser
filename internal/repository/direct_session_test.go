@@ -50,8 +50,18 @@ func TestDirectSession(t *testing.T) {
 	}
 	pending, err := rooms.InviteDirect(ctx, a, b, "call")
 	must(err)
+	sql("INSERT INTO calls(chatroom_id,started_by,livekit_room) VALUES ($1,$2,'ringing')", pending, a)
+	cleaned := false
+	cleanup := func(context.Context, string) error { cleaned = true; return nil }
+	must(rooms.SweepDirect(ctx, nil, cleanup))
+	if cleaned {
+		t.Fatal("ringing call stopped")
+	}
 	must(rooms.EndDirect(ctx, b, pending))
-	must(rooms.SweepDirect(ctx, nil, nil))
+	must(rooms.SweepDirect(ctx, nil, cleanup))
+	if !cleaned {
+		t.Fatal("declined call still running")
+	}
 	declined, err := rooms.DirectSession(ctx, a, pending)
 	must(err)
 	if declined == nil || !declined.Declined || declined.Name != "B" {
@@ -66,9 +76,20 @@ func TestDirectSession(t *testing.T) {
 	}
 	id, err := rooms.InviteDirect(ctx, a, b, "screening")
 	must(err)
-	if _, err := rooms.GetByID(ctx, id); !errors.Is(err, repository.ErrChatroomNotFound) {
-		t.Fatal("premature room", err)
+	host, err := rooms.DirectSession(ctx, a, id)
+	must(err)
+	if host == nil || !host.RoomReady || host.Accepted || !host.Outgoing {
+		t.Fatal(host)
 	}
+	member, err := rooms.GetMember(ctx, id, a)
+	must(err)
+	if !member.Role.CanStartCall() {
+		t.Fatal("host cannot start")
+	}
+	if _, err := rooms.GetMember(ctx, id, b); !errors.Is(err, repository.ErrMemberNotFound) {
+		t.Fatal("guest admitted before acceptance", err)
+	}
+	sql("INSERT INTO calls(chatroom_id,started_by,livekit_room) VALUES ($1,$2,'direct-test')", id, a)
 	for _, user := range []uuid.UUID{a, c} {
 		if err := rooms.AcceptDirect(ctx, user, id); !errors.Is(err, repository.ErrDirectUnavailable) {
 			t.Fatal("accepted by wrong user", err)
@@ -101,7 +122,6 @@ func TestDirectSession(t *testing.T) {
 	if len(members) != 2 {
 		t.Fatal(members)
 	}
-	sql("INSERT INTO calls(chatroom_id,started_by,livekit_room) VALUES ($1,$2,'direct-test')", id, a)
 	sql("UPDATE direct_sessions SET next_check=now() WHERE id=$1", id)
 	connected := true
 	present := func(context.Context, string, uuid.UUID, uuid.UUID) (bool, error) { return connected, nil }

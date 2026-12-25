@@ -154,7 +154,7 @@ export function multiplayerTests(session) {
     assert.equal(await guest.getByText('Film club', { exact: true }).count(), 0)
   })
 
-  for (const mode of ['call', 'screening']) test('direct ' + mode + ' waits for acceptance and keeps the DM selected', async t => {
+  for (const mode of ['call', 'screening']) test('direct ' + mode + ' starts before acceptance and keeps the DM selected', async t => {
     const { page, open, button, fixture, origin } = await session(t)
     let invitation = null
     const actions = []
@@ -162,24 +162,29 @@ export function multiplayerTests(session) {
       if (method === 'POST') {
         actions.push(body)
         invitation = body.action === 'end' ? null :
-          { id: requestId, name: 'Aya', peer: friend.id, mode, outgoing: true, accepted: false }
+          { id: requestId, name: 'Aya', peer: friend.id, mode, outgoing: true, roomReady: true, accepted: false }
       }
       return json(invitation)
     }
     const start = '**/api/rooms?action=start-call&room=' + requestId
     let starts = 0
-    await page.route(start, route => { starts++; return route.fulfill({ status: 503, json: {} }) })
+    const release = Promise.withResolvers()
+    await page.route(start, async route => {
+      starts++
+      await release.promise
+      await route.fulfill({ status: 503, json: {} })
+    })
     await page.route('**/api/rooms?action=call&room=' + requestId, route => route.fulfill({ json: null }))
     await open()
     await button('Aya').click()
     await button('Call / Screen').click()
-    await button(mode === 'call' ? 'Call' : 'Start Screening').click()
-    await button('Calling…').waitFor()
-    assert.deepEqual(actions, [{ action: mode, id: friend.id }])
-    assert.equal(starts, 0)
     const admission = page.waitForRequest(start)
-    invitation.accepted = true
+    await button(mode === 'call' ? 'Call' : 'Start Screening').click()
     await admission
+    await button('Leave call').waitFor()
+    assert.equal(invitation.accepted, false)
+    assert.deepEqual(actions, [{ action: mode, id: friend.id }])
+    release.resolve()
     await button('Call / Screen').waitFor()
     assert.deepEqual(actions[1], { action: 'end', id: requestId })
     assert.equal(page.url(), origin + '/')
@@ -188,7 +193,13 @@ export function multiplayerTests(session) {
 
   test('direct call names the friend who declined', async t => {
     const { page, open, button, fixture } = await session(t)
-    const call = { id: requestId, name: 'Aya', peer: friend.id, mode: 'call', outgoing: true, accepted: false }
+    const release = Promise.withResolvers()
+    await page.route('**/api/rooms?action=call&room=' + requestId, route => route.fulfill({ json: null }))
+    await page.route('**/api/rooms?action=start-call&room=' + requestId, async route => {
+      await release.promise
+      await route.fulfill({ status: 503, json: {} })
+    })
+    const call = { id: requestId, name: 'Aya', peer: friend.id, mode: 'call', outgoing: true, roomReady: true, accepted: false }
     fixture.onDirect = (method, body, json, url) => {
       if (method === 'POST') return json(call)
       return json(url.searchParams.get('watching') === requestId ? { ...call, declined: true } : null)
@@ -197,7 +208,10 @@ export function multiplayerTests(session) {
     await button('Aya').click()
     await button('Call / Screen').click()
     await button('Call').click()
+    await button('Leave call').waitFor()
     await page.getByText('Aya declined the call').first().waitFor()
+    release.resolve()
+    await button('Leave call').waitFor({ state: 'hidden' })
     await button('Call / Screen').waitFor()
   })
 

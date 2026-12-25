@@ -239,7 +239,7 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
             {!session.accepted && !session.outgoing && <Key primary disabled={privateCall.busy || call.inCall}
               onClick={() => privateCall.act({ action: 'accept', id: session.id })}>Accept</Key>}
           </SheetActions>
-          {call.inCall && !session.accepted && <p>Leave your current call to accept.</p>}
+          {call.inCall && !session.outgoing && !session.accepted && <p>Leave your current call to accept.</p>}
         </>
       }
       if (!peer || view === 'Direct call') return 'No pending call.'

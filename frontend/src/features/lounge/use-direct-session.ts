@@ -42,9 +42,9 @@ export function useDirectSession(userId: string | undefined, peer: string | unde
   }, [incoming])
 
   const mine = session && session.id === owned ? session : undefined
-  const active = mine && mine.accepted && mine.peer === peer ? mine : undefined
+  const active = mine && mine.peer === peer && (mine.accepted || (mine.outgoing && mine.roomReady)) ? mine : undefined
   const room: LiveRoom | undefined = active && {
-    id: active.id, name: active.name, role: active.outgoing ? 'admin' : 'member', memberCount: 2,
+    id: active.id, name: active.name, role: active.outgoing ? 'admin' : 'member', memberCount: active.accepted ? 2 : 1,
   }
   const waiting = active && !active.outgoing ? active.id : undefined
   const ready = useQuery({
