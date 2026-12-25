@@ -1741,6 +1741,12 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 }
 
 @utility hibari-startup {
+  @media (pointer: coarse) and (560px <= width <= 605px) and (max-height: 360px) {
+    &:has(.aqua-window:not([hidden])) .action-bar {
+      @apply grid-cols-[auto_1fr_auto_auto] justify-items-normal gap-y-(--space-2);
+      & .action-bank { @apply col-auto row-auto justify-self-end; }
+    }
+  }
   --beat: calc(2 * var(--duration-picker));
   --chime-start: calc(var(--lift-start) + var(--beat) + 1s);
   --desktop-start: calc(var(--chime-start) + 4.5s + var(--duration-picker));
@@ -2128,6 +2134,12 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 }
 
 @utility aq-lobby {
+  @media (pointer: coarse) {
+    @container aqua (height < 240px) {
+      & .aq-body { @apply py-(--space-2); }
+      & .aq-log { @apply py-0; }
+    }
+  }
   &[inert] .aq-orbit { animation-play-state: paused; }
   &[inert] :is(.aq-bar > *, .aq-body, .aq-mark) { @apply opacity-0; }
   @variant motion-safe {
