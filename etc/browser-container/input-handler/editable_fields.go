@@ -35,6 +35,9 @@ func (h *InputHandler) publishEditableFields(ctx context.Context, room *lksdk.Ro
 func (h *InputHandler) editableFields(ctx context.Context) []byte {
 	ctx, cancel := context.WithTimeout(ctx, 400*time.Millisecond)
 	defer cancel()
+	h.mu.Lock()
+	width, height := h.displayWidth, h.displayHeight
+	h.mu.Unlock()
 	var fields [][4]int
 	if output, err := exec.CommandContext(ctx, "/usr/bin/python3", "/usr/local/lib/shiba/editable-fields.py").Output(); err == nil {
 		_ = json.Unmarshal(output, &fields)
@@ -46,6 +49,6 @@ func (h *InputHandler) editableFields(ctx context.Context) []byte {
 		Width  int      `json:"width"`
 		Height int      `json:"height"`
 		Fields [][4]int `json:"fields"`
-	}{h.displayWidth, h.displayHeight, fields})
+	}{width, height, fields})
 	return payload
 }

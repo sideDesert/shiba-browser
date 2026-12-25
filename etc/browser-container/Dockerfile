@@ -39,6 +39,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     pulseaudio \
     pulseaudio-utils \
     python3-gi \
+    x11-xserver-utils \
     xdotool \
     xvfb \
     && rm -rf /var/lib/apt/lists/*
@@ -72,6 +73,7 @@ RUN set -eu; \
 
 FROM browser
 COPY --from=build /out/ /usr/local/bin/
+COPY --chmod=755 resize-display /usr/local/bin/resize-display
 COPY --chmod=755 entrypoint.sh /entrypoint.sh
 COPY editable-fields.py /usr/local/lib/shiba/editable-fields.py
 

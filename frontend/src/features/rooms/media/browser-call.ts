@@ -84,7 +84,7 @@ function readMedia(room: Room, source: typeof Track.Source, browserPod?: string)
     video: browserVideo ?? remoteScreen ?? local,
     audio, cameras, controlsBrowser,
     browserOnline: Boolean(browser),
-    browserInputIdentity: controlsBrowser && browserVideo ? 'input-' + browser : undefined,
+    browserInputIdentity: controlsBrowser && browserVideo && room.remoteParticipants.has('input-' + browser) ? 'input-' + browser : undefined,
     camera: me.isCameraEnabled,
     microphone: me.isMicrophoneEnabled,
     sharing: Boolean(local),
@@ -339,7 +339,7 @@ export class BrowserCall extends Session<Snapshot> {
     const { room } = this
     const { phase, browserInputIdentity: sender } = this.state
     if (!room || !this.canStartBrowser || phase !== 'connected' || !sender) return
-    if (input.type === 'scroll_normalized') this.editableFields = undefined
+    if (input.type === 'scroll_normalized' || input.type === 'resize') this.editableFields = undefined
     const copy = input.type === 'clipboard_copy' ? this.beginCopy(room, sender) : undefined
     if (!copy && input.type === 'clipboard_copy') return
     const payload = encoder.encode(JSON.stringify(copy ? { type: input.type, data: { id: copy.id } } : input))

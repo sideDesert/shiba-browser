@@ -24,12 +24,13 @@ const fixture = `
     liveApi.history = async () => [{ id:'1', userId:'maya', author:'Maya', content:'Ready for the movie?', createdAt:'2026-01-01T00:00:00Z' }]
   }
   window.inputs = []
+  window.sizes = []
   window.mediaVolume = null
   window.leaves = 0
   BrowserCall.prototype.watch = function () {
     const video = {
       attach(el) {
-        Object.defineProperties(el, { videoWidth: { value: 1920 }, videoHeight: { value: 1080 } })
+        Object.defineProperties(el, { videoWidth: { configurable: true, value: 1920 }, videoHeight: { configurable: true, value: 1080 } })
       },
       detach() {},
     }
@@ -38,7 +39,7 @@ const fixture = `
       cameras.push(...Array.from({length: 6}, (_, i) => ({ id: 'guest' + i, name: 'Guest ' + i, video })))
       cameras[1].name = 'Maya with a long display name'
     }
-    this.sendBrowserInput = event => window.inputs.push(event)
+    this.sendBrowserInput = event => event.type === 'resize' ? sizes.push(event.data) : inputs.push(event)
     this.toggleDevice = device => {
       const state = this.getSnapshot()
       const enabled = !state[device]
@@ -88,6 +89,10 @@ test('shared browser stays unobstructed and maps taps across mobile rotation', a
     const rail = await page.locator('.aq-rail').boundingBox()
     assert.ok(rail.y >= box.y + box.height - 1)
     const view = await page.locator('.aq-browser').boundingBox()
+    await page.waitForFunction(({ width, height }) => {
+      const size = sizes.at(-1)
+      return size && Math.abs(size.width / size.height - width / height) < 0.02
+    }, view)
     const showControls = page.getByRole('button', { name: 'Show call controls' })
     await showControls.waitFor()
     const leave = page.getByRole('button', { name: 'Leave call' })
@@ -112,6 +117,10 @@ test('shared browser stays unobstructed and maps taps across mobile rotation', a
 
 test('live camera controls, browser stop, call leave and spectator permissions', async t => {
   const page = await open(t, chromium)
+  await page.waitForFunction(() => sizes.length)
+  const desktop = await page.locator('.aq-browser').boundingBox()
+  const size = await page.evaluate(() => sizes.at(-1))
+  assert.ok(Math.abs(size.width / size.height - desktop.width / desktop.height) < 0.02)
   const button = name => page.getByRole('button', { name, exact: true })
   assert.equal(await button('Pinch to zoom').count(), 0)
   const cameras = page.locator('.camera-tile video')
@@ -139,6 +148,17 @@ test('live camera controls, browser stop, call leave and spectator permissions',
   await page.waitForFunction(() => window.leaves === 1)
   await page.goto(page.url() + '?member')
   await page.locator('[data-screening=true] .aq-browser video').waitFor()
+  await page.waitForLoadState('networkidle')
+  assert.deepEqual(await page.evaluate(() => sizes), [])
+  const stream = page.locator('.aq-browser video')
+  await stream.evaluate(el => {
+    Object.defineProperties(el, { videoWidth: { value: 390 }, videoHeight: { value: 844 } })
+    el.dispatchEvent(new Event('resize'))
+  })
+  await page.waitForFunction(() => {
+    const video = document.querySelector('.aq-browser video')
+    return Math.abs(video.clientWidth / video.clientHeight - 390 / 844) < 0.01
+  })
   assert.equal(await button('Stop Browser').count(), 0)
   assert.equal(await page.locator('.aq-browser [role=group]').count(), 0)
 })

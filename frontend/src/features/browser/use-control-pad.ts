@@ -2,6 +2,7 @@ type Point = { x: number; y: number }
 export type TouchTap = (point: Point) => void
 type Scroll = Point & { dx: number; dy: number }
 export type ControlPadInput =
+  | { type: 'resize'; data: { width: number; height: number } }
   | { type: 'mouse_move_normalized'; data: Point }
   | { type: 'mouse_down_normalized' | 'mouse_up_normalized' | 'click_normalized'; data: Point & { btn: number } }
   | { type: 'scroll_normalized'; data: Scroll }

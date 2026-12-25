@@ -61,3 +61,31 @@ fi
 		t.Fatalf("xdotool commands = %q, want %q", got, want)
 	}
 }
+
+func TestHostResize(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	t.Setenv("SIZE", filepath.Join(dir, "dimensions"))
+	for name, script := range map[string]string{
+		"resize-display": "echo \"$*\" >> \"$SIZE\"",
+		"xdotool":        "if [ \"$1\" = getdisplaygeometry ]; then read w h < \"$SIZE\"; echo \"$w $h\"; else echo \"$*\" >> \"$SIZE\"; fi",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+script+"\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	handler := &InputHandler{masterIdentity: "host", xdotool: NewXdotoolExecutor(":99"), displayWidth: 1920, displayHeight: 1080}
+	portrait := []byte(`{"type":"resize","data":{"width":390,"height":844}}`)
+	handler.HandleInput("viewer", portrait)
+	handler.HandleInput("host", []byte(`{"type":"resize","data":{"width":1920,"height":1920}}`))
+	handler.HandleInput("host", []byte(`{"type":"resize","data":{"width":391,"height":844}}`))
+	if _, err := os.Stat(os.Getenv("SIZE")); !os.IsNotExist(err) {
+		t.Fatal("unexpected resize")
+	}
+	handler.HandleInput("host", portrait)
+	handler.HandleInput("host", portrait)
+	handler.HandleInput("host", []byte(`{"type":"mouse_move_normalized","data":{"x":1,"y":1}}`))
+	if got, err := os.ReadFile(os.Getenv("SIZE")); err != nil || string(got) != "390 844\nmousemove 389 843\n" {
+		t.Fatalf("%s %v", got, err)
+	}
+}

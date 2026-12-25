@@ -57,6 +57,8 @@ func (h *InputHandler) HandleInput(senderIdentity string, data []byte) *Clipboar
 	}
 
 	switch msg.Type {
+	case "resize":
+		h.resize(msg.Data)
 	case InputEventMouseMove:
 		h.handleMouseMove(msg.Data)
 	case InputEventNormalizedMouseMove, InputEventNormalizedDown, InputEventNormalizedUp, InputEventNormalizedClick, InputEventNormalizedScroll:

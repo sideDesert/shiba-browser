@@ -54,10 +54,10 @@ echo "Resolution: ${WIDTH}x${HEIGHT}@${FPS}fps"
 echo "=========================================="
 
 # --------------------------------------------------
-# Start virtual display (1920x1080)
+# Reserve space for both orientations before selecting the initial mode
 # --------------------------------------------------
 echo "Starting Xvfb..."
-Xvfb $DISPLAY -screen 0 ${WIDTH}x${HEIGHT}x24 -nolisten tcp +extension GLX +render -noreset &
+Xvfb $DISPLAY -screen 0 1920x1920x24 -nolisten tcp +extension GLX +render -noreset &
 XVFB_PID=$!
 sleep 2
 
@@ -66,6 +66,7 @@ if ! kill -0 $XVFB_PID 2>/dev/null; then
     echo "ERROR: Xvfb failed to start"
     exit 1
 fi
+resize-display "$WIDTH" "$HEIGHT"
 echo "Xvfb started on $DISPLAY"
 
 # Enable the private accessibility bus before Chromium registers its windows.
@@ -98,7 +99,7 @@ shiba-browser \
   --user-data-dir=/data/chromium \
   --disk-cache-dir=/tmp/chromium-cache \
   --window-size=${WIDTH},${HEIGHT} \
-  --start-maximized \
+  --window-position=0,0 \
   https://google.com &
 CHROME_PID=$!
 
@@ -120,7 +121,7 @@ if [ -n "$MASTER_IDENTITY" ] && [ -n "$LIVEKIT_INPUT_TOKEN" ]; then
     export DISPLAY=$DISPLAY
     export LIVEKIT_URL="${LIVEKIT_URL}"
     export MASTER_IDENTITY="${MASTER_IDENTITY}"
-    LIVEKIT_TOKEN="$LIVEKIT_INPUT_TOKEN" input-handler &
+    BROWSER_PID="$CHROME_PID" LIVEKIT_TOKEN="$LIVEKIT_INPUT_TOKEN" input-handler &
     INPUT_HANDLER_PID=$!
     echo "Input handler started (PID: $INPUT_HANDLER_PID)"
 else

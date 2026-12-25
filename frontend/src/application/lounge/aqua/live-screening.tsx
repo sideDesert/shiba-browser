@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { useQueryClient } from '@tanstack/react-query'
 import { FullScreenIcon, MicrophoneIcon, MicrophoneOffIcon, MinimizeIcon, MonitorIcon, VideocameraIcon, VideocameraOffIcon, VolumeLoudIcon } from '@solar-icons/react/linear'
 import { toast } from '../../../components/ui/toast'
+import { watchBrowserSize } from '../../../features/browser/resize'
 import { MobileKeyboard } from '../../../features/browser/mobile-keyboard'
 import type { TouchTap } from '../../../features/browser/use-control-pad'
 import { roomStatus } from '../../../features/rooms/room-contracts'
@@ -53,6 +54,10 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
   const Mic = microphone ? MicrophoneIcon : MicrophoneOffIcon
   const Camera = state.camera ? VideocameraIcon : VideocameraOffIcon
   const send = connected && admin && browserInputIdentity ? call.sendBrowserInput : undefined
+  const [stage, setStage] = useState<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (stage && send && browserInputIdentity) return watchBrowserSize(stage, send)
+  }, [stage, send, browserInputIdentity])
   const keyboardInput = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     if (send && browserInputIdentity && navigator.maxTouchPoints > 0) return call.watchEditableFields(browserInputIdentity)
@@ -89,7 +94,7 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
     return <Session call={call}>
       {state.audio.map(({ id, track }) => <Audio key={id} track={track} />)}
       <TheatreLayout playing={watching} title={room ? room.name : ''}
-        stage={<div className={aqua.browser + ' grid place-items-center overflow-hidden [container-type:size]'}>
+        stage={<div ref={setStage} className={aqua.browser + ' grid place-items-center overflow-hidden [container-type:size]'}>
           {video && <Video track={video} label="Shared browser video" controlled onInput={send} onTouchTap={openKeyboard} />}
           {watching && (!video || browser.stopping || phase === 'reconnecting') &&
             <span className={aqua.keyFeedback} role="status">{phase === 'reconnecting' ? 'Reconnecting…' : connectedStageStatus(state)}</span>}

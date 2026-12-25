@@ -1,0 +1,25 @@
+#!/bin/bash
+set -eu
+width=$1
+height=$2
+mode="shiba-${width}x${height}"
+previous=$(xrandr --current | awk '/\*/ {print $1; exit}')
+
+if [[ -n "${BROWSER_PID:-}" ]]; then
+    window=$(xdotool search --onlyvisible --all --pid "$BROWSER_PID" --limit 1 --class '^(google-chrome(-stable)?|chromium)$')
+fi
+
+# Xvfb requires a matching output mode before it can shrink its framebuffer.
+if [[ "$previous" != "$mode" ]]; then
+    clock=$(awk -v w="$width" -v h="$height" 'BEGIN {printf "%.6f", w*h*60/1000000}')
+    xrandr --newmode "$mode" "$clock" "$width" "$width" "$width" "$width" "$height" "$height" "$height" "$height"
+    xrandr --addmode screen "$mode"
+    xrandr --output screen --mode "$mode"
+    if [[ "$previous" == shiba-* ]]; then
+        xrandr --delmode screen "$previous"
+        xrandr --rmmode "$previous"
+    fi
+fi
+if [[ -n "${window:-}" ]]; then
+    xdotool windowmove "$window" 0 0 windowsize "$window" "$width" "$height"
+fi

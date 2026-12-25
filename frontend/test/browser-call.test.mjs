@@ -125,6 +125,17 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
   browser.identity = 'browser-alice-test'
   room.emit(RoomEvent.ParticipantConnected, browser)
   assert.equal(call.getSnapshot().browserOnline, true)
+  browser.videoTrackPublications.set('screen', { videoTrack: {} })
+  room.emit(RoomEvent.TrackSubscribed)
+  assert.equal(call.getSnapshot().browserInputIdentity, undefined)
+  const input = { ...browser, identity: 'input-' + browser.identity, videoTrackPublications: new Map() }
+  room.remoteParticipants.set(input.identity, input)
+  room.emit(RoomEvent.ParticipantConnected, input)
+  assert.equal(call.getSnapshot().browserInputIdentity, input.identity)
+  room.remoteParticipants.delete(input.identity)
+  browser.videoTrackPublications.clear()
+  room.emit(RoomEvent.ParticipantDisconnected, input)
+  assert.equal(call.getSnapshot().browserInputIdentity, undefined)
   await call.stopBrowser()
   assert.equal(status(), 'Stopping the shared browser…')
   assert.equal(call.getSnapshot().browserCommand, 'awaiting-departure')
