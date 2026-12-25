@@ -51,7 +51,8 @@ export const liveApi = {
   startCall: (id: string) => api.post(endpoint('start-call', id), {}, callSchema),
   startBrowser: (id: string, callId: string) => command('start-browser', id, { callId }),
   stopBrowser: (id: string, callId: string) => command('stop-browser', id, { callId }),
-  leaveCall: (id: string) => command('leave-call', id),
+  leaveCall: (id: string, callId: string) =>
+    api.post(endpoint('leave-call', id), { callId }, z.void(), { keepalive: true }),
   subscribe(roomId: string, onChange: (change: RoomChange) => void) {
     const events = new EventSource(endpoint('events', roomId))
     events.onmessage = ({ data }) => {

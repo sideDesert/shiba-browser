@@ -1,3 +1,4 @@
+import { multiplayerTests } from './multiplayer.mjs'
 import sharp from 'sharp'
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
@@ -24,7 +25,7 @@ async function session(t, mobile = false, path = '/') {
     if (path === '/') await button('Lounge').click()
     await page.getByText('Start a conversation').waitFor()
   }
-  return { page, open, button, input: page.getByRole('textbox', { name: 'Message' }) }
+  return { page, open, button, origin, fixture, input: page.getByRole('textbox', { name: 'Message' }) }
 }
 
 for (const mobile of [false, true]) test('Lounge sends group messages and joins by code on ' + (mobile ? 'phone' : 'desktop'), async t => {
@@ -301,8 +302,11 @@ test('Lounge updates call, screening and unavailable states without waiting for 
   fixture.room.screening_viewers = undefined
   await button('Join Call').click()
   await button('Start Screening').waitFor()
-  assert.equal(fixture.joinAttempts, 1)
+  assert.equal(fixture.joinAttempts ?? 0, 0)
+  assert.equal(await page.getByText('This screening has ended.', { exact: true }).count(), 0)
 })
+
+multiplayerTests(session)
 
 test('Lounge keeps long names and message actions within their panels', async t => {
   const { page, open, button, input } = await session(t)
@@ -422,7 +426,7 @@ test('browser alerts opt in from the drawer and a push click opens the DM', asyn
     let subscription
     Object.defineProperty(Notification, 'permission', { get: () => subscription ? 'granted' : 'default' })
     Notification.requestPermission = async () => 'granted'
-    PushManager.prototype.getSubscription = async () => subscription
+    PushManager.prototype.getSubscription = async () => subscription ?? null
     PushManager.prototype.subscribe = async options => {
       if (!options.userVisibleOnly || options.applicationServerKey.length !== 65) throw Error('Unexpected subscription options')
       subscription = { endpoint: 'https://fcm.googleapis.com/test', toJSON: () => ({ keys: { auth: 'a', p256dh: 'b' } }),
@@ -517,7 +521,7 @@ test('two background tabs share one notification ping across push, polling and r
   assert.equal(await count(), 2)
 })
 
-for (const mobile of [false, true]) test('Invites joins a live room from ' + (mobile ? 'phone' : 'desktop'), async t => {
+for (const mobile of [false, true]) test('A stale watch invite joins the room without entering an ended call on ' + (mobile ? 'phone' : 'desktop'), async t => {
   const { page, button } = await session(t, mobile)
   fixture.room.my_role = 'member'
   fixture.invitations = [{ id: roomId, name: 'Film club', from: 'Aya', code, streaming: false }]
@@ -529,15 +533,12 @@ for (const mobile of [false, true]) test('Invites joins a live room from ' + (mo
   await button('Join room').waitFor()
   fixture.invitations[0].streaming = true
   await button('Join & Watch').waitFor({ timeout: 9000 })
-  const admission = page.waitForRequest(r => r.url().includes('action=join-call'))
   await button('Join & Watch').click()
-  await admission
-  await page.getByText('This screening has ended.', { exact: true }).first().waitFor()
-  assert.equal(fixture.joined, true)
-  assert.equal(fixture.joinAttempts, 1)
   await button('No active call').waitFor()
+  assert.equal(fixture.joined, true)
+  assert.equal(fixture.joinAttempts ?? 0, 0)
   assert.equal(await button('No active call').isDisabled(), true)
-  await page.getByText('This screening has ended.', { exact: true }).first().waitFor({ state: 'hidden', timeout: 10000 })
+  assert.equal(await page.getByText('This screening has ended.', { exact: true }).count(), 0)
   await button('Invites').click()
   await page.getByText('No pending invitations').waitFor()
 })
@@ -574,14 +575,17 @@ for (const mobile of [false, true]) test('Settings loads on demand and preserves
   const name = page.getByRole('textbox', { name: 'Display name' })
   await name.fill('Kei')
   await button('Return to desktop')[press]()
-  await panel.waitFor({ state: 'detached' })
+  await page.locator('.sv-back[aria-hidden=true]').waitFor({ state: 'attached' })
+  await button('Settings').waitFor()
+  assert.equal(await name.count(), 0)
+  assert.equal(await button('Return to desktop').count(), 0)
   await button('Settings')[press]()
   await name.waitFor()
   assert.equal(await name.inputValue(), 'Kei')
   assert.equal(loads, 1)
 })
 
-test('Settings starts the CRT while its module loads and cancels without opening the shutter', async t => {
+test('Settings cancels a pending load without moving and opens on retry', async t => {
   const { page, button } = await session(t)
   const release = Promise.withResolvers()
   await page.route('**/assets/rig-*.js', async route => {
@@ -598,10 +602,10 @@ test('Settings starts the CRT while its module loads and cancels without opening
     }
   })
   try {
+    const loading = page.waitForRequest('**/assets/rig-*.js')
     await button('Settings').click()
-    await page.waitForFunction(() => window.transitions.includes('sv-front'))
-    await page.locator('.sv-sparks canvas').waitFor({ state: 'attached' })
-    assert.deepEqual(await page.evaluate(() => window.transitions), ['sv-front'])
+    await loading
+    assert.deepEqual(await page.evaluate(() => window.transitions), [])
     await page.keyboard.press('Escape')
     await button('Settings').waitFor()
     assert.equal(await page.locator('.sv-sparks canvas').count(), 0)
@@ -610,5 +614,5 @@ test('Settings starts the CRT while its module loads and cancels without opening
   }
   await button('Settings').click()
   await button('Return to desktop').waitFor()
-  assert.deepEqual(await page.evaluate(() => window.transitions), ['sv-front', 'sv-front', 'sv-shutter'])
+  assert.deepEqual(await page.evaluate(() => window.transitions), ['sv-shutter', 'sv-front'])
 })

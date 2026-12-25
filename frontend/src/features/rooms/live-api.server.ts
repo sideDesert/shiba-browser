@@ -212,7 +212,8 @@ const commands: Record<string, Command> = {
   },
   'start-call': room => backend(room + '/call/start', admission, posted()),
   'join-call': room => backend(room + '/call/join', admission, posted()),
-  'leave-call': room => change(room + '/call/leave'),
+  'leave-call': (room, { callId }) => change(room + '/call/leave' +
+    (callId === undefined ? '' : '?call_id=' + required(uuid, callId, 'Select a valid call.'))),
   'end-call': control(({ room }) => change(room + '/call/end')),
   'start-browser': control(({ path }) => change(path + '/browser/start')),
   'stop-browser': control(({ path }) => change(path + '/browser/stop')),

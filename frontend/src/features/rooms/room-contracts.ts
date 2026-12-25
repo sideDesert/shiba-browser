@@ -44,6 +44,7 @@ export type RoomStatus = NonNullable<LiveRoom['screeningState']> | 'unavailable'
 
 export function roomStatus(room: LiveRoom): RoomStatus {
   if (room.presenceUnavailable) return 'unavailable'
-  return room.screeningState ?? (room.screeningViewers ? 'screening' : 'idle')
+  if (!room.screeningViewers) return 'idle'
+  return room.screeningState ?? 'screening'
 }
 export type LiveMessage = z.infer<typeof messageSchema>

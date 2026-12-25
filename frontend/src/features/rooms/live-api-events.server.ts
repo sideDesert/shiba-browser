@@ -3,9 +3,9 @@ type ServerWebSocket = new (url: URL, options: { headers: Record<string, string>
 const topics = new Map<string, string>()
 for (const [topic, events] of Object.entries({
   messages: ['message_new', 'message_edit', 'message_delete'],
-  browser: ['call_started', 'call_ended', 'browser_started', 'browser_stopped', 'participant_joined', 'participant_left', 'screening_changed'],
-  membership: ['master_transferred', 'member_left'],
-  'room-deleted': ['chatroom_deleted'],
+  browser: ['call_started', 'call_ended', 'browser_started', 'browser_stopped', 'participant_muted', 'participant_joined', 'participant_left', 'screening_changed'],
+  membership: ['membership_changed', 'master_transferred', 'member_left'],
+  'room-deleted': ['chatroom_deleted', 'access_revoked'],
 })) for (const event of events) topics.set(event, 'data: ' + topic + '\n\n')
 
 export function roomEventStream(roomId: string, access: string, signal: AbortSignal) {
@@ -58,7 +58,7 @@ export function roomEventStream(roomId: string, access: string, signal: AbortSig
             } else if (phase === 'live') {
               const frame = topics.get(event.type)
               if (frame) write(frame)
-              if (event.type === 'chatroom_deleted') return close()
+              if (event.type === 'chatroom_deleted' || event.type === 'access_revoked') return close()
             }
           }
         } catch {

@@ -57,7 +57,7 @@ export function TheatreLayout({ playing, title, children, stage, controls }: {
   stage: ReactNode
   controls: ReactNode
 }) {
-  const [chat, setChat] = useState<'unmounted' | 'open' | 'hidden'>('unmounted')
+  const [chat, setChat] = useState(false)
   const rail = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!playing) return
@@ -69,21 +69,21 @@ export function TheatreLayout({ playing, title, children, stage, controls }: {
     }, controls)
   }, [playing])
   useEffect(() => {
-    if (!playing) setChat('unmounted')
+    if (!playing) setChat(false)
   }, [playing])
   return (
     <>
       <div className={aqua.viewport}>
         <div className={aqua.body} data-watch="true">
           {stage}
-          <div className={aqua.floatArea} inert={chat !== 'open'}>
-            {chat !== 'unmounted' && <FloatingChat title={title} close={() => setChat('hidden')}>{children}</FloatingChat>}
+          <div className={aqua.floatArea} inert={!chat}>
+            {playing && <FloatingChat title={title} close={() => setChat(false)}>{children}</FloatingChat>}
           </div>
         </div>
       </div>
       <div ref={rail} className={aqua.rail}>
         {controls}
-        <RailButton label="Room chat" pressed={chat === 'open'} onClick={() => setChat(chat === 'open' ? 'hidden' : 'open')}>
+        <RailButton label="Room chat" pressed={chat} onClick={() => setChat(!chat)}>
           <ChatRoundLineIcon size={18} />
         </RailButton>
       </div>

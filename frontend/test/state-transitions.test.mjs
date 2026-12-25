@@ -171,3 +171,15 @@ test('a newer wallpaper cancels the reader and supersedes a pending decode', asy
   readers[3].onerror(new Error('cannot read'))
   await assert.rejects(last, { message: 'cannot read' })
 })
+
+test('moderation and membership changes reach the room until access is revoked', async t => {
+  const { socket, response } = stream(t)
+  socket.open()
+  socket.emit('subscribed')
+  socket.emit('participant_muted')
+  socket.emit('membership_changed')
+  socket.emit('access_revoked')
+  socket.emit('message_new')
+  assert.equal(socket.readyState, 3)
+  assert.equal(await response.text(), 'retry: 3000\n\ndata: ready\n\ndata: browser\n\ndata: membership\n\ndata: room-deleted\n\n')
+})

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { RoomEvent } from 'livekit-client'
+import { DisconnectReason, RoomEvent } from 'livekit-client'
 import { createServer } from 'vite'
 
 test('stopping stays pending until the shared browser leaves LiveKit', async t => {
@@ -13,11 +13,13 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
       load: id => id === '\0offline-room' ? `
         import { EventEmitter } from 'node:events'
         export const RoomEvent = ${JSON.stringify(RoomEvent)}
+        export const DisconnectReason = ${JSON.stringify(DisconnectReason)}
         export const Track = { Source: {} }
         export class Room extends EventEmitter {
           remoteParticipants = new Map()
           localParticipant = { identity: 'alice', getTrackPublication() {} }
           async connect() {}
+          async disconnect() {}
         }
       ` : null,
     }],
@@ -40,7 +42,24 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
   const guest = new BrowserCall(createQueryClient(), 'room', false, false, () => {})
   await guest.connect('join')
   assert.equal(guest.getSnapshot().phase, 'connected')
-  assert.equal(active.mock.callCount(), 0)
+  assert.equal(active.mock.callCount(), 1)
+  await t.test('a missed departure cannot turn an admin join into a new call', async t => {
+    active.mock.mockImplementationOnce(async () => null)
+    const start = t.mock.method(liveApi, 'startCall', async () => assert.fail('unexpected start'))
+    const before = join.mock.callCount()
+    await call.connect('join')
+    assert.equal(call.getSnapshot().phase, 'idle')
+    assert.equal(call.getSnapshot().error, '')
+    assert.equal(join.mock.callCount(), before)
+    assert.equal(start.mock.callCount(), 0)
+  })
+  await t.test('a replacement tab retains the admission when the old tab disconnects', async t => {
+    const leave = t.mock.method(liveApi, 'leaveCall', async () => {})
+    room.emit(RoomEvent.Disconnected, DisconnectReason.DUPLICATE_IDENTITY)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(leave.mock.callCount(), 0)
+    assert.equal(guest.getSnapshot().phase, 'idle')
+  })
   await t.test('late admission is cleaned up before another join can start', async t => {
     const cancelled = new BrowserCall(createQueryClient(), 'room', false, false, () => {})
     const sent = Promise.withResolvers()
@@ -151,4 +170,22 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
   t.mock.timers.tick(30_000)
   assert.equal(call.getSnapshot().error, '')
   assert.equal(status(), 'No browser running.')
+
+  await call.startBrowser()
+  t.mock.timers.tick(60_000)
+  assert.equal(call.getSnapshot().browserCommand, 'idle')
+  assert.ok(call.getSnapshot().error.includes('did not connect'))
+
+  const pending = Promise.withResolvers()
+  start.mock.mockImplementationOnce(() => pending.promise)
+  const launching = call.startBrowser()
+  call.updatePermissions(false, false)
+  pending.resolve()
+  await launching
+  assert.equal(call.getSnapshot().browserCommand, 'idle')
+
+  const recorder = { ...browser, identity: 'recorder' }
+  room.remoteParticipants.set(recorder.identity, recorder)
+  room.emit(RoomEvent.ParticipantConnected, recorder)
+  assert.equal(call.getSnapshot().cameras.length, 1)
 })

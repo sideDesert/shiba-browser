@@ -31,6 +31,7 @@ const (
 
 	EventMasterTransferred = "master_transferred"
 	EventChatroomDeleted   = "chatroom_deleted"
+	EventMembershipChanged = "membership_changed"
 	EventMemberLeft        = "member_left"
 )
 
@@ -229,6 +230,10 @@ func (p *Publisher) PublishMasterTransferred(chatroomID, oldMasterID, newMasterI
 
 func (p *Publisher) PublishChatroomDeleted(chatroomID uuid.UUID, reason string) {
 	p.publishRoomEvent(chatroomID, SubjectMessages, EventChatroomDeleted, "chatroom deleted", &ChatroomDeletedEvent{ChatroomID: chatroomID, Reason: reason})
+}
+
+func (p *Publisher) PublishMembershipChanged(id uuid.UUID) {
+	p.publishRoomEvent(id, SubjectMessages, EventMembershipChanged, "membership changed", map[string]uuid.UUID{"chatroom_id": id})
 }
 
 func (p *Publisher) PublishMemberLeft(chatroomID, userID uuid.UUID) {

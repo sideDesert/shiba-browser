@@ -110,6 +110,7 @@ export function connectPreview(threads?: Map<string, string>) {
     const action = q.get('action')
     switch (action) {
       case 'rooms': return json(rooms)
+      case 'call': return json(room && room.screeningViewers ? room.id : null)
       case 'members': return json(roster)
       case 'create': return json(add(body.name, 1))
       case 'join': return json(rooms.find(r => r.id === body.inviteCode) ?? add('Guest room', 2))

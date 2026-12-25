@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { code, roomId } from './social-preview.mjs'
+
+export function multiplayerTests(session) {
+  test('a stale room list cannot advertise an ended call or screening', async t => {
+    const { page, open, button, fixture } = await session(t, false, '/rooms/' + roomId)
+    fixture.room.my_role = 'member'
+    fixture.room.screening_state = 'call'
+    fixture.room.screening_viewers = 1
+    const check = Promise.withResolvers()
+    const requested = Promise.withResolvers()
+    await page.route('**/api/rooms?action=call&*', async route => {
+      requested.resolve()
+      await check.promise
+      await route.fulfill({ json: null })
+    })
+    await open()
+    await requested.promise
+    assert.equal(await button('Join Call').count(), 0)
+    check.resolve()
+    await button('No active call').waitFor()
+    await page.getByText('No screening active', { exact: true }).waitFor()
+    assert.equal(await page.locator('.aq-nav [data-state="call"]').count(), 0)
+    fixture.room.screening_state = 'screening'
+    await page.reload()
+    await button('No active call').waitFor()
+    assert.equal(await button('Join Screening').count(), 0)
+    assert.equal(fixture.joinAttempts ?? 0, 0)
+  })
+
+  test('a still-live watch invite requests admission and handles a last-moment departure', async t => {
+    const { page, button, fixture, origin } = await session(t)
+    Object.assign(fixture.room, { my_role: 'member', screening_state: 'screening', screening_viewers: 1 })
+    fixture.invitations = [{ id: roomId, name: 'Film club', from: 'Aya', code, streaming: true }]
+    await page.goto(origin)
+    await button('Lounge').click()
+    await button('Invites (1)').click()
+    await button('Join & Watch').click()
+    await page.getByText('This screening has ended.', { exact: true }).first().waitFor()
+    assert.equal(fixture.joinAttempts, 1)
+  })
+
+  test('a second player gains and loses start permissions and exits a revoked deep link', async t => {
+    const { page, open, button, origin } = await session(t)
+    const guest = await page.context().browser().newPage()
+    guest.setDefaultTimeout(5000)
+    await guest.context().addCookies([{ name: 'shiba_access', value: 'guest-session', url: origin, httpOnly: true }])
+    await guest.addInitScript(() => {
+      window.EventSource = class {
+        constructor(url) {
+          if (url.includes('action=events')) window.roomEvents = this
+        }
+        close() {}
+      }
+    })
+    const action = name => guest.getByRole('button', { name, exact: true })
+    const notify = data => guest.evaluate(data => window.roomEvents.onmessage({ data }), data)
+    await open()
+    await guest.goto(origin + '/rooms/' + roomId)
+    await action('No active call').waitFor()
+    await button('Mika').click()
+    await button('Info…').click()
+    await button('Make admin').click()
+    await button('Dismiss as admin').waitFor()
+    await notify('membership')
+    await action('Start Screening').waitFor()
+    await button('Dismiss as admin').click()
+    await button('Make admin').waitFor()
+    await notify('membership')
+    await action('No active call').waitFor()
+    await button('Remove member').click()
+    await button('Remove member').click()
+    await page.getByText('This member is no longer available.').waitFor()
+    await notify('room-deleted')
+    await guest.waitForURL(origin + '/')
+    assert.equal(await guest.getByText('Film club', { exact: true }).count(), 0)
+  })
+}

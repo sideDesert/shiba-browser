@@ -5,7 +5,7 @@ import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tansta
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
 import { liveApi, type LiveMessage } from '../live-api'
 import type { Mention } from '../room-contracts'
-import { directHistoryKey, roomList, roomMembers } from '../room-queries'
+import { activeCall, directHistoryKey, moderation, roomList, roomMembers } from '../room-queries'
 import { prepareMessage, validateDraft, type Composer } from './outgoing'
 import { moveMentions } from './mentions'
 
@@ -121,7 +121,11 @@ class ChatSession extends Session<ChatState> {
       if (change === 'offline') return this.update({ connection: 'polling' })
       if (change === 'ready') this.update({ connection: 'connected' })
       if (change === 'messages' || change === 'ready') void refresh()
-      if (change === 'membership') void client.invalidateQueries({ queryKey: roomMembers(target).queryKey })
+      if (change === 'browser' || change === 'ready') {
+        void client.invalidateQueries({ queryKey: activeCall(target).queryKey })
+        void client.invalidateQueries({ queryKey: moderation(target).queryKey })
+      }
+      if (change === 'membership' || change === 'ready') void client.invalidateQueries({ queryKey: roomMembers(target).queryKey })
       void client.invalidateQueries({ queryKey: change === 'messages' ? ['notifications'] : roomList.queryKey })
     })
     return () => {

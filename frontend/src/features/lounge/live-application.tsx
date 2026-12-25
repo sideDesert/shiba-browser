@@ -14,7 +14,7 @@ import { useFriends } from '../friends/use-friends'
 import { friendsApi } from '../friends/friends-api'
 import { roomStatus } from '../rooms/room-contracts'
 import { liveApi, type LiveRoom } from '../rooms/live-api'
-import { roomList, roomMembers } from '../rooms/room-queries'
+import { activeCall, roomList, roomMembers } from '../rooms/room-queries'
 import type { ChatKey, DraftSessions } from '../rooms/chat/room-chat'
 import { InviteFriendsPanel } from '../rooms/room-invite'
 import { AddRoomFriends } from '../rooms/add-room-friends'
@@ -83,7 +83,26 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
   if (routeId !== nextId) dispatch({ type: 'route', id: nextId })
   const current = selected ?? routeRoom
   const direct = selected && selected.kind === 'direct' && peers.find(p => p.id === selected.id)
-  const room = direct ? undefined : (current && groups.find(r => r.id === current.id)) ?? routeRoom ?? groups[0]
+  const listed = current && groups.find(r => r.id === current.id)
+  const lostAccess = !!routeRoom && rooms.isSuccess && !groups.some(r => r.id === routeRoom.id)
+  useEffect(() => {
+    if (lostAccess && leave) leave()
+  }, [lostAccess, leave])
+  const selectedRoom = direct || lostAccess ? undefined : listed ?? routeRoom ?? groups[0]
+  const advertised = selectedRoom && roomStatus(selectedRoom)
+  const needsVerification = advertised === 'call' || advertised === 'screening'
+  const verifyId = visible && needsVerification && selectedRoom ? selectedRoom.id : undefined
+  const verified = useQuery({
+    ...activeCall(verifyId ?? ''), enabled: !!verifyId, gcTime: 0,
+    refetchInterval: query => verifyId && !query.state.data ? 5000 : false,
+  })
+  const checking = needsVerification && (!verifyId || verified.isPending)
+  let room = selectedRoom
+  if (room && (rooms.isError || !rooms.data || checking || (verifyId && verified.isError))) {
+    room = { ...room, presenceUnavailable: true, screeningViewers: undefined }
+  } else if (room && verifyId && verified.data === null) {
+    room = { ...room, screeningState: 'idle', screeningViewers: undefined }
+  }
   const peer = direct || (room ? undefined : peers[0])
   const name = room ? room.name : peer ? peer.name : 'Lounge'
   const key: ChatKey | '' = room ? `group:${room.id}` : peer ? `direct:${peer.id}` : ''
@@ -152,9 +171,10 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
   })
   useEffect(() => {
     if (!watchRoom) return
+    if (visible && (rooms.isFetching || checking)) return
     setWatchRoom(undefined)
-    if (room && room.id === watchRoom && !call.inCall) call.start()
-  }, [watchRoom, room, call])
+    if (visible && room && room.id === watchRoom && !call.inCall && roomStatus(room) === 'screening') call.start()
+  }, [visible, watchRoom, rooms.isFetching, checking, room, call])
   const thread = key ? <LiveChat key={key} report={visible && !page ? notifications.setReading : undefined}
       finding={finding === key} closeSearch={() => dispatch({ type: 'search' })} drafts={drafts} userId={userId} source={key}
       onDeleted={() => { if (room) removed(room.id) }} />
@@ -169,9 +189,9 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
     const count = notifications.unread.get(id)
     return count ? name + ' (' + count + ')' : name
   }
-  const status = call.callSize ? (call.watching ? 'screening' : 'call')
-    : room ? (rooms.isError || !rooms.data ? 'unavailable' : roomStatus(room)) : undefined
-  const roomRows = groups.map(r => ({ status: room && r.id === room.id ? status : roomStatus(r), id: 'group:' + r.id, name: label('group:' + r.id, r.name), icon: 'film' as const }))
+  const status = call.callSize ? (call.streaming ? 'screening' : 'call')
+    : room && roomStatus(room)
+  const roomRows = groups.map(r => ({ status: room && r.id === room.id ? status : rooms.isError ? 'unavailable' : roomStatus(r), id: 'group:' + r.id, name: label('group:' + r.id, r.name), icon: 'film' as const }))
   const friendRows = peers.map(p => ({ id: 'direct:' + p.id, name: label('direct:' + p.id, p.name), icon: icon(p.id) }))
   const details = (request: Request) => show({ kind: 'request', request })
   const admin = !!room && room.role === 'admin'
@@ -283,10 +303,12 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
     loungeDock={call.dock}
     lounge={<Frame watching={call.watching} screen={call.screen(call.watching ? thread : null)}>
       <Toolbar showInvites={!room && invites.length > 0} count={pending.length + invites.length} status={status} canStart={!room || admin} open={show} current={title}
-        inCall={call.inCall} busy={call.busy} screen={() => {
+        inCall={call.inCall} busy={call.busy || (!call.inCall && checking)} screen={() => {
           if (!room) show(invites.length ? 'Invites' : 'Rooms')
-          else if (!call.inCall && status === 'unavailable') void rooms.refetch()
-          else call.start()
+          else if (!call.inCall && status === 'unavailable') {
+            if (verifyId && verified.isError) void verified.refetch()
+            void rooms.refetch()
+          } else call.start()
         }} />
       <div className={aqua.body} data-watch="false">
         <aside ref={mountNavigation} className={aqua.stack + ' ' + aqua.nav}>

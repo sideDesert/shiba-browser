@@ -318,3 +318,15 @@ test('moderation checks active call identity and targets the selected member', a
     ['/api/messages/' + memberId + '/read', 'POST', undefined],
   ])
 })
+
+test('late departure targets the admitted call, even when the room has changed calls', async t => {
+  const callId = '2df7470b-c94a-4ed4-8093-d679140c72dc'
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    requests.push([url.pathname + url.search, options.method])
+    return new Response(null, { status: 204 })
+  })
+  assert.equal((await browser('leave-call', { body: { callId: 'invalid' } })).status, 400)
+  assert.equal((await browser('leave-call', { body: { callId } })).status, 204)
+  assert.deepEqual(requests, [[roomPath + '/call/leave?call_id=' + callId, 'POST']])
+})

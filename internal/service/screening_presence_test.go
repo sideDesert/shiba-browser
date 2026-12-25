@@ -79,6 +79,9 @@ func TestScreeningPresenceAfterDisconnect(t *testing.T) {
 			if _, err := screens.JoinCall(ctx, room.ID, guest.ID); !errors.Is(err, repository.ErrCallNotFound) {
 				t.Fatalf("member joined empty screening: %v", err)
 			}
+			if _, err := screens.JoinCall(ctx, room.ID, user.ID); !errors.Is(err, repository.ErrCallNotFound) {
+				t.Fatalf("join restarted an empty screening as admin: %v", err)
+			}
 			if err := calls.RemoveParticipant(ctx, call.ID, user.ID); err != nil {
 				t.Fatal(err)
 			}
@@ -86,6 +89,91 @@ func TestScreeningPresenceAfterDisconnect(t *testing.T) {
 			if err != nil || resumed.Call.ID != call.ID || resumed.Token == "" {
 				t.Fatalf("host could not restart the empty screening: %v", err)
 			}
+		}
+	}
+}
+
+// All three users have admission rows. Only connected humans can make Join valid.
+func TestThreePlayerPresenceAndAdmissionAgree(t *testing.T) {
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	testutil.CleanupDB(t, pool)
+	ctx := context.Background()
+	rooms := repository.NewChatroomRepository(pool)
+	calls := repository.NewCallRepository(pool)
+	host := testutil.CreateTestUser(t, pool, "Host")
+	room := testutil.CreateTestChatroom(t, pool, host.ID, "Club")
+	call := &models.Call{ChatroomID: room.ID, StartedBy: host.ID, LiveKitRoom: "club"}
+	if err := calls.Create(ctx, call); err != nil {
+		t.Fatal(err)
+	}
+	players := []*models.User{host, testutil.CreateTestUser(t, pool, "Guest"), testutil.CreateTestUser(t, pool, "Observer")}
+	for _, player := range players {
+		if player != host {
+			if err := rooms.AddMember(ctx, room.ID, player.ID, models.RoleMember); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := calls.AddParticipant(ctx, call.ID, player.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	states := []lk.ParticipantInfo_State{lk.ParticipantInfo_DISCONNECTED, lk.ParticipantInfo_JOINING, lk.ParticipantInfo_ACTIVE}
+	for combination := 0; combination < 27; combination++ {
+		var people []*lk.ParticipantInfo
+		connected := 0
+		index := combination
+		for _, player := range players {
+			state := states[index%len(states)]
+			index /= len(states)
+			people = append(people, &lk.ParticipantInfo{Identity: player.ID.String(), State: state})
+			if state == lk.ParticipantInfo_ACTIVE {
+				connected++
+			}
+		}
+		for _, streaming := range []bool{false, true} {
+			browser := &lk.ParticipantInfo{Identity: "browser-worker", State: lk.ParticipantInfo_ACTIVE,
+				Tracks: []*lk.TrackInfo{{Type: lk.TrackType_VIDEO, Muted: !streaming}}}
+			payload, err := proto.Marshal(&lk.ListParticipantsResponse{Participants: append(people, browser)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/protobuf")
+				_, _ = w.Write(payload)
+			}))
+			media := livekit.NewClient(server.URL, "key", "secret")
+			directory := service.NewChatroomService(rooms, calls, media)
+			browsers := service.NewContainerService(calls, rooms, media, fake.NewSimpleClientset(), "browser")
+			screens := service.NewCallService(calls, rooms, repository.NewUserRepository(pool), media, browsers)
+			want := "idle"
+			if connected > 0 {
+				want = "call"
+				if streaming {
+					want = "screening"
+				}
+			}
+			for _, player := range players {
+				list, err := directory.GetUserChatrooms(ctx, player.ID)
+				if err != nil || len(list) != 1 || list[0].ScreeningState != want {
+					t.Fatalf("case %d, %s: want %s, got %v, %v", combination, player.DisplayName, want, list, err)
+				}
+				count := list[0].ScreeningViewers
+				if connected == 0 && count != nil || connected > 0 && (count == nil || *count != connected) {
+					t.Fatalf("case %d: expected %d viewers", combination, connected)
+				}
+				current, readErr := screens.GetScreening(ctx, room.ID, player.ID)
+				joined, joinErr := screens.JoinCall(ctx, room.ID, player.ID)
+				if connected == 0 {
+					if !errors.Is(readErr, repository.ErrCallNotFound) || !errors.Is(joinErr, repository.ErrCallNotFound) {
+						t.Fatalf("idle room allowed read or join for %s: %v, %v", player.DisplayName, readErr, joinErr)
+					}
+				} else if readErr != nil || joinErr != nil || len(current.Participants) != connected || joined.Call.ID != current.ID {
+					t.Fatalf("case %d, %s: live room disagrees with admission: %v, %v", combination, player.DisplayName, readErr, joinErr)
+				}
+			}
+			server.Close()
 		}
 	}
 }

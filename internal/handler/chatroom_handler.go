@@ -27,6 +27,12 @@ func NewChatroomHandler(chatroomService *service.ChatroomService, publisher *nat
 	}
 }
 
+func (h *ChatroomHandler) membershipChanged(id uuid.UUID) {
+	if h.publisher != nil {
+		h.publisher.PublishMembershipChanged(id)
+	}
+}
+
 func (h *ChatroomHandler) List(w http.ResponseWriter, r *http.Request) {
 	uid, ok := authenticatedUser(w, r)
 	if !ok {
@@ -198,6 +204,7 @@ func (h *ChatroomHandler) Join(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.membershipChanged(chatroom.ID)
 	JSON(w, http.StatusOK, chatroom)
 }
 
@@ -225,6 +232,7 @@ func (h *ChatroomHandler) Leave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.membershipChanged(chatroomID)
 	JSON(w, http.StatusOK, map[string]string{"message": "left chatroom"})
 }
 
@@ -305,6 +313,9 @@ func (h *ChatroomHandler) AddFriends(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		Error(w, http.StatusInternalServerError, "internal_error", "Couldn’t add friends.")
 	default:
+		if added > 0 {
+			h.membershipChanged(room)
+		}
 		JSON(w, http.StatusOK, map[string]int{"added": added})
 	}
 }
@@ -382,6 +393,7 @@ func (h *ChatroomHandler) UpdateMemberRole(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	h.membershipChanged(chatroomID)
 	JSON(w, http.StatusOK, map[string]string{"message": "role updated"})
 }
 
@@ -416,6 +428,7 @@ func (h *ChatroomHandler) KickMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.membershipChanged(chatroomID)
 	JSON(w, http.StatusOK, map[string]string{"message": "member kicked"})
 }
 
@@ -450,6 +463,7 @@ func (h *ChatroomHandler) BanMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.membershipChanged(chatroomID)
 	JSON(w, http.StatusOK, map[string]string{"message": "member banned"})
 }
 

@@ -102,7 +102,7 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
     </Session>
   }
 
-  return { watching, inCall, dock, screen, start, busy: inCall && !connected, callSize: connected ? state.cameras.length : undefined }
+  return { watching, streaming: !!video, inCall, dock, screen, start, busy: inCall && !connected, callSize: connected ? state.cameras.length : undefined }
 }
 
 function Session({ call, children }: { call: BrowserCall; children: ReactNode }) {

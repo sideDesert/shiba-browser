@@ -152,7 +152,11 @@ func (h *CallHandler) LeaveCall(w http.ResponseWriter, r *http.Request) {
 
 	callID := call.ID
 
-	err = h.callService.LeaveCall(r.Context(), chatroomID, uid)
+	if expected := r.URL.Query().Get("call_id"); expected != "" && expected != callID.String() {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	err = h.callService.LeaveCall(r.Context(), callID, uid)
 	if err != nil {
 		switch {
 		case errors.Is(err, repository.ErrCallNotFound):

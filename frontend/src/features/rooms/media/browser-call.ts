@@ -1,3 +1,4 @@
+import { isRoomId } from '../../../lib/identifiers'
 import { Session } from '../../../lib/session'
 import type { QueryClient } from '@tanstack/react-query'
 import { activeCall, roomList } from '../room-queries'
@@ -6,7 +7,7 @@ import type { ControlPadInput } from '../../browser/use-control-pad'
 import { liveApi, LiveApiError } from '../live-api'
 
 function isViewer(person: { identity: string }) {
-  return !person.identity.startsWith('browser-') && !person.identity.startsWith('input-browser-')
+  return isRoomId(person.identity)
 }
 
 type Phase = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'leaving'
@@ -65,7 +66,7 @@ function readMedia(room: Room, source: typeof Track.Source, browserPod?: string)
     for (const { isMuted, videoTrack, source: kind } of person.videoTrackPublications.values()) {
       if (isMuted || !videoTrack) continue
       if (person.identity === browser) browserVideo ??= videoTrack
-      if (kind === source.ScreenShare) remoteScreen ??= videoTrack
+      if (kind === source.ScreenShare && isViewer(person)) remoteScreen ??= videoTrack
     }
     for (const { isMuted, audioTrack, trackSid } of person.audioTrackPublications.values()) {
       if (!isMuted && audioTrack && 'setVolume' in audioTrack) audio.push({ id: trackSid, track: audioTrack })
@@ -96,7 +97,7 @@ export class BrowserCall extends Session<Snapshot> {
   private room?: Room
   private callId?: string
   private admission?: Promise<Awaited<ReturnType<typeof liveApi.joinCall>> | undefined>
-  private stopTimer?: ReturnType<typeof setTimeout>
+  private commandTimer?: ReturnType<typeof setTimeout>
   private clipboardCopy?: Copy
   private changing = new Set<Device>()
 
@@ -111,15 +112,21 @@ export class BrowserCall extends Session<Snapshot> {
   updatePermissions(canStartCall: boolean, canStartBrowser: boolean) {
     this.canStartCall = canStartCall
     this.canStartBrowser = canStartBrowser
-    if (!canStartBrowser && this.clipboardCopy) this.clipboardCopy.finish()
+    if (!canStartBrowser) {
+      if (this.clipboardCopy) this.clipboardCopy.finish()
+      if (this.state.browserCommand !== 'idle') this.update({ browserCommand: 'idle' })
+    }
   }
 
   protected transition(next: Snapshot) {
     const waiting = next.browserOnline ? 'awaiting-stream' : 'awaiting-departure'
     if (next.browserCommand === waiting) next.browserCommand = 'idle'
     if (next.browserCommand === this.state.browserCommand) return
-    clearTimeout(this.stopTimer)
-    if (next.browserCommand === 'awaiting-departure') this.stopTimer = setTimeout(() => this.update({
+    clearTimeout(this.commandTimer)
+    if (next.browserCommand === 'awaiting-stream') this.commandTimer = setTimeout(() => this.update({
+      browserCommand: 'idle', error: 'The shared browser did not connect. Try starting it again.',
+    }), 60_000)
+    if (next.browserCommand === 'awaiting-departure') this.commandTimer = setTimeout(() => this.update({
       browserCommand: 'idle', error: 'The browser is still connected. Try stopping it again.',
     }), 30_000)
   }
@@ -137,15 +144,19 @@ export class BrowserCall extends Session<Snapshot> {
     }
   }
 
-  private async depart(id: string, room?: Room) {
+  private async depart(id: string, callId: string, room?: Room, immediate = false) {
+    const leaving = immediate ? liveApi.leaveCall(id, callId) : undefined
     try {
-      if (room) await room.removeAllListeners().disconnect()
-    } finally {
-      try {
-        await this.mutate(() => liveApi.leaveCall(id))
-      } finally {
-        await this.client.invalidateQueries({ queryKey: roomList.queryKey })
+      if (leaving) await Promise.all([leaving, room && room.removeAllListeners().disconnect()])
+      else {
+        try {
+          if (room) await room.removeAllListeners().disconnect()
+        } finally {
+          await liveApi.leaveCall(id, callId)
+        }
       }
+    } finally {
+      await this.client.invalidateQueries({ queryKey: roomList.queryKey })
     }
   }
 
@@ -157,11 +168,11 @@ export class BrowserCall extends Session<Snapshot> {
     const { room, callId, roomId, admission } = this
     this.room = this.callId = undefined
     this.changing.clear()
-    clearTimeout(this.stopTimer)
+    clearTimeout(this.commandTimer)
     if (this.clipboardCopy) this.clipboardCopy.finish()
     this.update(immediate ? initial : { ...initial, phase: 'leaving' })
     try {
-      if (callId !== undefined && roomId) await this.depart(roomId, room)
+      if (callId !== undefined && roomId) await this.depart(roomId, callId, room, immediate)
       else if (room) await room.removeAllListeners().disconnect()
       else if (admission) await admission
     } catch (cause) {
@@ -179,9 +190,10 @@ export class BrowserCall extends Session<Snapshot> {
     this.update({ error: '', phase: 'connecting' })
     try {
       const [sdk, existing] = await Promise.all([
-        import('livekit-client'), action ? action === 'join' : this.client.fetchQuery(activeCall(id)),
+        import('livekit-client'), action === 'start' ? null : liveApi.activeCall(id),
       ])
       if (generation !== this.generation) return
+      if (!existing && action === 'join') return this.ended(id, generation, '')
       if (!existing && !this.canStartCall) {
         return this.update({ phase: 'idle', error: '' })
       }
@@ -192,7 +204,7 @@ export class BrowserCall extends Session<Snapshot> {
       })
       const admission = request.then(async credentials => {
         if (generation !== this.generation) {
-          await this.depart(id)
+          await this.depart(id, credentials.callId)
           return
         }
         this.callId = credentials.callId
@@ -210,21 +222,27 @@ export class BrowserCall extends Session<Snapshot> {
       if (action === 'start' && this.room === room) await this.startBrowser()
     } catch (error) {
       if (generation !== this.generation) return
-      if (action === 'join' && error instanceof LiveApiError && error.status === 404) {
-        const { queryKey } = roomList
-        await this.client.cancelQueries({ queryKey })
-        if (generation !== this.generation) return
-        this.client.setQueryData(queryKey, rooms => rooms && rooms.map(room => room.id === id
-          ? { ...room, screeningState: 'idle', screeningViewers: undefined, presenceUnavailable: false }
-          : room))
-        void this.client.invalidateQueries({ queryKey })
-        return this.update({ phase: 'idle', error: 'This screening has ended.' })
+      if (action === 'join' && error instanceof LiveApiError && error.code === 'no_active_call') {
+        return this.ended(id, generation, 'This screening has ended.')
       }
       await this.leave(message(error, 'Could not reach LiveKit. Check the public SFU address and ICE connectivity.'))
     }
   }
 
-  private async attach(room: Room, { RoomEvent: events, Track }: typeof import('livekit-client'),
+  private async ended(id: string, generation: number, error: string) {
+    const { queryKey } = roomList
+    const call = activeCall(id)
+    await Promise.all([this.client.cancelQueries({ queryKey }), this.client.cancelQueries({ queryKey: call.queryKey })])
+    if (generation !== this.generation) return
+    this.client.setQueryData(call.queryKey, null)
+    this.client.setQueryData(queryKey, rooms => rooms && rooms.map(room => room.id === id
+      ? { ...room, screeningState: 'idle', screeningViewers: undefined, presenceUnavailable: false }
+      : room))
+    void this.client.invalidateQueries({ queryKey })
+    this.update({ phase: 'idle', error })
+  }
+
+  private async attach(room: Room, { RoomEvent: events, Track, DisconnectReason }: typeof import('livekit-client'),
     { url, token, browserPod }: Awaited<ReturnType<typeof liveApi.joinCall>>) {
     const refresh = (phase = this.state.phase) => {
       if (this.room === room) this.update({ phase, ...readMedia(room, Track.Source, browserPod) })
@@ -243,8 +261,14 @@ export class BrowserCall extends Session<Snapshot> {
       .on(events.ParticipantDisconnected, presence('leave'))
       .on(events.Reconnecting, () => this.room === room && this.update({ phase: 'reconnecting' }))
       .on(events.Reconnected, connected)
-      .on(events.Disconnected, () => {
-        if (this.room === room && this.state.phase !== 'connecting') void this.leave('The media connection closed.')
+      .on(events.Disconnected, reason => {
+        if (this.room !== room || this.state.phase === 'connecting') return
+        if (reason === DisconnectReason.DUPLICATE_IDENTITY || reason === DisconnectReason.PARTICIPANT_REMOVED ||
+          reason === DisconnectReason.ROOM_DELETED || reason === DisconnectReason.ROOM_CLOSED) {
+          this.callId = undefined
+          void this.client.invalidateQueries({ queryKey: roomList.queryKey })
+        }
+        void this.leave(reason === DisconnectReason.DUPLICATE_IDENTITY ? 'Call continued in another tab.' : 'The media connection closed.')
       })
       .on(events.DataReceived, (payload, participant, _kind, topic) => {
         const copy = this.clipboardCopy
@@ -329,12 +353,12 @@ export class BrowserCall extends Session<Snapshot> {
       await this.mutate(() => command(roomId, callId))
     } catch (cause) {
       const exists = start && cause instanceof LiveApiError && cause.code === 'browser_exists'
-      if (this.room === room && !exists) return this.update({
+      if (this.room === room && this.canStartBrowser && !exists) return this.update({
         browserCommand: this.state.browserOnline ? 'idle' : state.browserCommand,
         error: message(cause, 'Could not ' + action + ' the browser.'),
       })
     }
-    if (this.room === room) this.update({ browserCommand: start ? 'awaiting-stream' : 'awaiting-departure' })
+    if (this.room === room && this.canStartBrowser) this.update({ browserCommand: start ? 'awaiting-stream' : 'awaiting-departure' })
   }
 
   enableAudio = () => this.media('audio')

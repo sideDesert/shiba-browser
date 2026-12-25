@@ -248,6 +248,9 @@ func (h *Hub) broadcastToChatroom(chatroomID uuid.UUID, event *nats.Event) {
 	for client := range clients {
 		if members[client.userID] || event.Type == nats.EventChatroomDeleted {
 			client.enqueue(data, dropOnOverflow)
+		} else if event.Type == nats.EventMembershipChanged || event.Type == nats.EventMemberLeft {
+			// Removed clients may only receive a hint to discard their own room.
+			client.Send(NewServerMessage("access_revoked", SubscriptionData{ChatroomID: chatroomID}))
 		}
 	}
 }

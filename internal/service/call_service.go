@@ -207,7 +207,7 @@ func (s *CallService) JoinCall(ctx context.Context, chatroomID, userID uuid.UUID
 	if err != nil {
 		return nil, err
 	}
-	if phase == screeningAbsent || (phase == screeningDormant && !member.Role.CanStartCall()) {
+	if phase != screeningLive {
 		return nil, repository.ErrCallNotFound
 	}
 	return s.admit(ctx, call, userID)
@@ -248,8 +248,8 @@ func (s *CallService) admit(ctx context.Context, call *models.Call, userID uuid.
 }
 
 // LeaveCall removes a user from a call, auto-ending if last participant
-func (s *CallService) LeaveCall(ctx context.Context, chatroomID, userID uuid.UUID) error {
-	call, err := s.callRepo.GetActiveByChatroomID(ctx, chatroomID)
+func (s *CallService) LeaveCall(ctx context.Context, callID, userID uuid.UUID) error {
+	call, err := s.callRepo.GetActiveByID(ctx, callID)
 	if err != nil {
 		return err
 	}

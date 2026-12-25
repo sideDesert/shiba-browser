@@ -36,7 +36,10 @@ async function respond(request, response, fixture) {
     response.writeHead(status, { 'Content-Type': 'application/json' })
     response.end(JSON.stringify(value))
   }
-  if (request.headers.authorization !== 'Bearer test-session') return json({}, 401)
+  const guest = request.headers.authorization === 'Bearer guest-session'
+  if (!guest && request.headers.authorization !== 'Bearer test-session') return json({}, 401)
+  const membership = guest ? fixture.members.find(entry => entry.user.id === match.id) : fixture.members[0]
+  const room = guest ? { ...fixture.room, my_role: membership && membership.role } : fixture.room
   if (path === '/api/lounge-icons') {
     if (method === 'PATCH') {
       fixture.icon = body.icon
@@ -67,7 +70,7 @@ async function respond(request, response, fixture) {
       return json(null, 204)
     }
     if (method === 'PATCH') fixture.profile = body
-    return json({ ...host, ...fixture.profile })
+    return json(guest ? match : { ...host, ...fixture.profile })
   }
   if (path === '/api/users/search') {
     const query = url.searchParams.get('q')
@@ -97,7 +100,7 @@ async function respond(request, response, fixture) {
     return json({ id: requestId })
   }
   if (path === '/api/chatrooms/invitations') return json(fixture.joined ? [] : fixture.invitations ?? [])
-  if (path === '/api/chatrooms') return json({ chatrooms: fixture.invitations && !fixture.joined ? [] : [fixture.room] })
+  if (path === '/api/chatrooms') return json({ chatrooms: (guest && !membership) || (fixture.invitations && !fixture.joined) ? [] : [room] })
   if (path === roomPath + '/call/join' && method === 'POST') {
     fixture.joinAttempts = (fixture.joinAttempts ?? 0) + 1
     return json({ error: 'no_active_call' }, 404)
@@ -105,7 +108,7 @@ async function respond(request, response, fixture) {
   if (path === roomPath && method === 'PATCH') fixture.room.name = body.name
   if (path === roomPath) {
     if (fixture.pendingRoom) await fixture.pendingRoom
-    return json(fixture.room)
+    return json(room)
   }
   if (path === roomPath + '/regenerate-invite' && method === 'POST') {
     fixture.newCode = 'New_9ysWLqe54P'
@@ -125,7 +128,7 @@ async function respond(request, response, fixture) {
   }
   if (path === roomPath + '/members') return json({ members: fixture.members })
   if (path === roomPath + '/members/' + match.id && method === 'PATCH' && ['admin', 'member'].includes(body.role)) {
-    if (fixture.room.my_role !== 'admin') return json({}, 403)
+    if (room.my_role !== 'admin') return json({}, 403)
     fixture.members.find(member => member.user.id === match.id).role = body.role
     return json({ message: 'role updated' })
   }
