@@ -2,10 +2,10 @@ import { metal, resonator, crystalFrame } from './service-classes'
 import { CopperWinding } from './hardware'
 import { CrystalCreature } from './crystal-creature'
 
-export function ResonantStone({ active }: { active: boolean }) {
+export function ResonantStone({ active, paused }: { active: boolean; paused: boolean }) {
   return (
     <div inert={!active} className={resonator}>
-      <CrystalCreature active={active} />
+      <CrystalCreature active={active} paused={paused} />
       <div className={`crystal-socket [filter:drop-shadow(0_0.36cqw_0.4cqw_var(--dark))] ${crystalFrame}`}>
         <div className="crystal-grip absolute [inset:46%_8%_28%] rounded-[0.55cqw]" />
         <div className="crystal-collar absolute [inset:57%_8%_30%] rounded-[0.34cqw]" />

@@ -115,8 +115,9 @@ const wiring = <>
   </div>
 </>
 
-export function Rig({ active, onReturn, state }: {
+export function Rig({ active, moving, onReturn, state }: {
   active: boolean
+  moving: boolean
   onReturn: () => void
   state: ReturnType<typeof useSettings>
 }) {
@@ -126,7 +127,7 @@ export function Rig({ active, onReturn, state }: {
     <div className={rig}>
       <Backplane active />
       <CoolingFan spinning={active} />
-      <ResonantStone active={active} />
+      <ResonantStone active={active} paused={moving} />
       <Capacitors active={active} />
       <div inert={!active} className={tubeFrame} style={settings.hardware}
         data-finish={settings.value('chassis finish')} data-colour={settings.value('display colour')}>

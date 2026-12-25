@@ -221,7 +221,7 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
               event.stopPropagation()
             }}>
             <HardwareVolume.Provider value={power && settledOpen ? volume : 0}>
-              {panel && <panel.Rig state={state} active={rackPowered && power} onReturn={closeSettings} />}
+              {panel && <panel.Rig state={state} active={rackPowered && power} moving={moving} onReturn={closeSettings} />}
             </HardwareVolume.Provider>
           </div>
           <div aria-hidden="true" className="sv-shade pointer-events-none absolute inset-0 bg-(--dark) opacity-0 will-change-[opacity]" />

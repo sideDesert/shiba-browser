@@ -1,6 +1,6 @@
 import { crystalFrame } from './service-classes'
 import { observeSize } from '../../lib/observe-size'
-import { type PointerEvent, useEffect, useRef } from 'react'
+import { type PointerEvent, useEffect, useLayoutEffect, useRef } from 'react'
 import { Button } from '../../components/ui/button'
 import { CrystalInterior, eye, type Point } from './crystal-interior'
 import { crystalMaterial } from './crystal-material'
@@ -16,13 +16,20 @@ function aim(event: PointerEvent<HTMLElement>): Point {
   return { x, y: Math.max(crown, Math.min(100, y)) }
 }
 
-export function CrystalCreature({ active }: { active: boolean }) {
+export function CrystalCreature({ active, paused }: { active: boolean; paused: boolean }) {
   const video = useRef<HTMLVideoElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const pointer = useRef<number | null>(null)
   const world = useRef<CrystalInterior | null>(null)
   const shot = useRef({ point: eye, fired: -Infinity })
   const redraw = useRef(() => {})
+  const suspended = useRef(paused)
+  const syncPlayback = useRef(() => {})
+
+  useLayoutEffect(() => {
+    suspended.current = paused
+    syncPlayback.current()
+  }, [paused])
 
   function fire(point: Point, first = true) {
     const now = performance.now()
@@ -51,7 +58,7 @@ export function CrystalCreature({ active }: { active: boolean }) {
 
     function draw(now: number) {
       frame = 0
-      if (document.hidden || !gpu) return
+      if (document.hidden || suspended.current || !gpu) return
       const held = pointer.current !== null
       const { point, fired } = shot.current
       if (!held && !reduced.matches && fired === drawnStrike && now - previous < 32) {
@@ -77,23 +84,29 @@ export function CrystalCreature({ active }: { active: boolean }) {
       if (!reduced.matches || (!held && age <= 450)) schedule()
     }
     function schedule() {
-      if (!frame && !document.hidden) frame = requestAnimationFrame(draw)
+      if (!frame && !document.hidden && !suspended.current) frame = requestAnimationFrame(draw)
     }
     redraw.current = schedule
     function sync() {
       previous = 0
-      if (document.hidden || reduced.matches) clip.pause()
+      const stopped = document.hidden || suspended.current
+      if (stopped || reduced.matches) clip.pause()
       else void clip.play().catch(() => {})
-      if (document.hidden) {
+      if (stopped) {
+        cancelAnimationFrame(frame)
+        frame = 0
         release()
-        interior.save()
-      } else schedule()
+        if (document.hidden) interior.save()
+        return
+      }
+      init()
+      schedule()
     }
     const image = new Image()
     const empty = new Image()
     function init() {
       try {
-        if (gpu || !empty.complete || !image.complete || !empty.naturalWidth || !image.naturalWidth) return
+        if (gpu || suspended.current || !empty.complete || !image.complete || !empty.naturalWidth || !image.naturalWidth) return
         gpu = crystalMaterial(surface, image, empty)
         schedule()
       } catch (error) {
@@ -113,6 +126,7 @@ export function CrystalCreature({ active }: { active: boolean }) {
     empty.src = shell
     image.addEventListener('load', init, { signal })
     image.src = still
+    syncPlayback.current = sync
     sync()
     reduced.addEventListener('change', sync, { signal })
     document.addEventListener('visibilitychange', sync, { signal })
@@ -120,6 +134,7 @@ export function CrystalCreature({ active }: { active: boolean }) {
     window.addEventListener('pagehide', () => interior.save(), { signal })
     return () => {
       redraw.current = () => {}
+      syncPlayback.current = () => {}
       release()
       shot.current.fired = -Infinity
       clip.pause()
