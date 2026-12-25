@@ -1,4 +1,5 @@
 type Point = { x: number; y: number }
+export type TouchTap = (point: Point) => void
 type Scroll = Point & { dx: number; dy: number }
 export type ControlPadInput =
   | { type: 'mouse_move_normalized'; data: Point }
@@ -9,6 +10,19 @@ export type ControlPadInput =
   | { type: 'clipboard_paste'; data: { text: string } }
 
 export type Send = (input: ControlPadInput) => void
+
+export function bindTouchTap(element: HTMLElement, signal: AbortSignal, onTouchTap?: TouchTap) {
+  let pending: Point | undefined
+  if (onTouchTap) {
+    element.addEventListener('pointerdown', () => { pending = undefined }, { signal })
+    element.addEventListener('click', event => {
+      const point = pending
+      pending = undefined
+      if (point && event.isTrusted && event.detail > 0) onTouchTap(point)
+    }, { signal })
+  }
+  return (point: Point) => { pending = point }
+}
 
 export function paste(event: ClipboardEvent, send: Send) {
   event.preventDefault()

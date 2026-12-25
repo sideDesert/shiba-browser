@@ -1,16 +1,19 @@
-import { useEffect, useRef, type ReactNode } from 'react'
-import { bindControls, type Send } from './use-control-pad'
+import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react'
+import { bindControls, type Send, type TouchTap } from './use-control-pad'
 import { bindZoom } from './view-zoom'
 
-export function ControlPad({ aspectRatio, children, onInput }: {
-  aspectRatio: number | null; children: ReactNode; onInput?: Send
+export function ControlPad({ aspectRatio, children, onInput, onTouchTap }: {
+  aspectRatio: number | null; children: ReactNode; onInput?: Send; onTouchTap?: TouchTap
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const send = aspectRatio ? onInput : undefined
+  const touchTap = useEffectEvent((point: Parameters<TouchTap>[0]) => {
+    if (onTouchTap) onTouchTap(point)
+  })
   useEffect(() => {
     const pad = ref.current
     if (!pad || !aspectRatio) return
-    const stopZoom = bindZoom(pad, send)
+    const stopZoom = bindZoom(pad, send, point => touchTap(point))
     const stopControls = send && bindControls(pad, send)
     return () => {
       if (stopZoom) stopZoom()

@@ -108,3 +108,49 @@ test('shared browser forwards mobile gestures', async t => {
     })
   }
 })
+
+test('touching a remote editable field focuses the local keyboard', async t => {
+  const load = await serveFixture(t, 'keyboard-tap', `
+    import '/src/styles.css'
+    import { createElement, createRef } from 'react'
+    import { createRoot } from 'react-dom/client'
+    import { ControlPad } from '/src/features/browser/controlpad.tsx'
+    import { MobileKeyboard } from '/src/features/browser/mobile-keyboard.tsx'
+    import { BrowserCall } from '/src/features/rooms/media/browser-call.ts'
+    import { aqua } from '/src/application/lounge/aqua/styles.ts'
+    const call = new BrowserCall(null, 'room', true, true, () => {})
+    const inputRef = createRef()
+    window.inputs = []
+    const send = input => inputs.push(input.type)
+    const onTouchTap = point => {
+      if (call.isEditableBrowserPoint(point)) inputRef.current.focus({ preventScroll: true })
+    }
+    call.update({ phase: 'connected', browserInputIdentity: 'input-browser-test' })
+    window.setFields = () => call.receiveEditableFields('input-browser-test', new TextEncoder().encode(JSON.stringify({
+      width: 320, height: 180, fields: [[100, 60, 220, 120]],
+    })))
+    const root = createRoot(document.getElementById('mount'))
+    root.render([
+      createElement('div', { key: 'stage', style: { containerType: 'size', width: 320, height: 180 } },
+        createElement(ControlPad, { aspectRatio: 16/9, onInput: send, onTouchTap }, createElement('video'))),
+      createElement('div', { key: 'rail', className: aqua.rail }, createElement(MobileKeyboard, { send, inputRef })),
+    ])
+  `, '<div id="mount"></div>')
+  for (const [engine, device] of [[webkit, 'iPhone 13'], [chromium, 'Pixel 5']]) {
+    await t.test(device, async t => {
+      const page = await load(t, engine, devices[device], 5000)
+      const pad = page.locator('div:has(> video)')
+      const show = page.getByRole('button', { name: 'Show keyboard' })
+      const hide = page.getByRole('button', { name: 'Hide keyboard' })
+      await show.waitFor()
+      await page.evaluate(() => setFields())
+      await pad.tap({ position: { x: 40, y: 30 } })
+      assert.equal(await show.isVisible(), true)
+      await page.evaluate(() => setFields())
+      await pad.tap()
+      await hide.waitFor()
+      assert.deepEqual(await page.evaluate(() => inputs), ['click_normalized', 'click_normalized'])
+      await hide.tap()
+    })
+  }
+})

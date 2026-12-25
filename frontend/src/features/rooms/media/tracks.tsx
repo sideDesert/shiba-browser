@@ -1,7 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RemoteAudioTrack, Track } from 'livekit-client'
 import { ControlPad } from '../../browser/controlpad'
-import type { Send } from '../../browser/use-control-pad'
+import type { Send, TouchTap } from '../../browser/use-control-pad'
 import { HardwareVolume } from '../../../shared/audio/use-sound'
 
 function useTrack<T extends HTMLMediaElement>(track: Track) {
@@ -15,11 +15,12 @@ function useTrack<T extends HTMLMediaElement>(track: Track) {
   return ref
 }
 
-export function Video({ track, label, controlled = false, onInput }: {
+export function Video({ track, label, controlled = false, onInput, onTouchTap }: {
   track: Track
   label: string
   controlled?: boolean
   onInput?: Send
+  onTouchTap?: TouchTap
 }) {
   const [ratio, setRatio] = useState<number | null>(null)
   const ref = useTrack<HTMLVideoElement>(track)
@@ -29,7 +30,7 @@ export function Video({ track, label, controlled = false, onInput }: {
   }
   useEffect(measure, [track, controlled])
   const video = <video autoPlay playsInline muted ref={ref} onResize={controlled ? measure : undefined} aria-label={label} />
-  return controlled ? <ControlPad aspectRatio={ratio} onInput={onInput}>{video}</ControlPad> : video
+  return controlled ? <ControlPad aspectRatio={ratio} onInput={onInput} onTouchTap={onTouchTap}>{video}</ControlPad> : video
 }
 
 export function Audio({ track }: { track: RemoteAudioTrack }) {

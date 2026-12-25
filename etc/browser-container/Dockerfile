@@ -21,10 +21,13 @@ FROM debian:trixie-slim AS browser
 ENV DISPLAY=:99
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    at-spi2-core \
     ca-certificates \
+    dbus-daemon \
     dbus-x11 \
     fonts-liberation \
     fonts-dejavu \
+    gir1.2-atspi-2.0 \
     gstreamer1.0-tools \
     gstreamer1.0-x \
     gstreamer1.0-plugins-base \
@@ -35,6 +38,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gstreamer1.0-pulseaudio \
     pulseaudio \
     pulseaudio-utils \
+    python3-gi \
     xdotool \
     xvfb \
     && rm -rf /var/lib/apt/lists/*
@@ -69,6 +73,7 @@ RUN set -eu; \
 FROM browser
 COPY --from=build /out/ /usr/local/bin/
 COPY --chmod=755 entrypoint.sh /entrypoint.sh
+COPY editable-fields.py /usr/local/lib/shiba/editable-fields.py
 
 RUN useradd --uid 1000 --create-home --user-group browser && mkdir /data && chown browser:browser /data
 ENV HOME=/home/browser

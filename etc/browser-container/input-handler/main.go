@@ -42,6 +42,7 @@ func main() {
 	}
 
 	var room *lksdk.Room
+	fieldRequests := make(chan struct{}, 1)
 	roomCallback := &lksdk.RoomCallback{
 		OnParticipantDisconnected: func(participant *lksdk.RemoteParticipant) {
 			if string(participant.Identity()) == masterIdentity {
@@ -53,6 +54,15 @@ func main() {
 		ParticipantCallback: lksdk.ParticipantCallback{
 			OnDataPacket: func(data lksdk.DataPacket, params lksdk.DataReceiveParams) {
 				if userData, ok := data.(*lksdk.UserDataPacket); ok {
+					if userData.Topic == editableFieldsTopic {
+						if string(params.SenderIdentity) == masterIdentity {
+							select {
+							case fieldRequests <- struct{}{}:
+							default:
+							}
+						}
+						return
+					}
 					if reply := handler.HandleInput(string(params.SenderIdentity), userData.Payload); reply != nil {
 						payload, _ := json.Marshal(reply)
 						if len(payload) > maxClipboardPacketBytes {
@@ -84,6 +94,7 @@ func main() {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	go handler.publishEditableFields(ctx, room, fieldRequests)
 
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)

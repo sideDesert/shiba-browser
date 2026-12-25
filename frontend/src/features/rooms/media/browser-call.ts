@@ -42,7 +42,11 @@ function message(error: unknown, fallback: string) {
 }
 
 const clipboardTopic = 'shiba.clipboard'
+const editableFieldsTopic = 'shiba.editable-fields'
 const maxClipboardPacketBytes = 15 * 1024
+const decoder = new TextDecoder()
+
+type EditableFields = { width: number; height: number; fields: [number, number, number, number][] }
 
 function readMedia(room: Room, source: typeof Track.Source, browserPod?: string) {
   const me = room.localParticipant
@@ -99,6 +103,7 @@ export class BrowserCall extends Session<Snapshot> {
   private admission?: Promise<Awaited<ReturnType<typeof liveApi.joinCall>> | undefined>
   private commandTimer?: ReturnType<typeof setTimeout>
   private clipboardCopy?: Copy
+  private editableFields?: { sender: string; expires: number; snapshot: EditableFields }
   private changing = new Set<Device>()
 
   constructor(
@@ -271,12 +276,18 @@ export class BrowserCall extends Session<Snapshot> {
         void this.leave(reason === DisconnectReason.DUPLICATE_IDENTITY ? 'Call continued in another tab.' : 'The media connection closed.')
       })
       .on(events.DataReceived, (payload, participant, _kind, topic) => {
+        if (this.room !== room || !participant) return
+        if (topic === editableFieldsTopic) {
+          if (this.canStartBrowser && this.state.phase === 'connected' &&
+            participant.identity === this.state.browserInputIdentity) this.receiveEditableFields(participant.identity, payload)
+          return
+        }
         const copy = this.clipboardCopy
-        if (this.room !== room || !copy || topic !== clipboardTopic || !participant ||
+        if (!copy || topic !== clipboardTopic ||
           participant.identity !== copy.sender || this.state.browserInputIdentity !== copy.sender ||
           payload.byteLength > maxClipboardPacketBytes) return
         try {
-          const reply = JSON.parse(new TextDecoder().decode(payload))
+          const reply = JSON.parse(decoder.decode(payload))
           if (!reply || reply.id !== copy.id) return
           if (typeof reply.text === 'string') copy.finish(reply.text)
           else if (typeof reply.error === 'string') copy.finish(undefined, reply.error)
@@ -286,10 +297,49 @@ export class BrowserCall extends Session<Snapshot> {
     connected()
   }
 
+  watchEditableFields = (sender: string) => {
+    const request = () => {
+      if (!this.room || !this.canStartBrowser || document.hidden ||
+        this.state.phase !== 'connected' || this.state.browserInputIdentity !== sender) return
+      void this.room.localParticipant.publishData(encoder.encode('{}'), {
+        topic: editableFieldsTopic, reliable: false, destinationIdentities: [sender],
+      }).catch(() => {})
+    }
+    request()
+    const timer = window.setInterval(request, 650)
+    return () => {
+      window.clearInterval(timer)
+      this.editableFields = undefined
+    }
+  }
+
+  private receiveEditableFields(sender: string, payload: Uint8Array) {
+    if (payload.byteLength > 4096) return
+    try {
+      const snapshot: EditableFields = JSON.parse(decoder.decode(payload))
+      if (!Number.isInteger(snapshot.width) || snapshot.width < 1 ||
+        !Number.isInteger(snapshot.height) || snapshot.height < 1 ||
+        !Array.isArray(snapshot.fields) || snapshot.fields.length > 64 ||
+        !snapshot.fields.every(rect => Array.isArray(rect) && rect.length === 4 && rect.every(Number.isInteger))) return
+      this.editableFields = { sender, expires: performance.now() + 1400, snapshot }
+    } catch {}
+  }
+
+  isEditableBrowserPoint({ x, y }: { x: number; y: number }) {
+    const fields = this.editableFields
+    if (!fields || !this.canStartBrowser || this.state.phase !== 'connected' ||
+      fields.sender !== this.state.browserInputIdentity || performance.now() >= fields.expires) return false
+    const { width, height } = fields.snapshot
+    const px = Math.round(x * (width - 1))
+    const py = Math.round(y * (height - 1))
+    return fields.snapshot.fields.some(([left, top, right, bottom]) => px >= left && px < right && py >= top && py < bottom)
+  }
+
   sendBrowserInput = async (input: ControlPadInput) => {
     const { room } = this
     const { phase, browserInputIdentity: sender } = this.state
     if (!room || !this.canStartBrowser || phase !== 'connected' || !sender) return
+    if (input.type === 'scroll_normalized') this.editableFields = undefined
     const copy = input.type === 'clipboard_copy' ? this.beginCopy(room, sender) : undefined
     if (!copy && input.type === 'clipboard_copy') return
     const payload = encoder.encode(JSON.stringify(copy ? { type: input.type, data: { id: copy.id } } : input))

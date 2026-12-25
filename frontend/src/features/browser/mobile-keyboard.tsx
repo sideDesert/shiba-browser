@@ -1,7 +1,7 @@
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, BackspaceIcon, KeyboardIcon, KeyboardOffIcon } from '@solar-icons/react/linear'
 import { AnalogButton } from '../../components/ui/analog-button'
 import { Input } from '../../components/ui/input'
-import { useRef, useState } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 import { paste, type Send } from './use-control-pad'
 
 const marker = '\u200b'
@@ -15,8 +15,9 @@ const shortcuts = [
   ['Enter', 'Enter', '↵'],
 ] as const
 
-export function MobileKeyboard({ send }: { send: Send }) {
-  const ref = useRef<HTMLTextAreaElement>(null)
+export function MobileKeyboard({ send, inputRef }: { send: Send; inputRef?: RefObject<HTMLTextAreaElement | null> }) {
+  const localRef = useRef<HTMLTextAreaElement>(null)
+  const ref = inputRef ?? localRef
   const [open, setOpen] = useState(false)
   const key = (key: string) => send({ type: 'key_press', data: { key, mod: [] } })
   function toggle() {

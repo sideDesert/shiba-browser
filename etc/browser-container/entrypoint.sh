@@ -24,6 +24,9 @@ cleanup() {
     if [[ -n "${CHROME_PID:-}" ]]; then
         wait "$CHROME_PID" 2>/dev/null || true
     fi
+    if [[ -n "${DBUS_PID:-}" ]]; then
+        kill "$DBUS_PID" 2>/dev/null || true
+    fi
     if [[ -n "${XVFB_PID:-}" ]]; then
         kill "$XVFB_PID" 2>/dev/null || true
     fi
@@ -36,6 +39,9 @@ export -n LIVEKIT_TOKEN LIVEKIT_INPUT_TOKEN
 umask 077
 mkdir -p /data/chromium
 export XDG_RUNTIME_DIR="$(mktemp -d)"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+dbus-daemon --session --address="$DBUS_SESSION_BUS_ADDRESS" --nofork &
+DBUS_PID=$!
 
 echo "=========================================="
 echo "Starting browser container"
@@ -62,6 +68,12 @@ if ! kill -0 $XVFB_PID 2>/dev/null; then
 fi
 echo "Xvfb started on $DISPLAY"
 
+# Enable the private accessibility bus before Chromium registers its windows.
+dbus-send --session --print-reply --reply-timeout=1500 \
+    --dest=org.a11y.Bus /org/a11y/bus org.freedesktop.DBus.Properties.Set \
+    string:org.a11y.Status string:IsEnabled variant:boolean:true >/dev/null \
+    || echo "WARNING: Could not enable browser field detection"
+
 # --------------------------------------------------
 # Audio setup (PulseAudio with virtual sink)
 # --------------------------------------------------
@@ -81,6 +93,7 @@ shiba-browser \
   --disable-dev-shm-usage \
   --disable-gpu \
   --disable-software-rasterizer \
+  --force-renderer-accessibility \
   --autoplay-policy=no-user-gesture-required \
   --user-data-dir=/data/chromium \
   --disk-cache-dir=/tmp/chromium-cache \

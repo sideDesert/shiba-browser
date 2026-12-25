@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { FullScreenIcon, MicrophoneIcon, MicrophoneOffIcon, MinimizeIcon, MonitorIcon, VideocameraIcon, VideocameraOffIcon, VolumeLoudIcon } from '@solar-icons/react/linear'
 import { toast } from '../../../components/ui/toast'
 import { MobileKeyboard } from '../../../features/browser/mobile-keyboard'
+import type { TouchTap } from '../../../features/browser/use-control-pad'
 import { roomStatus } from '../../../features/rooms/room-contracts'
 import type { LiveRoom } from '../../../features/rooms/live-api'
 import { BrowserCall, browserControls, connectedStageStatus } from '../../../features/rooms/media/browser-call'
@@ -52,6 +53,14 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
   const Mic = microphone ? MicrophoneIcon : MicrophoneOffIcon
   const Camera = state.camera ? VideocameraIcon : VideocameraOffIcon
   const send = connected && admin && browserInputIdentity ? call.sendBrowserInput : undefined
+  const keyboardInput = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    if (send && browserInputIdentity && navigator.maxTouchPoints > 0) return call.watchEditableFields(browserInputIdentity)
+  }, [call, send, browserInputIdentity])
+  const openKeyboard: TouchTap = point => {
+    const field = keyboardInput.current
+    if (field && call.isEditableBrowserPoint(point)) field.focus({ preventScroll: true })
+  }
   const status = phase === 'connecting' ? 'Connecting…' : phase === 'reconnecting' ? 'Reconnecting…' : phase === 'leaving' ? 'Leaving…' : undefined
   const dock = <CameraDock key={id} open={inCall} leave={() => void call.leave()} leaving={phase === 'leaving'} status={status}
     participants={state.cameras.map((tile, index) => ({
@@ -81,12 +90,12 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
       {state.audio.map(({ id, track }) => <Audio key={id} track={track} />)}
       <TheatreLayout playing={watching} title={room ? room.name : ''}
         stage={<div className={aqua.browser + ' grid place-items-center overflow-hidden [container-type:size]'}>
-          {video && <Video track={video} label="Shared browser video" controlled onInput={send} />}
+          {video && <Video track={video} label="Shared browser video" controlled onInput={send} onTouchTap={openKeyboard} />}
           {watching && (!video || browser.stopping || phase === 'reconnecting') &&
             <span className={aqua.keyFeedback} role="status">{phase === 'reconnecting' ? 'Reconnecting…' : connectedStageStatus(state)}</span>}
         </div>}
         controls={<>
-          {send && <MobileKeyboard key={browserInputIdentity} send={send} />}
+          {send && <MobileKeyboard key={browserInputIdentity} send={send} inputRef={keyboardInput} />}
           {watching && <Fullscreen />}
           {connected && admin && browser.canStop && !browser.busy && <BrowserStop stop={call.stopBrowser} />}
         </>}>

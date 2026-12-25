@@ -1,5 +1,5 @@
 import { observeSize } from '../../lib/observe-size'
-import type { Send } from './use-control-pad'
+import { bindTouchTap, type Send, type TouchTap } from './use-control-pad'
 
 type Point = { x: number; y: number }
 type View = Point & { scale: number }
@@ -22,13 +22,14 @@ function bound(offset: number, fitted: number, available: number, scale: number)
   return Math.max(available - margin - enlarged, Math.min(-margin, offset))
 }
 
-export function bindZoom(pad: HTMLDivElement, send?: Send) {
+export function bindZoom(pad: HTMLDivElement, send: Send | undefined, onTouchTap?: TouchTap) {
   const video = pad.querySelector('video')
   const stage = pad.parentElement
   if (!video || !stage) return
   const points = new Map<number, Point>()
   const listeners = new AbortController()
   const { signal } = listeners
+  const touchTap = bindTouchTap(pad, signal, onTouchTap)
   let view: View = { x: 0, y: 0, scale: 1 }
   let before: ReturnType<typeof gesture>
   let mode: 'pending' | 'scroll' | 'zoom' | 'pan' | 'done' = 'pending'
@@ -121,7 +122,10 @@ export function bindZoom(pad: HTMLDivElement, send?: Send) {
       const rect = video.getBoundingClientRect()
       const x = (event.clientX - rect.left) / rect.width
       const y = (event.clientY - rect.top) / rect.height
-      if (x >= 0 && x <= 1 && y >= 0 && y <= 1) send({ type: 'click_normalized', data: { x, y, btn: 1 } })
+      if (x >= 0 && x <= 1 && y >= 0 && y <= 1) {
+        send({ type: 'click_normalized', data: { x, y, btn: 1 } })
+        touchTap({ x, y })
+      }
     }, { signal })
   }
   return () => {
