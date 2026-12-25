@@ -6,6 +6,7 @@ on:
     paths:
       - cmd/**
       - internal/**
+      - etc/browser-container/**
       - pkg/**
       - Dockerfile
       - .dockerignore
@@ -31,9 +32,16 @@ jobs:
     uses: ./.github/workflows/deploy-civo.yml
     with:
       component: backend
+  browser:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/deploy-civo.yml
+    with:
+      component: browser
   production:
     name: Roll out on Civo
-    needs: build
+    needs: [build, browser]
     runs-on: ubuntu-24.04
     environment: production
     steps:
@@ -44,5 +52,6 @@ jobs:
         with:
           component: backend
           image: ${{ needs.build.outputs.image }}
+          browser-image: ${{ needs.browser.outputs.image }}
         env:
           CIVO_KUBECONFIG: ${{ secrets.CIVO_KUBECONFIG }}

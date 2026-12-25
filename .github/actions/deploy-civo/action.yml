@@ -7,6 +7,9 @@ inputs:
   image:
     description: Image digest published by the successful build job
     required: true
+  browser-image:
+    description: Browser image digest to use for new screenings during a backend rollout
+    required: false
 runs:
   using: composite
   steps:
@@ -25,6 +28,7 @@ runs:
       env:
         COMPONENT: ${{ inputs.component }}
         IMAGE: ${{ inputs.image }}
+        BROWSER_IMAGE: ${{ inputs.browser-image }}
       run: |
         [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]] || {
           echo 'Production releases require a push to main.' >&2
@@ -53,6 +57,17 @@ runs:
                       value: https://shibabrowser.xyz
         EOF
         else
-          "${kube[@]}" set image deployment/shiba-backend "backend=$IMAGE"
+          [[ "$BROWSER_IMAGE" =~ ^ghcr\.io/sidedesert/shiba-browser@sha256:[a-f0-9]{64}$ ]]
+          "${kube[@]}" patch deployment shiba-backend --type=strategic --patch-file /dev/stdin <<EOF
+        spec:
+          template:
+            spec:
+              containers:
+                - name: backend
+                  image: $IMAGE
+                  env:
+                    - name: BROWSER_IMAGE
+                      value: $BROWSER_IMAGE
+        EOF
         fi
         "${kube[@]}" rollout status "deployment/shiba-$COMPONENT" --timeout=300s

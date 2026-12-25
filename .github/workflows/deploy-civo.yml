@@ -44,7 +44,7 @@ jobs:
         working-directory: frontend
         run: |
           npx --no-install playwright-core install --with-deps chromium webkit
-          node --test test/browser/tokens.test.mjs
+          node --test test/browser/tokens.test.mjs test/browser/control-pad.test.mjs test/browser/mobile-keyboard.test.mjs
           node scripts/verify-alignment.mjs
       - name: Traverse frontend flows and capture each transition
         if: inputs.component == 'frontend'
@@ -72,6 +72,14 @@ jobs:
         uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+      - if: inputs.component == 'browser'
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: etc/browser-container/input-handler/go.mod
+          cache-dependency-path: etc/browser-container/input-handler/go.sum
+      - if: inputs.component == 'browser'
+        run: go test ./...
+        working-directory: etc/browser-container/input-handler
       - if: inputs.component == 'backend'
         name: Test Go against disposable PostgreSQL
         run: |
@@ -95,14 +103,19 @@ jobs:
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COMPONENT: ${{ inputs.component }}
-          BUILD_CONTEXT: ${{ inputs.component == 'frontend' && 'frontend' || '.' }}
         run: |
+          case "$COMPONENT" in
+            frontend) build_context=frontend ;;
+            backend) build_context=. ;;
+            browser) build_context=etc/browser-container ;;
+            *) exit 1 ;;
+          esac
           image="ghcr.io/sidedesert/shiba-$COMPONENT"
           metadata="$RUNNER_TEMP/shiba-image.json"
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker buildx build --platform linux/amd64 --push \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --metadata-file "$metadata" --tag "$image:$GITHUB_SHA" "$BUILD_CONTEXT"
+            --metadata-file "$metadata" --tag "$image:$GITHUB_SHA" "$build_context"
           digest=$(jq -er '."containerimage.digest" | select(test("^sha256:[a-f0-9]{64}$"))' "$metadata")
           echo "image=$image@$digest" >> "$GITHUB_OUTPUT"
