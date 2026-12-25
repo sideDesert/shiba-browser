@@ -5,7 +5,14 @@ import { StationPrint } from './print'
 import { Screen } from './screen'
 import { distance, stations, wrap } from './stations'
 
-const audioBase = import.meta.env.VITE_RADIO_BASE_URL?.replace(/\/+$/, '')
+function withoutTrailingSlashes(url: string) {
+  let end = url.length
+  while (end > 0 && url[end - 1] === '/') end--
+  return url.slice(0, end)
+}
+
+const radioBase = import.meta.env.VITE_RADIO_BASE_URL
+const audioBase = radioBase && withoutTrailingSlashes(radioBase)
 
 export function useReceiver(initial = 0) {
   const [position, setPosition] = useState(initial)
@@ -174,7 +181,7 @@ export function useReceiver(initial = 0) {
     } else if (key === 'center') choose(menu ? selected : target.current)
     else if (key === 'play') {
       if (!playing) return playTrack(tuned)
-      player.current?.pause()
+      if (player.current) player.current.pause()
       setPlaying(false)
       flash('Paused')
     } else {

@@ -214,7 +214,7 @@ export class BrowserCall extends Session<Snapshot> {
         const { queryKey } = roomList
         await this.client.cancelQueries({ queryKey })
         if (generation !== this.generation) return
-        this.client.setQueryData(queryKey, rooms => rooms?.map(room => room.id === id
+        this.client.setQueryData(queryKey, rooms => rooms && rooms.map(room => room.id === id
           ? { ...room, screeningState: 'idle', screeningViewers: undefined, presenceUnavailable: false }
           : room))
         void this.client.invalidateQueries({ queryKey })

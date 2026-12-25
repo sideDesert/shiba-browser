@@ -283,7 +283,6 @@ export function Dial({ position, volume, onKey, onTurn, onRelease, onVolume }: D
   function move(e: PointerEvent<HTMLDivElement>) {
     const drag = held.current
     if (!drag || drag.id !== e.pointerId) return
-    // Allow a little finger drift on button taps without delaying rotation.
     if (Math.hypot(e.clientX - drag.originX, e.clientY - drag.originY) >= 4) drag.moved = true
     if (drag.key === 'center' && drag.level === undefined) return
     const a = Math.atan2(e.clientY - drag.y, e.clientX - drag.x)

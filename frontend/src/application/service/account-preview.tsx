@@ -124,7 +124,7 @@ export function AccountControls({ account, onExit }: { account: Account; onExit:
       {source ? <form method="post" action="/auth/logout" onSubmit={async event => {
         event.preventDefault()
         const form = event.currentTarget
-        try { await source.logout?.() } finally { form.submit() }
+        try { if (source.logout) await source.logout() } finally { form.submit() }
       }}>
         <Button type="submit" variant="unstyled" size="row" disabled={busy || dirty} aria-label={logoutLabel}>
           <GlyphText emphasis="peak">{logoutLabel.toUpperCase()}</GlyphText>

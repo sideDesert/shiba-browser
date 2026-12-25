@@ -142,7 +142,6 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
   const reportVisible = useEffectEvent(() => { if (onLoungeVisible) onLoungeVisible(visible) })
   useEffect(() => {
     if (!visible) return reportVisible()
-    // Let chat paint before starting the roster, friends and invitation queries.
     const frame = requestAnimationFrame(() => reportVisible())
     return () => cancelAnimationFrame(frame)
   }, [visible])
@@ -201,7 +200,6 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
           />
         </div>
         <div className="sv-stage relative overflow-clip isolate" hidden={!power}>
-          {/* Keep inert on the controls in Rig. Toggling the entire textured bay stalls WebKit. */}
           <div className="sv-back service-bay pointer-coarse:transform-gpu absolute inset-0 overflow-auto flex" aria-hidden={!settledOpen}>
             <HardwareVolume.Provider value={power && settledOpen ? volume : 0}>
               {panel && <panel.Rig state={state} active={settledOpen && power} closing={closing} onReturn={closeSettings} />}

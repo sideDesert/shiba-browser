@@ -13,7 +13,7 @@ for (const state of ['focused', 'background', 'blocked', 'closed']) test('notifi
   let opened, shown, closed, broughtForward
   const client = { url: 'https://shiba.example/', focused, focus() { broughtForward = true }, postMessage(data, ports) {
     messages.push(data)
-    ports?.[0].postMessage(state !== 'blocked')
+    if (ports) ports[0].postMessage(state !== 'blocked')
   } }
   const self = {
     addEventListener(name, fn) { listeners[name] = fn },

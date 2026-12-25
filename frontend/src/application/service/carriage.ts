@@ -42,7 +42,6 @@ export function useCarriage(requested: boolean, loaded: boolean, power: boolean,
       setPrepared(true)
       return
     }
-    // Give WebKit time to paint the mounted bay behind the desktop.
     let previous = performance.now()
     let frames = 0
     let stable = 0
@@ -100,7 +99,7 @@ export function useCarriage(requested: boolean, loaded: boolean, power: boolean,
       motor.current.source.stop(motor.current.gain.context.currentTime + stop / 1000)
     }
     const latch = open ? undefined : window.setTimeout(lock, stop)
-    sparks?.start(slide)
+    if (sparks) sparks.start(slide)
     let fade: Animation | undefined
     const update = () => {
       const elapsed = Number(slide.currentTime)
@@ -130,9 +129,9 @@ export function useCarriage(requested: boolean, loaded: boolean, power: boolean,
       slide.cancel()
       crt.forEach(animation => animation.cancel())
       cancelAnimationFrame(frame)
-      fade?.cancel()
+      if (fade) fade.cancel()
       beam(stop + crtMs)
-      sparks?.stop()
+      if (sparks) sparks.stop()
       if (cue) cue.source.stop()
       if (motor.current) motor.current.source.stop()
       motor.current = undefined

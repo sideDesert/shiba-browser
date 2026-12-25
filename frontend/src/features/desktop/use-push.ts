@@ -7,10 +7,12 @@ const path = '/api/notifications?push=1'
 const settings = z.object({ publicKey: z.string(), endpoint: z.string() })
 
 export async function clearBrowserAlerts() {
-  const registration = await navigator.serviceWorker?.getRegistration()
-  if (!registration?.pushManager) return
+  const worker = navigator.serviceWorker
+  if (!worker) return
+  const registration = await worker.getRegistration()
+  if (!registration || !registration.pushManager) return
   const subscription = await registration.pushManager.getSubscription()
-  await subscription?.unsubscribe()
+  if (subscription) await subscription.unsubscribe()
   for (const notification of await registration.getNotifications()) notification.close()
 }
 
@@ -27,7 +29,7 @@ export function usePush() {
       const registration = await navigator.serviceWorker.ready
       const manager = registration.pushManager
       const subscription = await manager.getSubscription()
-      return { manager, publicKey, enabled: subscription?.endpoint === endpoint && Notification.permission === 'granted' }
+      return { manager, publicKey, enabled: subscription !== null && subscription.endpoint === endpoint && Notification.permission === 'granted' }
     },
   })
   const change = useMutation({

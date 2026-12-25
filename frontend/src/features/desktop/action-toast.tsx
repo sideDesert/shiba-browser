@@ -76,7 +76,7 @@ export function ActionToast({ item, waiting, onDismiss, fullscreen }: {
       <span className="flex" aria-hidden="true"><GlyphText>{seconds + 's'}</GlyphText></span>
       {item.action && <Button variant="unstyled" size="display" onClick={() => {
         onDismiss()
-        item.action?.onAction()
+        if (item.action) item.action.onAction()
       }}><GlyphText>{item.action.label}</GlyphText></Button>}
       <Button variant="unstyled" size="display" onClick={onDismiss}><GlyphText>DISMISS</GlyphText></Button>
     </div>

@@ -19,7 +19,6 @@ export type AnalogSliderProps = {
   disabled?: boolean
 }
 
-// Native range dragging otherwise takes over after the browser's touch threshold.
 function suppressNativeTouch(input: HTMLInputElement | null) {
   if (!input) return
   const prevent = (event: TouchEvent) => event.preventDefault()
@@ -32,7 +31,7 @@ export function AnalogSlider({ label, sound = 'steel', value, defaultValue, onCh
   const lastTick = useRef(-Infinity)
   const drag = useRef<{ id: number; left: number; travel: number } | null>(null)
   function change(next: number, time: number) {
-    onChange?.(next)
+    if (onChange) onChange(next)
     if (time - lastTick.current >= 50) {
       play(sound, next)
       lastTick.current = time
@@ -67,7 +66,7 @@ export function AnalogSlider({ label, sound = 'steel', value, defaultValue, onCh
       onPointerMove={slide}
       onPointerUp={slide}
       onLostPointerCapture={event => {
-        if (drag.current?.id === event.pointerId) drag.current = null
+        if (drag.current && drag.current.id === event.pointerId) drag.current = null
       }}
       onChange={event => change(event.currentTarget.valueAsNumber, event.timeStamp)} />
   </span>

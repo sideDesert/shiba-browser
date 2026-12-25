@@ -27,7 +27,7 @@ export async function handlePush(request: Request) {
   }
   if (!isSameOrigin(request)) return new Response(null, { status: 403 })
   const body = await request.json().catch(() => null)
-  if (body?.action === 'disable') return disablePush()
+  if (body && body.action === 'disable') return disablePush()
   const sub = subscription.safeParse(body)
   if (!sub.success) return new Response(null, { status: 400 })
   const { response } = await authorizedBackend(path, posted(sub.data))

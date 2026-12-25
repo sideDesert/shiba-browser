@@ -63,8 +63,9 @@ export function useNotifications(userId: string | undefined, path: string, open:
       openPush(kind, target)
     }
     async function receive({ data, ports }: MessageEvent) {
-      if (data?.type === 'shiba-open') openPush(data.kind, data.target)
-      if (data?.type !== 'shiba-push') return
+      if (!data) return
+      if (data.type === 'shiba-open') openPush(data.kind, data.target)
+      if (data.type !== 'shiba-push') return
       if (!data.focused || !document.hasFocus()) {
         const ids = delivered.current
         if (ids.size >= 128) ids.delete(ids.values().next().value!)
@@ -74,14 +75,16 @@ export function useNotifications(userId: string | undefined, path: string, open:
         refetch({ cancelRefetch: false }).then(result => result.data),
         new Promise<undefined>(resolve => setTimeout(resolve, 500)),
       ])
-      const item = feed?.latest.get(data.kind + ':' + data.target)
+      const item = feed && feed.latest.get(data.kind + ':' + data.target)
       const event = data.kind === 'request' ? 'request'
-        : item?.id === data.id && item?.latestInvite ? 'invite' : 'message'
+        : item && item.id === data.id && item.latestInvite ? 'invite' : 'message'
       const handled = await pingOnce([data.id], event, data.deadline)
-      ports[0]?.postMessage(handled)
+      if (ports[0]) ports[0].postMessage(handled)
     }
-    navigator.serviceWorker?.addEventListener('message', receive)
-    return () => navigator.serviceWorker?.removeEventListener('message', receive)
+    const worker = navigator.serviceWorker
+    if (!worker) return
+    worker.addEventListener('message', receive)
+    return () => worker.removeEventListener('message', receive)
   }, [refetch])
   const previous = useRef<Map<string, Notice>>(undefined)
   const notify = useEffectEvent((current: Map<string, Notice>) => {

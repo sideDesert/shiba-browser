@@ -23,7 +23,6 @@ self.addEventListener('fetch', event => {
     (await (await caches.open(offlineCache)).match(fallback)) || Response.error()))
 })
 
-// Ask every tab, since only some may have unlocked audio. Never wait on a frozen tab indefinitely.
 function pingTabs(windows, item) {
   if (!windows.length) return Promise.resolve(false)
   const deadline = Date.now() + 1500

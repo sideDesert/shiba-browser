@@ -114,7 +114,7 @@ function Fullscreen() {
   const ref = useRef<HTMLDivElement>(null)
   const [fullscreen, setFullscreen] = useState(false)
   useEffect(() => {
-    const pane = ref.current?.closest<HTMLElement>('.aq-unit')
+    const pane = ref.current && ref.current.closest<HTMLElement>('.aq-unit')
     if (!pane) return
     const change = () => setFullscreen(document.fullscreenElement === pane || pane.hasAttribute('popover'))
     document.addEventListener('fullscreenchange', change)
@@ -125,7 +125,7 @@ function Fullscreen() {
     }
   }, [])
   async function expand() {
-    const pane = ref.current?.closest<HTMLElement>('.aq-unit')
+    const pane = ref.current && ref.current.closest<HTMLElement>('.aq-unit')
     if (!pane) return
     if (document.fullscreenElement === pane) return document.exitFullscreen()
     if (pane.hasAttribute('popover')) {

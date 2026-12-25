@@ -20,12 +20,12 @@ export function GuestFrame({ children }: { children: ReactNode }) {
     try {
       const saved = Number(sessionStorage.getItem('guest-wallpaper'))
       if (wallpapers[saved]) setWallpaper(saved)
-    } catch { /* Storage may be unavailable in private browsing. */ }
+    } catch {}
   }, [])
   function changeWallpaper() {
     const next = (wallpaper + 1) % wallpapers.length
     setWallpaper(next)
-    try { sessionStorage.setItem('guest-wallpaper', String(next)) } catch { /* Keep the in-memory choice. */ }
+    try { sessionStorage.setItem('guest-wallpaper', String(next)) } catch {}
   }
   return <div className="welcome grid h-svh grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] bg-cover bg-center text-(--text-on-artwork)"
     style={{ backgroundImage: 'url(' + wallpapers[wallpaper] + ')' }}>

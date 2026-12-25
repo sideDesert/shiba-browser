@@ -35,7 +35,7 @@ export function ApplicationShell(props: Omit<LoungeProps, 'noticeActions'>) {
         : profile.isError ? { phase: 'failed', retry: () => { void profile.refetch() } }
         : { phase: 'loading' },
       async logout() {
-        props.onCloseLounge?.()
+        if (props.onCloseLounge) props.onCloseLounge()
         await clearBrowserAlerts().catch(() => undefined)
       },
       browserStatus: signal => api.get('/api/profile?target=browser', z.object({ is_active: z.boolean() }), { signal }),

@@ -24,7 +24,6 @@ import { FriendDirectory, MemberFriendship, RoomForm, MemberDetails } from './ma
 
 import { loungeNavigation, type Page } from './navigation'
 
-// Let the container queries decide which panels need mounting. Keep their state on rotation.
 function usePanelMount() {
   const [mounted, setMounted] = useState(false)
   const [observe] = useState(() => (node: HTMLElement | null) => {
@@ -154,7 +153,7 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
   useEffect(() => {
     if (!watchRoom) return
     setWatchRoom(undefined)
-    if (room?.id === watchRoom && !call.inCall) call.start()
+    if (room && room.id === watchRoom && !call.inCall) call.start()
   }, [watchRoom, room, call])
   const thread = key ? <LiveChat key={key} report={visible && !page ? notifications.setReading : undefined}
       finding={finding === key} closeSearch={() => dispatch({ type: 'search' })} drafts={drafts} userId={userId} source={key}

@@ -19,7 +19,6 @@ export function renderSparks(canvas: HTMLCanvasElement | OffscreenCanvas, option
     [secondContact, .76, 178, 52, -.39],
   ]
   const sparksEnd = secondContact + 1200
-  // Prefer software rasterization in the worker so WebKit's Settings repaint can't block spark draws.
   const ctx = canvas.getContext('2d', { willReadFrequently: typeof document === 'undefined' })
   if (!ctx) {
     if (typeof document === 'undefined') throw new Error('Spark canvas unavailable')

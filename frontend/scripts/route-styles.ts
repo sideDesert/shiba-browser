@@ -40,7 +40,6 @@ function utilityGroup(node: ChildNode, shared: Set<string>, named: Set<string>):
   if (node.type !== 'rule') return 'shared'
   const names: string[] = []
   selectorParser().astSync(node.selector).walkClasses(c => { names.push(c.value) })
-  // A shared descendant inside a desktop utility still belongs to that utility.
   if (named.has(names[0]) && !shared.has(names[0])) return 'desktop'
   if (names.some(name => shared.has(name))) return 'shared'
   if (names.some(name => name.includes('[') || name.includes(':'))) return 'variant'

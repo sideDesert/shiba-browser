@@ -180,7 +180,7 @@ test('iPhone can enlarge and pinch the stream, and the console slider sets media
   assert.deepEqual(await page.evaluate(() => inputs), [])
   const stage = await unit.locator('.aq-browser').boundingBox()
   await page.touchscreen.tap(stage.x + stage.width / 2, stage.y + stage.height / 2)
-  assert.equal(await page.evaluate(() => inputs[0]?.type), 'click_normalized')
+  assert.equal(await page.evaluate(() => inputs[0] && inputs[0].type), 'click_normalized')
   await button('Pinch to zoom').tap()
   assert.ok(Math.abs((await video.boundingBox()).width - original.width) < 1)
   await button('Exit fullscreen').tap()

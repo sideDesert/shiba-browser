@@ -1,7 +1,6 @@
 import { useEffectEvent, useLayoutEffect, useRef } from 'react'
 import { playCue } from './dial'
 
-// Separate pen lifts let the dots and cross-strokes follow the writing order.
 const lettering = [
   'M84 16 C76 10 48 20 57 24 C65 28 95 27 86 36 C81 41 58 47 50 41',
   'M94 9 Q98 20 95 41 C100 29 111 11 110 27 Q108 45 114 40',
@@ -25,13 +24,11 @@ export function DirectoryTitle({ active, volume }: { active: boolean; volume: nu
 
   useLayoutEffect(() => {
     if (!active || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    // Start as the paper clears the top of the bezel.
     let delay = 150
     const strokes = title.current!.querySelectorAll('path')
     const timers: number[] = []
     let pen: HTMLAudioElement | undefined
     const animations = Array.from(strokes, (stroke, index) => {
-      // The 175 ms sample covers several letters. Follow the S, b and second a.
       if (index === 0 || index === 4 || index === 8) {
         timers.push(
           window.setTimeout(() => {
@@ -46,7 +43,7 @@ export function DirectoryTitle({ active, volume }: { active: boolean; volume: nu
     })
     return () => {
       timers.forEach((timer) => clearTimeout(timer))
-      pen?.pause()
+      if (pen) pen.pause()
       animations.forEach((animation) => animation.cancel())
     }
   }, [active])

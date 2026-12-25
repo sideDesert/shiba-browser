@@ -32,7 +32,7 @@ function RotarySelector({ active, index, select }: { active: boolean; index: num
     return Math.max(0, Math.min(sections.length - 1, origin.start + (dx - dy) / origin.step))
   }
   function cancelDrag(event: PointerEvent) {
-    if (drag.current?.id !== event.pointerId) return
+    if (!drag.current || drag.current.id !== event.pointerId) return
     drag.current = null
     setPreview(null)
   }
@@ -61,11 +61,11 @@ function RotarySelector({ active, index, select }: { active: boolean; index: num
           }}
           onPointerMove={(event) => {
             const origin = drag.current
-            if (origin?.id === event.pointerId) setPreview(position(event, origin))
+            if (origin && origin.id === event.pointerId) setPreview(position(event, origin))
           }}
           onPointerUp={(event) => {
             const origin = drag.current
-            if (origin?.id !== event.pointerId) return
+            if (!origin || origin.id !== event.pointerId) return
             const next = position(event, origin)
             cancelDrag(event)
             select(origin.moved ? Math.round(next) : (index + 1) % sections.length)

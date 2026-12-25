@@ -11,8 +11,12 @@ export const roomSchema = z.object({
   screeningState: z.enum(['idle', 'call', 'screening']).optional(),
   screeningViewers: z.number().int().nonnegative().optional(),
 })
+const inviteCodeCharacters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-'
+const inviteCode = z.string().min(1).max(64).refine(code =>
+  Array.from(code).every(character => inviteCodeCharacters.includes(character)),
+)
 export const roomInvitations = z.array(z.object({
-  id: z.uuid(), name: z.string(), from: z.string(), code: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), streaming: z.boolean(),
+  id: z.uuid(), name: z.string(), from: z.string(), code: inviteCode, streaming: z.boolean(),
 }))
 const personSchema = z.object({ id: z.string(), name: z.string(), portrait: z.string().optional() })
 export const roomMemberSchema = personSchema.extend({ role: roomSchema.shape.role.optional() })

@@ -25,11 +25,11 @@ const sounds = {
 type NoticeState = { read?: boolean; outcome?: 'pending' | 'error' | { result: string } }
 
 export function NotificationDrawer({ items, actions }: { items: DisplayNotice[]; actions?: NoticeActions }) {
-  const push = actions?.push
+  const push = actions && actions.push
   const [showInstall, setShowInstall] = useState(false)
   const [instructions, setInstructions] = useState(false)
   useEffect(() => {
-    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    const ios = ['iPhone', 'iPad', 'iPod'].some(device => navigator.userAgent.includes(device)) ||
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
     setShowInstall(ios && !('standalone' in navigator && navigator.standalone) &&
       !window.matchMedia('(display-mode: standalone)').matches)

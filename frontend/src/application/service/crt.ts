@@ -10,7 +10,6 @@ export function animateCRT(panel: HTMLElement, open: boolean, closedAt: number) 
   }
   const offset = (ms: number) => ms / crtMs
   const face = panel.querySelector('.sv-front')!
-  // Avoid filtering the full desktop on every frame of the collapse on touch devices.
   const touch = matchMedia('(pointer: coarse)').matches
   const pulse = (selector: string, ...points: [ms: number, opacity: number][]) =>
     panel.querySelector(selector)!.animate([

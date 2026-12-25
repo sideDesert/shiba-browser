@@ -69,7 +69,6 @@ function playSound(event: SoundEvent) {
 
 type AlertSound = 'message' | 'invite' | 'request'
 
-// Push and polling can race in different tabs. Only claim an ID when audio can actually start.
 export async function pingOnce(ids: string[], sound: AlertSound, deadline = Infinity) {
   const key = 'shiba.alerts.played'
   try {
