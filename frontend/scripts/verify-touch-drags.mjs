@@ -47,7 +47,22 @@ await verifyApplication(async page => {
   await touch('touchEnd')
   assert.ok(await videos.evaluate(el => el.scrollLeft > 0))
   assert.deepEqual(await dock.boundingBox(), after)
-  console.log('Volume, dock dragging and participant scrolling passed')
+  await page.setViewportSize({ width: 1280, height: 860 })
+  await videos.locator('li:not(:first-child)').evaluateAll(tiles => tiles.forEach(tile => tile.remove()))
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  const solo = await videos.boundingBox()
+  const surface = await page.locator('[data-drag-surface]').boundingBox()
+  const bottom = surface.y + surface.height
+  const right = surface.x + surface.width
+  await touch('touchStart', solo.x + solo.width / 2, solo.y + solo.height / 2)
+  await touch('touchMove', right - 60, bottom - 60)
+  await touch('touchMove', right - 10, bottom - 10)
+  await touch('touchEnd')
+  const corner = await dock.boundingBox()
+  assert.ok(Math.abs(corner.y + corner.height - bottom) < 1, 'Solo video should reach the bottom')
+  assert.ok(Math.abs(corner.x + corner.width - right) < 1, 'Solo video should reach the right edge')
+  console.log('Volume, dock dragging, solo video dragging and participant scrolling passed')
+  await page.setViewportSize({ width: 390, height: 844 })
 
   await page.goto(new URL('/iframe.html?viewMode=story&id=shiba-ii-radio--player', page.url()).href)
   const menu = await page.getByRole('button', { name: 'Station menu' }).boundingBox()

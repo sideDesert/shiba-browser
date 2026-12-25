@@ -2345,6 +2345,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     @apply flex min-h-0 flex-col overflow-y-auto touch-pan-y overscroll-contain gap-(--space-9) rounded-(--radius-hardware-14);
     scrollbar-width: thin;
   }
+  & ul:has(> li:only-child) { @apply touch-none; }
   & > .dock-base:active { @apply cursor-grabbing; }
   &[data-floating] { @apply relative z-1; }
   @media (max-width:600px) and (orientation:portrait) {

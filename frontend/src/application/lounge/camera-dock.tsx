@@ -165,7 +165,8 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
     <aside ref={dock} inert={!open} className={camera.cameraDock + (expanded ? '' : ' ' + camera.cameraCompact)}
       aria-label="Participants" {...drag}>
       <DockBase>
-        <div aria-hidden="true" className={camera.cameraGrip + (expanded ? '' : ' handheld:mt-0 handheld:h-(--space-8)')}>
+        {/* Give the grip its own touch target so Chromium doesn't redirect taps to the focusable list. */}
+        <div tabIndex={-1} className={camera.cameraGrip + (expanded ? '' : ' handheld:mt-0 handheld:h-(--space-8)')}>
           <span className="w-(--space-32) h-(--space-4) rounded-full bg-(--hardware-steel-glint)" />
         </div>
         <div className={camera.cameraRoster}>

@@ -9,7 +9,7 @@ export function usePanelDrag(place: (position: Point, panel: HTMLElement) => voi
   return {
     onPointerDown(event: PointerEvent<HTMLElement>) {
       if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest('button')) return
-      if (dock && event.pointerType === 'touch' && (event.target as Element).closest('ul')) return
+      if (dock && event.pointerType === 'touch' && (event.target as Element).closest('ul:has(> li:nth-child(2))')) return
       const handle = event.currentTarget
       const panel = dock ? handle : handle.closest<HTMLElement>('.aq-float-slot')!
       const { left, top } = panel.getBoundingClientRect()
