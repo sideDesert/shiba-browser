@@ -1,0 +1,51 @@
+[
+  {
+    "names": [
+      "--app-icon-badge-text",
+      "--sidedesert-ink"
+    ],
+    "value": "var(--color-white)",
+    "reason": "Live call, unread and host badges, shortcut labels, taskbar, picker and Sidedesert markings each need contrast against their own backing."
+  },
+  {
+    "names": [
+      "--media-background",
+      "--action-primary-text"
+    ],
+    "value": "var(--color-stone-950)",
+    "reason": "Video and featured art have independent fallback surfaces. Composer, preview controls, count badge and primary actions each track their own fill."
+  },
+  {
+    "names": [
+      "--button-overlay-default-text",
+      "--text-on-artwork"
+    ],
+    "value": "var(--color-stone-50)",
+    "reason": "Overlay buttons, room prototype controls and static artwork titles have distinct contrast requirements."
+  },
+  {
+    "names": [
+      "--accent",
+      "--action-primary-fill",
+      "--focus-ring"
+    ],
+    "value": "light-dark(var(--palette-sky), var(--palette-orange))",
+    "reason": "Brand emphasis, action fill and keyboard focus need independent contrast tuning."
+  },
+  {
+    "names": [
+      "--action-danger-fill",
+      "--status-danger-text"
+    ],
+    "value": "light-dark(var(--color-red-700), var(--color-red-200))",
+    "reason": "Destructive fills and error text have opposite foreground and background responsibilities."
+  },
+  {
+    "names": [
+      "--space-32",
+      "--window-titlebar-default"
+    ],
+    "value": "32px",
+    "reason": "Notification spacing follows layout density while the titlebar follows pointer target size."
+  }
+]

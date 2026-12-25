@@ -64,6 +64,33 @@ func NewContainerService(
 	}
 }
 
+type browserSlot uint8
+
+const (
+	slotFree browserSlot = iota
+	slotOccupied
+	slotFinished
+	slotTerminating
+	slotFinishedDeleting
+)
+
+func browserSlotState(pod *corev1.Pod) browserSlot {
+	if pod == nil {
+		return slotFree
+	}
+	finished := pod.Status.Phase == corev1.PodFailed || pod.Status.Phase == corev1.PodSucceeded
+	switch {
+	case finished && pod.DeletionTimestamp != nil:
+		return slotFinishedDeleting
+	case pod.DeletionTimestamp != nil:
+		return slotTerminating
+	case finished:
+		return slotFinished
+	default:
+		return slotOccupied
+	}
+}
+
 func (s *ContainerService) StartBrowser(ctx context.Context, callID, userID uuid.UUID) (*models.BrowserContainer, error) {
 	var browser *models.BrowserContainer
 	err := s.chatroomRepo.WithBrowserOwner(ctx, userID, callID, func(room string) error {
@@ -71,13 +98,12 @@ func (s *ContainerService) StartBrowser(ctx context.Context, callID, userID uuid
 		if err != nil {
 			return err
 		}
-		if current != nil {
-			if current.DeletionTimestamp != nil {
-				return ErrProfileUnavailable
-			}
-			if current.Status.Phase != corev1.PodSucceeded && current.Status.Phase != corev1.PodFailed {
-				return ErrBrowserAlreadyActive
-			}
+		switch browserSlotState(current) {
+		case slotTerminating, slotFinishedDeleting:
+			return ErrProfileUnavailable
+		case slotOccupied:
+			return ErrBrowserAlreadyActive
+		case slotFinished:
 			if err := s.deletePod(ctx, current); err != nil {
 				return err
 			}
@@ -99,21 +125,19 @@ func (s *ContainerService) launch(ctx context.Context, userID, callID uuid.UUID,
 	if err != nil {
 		return nil, err
 	}
-	if existing != nil {
-		switch existing.Status.Phase {
-		case corev1.PodFailed, corev1.PodSucceeded:
-			if err := s.deletePod(ctx, existing); err != nil {
-				return nil, err
-			}
-		default:
-			if existing.DeletionTimestamp != nil {
-				return nil, ErrProfileUnavailable
-			}
-			if existing.Labels[callLabel] != callID.String() {
-				return nil, ErrBrowserInUse
-			}
-			return nil, ErrBrowserAlreadyActive
+	switch browserSlotState(existing) {
+	case slotFinished, slotFinishedDeleting:
+		// A personal profile can be reused once the old terminal pod has disappeared.
+		if err := s.deletePod(ctx, existing); err != nil {
+			return nil, err
 		}
+	case slotTerminating:
+		return nil, ErrProfileUnavailable
+	case slotOccupied:
+		if existing.Labels[callLabel] != callID.String() {
+			return nil, ErrBrowserInUse
+		}
+		return nil, ErrBrowserAlreadyActive
 	}
 	if err := s.CreateUserPVCIfMissing(ctx, userID); err != nil {
 		return nil, err

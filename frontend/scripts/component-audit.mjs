@@ -1,6 +1,6 @@
 import { compareMobileSizes, inspectControls } from './component-inspect.mjs'
 export { compareMobileSizes, inspectControls }
-import { parse } from '@babel/parser'
+import { parseSource } from './syntax.mjs'
 import { extname } from 'node:path'
 import { controlClasses, isGeometryProperty, reviewDeclaration, slugify } from './component-source.mjs'
 import { inspectBorders } from './field-borders.mjs'
@@ -34,7 +34,6 @@ export function assertCleanBuild(dir = 'dist') {
 
 export function sourceIndex() {
   const files = readdirSync('src', { recursive: true })
-    .filter((file) => !file.startsWith('features/playground/'))
     .sort()
   const slots = {},
     owners = {},
@@ -46,11 +45,13 @@ export function sourceIndex() {
     if (file.startsWith('components/ui/') && file.endsWith('.tsx')) {
       components.push(path)
       const source = readFileSync(path, 'utf8')
-      const { program } = parse(source, { sourceType: 'module', plugins: ['typescript', 'jsx'] })
+      const { program } = parseSource(source)
       for (const statement of program.body) {
         if (!statement.source || !statement.source.value.startsWith('@ui-sdk/react/')) continue
         const slot = statement.source.value.slice('@ui-sdk/react/'.length)
-        ;(slots[slot] ??= []).push(path)
+        for (const name of slot === 'dialog' ? ['dialog', 'dialog-content', 'dialog-title'] : [slot]) {
+          ;(slots[name] ??= []).push(path)
+        }
       }
       for (const token of controlClasses(source)) {
         ;(owners[token] ??= []).push(path)
@@ -183,85 +184,45 @@ export async function scanFrame(page, index, prefix) {
     }
   }
   await writeFile(prefix + '.json', JSON.stringify(items, null, 2))
-  const mobile = await page.evaluate(() => Boolean(document.querySelector('.shiba-desktop[data-mobile]')))
+  const mobile = await page.evaluate(() => matchMedia('(pointer: coarse)').matches)
   return { prefix, items, mobile }
 }
 
 export async function discover(page, profile, dir, index, frames, errors) {
-  const nav = page.getByRole('navigation', { name: 'Desktop shortcuts' })
-  await page.getByRole('button', { name: 'Open Film club' }).waitFor()
-  const entries = await nav
-    .getByRole('button')
-    .evaluateAll((nodes) =>
-      nodes.map((n) => n.getAttribute('aria-label')).filter((name) => name && name.startsWith('Open ')),
-    )
-  if (!entries.length) throw new Error('No desktop shortcuts found')
-  const shot = async (state) => {
-    const prefix = dir + '/' + profile + '-' + state
-    const frame = await scanFrame(page, index, prefix)
+  const button = name => page.getByRole('button', { name, exact: true })
+  const shot = async state => {
+    const frame = await scanFrame(page, index, dir + '/' + profile + '-' + state)
     frames.push({ profile, state, ...frame })
   }
-  for (const entry of entries) {
-    const name = entry.slice(5),
-      slug = slugify(name)
+  await button('Lounge').waitFor()
+  await shot('desktop')
+  for (const entry of ['Lounge', 'Radio', 'Sidedesert', 'Settings']) {
     try {
-      const frame = page.getByRole('region', { name: name + ' window', exact: true })
-      const shortcut = nav.getByRole('button', { name: entry, exact: true })
-      if ((await shortcut.getAttribute('aria-current')) !== 'true') await shortcut.click()
-      await frame.locator('.desk-window-header:visible').first().waitFor()
-      await page.mouse.move(0, 0)
-      await shot(slug)
-      const search = frame.getByRole('searchbox').first()
-      if (await search.isVisible()) {
-        await search.fill('Film')
-        const clear = frame.getByRole('button', { name: 'Clear search', exact: true })
-        await clear.waitFor()
-        if (!(await page.evaluate(() => matchMedia('(pointer:coarse)').matches))) await clear.hover()
-        await shot(slug + '-search')
-        await clear.click()
+      await button(entry).click()
+      if (entry === 'Lounge') {
+        await page.locator('.aq-bubble').first().waitFor()
+        await shot('lounge')
+        for (const name of ['Friends', 'Invites', 'New Chat', 'Rooms']) {
+          await button(name).click()
+          const dialog = page.getByRole('dialog', { name, exact: true })
+          await dialog.waitFor()
+          await shot(slugify(name))
+          await dialog.getByRole('button', { name: 'Done' }).click()
+          await dialog.waitFor({ state: 'hidden' })
+        }
+      } else if (entry === 'Settings') {
+        const tabs = page.getByRole('tablist', { name: 'Settings' }).getByRole('tab')
+        await tabs.first().waitFor()
+        for (const tab of await tabs.all()) {
+          await tab.click()
+          await shot((await tab.getAttribute('aria-label')) === 'Appearance' ? 'settings' : 'settings-' + slugify(await tab.innerText()))
+        }
+      } else {
+        await page.getByLabel(entry + ' window', { exact: true }).waitFor()
+        await shot(slugify(entry))
       }
-      for (const [action, key] of [
-        ['Join by invite', 'join'],
-        ['New room', 'new'],
-      ]) {
-        const trigger = frame.getByRole('button', { name: action, exact: true })
-        if (!(await trigger.isVisible())) continue
-        await trigger.click()
-        const dialog = page.getByRole('dialog')
-        const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true })
-        await cancel.waitFor()
-        await shot(slug + '-' + key)
-        await cancel.click()
-        await dialog.waitFor({ state: 'hidden' })
-      }
-      if (name === 'Friends') {
-        const requests = frame.getByRole('tab', { name: 'Requests' }).or(frame.getByRole('button', { name: 'Requests' }))
-        await requests.click()
-        await frame.getByRole('list', { name: 'Sent requests' }).waitFor()
-        await shot('friends-requests')
-        continue
-      }
-      const sections = name === 'Settings'
-        ? frame.locator('.settings-sidebar button').or(frame.getByRole('tablist', { name: 'Settings sections' }).getByRole('tab'))
-        : frame.locator('.settings-sidebar button')
-      for (const section of await sections.all()) {
-        if (await section.getAttribute('aria-current') || await section.getAttribute('aria-selected') === 'true') continue
-        const label = await section.innerText()
-        await section.click()
-        await shot(slug + '-' + slugify(label))
-      }
-      if (name === 'Chat') {
-        await frame.getByRole('button', { name: 'Film club', exact: true }).click()
-        const bubble = frame.locator('.shiba-message-body').first()
-        await bubble.waitFor()
-        await shot('chat-conversation')
-        await bubble.hover()
-        await frame.locator('.message-reply').first().click()
-        await frame.getByRole('button', { name: 'Cancel reply' }).hover()
-        await shot('chat-reply')
-      }
-    } catch (e) {
-      errors.push({ profile, entry, error: e.message })
+    } catch (error) {
+      errors.push({ profile, entry, error: error.message })
     }
   }
 }

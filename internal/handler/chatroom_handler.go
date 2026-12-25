@@ -485,3 +485,17 @@ func (h *ChatroomHandler) LeaveWithReconciliation(w http.ResponseWriter, r *http
 	}
 	JSON(w, http.StatusOK, result)
 }
+
+func (h *ChatroomHandler) Invitations(w http.ResponseWriter, r *http.Request) {
+	uid, ok := authenticatedUser(w, r)
+	if !ok {
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	items, err := h.chatroomService.Invitations(r.Context(), uid, r.URL.Query().Get("origin"))
+	if err != nil {
+		Error(w, 500, "invitations_unavailable", "Could not load room invitations.")
+		return
+	}
+	JSON(w, 200, items)
+}

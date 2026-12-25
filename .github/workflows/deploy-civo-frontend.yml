@@ -36,5 +36,6 @@ jobs:
       - uses: ./.github/actions/deploy-civo
         with:
           component: frontend
+          image: ${{ needs.build.outputs.image }}
         env:
           CIVO_KUBECONFIG: ${{ secrets.CIVO_KUBECONFIG }}

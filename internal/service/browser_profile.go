@@ -14,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/wait"
 
 	"shiba/internal/models"
+	"shiba/internal/repository"
 )
 
 const (
@@ -143,12 +144,12 @@ func (s *ContainerService) DeleteUserData(ctx context.Context, id uuid.UUID, acc
 	})
 }
 
-func (s *ContainerService) BeforeOwnerChange(ctx context.Context, owner, call uuid.UUID, room string, leaving bool) error {
+func (s *ContainerService) BeforeOwnerChange(ctx context.Context, owner, call uuid.UUID, room string, change repository.MembershipChange) error {
 	if err := s.StopOwnerBrowser(ctx, owner, call); err != nil {
 		return err
 	}
-	if leaving {
-		return s.livekit.RemoveParticipant(ctx, room, owner.String())
+	if change == repository.LeaveRoom {
+		return nil
 	}
 	return s.livekit.SetBrowserInput(ctx, room, owner.String(), false)
 }

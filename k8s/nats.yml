@@ -47,7 +47,7 @@ data:
         password: $NATS_PASSWORD
         permissions: {
           publish: ["chatroom.*.messages", "chatroom.*.typing", "chatroom.*.read", "chatroom.*.calls", "chatroom.*.browser"]
-          subscribe: ["chatroom.*.messages", "chatroom.*.typing", "chatroom.*.read"]
+          subscribe: ["chatroom.*.messages", "chatroom.*.typing", "chatroom.*.read", "chatroom.*.calls", "chatroom.*.browser"]
         }
       }]
     }

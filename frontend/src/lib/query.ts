@@ -8,7 +8,3 @@ export function createQueryClient() {
     },
   })
 }
-
-export function runMutation<T>(client: QueryClient, mutationFn: () => Promise<T>) {
-  return client.getMutationCache().build(client, client.defaultMutationOptions({ mutationFn })).execute(undefined)
-}

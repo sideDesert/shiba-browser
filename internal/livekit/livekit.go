@@ -3,6 +3,7 @@ package livekit
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -50,15 +51,37 @@ func (c *Client) DeleteRoom(ctx context.Context, roomName string) error {
 
 // ConnectedViewers excludes recorder and browser workers, which use non-user identities.
 func (c *Client) ConnectedViewers(ctx context.Context, roomName string) (map[uuid.UUID]bool, error) {
+	viewers, _, err := c.RoomPresence(ctx, roomName)
+	return viewers, err
+}
+
+func (c *Client) RoomPresence(ctx context.Context, roomName string) (map[uuid.UUID]bool, bool, error) {
 	result, err := c.roomSvc.ListParticipants(ctx, &livekit.ListParticipantsRequest{Room: roomName})
 	if err != nil {
 		var rpcErr twirp.Error
 		if errors.As(err, &rpcErr) && rpcErr.Code() == twirp.NotFound {
-			return nil, nil
+			return nil, false, nil
 		}
-		return nil, err
+		return nil, false, err
 	}
-	return humanViewers(result.Participants), nil
+	viewers := humanViewers(result.Participants)
+	return viewers, hasScreen(result.Participants), nil
+}
+
+func hasScreen(participants []*livekit.ParticipantInfo) bool {
+	for _, p := range participants {
+		if p.GetState() != livekit.ParticipantInfo_ACTIVE {
+			continue
+		}
+		_, err := uuid.Parse(p.GetIdentity())
+		browser := strings.HasPrefix(p.GetIdentity(), "browser-")
+		for _, t := range p.GetTracks() {
+			if t.GetType() == livekit.TrackType_VIDEO && !t.GetMuted() && (browser || (err == nil && t.GetSource() == livekit.TrackSource_SCREEN_SHARE)) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func humanViewers(participants []*livekit.ParticipantInfo) map[uuid.UUID]bool {

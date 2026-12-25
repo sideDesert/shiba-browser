@@ -1,0 +1,159 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meridian Acoustics · Shiba Radio</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;display:grid;place-items:center;min-height:100svh;padding:22px 0 88px;background:radial-gradient(ellipse at 46% 28%,#f6f2eb,#ccc6bc);font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#46210e}
+main{width:clamp(300px,min(92vw,54svh),374px);container-type:inline-size;user-select:none;-webkit-user-select:none}
+article{background:linear-gradient(115deg,#ffac4c55,transparent 40%,#b42a0826),linear-gradient(#ff922c,#ff781b 65%,#ed6116);border-radius:10cqw;padding:6cqw 6cqw 8cqw;box-shadow:inset 0 2px 2px #ffdda2,inset 2px 0 4px #ffe0a578,inset -2px -5px 4px #97370580,0 1px #8f360d,0 4px 0 #ad440e,0 6px 4px #53220355,0 24px 32px -12px #52200a88,0 44px 74px -30px #52200a55;position:relative}
+header,footer,.bar,.row,.tape{display:flex;align-items:center;justify-content:space-between}
+header{margin:0 1.6cqw 4cqw;font-size:3.6cqw;font-weight:750;letter-spacing:-.04em;text-shadow:0 1px #ffd79570}
+header i{font:bold italic 5cqw Georgia;margin-right:1.5cqw}
+small,.bar,.tape,footer{font:bold 3cqw ui-monospace,monospace;letter-spacing:.05em}
+section{border-radius:5cqw;padding:2.6cqw;background:linear-gradient(140deg,#403f3d,#171614);box-shadow:0 1px 1px #ffd19c,inset 0 2px 4px #0009}
+#stage{height:56cqw;overflow:hidden;border-radius:2.8cqw;position:relative;color:#fff5df;background:#211f1c}
+.bar{height:9cqw;padding:0 4cqw;position:relative;z-index:1;background:#161513}
+.bar b{color:#ffac50}
+.art{background-image:url(../../src/application/radio/stations.png);background-size:202% 202%;background-position:var(--pos)}
+.hero{height:100%;position:absolute;inset:0;display:flex;flex-direction:column;justify-content:end;padding:4cqw;background-image:linear-gradient(transparent 37%,#080710ed),url(../../src/application/radio/stations.png);background-size:100% 100%,202% auto;background-position:center,var(--pos)}
+strong{display:block;font-size:7cqw;letter-spacing:-.05em;line-height:1.12}
+em{font:500 3.7cqw -apple-system,BlinkMacSystemFont,sans-serif;display:block;margin-top:1cqw}
+.row{height:11.75cqw;gap:3cqw;padding:0 3cqw;font-size:4.2cqw;font-weight:600;cursor:pointer}
+.row .art{width:9cqw;height:9cqw;border-radius:1cqw}
+.row small{margin-left:auto}
+.active{background:#ff912f;color:#221c17}
+.tuner{height:47cqw;padding:4cqw;background:linear-gradient(#33251c,#1e1714);color:#ffb65c;text-align:center}
+.tape{margin:4cqw 0 0;padding:0 2cqw;background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 2.5% ) bottom/100% 2cqw no-repeat;height:11cqw}
+.tape span{opacity:.5}
+.tape .lit{opacity:1;border-bottom:3px solid;padding:1cqw 2cqw;color:#fff5df}
+footer{margin:4.5cqw 2cqw;font-size:2.8cqw}
+.grill{width:26cqw;height:3cqw;background:radial-gradient(circle,#522506 29%,transparent 34%) 0 0/2cqw 1.5cqw;filter:drop-shadow(0 1px #ffb05d)}
+#wheel{width:67cqw;aspect-ratio:1;margin:auto;border-radius:50%;background:linear-gradient(150deg,#fffdf2,#efe4cf);box-shadow:0 1px 1px 1px #ffd286,0 -1px 1px 2px #ad460f,inset 0 2px 3px white,inset 0 -2px 3px #b7a488;position:relative;touch-action:none;cursor:grab}
+button{cursor:pointer}
+#wheel button{position:absolute;display:grid;place-items:center;transform:translate(-50%,-50%);width:28%;height:28%;background:none;border:0;border-radius:50%;color:#514940;font:bold 3.6cqw -apple-system,BlinkMacSystemFont,sans-serif;transition:scale .14s ease-out;transform-origin:0 0}
+#wheel button:active{scale:.96}
+#wheel svg{width:6cqw;fill:currentColor}
+#wheel #center{left:50%;top:50%;width:43%;height:43%;background:radial-gradient(ellipse at 40% 0,#ffa644,#f87316);box-shadow:0 1px 1px 1px white,0 -1px 2px 1px #887561,inset 0 2px 2px #ffcd82,inset 0 -2px 3px #bb490f}
+#cursor{position:absolute;inset:1cqw;pointer-events:none;opacity:0}
+#cursor:before{content:'';display:block;margin:auto;border-radius:50%;width:2cqw;height:2cqw;background:#ed6116}
+@media(prefers-reduced-motion:reduce){#wheel button{transition:none}}
+.proto-picker {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(10, 10, 10, 0.82);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+    0 8px 24px rgba(0, 0, 0, 0.24),
+    0 2px 6px rgba(0, 0, 0, 0.12);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.proto-picker-highlight {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* The slide is enabled only after first paint (data-ready), so load doesn't animate. */
+.proto-picker[data-ready] .proto-picker-highlight {
+  transition:
+    transform 250ms cubic-bezier(0.23, 1, 0.32, 1),
+    width 250ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proto-picker[data-ready] .proto-picker-highlight { transition: none; }
+}
+
+.proto-picker-item {
+  position: relative; /* sits above the highlight */
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    color 150ms ease-out,
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .proto-picker-item:hover {
+    color: rgba(255, 255, 255, 0.85);
+  }
+}
+
+.proto-picker-item:active {
+  transform: scale(0.97);
+}
+
+.proto-picker-item:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.4);
+  outline-offset: 2px;
+}
+
+.proto-picker-item[data-active] {
+  color: #fff;
+}
+
+.proto-picker-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.proto-picker-replay {
+  padding: 0 10px;
+  font-size: 14px;
+}
+
+.proto-picker[data-position="top"] {
+  bottom: auto;
+  top: 24px;
+}
+
+</style>
+<main><article>
+<header><span><i>ℳ</i>Meridian Acoustics</span><small>MR–04</small></header>
+<section><div id="stage" aria-live="polite"></div></section>
+<footer><span>SHIBA RADIO</span><span class="grill"></span></footer>
+<div id="wheel">
+<button style="left:50%;top:14%" id="menu">MENU</button>
+<button style="left:14%;top:50%" id="prev" aria-label="Previous station"><svg viewBox="0 0 24 16"><path d="M1 1h3v14H1zM4 8l9-7v14zM13 8l9-7v14z"/></svg></button>
+<button style="left:86%;top:50%" id="next" aria-label="Next station"><svg viewBox="0 0 24 16"><path d="M23 1h-3v14h3zM20 8l-9-7v14zM11 8L2 1v14z"/></svg></button>
+<button style="left:50%;top:86%" id="play" aria-label="Play or pause"><svg viewBox="0 0 24 16"><path d="M1 1l10 7-10 7zM13 1h3v14h-3zM19 1h3v14h-3z"/></svg></button>
+<button id="center" aria-label="Tune to selected station"></button><div id="cursor"></div>
+</div></article></main>
+<nav class="proto-picker" aria-label="Prototype variants">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Sleeve</button>
+  <button class="proto-picker-item">Directory</button>
+  <button class="proto-picker-item">Dial</button>
+</nav>
+<script src="sleeve.js"></script><script src="directory.js"></script><script src="dial.js"></script>
+<script src="radio.js"></script>

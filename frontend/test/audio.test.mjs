@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { globSync, readFileSync } from 'node:fs'
+import { packStereoPcm16 } from '../scripts/pcm.ts'
 import { test } from 'node:test'
 import { renderSound } from '../src/shared/audio/rain-garden.ts'
 
@@ -22,3 +24,28 @@ for (const sampleRate of [44100, 48000]) {
     }
   })
 }
+
+test('packing inline effects preserves every signed sample and channel', () => {
+  const files = globSync('src/**/*.pcm')
+  assert.ok(files.length)
+  for (const file of files) {
+    const pcm = readFileSync(file)
+    const context = {
+      createBuffer(count, length, rate) {
+        assert.equal(count, 2)
+        assert.equal(length, pcm.length / 4)
+        assert.equal(rate, 44100)
+        const channels = [new Float32Array(length), new Float32Array(length)]
+        return { length, getChannelData: index => channels[index] }
+      },
+    }
+    const buffer = renderSound(context, { stereoPcm16Planes: packStereoPcm16(pcm), sampleRate: 44100 })
+    for (let channel = 0; channel < 2; channel++) {
+      const samples = buffer.getChannelData(channel)
+      for (let frame = 0; frame < samples.length; frame++) {
+        assert.equal(samples[frame], pcm.readInt16LE(frame * 4 + channel * 2) / 32768, file)
+      }
+    }
+  }
+  assert.throws(() => packStereoPcm16(new Uint8Array(2)), { message: 'Incomplete stereo PCM16 frame' })
+})

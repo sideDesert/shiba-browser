@@ -25,10 +25,20 @@ var (
 	ErrInsufficientRole   = errors.New("insufficient permissions")
 )
 
+type MembershipChange uint8
+
+const (
+	PromoteMember MembershipChange = iota
+	DemoteMember
+	KickMember
+	BanMember
+	LeaveRoom
+)
+
 type ChatroomRepository struct {
 	// Registered at startup. Runs after authorization while the room row is locked.
 	StopRoomBrowser   func(context.Context, uuid.UUID) error
-	BeforeOwnerChange func(context.Context, uuid.UUID, uuid.UUID, string, bool) error
+	BeforeOwnerChange func(context.Context, uuid.UUID, uuid.UUID, string, MembershipChange) error
 	pool              *pgxpool.Pool
 }
 
@@ -160,10 +170,9 @@ func (r *ChatroomRepository) Delete(ctx context.Context, id, actorID uuid.UUID) 
 	})
 }
 
-func (r *ChatroomRepository) stopOwnerBrowser(ctx context.Context, tx pgx.Tx, roomID, owner uuid.UUID, leaving bool) error {
-	if r.BeforeOwnerChange == nil {
-		return nil
-	}
+// A demoted admin stays in the call. Leaving, being removed and being banned
+// all end the admission, even when the media server has no current viewer.
+func (r *ChatroomRepository) updateScreening(ctx context.Context, tx pgx.Tx, roomID, userID uuid.UUID, role models.MemberRole, change MembershipChange, disconnect DisconnectViewer) error {
 	var callID uuid.UUID
 	var room string
 	err := tx.QueryRow(ctx, "SELECT id,livekit_room FROM calls WHERE chatroom_id=$1 AND is_active", roomID).Scan(&callID, &room)
@@ -173,7 +182,23 @@ func (r *ChatroomRepository) stopOwnerBrowser(ctx context.Context, tx pgx.Tx, ro
 	if err != nil {
 		return err
 	}
-	return r.BeforeOwnerChange(ctx, owner, callID, room, leaving)
+	if change != DemoteMember && disconnect == nil {
+		return errors.New("screening disconnect unavailable")
+	}
+	if role.CanControlBrowser() && r.BeforeOwnerChange != nil {
+		if err := r.BeforeOwnerChange(ctx, userID, callID, room, change); err != nil {
+			return err
+		}
+	}
+	if change == DemoteMember {
+		return nil
+	}
+	if _, err = tx.Exec(ctx, `UPDATE call_participants SET left_at = NOW()
+		WHERE call_id = $1 AND user_id = $2 AND left_at IS NULL`, callID, userID); err != nil {
+		return err
+	}
+	// A stale or missing admission row cannot tell us whether LiveKit is connected.
+	return disconnect(ctx, room, userID)
 }
 
 func (r *ChatroomRepository) GetInviteCode(ctx context.Context, roomID, userID uuid.UUID) (string, error) {
@@ -351,47 +376,49 @@ func (r *ChatroomRepository) GetMembers(ctx context.Context, chatroomID uuid.UUI
 
 // Lock the room before checking either membership. Two admins cannot remove
 // one another based on stale permissions. The legacy FK follows a remaining admin.
-func (r *ChatroomRepository) lockAdminChange(ctx context.Context, tx pgx.Tx, id, target, actor uuid.UUID, revoking bool) error {
+func (r *ChatroomRepository) lockAdminChange(ctx context.Context, tx pgx.Tx, id, target, actor uuid.UUID, change MembershipChange) (models.MemberRole, error) {
 	var anchor uuid.UUID
 	if err := tx.QueryRow(ctx, "SELECT master_id FROM chatrooms WHERE id=$1 FOR UPDATE", id).Scan(&anchor); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrMemberNotFound
+			return "", ErrMemberNotFound
 		}
-		return err
+		return "", err
 	}
 	var allowed bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM chatroom_members WHERE chatroom_id=$1 AND user_id=$2 AND NOT is_banned AND role IN ('admin','master'))`, id, actor).Scan(&allowed); err != nil {
-		return err
+		return "", err
 	}
 	if !allowed {
-		return ErrInsufficientRole
+		return "", ErrInsufficientRole
 	}
 	if actor == target {
-		return ErrCannotRemoveMaster
+		return "", ErrCannotRemoveMaster
 	}
 	var role models.MemberRole
 	err := tx.QueryRow(ctx, "SELECT role FROM chatroom_members WHERE chatroom_id=$1 AND user_id=$2 AND NOT is_banned FOR UPDATE", id, target).Scan(&role)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrMemberNotFound
+		return "", ErrMemberNotFound
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
-	if !revoking || !role.CanControlBrowser() {
-		return nil
+	if change == PromoteMember || !role.CanControlBrowser() {
+		return role, nil
 	}
-	if err = r.stopOwnerBrowser(ctx, tx, id, target, false); err != nil {
-		return err
+	if change == DemoteMember {
+		if err = r.updateScreening(ctx, tx, id, target, role, DemoteMember, nil); err != nil {
+			return "", err
+		}
 	}
 	if anchor == target {
 		if _, err = tx.Exec(ctx, "UPDATE chatrooms SET master_id=$2 WHERE id=$1", id, actor); err != nil {
-			return err
+			return "", err
 		}
 		if _, err = tx.Exec(ctx, "UPDATE chatroom_members SET role='master' WHERE chatroom_id=$1 AND user_id=$2", id, actor); err != nil {
-			return err
+			return "", err
 		}
 	}
-	return nil
+	return role, nil
 }
 
 func (r *ChatroomRepository) ChangeRole(ctx context.Context, id, target, actor uuid.UUID, role models.MemberRole) error {
@@ -399,7 +426,11 @@ func (r *ChatroomRepository) ChangeRole(ctx context.Context, id, target, actor u
 		return ErrInsufficientRole
 	}
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		if err := r.lockAdminChange(ctx, tx, id, target, actor, role == models.RoleMember); err != nil {
+		change := PromoteMember
+		if role == models.RoleMember {
+			change = DemoteMember
+		}
+		if _, err := r.lockAdminChange(ctx, tx, id, target, actor, change); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `UPDATE chatroom_members SET role=$3 WHERE chatroom_id=$1 AND user_id=$2 AND (role<>'master' OR $3='member')`, id, target, role)
@@ -410,57 +441,37 @@ func (r *ChatroomRepository) ChangeRole(ctx context.Context, id, target, actor u
 type DisconnectViewer func(context.Context, string, uuid.UUID) error
 
 func (r *ChatroomRepository) RemoveMember(ctx context.Context, chatroomID, userID uuid.UUID, disconnect DisconnectViewer, actor uuid.UUID) error {
-	return r.revokeMember(ctx, chatroomID, userID, actor, disconnect, `
-		DELETE FROM chatroom_members WHERE chatroom_id = $1 AND user_id = $2
-	`)
+	return r.revokeMember(ctx, chatroomID, userID, actor, disconnect, KickMember)
 }
 
 func (r *ChatroomRepository) BanMember(ctx context.Context, chatroomID, userID uuid.UUID, disconnect DisconnectViewer, actor uuid.UUID) error {
-	return r.revokeMember(ctx, chatroomID, userID, actor, disconnect, `
-		UPDATE chatroom_members SET is_banned = true, role = 'member'
-		WHERE chatroom_id = $1 AND user_id = $2
-	`)
+	return r.revokeMember(ctx, chatroomID, userID, actor, disconnect, BanMember)
 }
 
-func (r *ChatroomRepository) revokeMember(ctx context.Context, chatroomID, userID, actor uuid.UUID, disconnect DisconnectViewer, mutation string) error {
+func (r *ChatroomRepository) revokeMember(ctx context.Context, chatroomID, userID, actor uuid.UUID, disconnect DisconnectViewer, change MembershipChange) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-
-	if err = r.lockAdminChange(ctx, tx, chatroomID, userID, actor, true); err != nil {
+	role, err := r.lockAdminChange(ctx, tx, chatroomID, userID, actor, change)
+	if err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, mutation, chatroomID, userID); err != nil {
+	switch change {
+	case KickMember:
+		_, err = tx.Exec(ctx, "DELETE FROM chatroom_members WHERE chatroom_id=$1 AND user_id=$2", chatroomID, userID)
+	case BanMember:
+		_, err = tx.Exec(ctx, "UPDATE chatroom_members SET is_banned=true, role='member' WHERE chatroom_id=$1 AND user_id=$2", chatroomID, userID)
+	default:
+		return ErrInsufficientRole
+	}
+	if err != nil {
 		return err
 	}
-
-	var callID uuid.UUID
-	var room string
-	err = tx.QueryRow(ctx, `
-		SELECT id, livekit_room FROM calls WHERE chatroom_id = $1 AND is_active
-	`, chatroomID).Scan(&callID, &room)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if err := r.updateScreening(ctx, tx, chatroomID, userID, role, change, disconnect); err != nil {
 		return err
 	}
-	if err == nil {
-		_, err = tx.Exec(ctx, `
-			UPDATE call_participants SET left_at = NOW()
-			WHERE call_id = $1 AND user_id = $2 AND left_at IS NULL
-		`, callID, userID)
-		if err != nil {
-			return err
-		}
-		// A stale or missing admission row cannot tell us whether LiveKit is connected.
-		if disconnect == nil {
-			return errors.New("screening disconnect unavailable")
-		}
-		if err = disconnect(ctx, room, userID); err != nil {
-			return err
-		}
-	}
-
 	if err = tx.Commit(ctx); err != nil {
 		slog.Error("failed to commit member removal", "chatroom", chatroomID, "user", userID, "error", err)
 		return err
@@ -468,35 +479,16 @@ func (r *ChatroomRepository) revokeMember(ctx context.Context, chatroomID, userI
 	return nil
 }
 
-func (r *ChatroomRepository) LeaveChatroom(ctx context.Context, chatroomID, userID uuid.UUID) error {
-	var role models.MemberRole
-	err := r.pool.QueryRow(ctx, `
-		SELECT role FROM chatroom_members WHERE chatroom_id = $1 AND user_id = $2
-	`, chatroomID, userID).Scan(&role)
+type leavePolicy uint8
 
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrMemberNotFound
-	}
-	if err != nil {
-		return err
-	}
+const (
+	keepOwner leavePolicy = iota
+	transferToAdmin
+)
 
-	if role == models.RoleMaster {
-		return ErrCannotLeaveMaster
-	}
-
-	result, err := r.pool.Exec(ctx, `
-		DELETE FROM chatroom_members WHERE chatroom_id = $1 AND user_id = $2 AND role <> 'master'
-	`, chatroomID, userID)
-
-	if err != nil {
-		return err
-	}
-	if result.RowsAffected() == 0 {
-		return ErrMemberNotFound
-	}
-
-	return nil
+func (r *ChatroomRepository) LeaveChatroom(ctx context.Context, chatroomID, userID uuid.UUID, disconnect DisconnectViewer) error {
+	_, err := r.leave(ctx, chatroomID, userID, disconnect, keepOwner)
+	return err
 }
 
 func (r *ChatroomRepository) IsMember(ctx context.Context, chatroomID, userID uuid.UUID) (bool, error) {
@@ -510,7 +502,11 @@ func (r *ChatroomRepository) IsMember(ctx context.Context, chatroomID, userID uu
 	return exists, err
 }
 
-func (r *ChatroomRepository) LeaveWithReconciliation(ctx context.Context, chatroomID, userID uuid.UUID) (*models.ReconciliationResult, error) {
+func (r *ChatroomRepository) LeaveWithReconciliation(ctx context.Context, chatroomID, userID uuid.UUID, disconnect DisconnectViewer) (*models.ReconciliationResult, error) {
+	return r.leave(ctx, chatroomID, userID, disconnect, transferToAdmin)
+}
+
+func (r *ChatroomRepository) leave(ctx context.Context, chatroomID, userID uuid.UUID, disconnect DisconnectViewer, policy leavePolicy) (*models.ReconciliationResult, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -544,6 +540,9 @@ func (r *ChatroomRepository) LeaveWithReconciliation(ctx context.Context, chatro
 	}
 	// Keep the legacy FK on a remaining admin without changing anyone's permissions.
 	if role == models.RoleMaster {
+		if policy != transferToAdmin {
+			return nil, ErrCannotLeaveMaster
+		}
 		var next uuid.UUID
 		err = tx.QueryRow(ctx, `SELECT user_id FROM chatroom_members WHERE chatroom_id=$1 AND role='admin' AND NOT is_banned ORDER BY joined_at LIMIT 1 FOR UPDATE`, chatroomID).Scan(&next)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -559,10 +558,8 @@ func (r *ChatroomRepository) LeaveWithReconciliation(ctx context.Context, chatro
 			return nil, err
 		}
 	}
-	if role.CanControlBrowser() {
-		if err := r.stopOwnerBrowser(ctx, tx, chatroomID, userID, true); err != nil {
-			return nil, err
-		}
+	if err := r.updateScreening(ctx, tx, chatroomID, userID, role, LeaveRoom, disconnect); err != nil {
+		return nil, err
 	}
 	if _, err = tx.Exec(ctx, "DELETE FROM chatroom_members WHERE chatroom_id=$1 AND user_id=$2", chatroomID, userID); err != nil {
 		return nil, err
@@ -599,4 +596,39 @@ func (r *ChatroomRepository) ActiveMemberIDs(ctx context.Context, room uuid.UUID
 		members[id] = true
 	}
 	return members, rows.Err()
+}
+
+// A read receipt clears the DM badge, but does not accept a room invitation.
+type RoomInvitation struct {
+	ID          uuid.UUID `json:"id"`
+	Name        string    `json:"name"`
+	From        string    `json:"from"`
+	Code        string    `json:"code"`
+	LiveKitRoom *string   `json:"-"`
+	Streaming   bool      `json:"streaming"`
+}
+
+func (r *ChatroomRepository) Invitations(ctx context.Context, user uuid.UUID, origin string) ([]RoomInvitation, error) {
+	rows, err := r.pool.Query(ctx, `
+		WITH latest AS (
+			SELECT DISTINCT ON (c.id) c.id, c.name, u.display_name, c.invite_code, m.created_at
+			FROM direct_messages m
+			JOIN friendships f ON f.user_id=m.recipient_id AND f.friend_id=m.sender_id
+			JOIN users u ON u.id=m.sender_id
+			JOIN chatrooms c ON c.invite_code=substring(m.content FROM length($2::text)+7)
+			WHERE m.recipient_id=$1 AND starts_with(m.content,$2 || '/join/')
+			  AND NOT EXISTS (SELECT 1 FROM chatroom_members cm WHERE cm.user_id=$1 AND cm.chatroom_id=c.id)
+			ORDER BY c.id,m.created_at DESC,m.id DESC
+		)
+		SELECT id,name,display_name,invite_code,
+			(SELECT livekit_room FROM calls WHERE chatroom_id=latest.id AND is_active ORDER BY started_at DESC,id DESC LIMIT 1)
+		FROM latest ORDER BY created_at DESC`, user, origin)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (RoomInvitation, error) {
+		var i RoomInvitation
+		err := row.Scan(&i.ID, &i.Name, &i.From, &i.Code, &i.LiveKitRoom)
+		return i, err
+	})
 }

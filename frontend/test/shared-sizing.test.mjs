@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parse } from '@babel/parser'
+import { parseSource, visitNodes } from '../scripts/syntax.mjs'
 import postcss from 'postcss'
 import { sizingGuard } from '../scripts/shared-sizing.mjs'
 
@@ -15,14 +15,9 @@ function scan(jsx, css = '', dir = 'src/features/example') {
     import { TabsPanel } from '../../components/ui/tabs'
     ${jsx}
   `
-  const ast = parse(source, { sourceType: 'module', plugins: ['typescript', 'jsx'] })
+  const ast = parseSource(source)
   const check = sizes.script(dir + '/example.tsx', source, ast.program, report)
-  function visit(node) {
-    if (!node || typeof node !== 'object') return
-    if (check) check(node)
-    for (const child of Object.values(node)) visit(child)
-  }
-  visit(ast.program)
+  if (check) visitNodes(ast.program, check)
   sizes.finish()
   return found
 }

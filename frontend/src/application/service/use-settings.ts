@@ -1,0 +1,29 @@
+import { useState } from 'react'
+import { soundEnabled, useHardwareSound } from '../../shared/audio/use-sound'
+import { useAccount, type AccountSource } from './account-preview'
+import { useAppearance } from './appearance-preview'
+import navigation from './settings-navigation.json'
+
+export const initialTab = navigation.tabs.findIndex((tab) => tab.id === navigation.screens.settings.initialFocus)
+type Page = 'sections' | 'detail'
+
+export function useSettings(source?: AccountSource) {
+  const [{ index, page }, go] = useState<{ index: number; page: Page }>({ index: initialTab, page: 'sections' })
+  const [sectionIndex, selectSection] = useState(0)
+  const account = useAccount(source)
+  const settings = useAppearance(source ? 'shiba.desktop.' : 'shiba.storybook.')
+  const play = useHardwareSound()
+
+  function navigate(page: Page, next = index) {
+    settings.wallpaper.setError('')
+    account.clear()
+    go({ index: next, page })
+    if (next !== index && soundEnabled('dial')) play('bakelite')
+  }
+  function select(next: number) {
+    if (account.busy || next === index || !navigation.tabs[next]) return
+    if (account.dirty) account.dispatch({ type: 'leave', destination: next })
+    else navigate('sections', next)
+  }
+  return { index, tabLabel: navigation.tabs[index].label, select, settings, account, page, navigate, sectionIndex, selectSection }
+}

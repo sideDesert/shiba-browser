@@ -2,15 +2,13 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { test } from 'node:test'
-import { chromium } from 'playwright-core'
+import { testPage } from './fixture.mjs'
 import { captureAlignment } from '../../scripts/alignment.mjs'
 
 test('search toolbars measure wrapped actions and exclude the nested clear control', async t => {
-  const browser = await chromium.launch()
-  t.after(() => browser.close())
   const dir = await mkdtemp(tmpdir() + '/shiba-toolbar-')
   t.after(() => rm(dir, { recursive: true, force: true }))
-  const page = await browser.newPage()
+  const page = await testPage(t)
   await page.setContent(`
     <style>
       .shiba-toolbar { display:flex; align-items:center }

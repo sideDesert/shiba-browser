@@ -7,10 +7,10 @@ export function PersonRowsSkeleton({ label, count = 3, compact = false, detail =
 }) {
   return <Skeleton label={label} className={className} artClassName={wrap ? 'flex flex-wrap gap-x-3 gap-y-1.5' : 'grid'}>
     {widths.slice(0, count).map(width => <div key={width} className={'flex min-w-0 items-center gap-2 ' + (wrap ? '' : 'py-1.5')}>
-      <SkeletonBlock className={(compact ? 'size-6' : 'size-[34px]') + ' shrink-0 rounded-full'} />
+      <SkeletonBlock round className={(compact ? 'size-6' : 'size-[34px]') + ' shrink-0'} />
       <div className="grid min-w-0 gap-1.5">
         <SkeletonBlock className={'h-2.5 max-w-full ' + width} />
-        {detail && <SkeletonBlock className="h-2 w-14 max-w-full bg-(--skeleton-subtle-background)" />}
+        {detail && <SkeletonBlock subtle className="h-2 w-14 max-w-full" />}
       </div>
     </div>)}
   </Skeleton>

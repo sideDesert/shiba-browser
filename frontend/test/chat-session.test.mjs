@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict'
+import { after, test } from 'node:test'
+import { createServer } from 'vite'
+
+const vite = await createServer({ configFile: false, server: { middlewareMode: true, ws: false, watch: null } })
+after(() => vite.close())
+const { openChat } = await vite.ssrLoadModule('/src/features/rooms/chat/room-chat.ts')
+const { liveApi } = await vite.ssrLoadModule('/src/features/rooms/live-api.ts')
+const { createQueryClient } = await vite.ssrLoadModule('/src/lib/query.ts')
+const image = new File(['test'], 'image.png', { type: 'image/png' })
+const id = '11111111-1111-4111-8111-111111111111'
+
+test('detaching preserves one upload and its draft, then drops an empty session', async t => {
+  const drafts = new Map()
+  const client = createQueryClient()
+  const session = openChat('direct:peer', client, drafts)
+  const detach = session.connect()
+  const response = Promise.withResolvers()
+  const fetch = t.mock.method(globalThis, 'fetch', () => response.promise)
+  session.pick(image)
+  const pending = session.upload()
+  detach()
+  const resumed = openChat('direct:peer', client, drafts)
+  assert.equal(resumed, session)
+  const leave = resumed.connect()
+  await resumed.upload()
+  assert.equal(fetch.mock.callCount(), 1)
+  response.resolve(Response.json({ id }))
+  await pending
+  assert.equal(resumed.snapshot().draft, '[image:' + id + ']')
+  resumed.setDraft('')
+  leave()
+  assert.equal(drafts.size, 0)
+})
+
+test('deletion aborts uploads and ignores late completion and duplicate events', async t => {
+  const drafts = new Map()
+  const client = createQueryClient()
+  const session = openChat('group:room', client, drafts)
+  let change
+  t.mock.method(liveApi, 'subscribe', (_, handler) => { change = handler; return () => {} })
+  const removed = t.mock.fn()
+  const disconnect = session.connect(removed)
+  const response = Promise.withResolvers()
+  const fetch = t.mock.method(globalThis, 'fetch', () => response.promise)
+  session.pick(image)
+  const pending = session.upload()
+  change('room-deleted')
+  change('room-deleted')
+  assert.equal(removed.mock.callCount(), 1)
+  assert.equal(fetch.mock.calls[0].arguments[1].signal.aborted, true)
+  response.resolve(Response.json({ id }))
+  await pending
+  disconnect()
+  assert.equal(session.snapshot().connection, 'deleted')
+  assert.equal(session.snapshot().draft, '')
+  assert.equal(drafts.size, 0)
+})
+
+test('late send acknowledgement cannot recreate removed history', async t => {
+  const client = createQueryClient()
+  const drafts = new Map()
+  const response = Promise.withResolvers()
+  const started = Promise.withResolvers()
+  t.mock.method(liveApi, 'send', () => { started.resolve(); return response.promise })
+  const session = openChat('group:room', client, drafts)
+  session.setDraft('hello')
+  const pending = session.send()
+  await started.promise
+  session.discard()
+  response.resolve({ id, content: 'hello' })
+  assert.equal(await pending, false)
+  assert.equal(client.getQueryData(session.history.queryKey), undefined)
+  assert.equal(drafts.size, 0)
+})
+
+test('an upload that fails while away can be retried after reopening the chat', async t => {
+  const client = createQueryClient()
+  const drafts = new Map()
+  const session = openChat('direct:peer', client, drafts)
+  const detach = session.connect()
+  const response = Promise.withResolvers()
+  const fetch = t.mock.method(globalThis, 'fetch', () => response.promise)
+  session.pick(image)
+  const pending = session.upload()
+  detach()
+  response.reject(new Error('offline'))
+  await pending
+  const resumed = openChat('direct:peer', client, drafts)
+  const leave = resumed.connect()
+  assert.deepEqual(resumed.snapshot().attachment, { phase: 'failed', file: image, issue: 'offline' })
+  fetch.mock.mockImplementationOnce(async () => Response.json({ id }))
+  await resumed.upload()
+  assert.equal(resumed.snapshot().draft, '[image:' + id + ']')
+  leave()
+})

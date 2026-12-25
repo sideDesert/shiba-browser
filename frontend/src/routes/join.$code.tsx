@@ -2,7 +2,6 @@ import { useMutation } from '@tanstack/react-query'
 import { RoutePending } from '../features/auth/route-pending'
 import { BrandMark } from '../components/ui/brand-mark'
 import { Feedback } from '../components/ui/feedback'
-import { useState } from 'react'
 import { Button } from '../components/ui/button'
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { requireDesktopSession } from '../features/auth/require-session'
@@ -24,20 +23,12 @@ export const Route = createFileRoute('/join/$code')({
 
 function JoinRoom() {
   const { code } = Route.useParams()
-  const { mutateAsync } = useMutation({ mutationFn: liveApi.joinRoom })
   const navigate = Route.useNavigate()
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
-  async function join() {
-    setPending(true)
-    setError('')
-    try {
-      const room = await mutateAsync(code)
-      await navigate({ to: '/rooms/$roomId', params: { roomId: room.id }, replace: true })
-    } catch (issue) {
-      setError(issue instanceof Error ? issue.message : 'Couldn’t join this room.')
-    } finally { setPending(false) }
-  }
+  const { mutate, isPending: pending, error: issue } = useMutation({
+    mutationFn: liveApi.joinRoom,
+    onSuccess: room => navigate({ to: '/rooms/$roomId', params: { roomId: room.id }, replace: true }),
+  })
+  const error = issue && (issue instanceof Error ? issue.message : 'Couldn’t join this room.')
   return <main className="grid min-h-dvh place-items-center p-4 text-(--text)">
     <section className="w-full max-w-sm overflow-hidden rounded-2xl border border-(--rim) bg-(--workbench)" aria-label="Room invitation">
       <div className="h-36 bg-cover bg-center" style={{ backgroundImage: 'var(--rooms-art)' }} />
@@ -46,7 +37,7 @@ function JoinRoom() {
         <div><h1 className="text-2xl tracking-tight">Room invitation</h1>
           <p className="mt-1 text-sm text-(--muted)">Join this room to chat and watch together.</p></div>
         {error && <Feedback tone="error">{error}</Feedback>}
-        <Button size="touch" variant="primary" onClick={join} disabled={pending}>{pending ? 'Joining…' : 'Join room'}</Button>
+        <Button size="touch" variant="primary" onClick={() => mutate(code)} disabled={pending}>{pending ? 'Joining…' : 'Join room'}</Button>
         <Link to="/" className="grid min-h-11 place-items-center text-sm underline underline-offset-4">Back to Shiba</Link>
       </div>
     </section>

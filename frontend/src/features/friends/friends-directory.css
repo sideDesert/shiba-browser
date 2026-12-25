@@ -1,9 +1,0 @@
-.people-settings .desk-window-content { scrollbar-gutter: stable; }
-@container settings (width >= 440px) {
-  .people-settings .settings-nav > span { margin-inline-start: auto; }
-}
-
-.friend-message.shiba-button {
-  flex: 1; min-width: 0; justify-content: flex-start; gap: 8px;
-  border: 0; text-align: start; white-space: normal;
-}

@@ -58,6 +58,40 @@ func (s *CallService) GetCallWithParticipants(ctx context.Context, callID uuid.U
 	return call, nil
 }
 
+type screeningPhase uint8
+
+const (
+	screeningAbsent screeningPhase = iota
+	screeningDormant
+	screeningLive
+)
+
+// A closed tab can leave an active admission row after LiveKit has emptied the room.
+func screeningState(call *models.Call, viewers map[uuid.UUID]bool) screeningPhase {
+	if call == nil {
+		return screeningAbsent
+	}
+	if len(viewers) == 0 {
+		return screeningDormant
+	}
+	return screeningLive
+}
+
+func (s *CallService) screening(ctx context.Context, chatroomID uuid.UUID) (*models.Call, screeningPhase, error) {
+	call, err := s.callRepo.GetActiveByChatroomID(ctx, chatroomID)
+	if errors.Is(err, repository.ErrCallNotFound) {
+		return nil, screeningAbsent, nil
+	}
+	if err != nil {
+		return nil, screeningAbsent, err
+	}
+	viewers, err := s.livekit.ConnectedViewers(ctx, call.LiveKitRoom)
+	if err != nil {
+		return nil, screeningAbsent, err
+	}
+	return call, screeningState(call, viewers), nil
+}
+
 func (s *CallService) StartCall(ctx context.Context, chatroomID, userID uuid.UUID) (*models.StartCallResponse, error) {
 	member, err := s.chatroomRepo.GetMember(ctx, chatroomID, userID)
 	if err != nil {
@@ -71,25 +105,19 @@ func (s *CallService) StartCall(ctx context.Context, chatroomID, userID uuid.UUI
 		return nil, ErrCannotStartCall
 	}
 
-	// A closed tab can leave an admission row after LiveKit has emptied the room.
-	// An admin can resume it; no active viewer means there is nothing to join.
-	existing, err := s.callRepo.GetActiveByChatroomID(ctx, chatroomID)
-	if err == nil {
-		viewers, err := s.livekit.ConnectedViewers(ctx, existing.LiveKitRoom)
-		if err != nil {
-			return nil, err
-		}
-		if len(viewers) > 0 {
-			return nil, repository.ErrCallAlreadyActive
-		}
+	existing, phase, err := s.screening(ctx, chatroomID)
+	if err != nil {
+		return nil, err
+	}
+	switch phase {
+	case screeningLive:
+		return nil, repository.ErrCallAlreadyActive
+	case screeningDormant:
 		if _, err := s.livekit.CreateRoom(ctx, existing.LiveKitRoom); err != nil {
 			return nil, fmt.Errorf("failed to create livekit room: %w", err)
 		}
 		admission, err := s.admit(ctx, existing, userID)
 		return (*models.StartCallResponse)(admission), err
-	}
-	if !errors.Is(err, repository.ErrCallNotFound) {
-		return nil, err
 	}
 
 	roomName := fmt.Sprintf("chatroom-%s-%s", chatroomID.String(), uuid.New().String()[:8])
@@ -148,7 +176,7 @@ func (s *CallService) GetScreening(ctx context.Context, chatroomID, userID uuid.
 	if err != nil {
 		return nil, err
 	}
-	if len(viewers) == 0 {
+	if screeningState(call, viewers) != screeningLive {
 		return nil, repository.ErrCallNotFound
 	}
 	participants := call.Participants[:0]
@@ -175,16 +203,11 @@ func (s *CallService) JoinCall(ctx context.Context, chatroomID, userID uuid.UUID
 		return nil, repository.ErrUserBanned
 	}
 
-	call, err := s.callRepo.GetActiveByChatroomID(ctx, chatroomID)
+	call, phase, err := s.screening(ctx, chatroomID)
 	if err != nil {
 		return nil, err
 	}
-
-	viewers, err := s.livekit.ConnectedViewers(ctx, call.LiveKitRoom)
-	if err != nil {
-		return nil, err
-	}
-	if len(viewers) == 0 && !member.Role.CanStartCall() {
+	if phase == screeningAbsent || (phase == screeningDormant && !member.Role.CanStartCall()) {
 		return nil, repository.ErrCallNotFound
 	}
 	return s.admit(ctx, call, userID)

@@ -216,16 +216,21 @@ test('room events subscribe upstream with server-held credentials and forward on
       frame('subscribed', { chatroom_id: room }),
       frame('message_new', { chatroom_id: 'other' }),
       frame('message_new', { chatroom_id: room, message: rawMessage }),
+      frame('screening_changed', { chatroom_id: 'other' }),
+      frame('participant_joined', { chatroom_id: room }),
+      frame('screening_changed', { chatroom_id: room }),
+      frame('participant_left', { chatroom_id: room }),
     ].join('\n') })
     assert.equal(await next(), 'data: ready\n\n')
     assert.equal(await next(), 'data: messages\n\n')
+    for (let i = 0; i < 3; i++) assert.equal(await next(), 'data: browser\n\n')
   } finally {
     await reader.cancel()
   }
   assert.equal(socket.readyState, 3)
 })
 
-test('a direct Screening Room link checks membership and opens the requested chat drawer', async t => {
+test('a direct room link checks membership and renders the selected Lounge conversation', async t => {
   const requests = []
   backend(t, path => {
     requests.push(path)
@@ -239,11 +244,9 @@ test('a direct Screening Room link checks membership and opens the requested cha
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('cache-control'), 'private, no-store')
   const html = await response.text()
-  assert.ok(html.includes('aria-label="Cinema window"'))
-  assert.ok(html.includes('aria-label="Running windows"'))
-  assert.equal(html.includes('aria-label="Screening Room"'), true)
-  assert.equal(html.includes('Film Club'), true)
-  assert.equal(html.includes('Hide chat'), true)
+  assert.ok(html.includes('aria-label="Lounge window"'))
+  assert.ok(html.includes('Film Club'))
+  assert.ok(html.includes('Retry Status'))
   assert.equal(html.includes('Beyond the harbor'), false)
   assert.equal(html.includes('Prototype variants'), false)
   assert.equal(html.includes('host@example.test'), false)
@@ -286,5 +289,32 @@ test('group admin controls validate and forward authenticated leave and delete r
   assert.deepEqual(calls, [
     [roomPath + '/leave', 'POST', {}],
     [roomPath, 'DELETE', undefined],
+  ])
+})
+
+test('moderation checks active call identity and targets the selected member', async t => {
+  const callId = '49ccc35b-6044-45a3-987c-184cb07bba02'
+  const memberId = '82f80fa9-4540-4b31-931d-26398d7fd7f0'
+  const calls = []
+  backend(t, (path, options) => {
+    if (path === roomPath + '/call') return Response.json({ call: { id: callId, participants: [{ user_id: memberId, is_muted: false }] } })
+    if (path.endsWith('/browser/status')) return Response.json({ is_active: true })
+    calls.push([path, options.method, options.body && JSON.parse(options.body)])
+    return Response.json({})
+  })
+  assert.deepEqual(await (await browser('moderation')).json(), {
+    id: callId, participants: [{ user_id: memberId, is_muted: false }], browser: true,
+  })
+  assert.equal((await browser('kick', { body: { memberId, callId: room } })).status, 400)
+  for (const action of ['mute', 'unmute', 'kick', 'end-call', 'ban-member', 'read-message']) {
+    assert.equal((await browser(action, { body: { memberId, callId, messageId: memberId } })).status, 204)
+  }
+  assert.deepEqual(calls, [
+    ['/api/calls/' + callId + '/mute/' + memberId, 'POST', { muted: true }],
+    ['/api/calls/' + callId + '/mute/' + memberId, 'POST', { muted: false }],
+    ['/api/calls/' + callId + '/kick/' + memberId, 'POST', undefined],
+    [roomPath + '/call/end', 'POST', undefined],
+    [roomPath + '/members/' + memberId + '/ban', 'POST', undefined],
+    ['/api/messages/' + memberId + '/read', 'POST', undefined],
   ])
 })

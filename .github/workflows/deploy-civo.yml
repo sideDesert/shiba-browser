@@ -6,6 +6,9 @@ on:
       component:
         required: true
         type: string
+    outputs:
+      image:
+        value: ${{ jobs.images.outputs.image }}
 
 permissions:
   contents: read
@@ -18,6 +21,8 @@ jobs:
   images:
     name: Build ${{ inputs.component }}
     runs-on: ubuntu-24.04
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
     permissions:
       contents: read
       packages: write
@@ -32,13 +37,14 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - if: inputs.component == 'frontend'
-        run: npm ci && npm test
+        run: npm ci && npm run lint && npm test
         working-directory: frontend
       - name: Check desktop and mobile layout before publishing
         if: inputs.component == 'frontend'
         working-directory: frontend
         run: |
           npx --no-install playwright-core install --with-deps chromium webkit
+          node --test test/browser/tokens.test.mjs
           node scripts/verify-alignment.mjs
       - name: Traverse frontend flows and capture each transition
         if: inputs.component == 'frontend'
@@ -85,12 +91,18 @@ jobs:
           address=$(docker port "$database" 5432/tcp)
           TEST_DATABASE_URL="postgres://postgres:postgres@$address/shiba_test?sslmode=disable" go test -p 1 ./...
       - name: Push image to GHCR
+        id: publish
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COMPONENT: ${{ inputs.component }}
           BUILD_CONTEXT: ${{ inputs.component == 'frontend' && 'frontend' || '.' }}
         run: |
+          image="ghcr.io/sidedesert/shiba-$COMPONENT"
+          metadata="$RUNNER_TEMP/shiba-image.json"
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker buildx build --platform linux/amd64 --push \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --tag "ghcr.io/sidedesert/shiba-$COMPONENT:$GITHUB_SHA" "$BUILD_CONTEXT"
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --metadata-file "$metadata" --tag "$image:$GITHUB_SHA" "$BUILD_CONTEXT"
+          digest=$(jq -er '."containerimage.digest" | select(test("^sha256:[a-f0-9]{64}$"))' "$metadata")
+          echo "image=$image@$digest" >> "$GITHUB_OUTPUT"

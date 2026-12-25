@@ -1,23 +1,35 @@
-import { readFileSync } from 'node:fs'
-import postcss from 'postcss'
+import selectorParser from 'postcss-selector-parser'
+import { utilities, utilityStyles } from './utility-styles.mjs'
 
+const lounge = 'src/application/lounge/aqua/styles.ts'
 const surfaces = [
-  ['src/features/rooms/chat/chat-interactions.css', '.reply-preview'],
-  ['src/components/ui/input.css', '.shiba-input-action:has(> [data-size="composer"]):has(> textarea)'],
+  [lounge, '.aq-quote', 'aqua.quote'],
+  [lounge, '.aq-compose', 'aqua.compose'],
+  ['src/components/ui/input.tsx', '[data-shiba-field].tomoshibi-input', 'fieldInputClasses'],
 ]
+
 const findings = []
-for (const [file, selector] of surfaces) {
-  const css = postcss.parse(readFileSync(file, 'utf8'), { from: file })
+const classes = surfaces.map(([file, , name]) => utilities(file, name))
+const css = await utilityStyles(classes)
+for (const [index, [file, selector]] of surfaces.entries()) {
+  const tokens = classes[index]
+  const suffix = file === lounge ? '' : '.tomoshibi-input'
   let found = false
   css.walkRules(rule => {
-    if (!rule.selectors.some(value => value === selector || value === selector + '::before')) return
+    const nodes = selectorParser().astSync(rule.selector).first.nodes
+    const [utility, ...rest] = nodes
+    if (utility.type !== 'class' || !tokens.has(utility.value)) return
+    const target = rest.join('')
+    if (target !== suffix && target !== suffix + '::before' && target !== '') return
+    const line = tokens.get(utility.value)
     rule.walkDecls(decl => {
-      const line = decl.source.start.line
       if (['background', 'background-color'].includes(decl.prop) && decl.value !== 'transparent') {
-        found = true
-        if (!decl.value.includes('var(')) findings.push({ file, selector, line, issue: 'Use a theme token for the surface' })
+        if (target.startsWith(suffix)) found = true
+        if (!decl.value.includes('var(') || decl.value.startsWith('var(--color-')) {
+          findings.push({ file, selector, line, issue: 'Use a theme token for the surface' })
+        }
       }
-      if (decl.prop === 'opacity' && decl.value !== '1') {
+      if (decl.prop === 'opacity' && !['1', '100%'].includes(decl.value)) {
         findings.push({ file, selector, line, issue: 'Tint the background without fading child text' })
       }
     })

@@ -129,3 +129,11 @@ func (n Notifications) Read(ctx context.Context, user uuid.UUID, kind string, id
 	_, err := n.Pool.Exec(ctx, sql, user, id)
 	return err
 }
+
+// PushTarget checks current membership, read receipts and dismissals at delivery time.
+func (n Notifications) PushTarget(ctx context.Context, user uuid.UUID, kind string, item uuid.UUID) (uuid.UUID, error) {
+	var target uuid.UUID
+	err := n.Pool.QueryRow(ctx, notificationSources+`
+ SELECT target FROM notices WHERE kind=$2 AND id=$3 AND visible`, user, kind, item).Scan(&target)
+	return target, err
+}

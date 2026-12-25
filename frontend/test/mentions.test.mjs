@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mentionTerm, moveMentions } from '../src/features/rooms/chat/mentions.ts'
+import { mentionOptions, mentionTerm, moveMentions } from '../src/features/rooms/chat/mentions.ts'
 
 test('mention suggestions start at whitespace and stop at the caret', () => {
   for (const [text, term] of [
@@ -28,4 +28,11 @@ test('mention boundaries preserve UTF-16 offsets and recognize Unicode letters a
   }
   assert.deepEqual(moveMentions(original, '🙂 ' + original, [tag]), [{ ...tag, start: 3 }])
   assert.deepEqual(moveMentions(original, 'x' + original, [tag]), [])
+})
+
+test('mention suggestions preserve roster order, omit self and stop at eight matches', () => {
+  const members = Array.from({ length: 12 }, (_, index) => ({ id: String(index), name: 'Rowan ' + index }))
+  assert.deepEqual(mentionOptions(members, '', '0'), members.slice(1, 9))
+  assert.deepEqual(mentionOptions(members, 'rOWan 1', '10'), [members[1], members[11]])
+  assert.deepEqual(mentionOptions(members, 'missing'), [])
 })

@@ -1,8 +1,9 @@
+import { checkScreenStyles, isScreenFile, screenUtilityViolation, screenViolation } from './screen-lint.mjs'
 import { sizingGuard } from './shared-sizing.mjs'
 import { elementFactories, primitiveViolation } from './primitive-owners.mjs'
 import { readdirSync, readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
-import { parse } from '@babel/parser'
+import { parseSource, visitNodes } from './syntax.mjs'
 import postcss from 'postcss'
 
 const ignored = new Set(['node_modules', 'dist', '.output', '.tanstack', '.git'])
@@ -20,6 +21,7 @@ const primitivesOnly = process.argv.includes('--primitives')
 const sizes = sizingGuard()
 
 function inspect(file) {
+  const screen = isScreenFile(file)
   const app = file.startsWith('src/')
   const reportSize = (line, detail) => report(line, 'Use a named shared size variant instead of ' + detail)
   const source = readFileSync(file, 'utf8')
@@ -29,11 +31,13 @@ function inspect(file) {
   }
 
   const lines = source.split('\n').length - Number(source.endsWith('\n'))
-  if (!primitivesOnly && lines > 650) report(651, 'File exceeds 650 lines (' + lines + ')')
+  if (!primitivesOnly && file !== 'src/styles.css' && lines > 650) report(651, 'File exceeds 650 lines (' + lines + ')')
 
   const extension = extname(file)
-  if (extension === '.css') {
+  if (extension.toLowerCase() === '.css') {
+    if (file !== 'src/styles.css') return report(1, 'Use Tailwind utilities. Only src/styles.css may contain global CSS.')
     const css = postcss.parse(source, { from: file })
+    checkScreenStyles(file, css, report)
     if (app) sizes.stylesheet(file, css, reportSize)
     if (!primitivesOnly) css.walkComments(comment => {
       report(comment.source.start.line, 'Comments are forbidden')
@@ -44,7 +48,7 @@ function inspect(file) {
   const plugins = []
   if (['.ts', '.tsx', '.mts', '.cts'].includes(extension)) plugins.push('typescript')
   if (['.tsx', '.jsx'].includes(extension)) plugins.push('jsx')
-  const ast = parse(source, { sourceType: 'unambiguous', plugins, attachComment: false })
+  const ast = parseSource(source, plugins, 'unambiguous')
   if (!primitivesOnly) for (const comment of ast.comments) report(comment.loc.start.line, 'Comments are forbidden')
 
   const checkSize = app && sizes.script(file, source, ast.program, reportSize)
@@ -52,14 +56,12 @@ function inspect(file) {
   const bannedHooks = new Set(['useMemo', 'useCallback'])
   const reportedHooks = new Set()
 
-  function visit(node) {
-    if (!node || typeof node !== 'object') return
+  visitNodes(ast.program, node => {
     if (checkSize) checkSize(node)
-    const issue = primitiveViolation(file, node, factories)
+    const issue = primitiveViolation(file, node, factories) ||
+      (screen && screenViolation(node)) ||
+      ((screen || file === 'src/components/ui/tabs.tsx') && screenUtilityViolation(node, screen))
     if (issue) report(node.loc.start.line, issue)
-    for (const [key, child] of Object.entries(node)) {
-      if (!['loc', 'extra'].includes(key)) visit(child)
-    }
     if (primitivesOnly) return
     let hook
     if (node.type === 'Identifier') hook = node.name
@@ -77,15 +79,14 @@ function inspect(file) {
     const callsRegExp = ['CallExpression', 'OptionalCallExpression', 'NewExpression'].includes(node.type) &&
       isRegExpConstructor(node.callee)
     if (node.type === 'RegExpLiteral' || callsRegExp) report(node.loc.start.line, 'Regular expressions are forbidden')
-  }
-  visit(ast.program)
+  })
 }
 
 function lintDirectory(directory) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name)
     if (entry.isDirectory() && !ignored.has(entry.name)) lintDirectory(path)
-    if (entry.isFile() && path !== 'src/routeTree.gen.ts' && extensions.has(extname(path))) inspect(path)
+    if (entry.isFile() && path !== 'src/routeTree.gen.ts' && extensions.has(extname(path).toLowerCase())) inspect(path)
   }
 }
 

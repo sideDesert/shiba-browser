@@ -1,3 +1,4 @@
+import { RequestFailure } from '../../../lib/private-response.server'
 import { z } from 'zod'
 import { fetchResponse } from '../../../lib/api'
 import { deleteCookie, getCookie, getRequestUrl, setCookie } from '@tanstack/react-start/server'
@@ -7,6 +8,16 @@ const refreshCookie = 'shiba_refresh'
 
 export function isSameOrigin(request: Request) {
   return request.headers.get('origin') === (process.env.SHIBA_PUBLIC_ORIGIN || new URL(request.url).origin)
+}
+
+export async function jsonInput(request: Request, unsupported: () => RequestFailure, forbiddenCode?: string) {
+  if (!isSameOrigin(request)) throw new RequestFailure(403, 'A same-origin request is required.', forbiddenCode)
+  if ((request.headers.get('content-type') ?? '').split(';')[0] !== 'application/json') throw unsupported()
+  return request.json().catch(() => null)
+}
+
+export function posted(body?: Record<string, unknown>, method = 'POST'): RequestInit {
+  return { method, body: JSON.stringify(body) }
 }
 
 export function cookieOptions(path = '/') {
@@ -50,33 +61,56 @@ export async function authorizedBackend(path: string, options: RequestInit = {})
     if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
     return requestBackend(path, { ...options, headers: { ...Object.fromEntries(headers), Authorization: 'Bearer ' + access } })
   }
-  const access = getCookie(accessCookie)
-  if (access) {
-    const response = await send(access)
-    const unknownIdentity = path === '/api/users/me' && response.status === 404
-    if (response.status !== 401 && !unknownIdentity) return { response, access }
-    if (response.body) await response.body.cancel()
-  }
   const denied = () => ({ response: new Response(null, { status: 401 }), access: null })
-  const refresh = getCookie(refreshCookie)
-  if (!refresh) return denied()
-  const renewal = await requestBackend('/auth/refresh', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refresh_token: refresh }),
-  })
-  if (renewal.status === 401) {
-    clearSession()
-    return denied()
+  type Attempt = { phase: 'initial' | 'retry'; access: string } | { phase: 'renew' }
+  const access = getCookie(accessCookie)
+  let attempt: Attempt = access ? { phase: 'initial', access } : { phase: 'renew' }
+  while (true) {
+    if (attempt.phase === 'renew') {
+      const refresh = getCookie(refreshCookie)
+      if (!refresh) return denied()
+      const renewal = await requestBackend('/auth/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refresh }),
+      })
+      if (!renewal.ok) {
+        if (renewal.body) await renewal.body.cancel()
+        if (renewal.status !== 401) return { response: new Response(null, { status: 502 }), access: null }
+        clearSession()
+        return denied()
+      }
+      attempt = { phase: 'retry', access: establishSession(await renewal.json()) }
+    }
+
+    const response = await send(attempt.access)
+    const unknownIdentity = path === '/api/users/me' && response.status === 404
+    if (response.status !== 401 && !unknownIdentity) return { response, access: attempt.access }
+    if (response.body) await response.body.cancel()
+    if (attempt.phase === 'retry') {
+      clearSession()
+      return denied()
+    }
+    attempt = { phase: 'renew' }
   }
-  if (!renewal.ok) return { response: new Response(null, { status: 502 }), access: null }
-  const renewed = establishSession(await renewal.json())
-  const response = await send(renewed)
-  if (response.status === 401 || (path === '/api/users/me' && response.status === 404)) {
-    clearSession()
-    return denied()
+}
+
+export function backendClient(failure: (response: Response, path: string) => RequestFailure | Promise<RequestFailure>) {
+  async function fetch(path: string, options?: RequestInit) {
+    const { response, access } = await authorizedBackend(path, options)
+    if (!response.ok || !access) throw await failure(response, path)
+    return { response, access }
   }
-  return { response, access: renewed }
+  async function read<T>(path: string, schema: z.ZodType<T>, options?: RequestInit) {
+    const { response } = await fetch(path, options)
+    return schema.parse(await response.json())
+  }
+  async function discard(path: string, options?: RequestInit) {
+    const { response, access } = await fetch(path, options)
+    if (response.body) await response.body.cancel()
+    return access
+  }
+  return { read, discard }
 }
 
 export async function readSession() {

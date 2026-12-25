@@ -1,21 +1,31 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { devices, webkit } from 'playwright-core'
-import { createServer } from 'vite'
-import tailwind from '@tailwindcss/vite'
-import react from '@vitejs/plugin-react'
+import { chromium, devices, webkit } from 'playwright-core'
+import { ratio, pixels, background, foreground } from '../../scripts/contrast.mjs'
+import { serveFixture } from './fixture.mjs'
 
 const fixture = `
   import '/src/styles.css'
-  import '/src/features/desktop/mobile-workspace.css'
   import { createElement as h } from 'react'
   import { createRoot } from 'react-dom/client'
   import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-  import { CinemaTitlebar } from '/src/features/rooms/screening-intent.ts'
-  import { LiveBrowserPane } from '/src/features/rooms/media/browser-pane.tsx'
+  import { Frame } from '/src/application/lounge/aqua/frame.tsx'
+  import { aqua } from '/src/application/lounge/aqua/styles.ts'
+  import { useLiveScreening } from '/src/application/lounge/aqua/live-screening.tsx'
   import { BrowserCall } from '/src/features/rooms/media/browser-call.ts'
-  import { Button } from '/src/components/ui/button.tsx'
 
+  const full = location.pathname === '/screening.html'
+  const Console = full && (await import('/src/application/service/service.tsx')).Console
+  const LiveChat = full && (await import('/src/application/lounge/aqua/live-chat.tsx')).LiveChat
+  const drafts = new Map()
+  if (full) {
+    const { liveApi } = await import('/src/features/rooms/live-api.ts')
+    liveApi.subscribe = () => () => {}
+    liveApi.history = async () => [{ id:'1', userId:'maya', author:'Maya', content:'Ready for the movie?', createdAt:'2026-01-01T00:00:00Z' }]
+  }
+  window.inputs = []
+  window.mediaVolume = null
+  window.leaves = 0
   BrowserCall.prototype.watch = function () {
     const video = {
       attach(el) {
@@ -23,97 +33,220 @@ const fixture = `
       },
       detach() {},
     }
+    const cameras = [{ id: 'local', name: 'You', video }, { id: 'maya', name: 'Maya', video }]
+    if (full) {
+      cameras.push(...Array.from({length: 6}, (_, i) => ({ id: 'guest' + i, name: 'Guest ' + i, video })))
+      cameras[1].name = 'Maya with a long display name'
+    }
     this.sendBrowserInput = event => window.inputs.push(event)
+    this.toggleDevice = device => {
+      const state = this.getSnapshot()
+      const enabled = !state[device]
+      if (device === 'camera') cameras[0].video = enabled ? video : undefined
+      this.update({ [device]: enabled, cameras: [...cameras] })
+    }
+    this.stopBrowser = () => this.update({ video: undefined, browserOnline: false, browserInputIdentity: undefined })
     this.update({ phase: 'connected', video, browserOnline: true, controlsBrowser: true, browserInputIdentity: 'input-browser-test',
-      cameras: [{ id: 'local', name: 'You' }] })
+      cameras, camera: true, microphone: true,
+      audio: [{ id: 'test-audio', track: { attach() {}, detach() {}, setVolume: level => { window.mediaVolume = level } } }] })
   }
-  window.inputs = []
-  createRoot(document.querySelector('main')).render(h(QueryClientProvider, { client: new QueryClient() },
-    h(CinemaTitlebar.Provider, { value: document.querySelector('header') },
-      h(LiveBrowserPane, { roomId: 'test', canStartCall: true, canStartBrowser: true,
-        chat: h(Button, { iconOnly: true, 'aria-label': 'Show chat' }) }))))
+  function Session() {
+    const { screen, watching, dock } = useLiveScreening({
+      room: { id: 'test', name: full ? 'Friday movie night with a very long room name' : 'Test', role: location.search === '?member' ? 'member' : 'admin' },
+      onStart() {}, onLeave() { window.leaves++ }
+    })
+    if (full) return h('div', { 'data-lounge-theme':'dark' }, h(Console, {
+      initiallyPowered:true, initialApp:'Lounge', loungeDock:dock,
+      lounge:h(Frame, { watching, screen:screen(h(LiveChat, { source:'group:test', userId:'local', drafts })) }, null)
+    }))
+    return h('div', { className:'sv-front' },
+      h('div', { className:aqua.aquaWindow, style:{ height:'70dvh', containerType:'size' } },
+        h(Frame, { watching, screen:screen('Live chat') }, 'Lobby')), dock)
+  }
+  createRoot(document.querySelector('main')).render(h(QueryClientProvider, { client: new QueryClient() }, h(Session)))
 `
 
+async function open(t, browserType, options = {}) {
+  const load = await serveFixture(t, 'orientation', fixture, '<main></main>')
+  const page = await load(t, browserType, { ...options, reducedMotion: 'reduce' }, 8000)
+  await page.locator('[data-screening=true] .aq-browser video').waitFor()
+  return page
+}
+
 test('shared browser stays unobstructed and maps taps across mobile rotation', async t => {
-  const server = await createServer({
-    configFile: false, cacheDir: 'node_modules/.vite-orientation-test', plugins: [tailwind(), react(), {
-      name: 'orientation',
-      resolveId(id) { if (id === '/orientation.js') return id },
-      load(id) { if (id === '/orientation.js') return fixture },
-    }],
-    optimizeDeps: { entries: ['src/features/rooms/media/browser-pane.tsx'], include: ['react-dom/client'] },
-    server: { host: '127.0.0.1', port: 5201, hmr: false },
-  })
-  t.after(() => server.close())
-  await server.listen()
-  const browser = await webkit.launch()
-  t.after(() => browser.close())
-  const page = await browser.newPage(devices['iPhone 15'])
-  page.setDefaultTimeout(5000)
-  await page.route('**/orientation.html', route => route.fulfill({
-    contentType: 'text/html', body: `
-      <meta name="viewport" content="width=device-width,initial-scale=1">
-      <div class="shiba-desktop" data-mobile>
-        <header style="display:flex;height:48px"></header>
-        <main class="live-screening" style="height:calc(100dvh - 104px)"></main>
-      </div>
-      <script type="module" src="/orientation.js"></script>`,
-  }))
-  await page.goto(server.resolvedUrls.local[0] + 'orientation.html')
-  const pad = page.locator('.screening-stage [role=group]')
+  const page = await open(t, webkit, devices['iPhone 15'])
+  const pad = page.locator('.aq-browser [role=group]')
   await pad.waitFor()
   await page.waitForLoadState('networkidle')
   let letterbox = false
   for (const [width, height] of [[393, 852], [852, 393], [320, 568], [568, 320]]) {
     await page.setViewportSize({ width, height })
-    const orientation = width > height ? 'horizontal' : 'vertical'
-    await page.locator('.screening-layout[data-orientation="' + orientation + '"]').waitFor()
-    for (const open of [true, false]) {
-      const toggle = page.getByRole('button', { name: 'all videos' })
-      if (await toggle.getAttribute('aria-expanded') !== String(open)) await toggle.tap()
-      await page.getByRole('button', { name: 'all videos', expanded: open }).waitFor()
-      await page.getByRole('button', { name: 'Show keyboard' }).waitFor()
-      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-      if (width === 568 && open) {
-        const divider = await page.getByRole('separator', { name: 'Resize participant videos' }).boundingBox()
-        await page.mouse.move(divider.x + divider.width / 2, divider.y + 10)
-        await page.mouse.down()
-        await page.mouse.move(282, divider.y + 10, { steps: 6 })
-        await page.mouse.up()
-      }
-      const actions = page.locator('.screening-actions')
-      const controls = await actions.getByRole('button').all()
-      assert.equal(controls.length, 5)
-      for (const button of controls) {
-        const target = await button.boundingBox()
-        assert.ok(target.width >= 44 && target.height >= 44)
-      }
-      const stage = await page.locator('.screening-stage').boundingBox()
-      if (width === 568 && open) assert.ok(stage.width >= 270 && stage.width < 310)
-      const stop = actions.getByRole('button', { name: 'Stop browser' })
-      assert.equal(await stop.locator('svg').count(), stage.width < 310 ? 1 : 0)
-      if (stage.width / stage.height <= 2.2 && stage.width >= 242) {
-        assert.ok((await actions.boundingBox()).height <= 50)
-      }
-      const box = await pad.boundingBox()
-      assert.ok(box.width > 0 && Math.abs(box.width - box.height * 16 / 9) < 1)
-      for (const selector of ['.screening-actions', '.mobile-call-status']) {
-        const area = await page.locator(selector).boundingBox()
-        assert.ok(area.x >= box.x + box.width - 0.1 || area.y >= box.y + box.height - 0.1 ||
-          area.x + area.width <= box.x + 0.1 || area.y + area.height <= box.y + 0.1, selector)
-      }
-      const view = await page.locator('.screening-picture').boundingBox()
-      if (box.x - view.x > 6 || box.y - view.y > 6) {
-        await page.touchscreen.tap(Math.round(view.x + 3), Math.round(view.y + 3))
-        assert.deepEqual(await page.evaluate(() => inputs), [])
-        letterbox = true
-      }
-      await page.touchscreen.tap(Math.round(box.x + box.width * 0.75), Math.round(box.y + box.height * 0.8))
-      const events = await page.evaluate(() => inputs.splice(0))
-      assert.equal(events.length, 1)
-      assert.equal(events[0].type, 'click_normalized')
-      assert.ok(Math.abs(events[0].data.x - 0.75) < 0.01 && Math.abs(events[0].data.y - 0.8) < 0.01)
+    await page.getByRole('button', { name: 'Show keyboard' }).waitFor()
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    const box = await pad.boundingBox()
+    assert.ok(box.width > 0 && Math.abs(box.width - box.height * 16 / 9) < 1)
+    const rail = await page.locator('.aq-rail').boundingBox()
+    assert.ok(rail.y >= box.y + box.height - 1)
+    const view = await page.locator('.aq-browser').boundingBox()
+    if (box.x - view.x > 6 || box.y - view.y > 6) {
+      await page.touchscreen.tap(Math.round(view.x + 3), Math.round(view.y + 3))
+      assert.deepEqual(await page.evaluate(() => inputs), [])
+      letterbox = true
     }
+    await page.touchscreen.tap(Math.round(box.x + box.width * 0.75), Math.round(box.y + box.height * 0.8))
+    const events = await page.evaluate(() => inputs.splice(0))
+    assert.equal(events.length, 1, JSON.stringify({ width, height, box, view, target: await page.evaluate(b => { const node = document.elementFromPoint(b.x+b.width*0.75,b.y+b.height*0.8); return node && node.outerHTML.slice(0,250) }, box) }))
+    assert.equal(events[0].type, 'click_normalized')
+    assert.ok(Math.abs(events[0].data.x - 0.75) < 0.01 && Math.abs(events[0].data.y - 0.8) < 0.01)
   }
   assert.ok(letterbox)
+})
+
+test('live camera controls, browser stop, call leave and spectator permissions', async t => {
+  const page = await open(t, chromium)
+  const button = name => page.getByRole('button', { name, exact: true })
+  assert.equal(await button('Pinch to zoom').count(), 0)
+  const cameras = page.locator('.camera-tile video')
+  assert.equal(await cameras.count(), 2)
+  await page.locator('.camera-tile').last().hover()
+  await button('Pin Maya').click()
+  await page.locator('.camera-tile').last().hover()
+  await button('Unpin Maya').click()
+  await page.locator('.camera-tile').last().hover()
+  await button('Hide Maya video').click()
+  assert.equal(await cameras.count(), 1)
+  await button('Show Maya video').click()
+  await button('Mute mic').click()
+  await button('Unmute mic').click()
+  assert.equal(await button('Turn camera off').evaluate(camera => camera.previousElementSibling.getAttribute('aria-label')), 'Mute mic')
+  await button('Turn camera off').click()
+  assert.equal(await cameras.count(), 1)
+  await button('Turn camera on').click()
+  assert.equal(await cameras.count(), 2)
+  await button('Room chat').click()
+  await page.getByText('Live chat').waitFor()
+  await button('Stop Browser').click()
+  await page.getByText('Lobby').waitFor()
+  await button('Leave call').click()
+  await page.waitForFunction(() => window.leaves === 1)
+  await page.goto(page.url() + '?member')
+  await page.locator('[data-screening=true] .aq-browser video').waitFor()
+  assert.equal(await button('Stop Browser').count(), 0)
+  assert.equal(await page.locator('.aq-browser [role=group]').count(), 0)
+})
+
+test('iPhone can enlarge and pinch the stream, and the console slider sets media gain', async t => {
+  const load = await serveFixture(t, 'screening', fixture, '<main></main>', ['src/application/service/service.tsx'])
+  const page = await load(t, webkit, {
+    ...devices['iPhone 15'], viewport: { width: 393, height: 852 }, reducedMotion: 'reduce',
+  }, 10000)
+  const button = name => page.getByRole('button', { name, exact: true })
+  const volume = page.getByRole('slider', { name: 'Volume' })
+  await page.waitForFunction(() => window.mediaVolume === 0.65)
+  await volume.fill('0')
+  await page.waitForFunction(() => window.mediaVolume === 0)
+  await volume.fill('100')
+  await page.waitForFunction(() => window.mediaVolume === 1)
+  await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { value: false }))
+  const unit = page.locator('.aq-unit')
+  await button('Expand browser stream').tap()
+  await button('Exit fullscreen').waitFor()
+  for (const [width, height] of [[393, 852], [852, 393], [320, 568]]) {
+    await page.setViewportSize({ width, height })
+    await page.screenshot({ path: process.env.SHIBA_CAPTURE_DIR && process.env.SHIBA_CAPTURE_DIR + '/iphone-expanded-' + width + '.png' })
+    assert.equal(await unit.evaluate(el => el.matches(':popover-open')), true)
+    assert.deepEqual(await unit.boundingBox(), { x: 0, y: 0, width, height })
+  }
+  await button('Pinch to zoom').tap()
+  const video = unit.locator('.aq-browser video')
+  const original = await video.boundingBox()
+  await video.evaluate(video => {
+    window.inputs.length = 0
+    const pad = video.parentElement
+    const { x, y, width, height } = video.getBoundingClientRect()
+    const center = x + width / 2
+    pad.setPointerCapture = () => {}
+    const touch = (type, id, offset) => pad.dispatchEvent(new PointerEvent(type, {
+      pointerType: 'touch', pointerId: id, clientX: center + offset, clientY: y + height / 2,
+    }))
+    touch('pointerdown', 1, -20)
+    touch('pointerdown', 2, 20)
+    touch('pointermove', 1, -40)
+    touch('pointermove', 2, 40)
+    touch('pointerup', 1, -40)
+    touch('pointerup', 2, 40)
+  })
+  assert.ok((await video.boundingBox()).width >= original.width * 1.99)
+  assert.deepEqual(await page.evaluate(() => inputs), [])
+  const stage = await unit.locator('.aq-browser').boundingBox()
+  await page.touchscreen.tap(stage.x + stage.width / 2, stage.y + stage.height / 2)
+  assert.equal(await page.evaluate(() => inputs[0]?.type), 'click_normalized')
+  await button('Pinch to zoom').tap()
+  assert.ok(Math.abs((await video.boundingBox()).width - original.width) < 1)
+  await button('Exit fullscreen').tap()
+  assert.equal(await unit.evaluate(el => el.matches(':popover-open')), false)
+})
+
+test('screening keeps controls and floating chat usable over bright video', async t => {
+  const load = await serveFixture(t, 'screening', fixture, '<main></main>', [
+    'src/application/lounge/aqua/live-chat.tsx', 'src/application/service/service.tsx',
+  ])
+  for (const [engine, options, sizes] of [
+    [chromium, {}, [[1320, 840], [810, 460]]],
+    [webkit, devices['iPhone 15'], [[393, 852], [852, 393], [320, 568], [568, 320]]],
+    [webkit, devices['iPad Pro 11'], [[834, 1194], [1194, 834]]],
+  ]) {
+    const page = await load(t, engine, { ...options, deviceScaleFactor: 1, reducedMotion: 'reduce' }, 15000)
+    await page.route('**/api/lounge-icons*', route => route.fulfill({ json: {} }))
+    const tile = page.locator('.camera-tile').first()
+    await tile.waitFor()
+    await page.addStyleTag({ content: '.camera-tile video { background: white }' })
+    const button = name => page.getByRole('button', { name, exact: true })
+    const chat = button('Room chat')
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height })
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      await chat.click()
+      await page.locator('.aq-float .aq-bubble').waitFor()
+      const bounds = await page.evaluate(() => {
+        const rect = selector => document.querySelector(selector).getBoundingClientRect()
+        const rail = rect('.aq-rail'), panel = rect('.aq-float'), input = rect('.aq-compose')
+        return {
+          railOverflow: document.querySelector('.aq-rail').scrollWidth - document.querySelector('.aq-rail').clientWidth,
+          controlsOverlap: rect('.camera-actions').bottom > rect('.camera-tile > span').top,
+          clipped: input.bottom > panel.bottom || input.right > panel.right || panel.bottom > rail.top,
+          hidden: rect('.camera-leave').bottom > innerHeight || rail.bottom > innerHeight,
+          logHeight: rect('.aq-log').height,
+        }
+      })
+      assert.ok(bounds.railOverflow <= 1 && !bounds.controlsOverlap && !bounds.clipped && !bounds.hidden && bounds.logHeight > 0,
+        width + 'x' + height + ' ' + JSON.stringify(bounds))
+      if (width === sizes[0][0]) {
+        for (const theme of ['dark', 'light']) {
+          await page.locator('[data-lounge-theme]').evaluate((node, value) => { node.dataset.loungeTheme = value }, theme)
+          for (const [name, target] of [
+            ['name', tile.locator(':scope > span')], ['leave', button('Leave call')],
+            ['stop', button('Stop Browser').locator('.analog-keycap')], ['title', page.locator('.aq-float .aq-heading')],
+          ]) {
+            const contrast = ratio(await foreground(target), background(await pixels(target)))
+            assert.ok(contrast >= 4.5, [width, theme, name, contrast].join(' '))
+          }
+        }
+      }
+      const field = page.getByRole('textbox', { name: 'Message' })
+      await field.fill('Keep this draft')
+      await button('Close room chat').click()
+      assert.equal(await chat.getAttribute('aria-pressed'), 'false')
+      await chat.click()
+      assert.equal(await field.inputValue(), 'Keep this draft')
+      await chat.click()
+      if (await button('Show keyboard').isVisible()) {
+        await button('Show keyboard').tap()
+        await button('Enter').tap()
+        await button('Hide keyboard').tap()
+        await button('Show keyboard').waitFor()
+      }
+    }
+    await page.close()
+  }
 })

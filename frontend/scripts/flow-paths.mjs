@@ -1,5 +1,5 @@
-export function paths(graph) {
-  const routes = [['rooms']]
+export function paths(graph, start = 'rooms') {
+  const routes = [[start]]
   const seen = new Set()
   function visit(path) {
     const node = path.at(-1)

@@ -1,3 +1,4 @@
+import { disablePush } from '../../desktop/push.server'
 import { tokenCharacters } from '../../../lib/identifiers'
 import { deleteCookie, getCookie, getRequestUrl, setCookie } from '@tanstack/react-start/server'
 import { roomDestination, type LoginIssue } from '../login-state'
@@ -69,10 +70,11 @@ export async function finishGoogleLogin() {
   }
 }
 
-export function signOut(request: Request) {
+export async function signOut(request: Request) {
   if (!isSameOrigin(request)) {
     return new Response('Forbidden', { status: 403, headers: { 'Cache-Control': 'no-store' } })
   }
+  await disablePush().catch(() => undefined)
   clearSession()
   deleteCookie(stateCookie, cookieOptions(callbackPath))
   return login()

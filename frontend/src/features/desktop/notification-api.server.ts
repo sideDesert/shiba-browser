@@ -1,3 +1,4 @@
+import { handlePush } from './push.server'
 import { authorizedBackend, isSameOrigin } from '../auth/server/identity.server'
 import { z } from 'zod'
 
@@ -8,7 +9,8 @@ const command = z.union([
   z.strictObject({ action: z.literal('undo'), id: z.uuid() }),
 ])
 
-export async function handleNotifications(request: Request) {
+export async function handleNotifications({ request }: { request: Request }) {
+  if (new URL(request.url).searchParams.get('push') === '1') return handlePush(request)
   const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'application/json' }
   let path = '/api/notifications'
   let options: RequestInit = {}

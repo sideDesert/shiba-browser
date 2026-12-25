@@ -1,24 +1,14 @@
 import { Avatar as Root, AvatarFallback, AvatarImage } from '@ui-sdk/react/avatar'
 import { participantInitials } from '../../shared/initials'
-import './avatar.css'
 
-type AvatarProps = {
-  name: string
-  src?: string
-  initials?: string
-  group?: boolean
-  size?: 'stacked' | 'small' | 'compact' | 'regular' | 'large' | 'profile' | 'preview' | 'initials'
-  variant?: 'round' | 'message'
-  colorKey?: string
-  className?: string
-}
-
-export function Avatar({ name, src, initials, group, size = 'regular', variant = 'round', colorKey, className }: AvatarProps) {
-  const key = colorKey ?? (group ? name : '')
-  const hue = key && Array.from(key).reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % 4
-  return <Root aria-hidden="true" className={className ? 'shiba-avatar ' + className : 'shiba-avatar'}
-    data-size={size} data-variant={variant} data-hue={hue} data-group={group || undefined}>
+export function Avatar({ name, src }: { name: string; src?: string }) {
+  return <Root aria-hidden="true" data-size="regular" data-variant="round" data-hue="" className="
+    shiba-avatar inline-grid place-items-center flex-none size-[34px] overflow-hidden rounded-(--radius-circle)
+    [background:var(--raised)] text-(--text) text-(length:--text-xs) font-medium
+    [&>img]:size-full [&>img]:object-cover [&>[data-slot=avatar-fallback]]:[background:transparent]
+    [&>[data-slot=avatar-fallback]]:text-inherit [&>[data-slot=avatar-fallback]]:[font:inherit]
+  ">
     {src && <AvatarImage src={src} alt="" loading="lazy" referrerPolicy="no-referrer" />}
-    <AvatarFallback>{initials ?? participantInitials(name)}</AvatarFallback>
+    <AvatarFallback>{participantInitials(name)}</AvatarFallback>
   </Root>
 }

@@ -1,247 +1,180 @@
-import { useEffect, useRef } from "react";
-
-type NormalizedMousePosition = { x: number; y: number };
-type ScrollDelta = NormalizedMousePosition & { dx: number; dy: number };
-
+type Point = { x: number; y: number }
+type Scroll = Point & { dx: number; dy: number }
 export type ControlPadInput =
-  | { type: "mouse_move_normalized"; data: NormalizedMousePosition }
-  | { type: "mouse_down_normalized" | "mouse_up_normalized" | "click_normalized"; data: NormalizedMousePosition & { btn: number } }
-  | { type: "scroll_normalized"; data: ScrollDelta }
-  | { type: "key_press"; data: { key: string; mod: string[] } }
-  | { type: "clipboard_copy" }
-  | { type: "clipboard_paste"; data: { text: string } };
+  | { type: 'mouse_move_normalized'; data: Point }
+  | { type: 'mouse_down_normalized' | 'mouse_up_normalized' | 'click_normalized'; data: Point & { btn: number } }
+  | { type: 'scroll_normalized'; data: Scroll }
+  | { type: 'key_press'; data: { key: string; mod: string[] } }
+  | { type: 'clipboard_copy' }
+  | { type: 'clipboard_paste'; data: { text: string } }
 
-export function useControlPad(
-  onInput?: (input: ControlPadInput) => void,
-) {
-  const ref = useRef<HTMLDivElement>(null);
-  const mousePosition = useRef<NormalizedMousePosition | null>(null);
+export type Send = (input: ControlPadInput) => void
 
-  useEffect(() => {
-    const element = ref.current;
-    if (!element || !onInput) return;
-    let pendingMouseMoveFrameId: number | null = null;
-    let pendingScrollFrameId: number | null = null;
-    let pendingScroll: ScrollDelta | null = null;
+export function paste(event: ClipboardEvent, send: Send) {
+  event.preventDefault()
+  const text = event.clipboardData && event.clipboardData.getData('text/plain')
+  if (text) send({ type: 'clipboard_paste', data: { text } })
+}
 
-    let contact: PointerEvent | null = null;
-    let scrolling = false;
-    let pressed: { id: number; btn: number; position: NormalizedMousePosition } | null = null;
+type EscapeKeyboard = { lock(keys: string[]): Promise<void>; unlock(): void }
 
-    const positionAt = (event: MouseEvent) => {
-      const bounds = element.getBoundingClientRect();
-      if (!bounds.width || !bounds.height) return null;
-      return {
-        x: Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width)),
-        y: Math.min(1, Math.max(0, (event.clientY - bounds.top) / bounds.height)),
-      };
-    };
+export function escapeLock(keyboard?: EscapeKeyboard) {
+  let lock: Promise<void> | undefined
+  return (active: boolean) => {
+    if (!keyboard || active === !!lock) return
+    if (!active) {
+      lock = undefined
+      keyboard.unlock()
+      return
+    }
+    const request = keyboard.lock(['Escape'])
+    lock = request
+    void request.catch(() => { if (lock === request) lock = undefined })
+  }
+}
 
-    const updatePosition = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse") {
-        if (event.type === "pointermove") moveContact(event);
-        return;
-      }
-      mousePosition.current = positionAt(event);
+export function bindControls(element: HTMLDivElement, send: Send) {
+  const listeners = new AbortController()
+  const { signal } = listeners
+  let drag: { id: number; btn: number; position: Point } | undefined
+  let touch: { phase: 'tap' | 'scroll'; point: PointerEvent } | undefined
+  let frame: number | undefined
+  let move: Point | undefined
+  let scroll: Scroll | undefined
 
-      if (pressed && mousePosition.current) pressed.position = mousePosition.current;
-      if (mousePosition.current && pendingMouseMoveFrameId === null) {
-        pendingMouseMoveFrameId = requestAnimationFrame(() => {
-          pendingMouseMoveFrameId = null;
-          if (mousePosition.current) {
-            onInput({ type: "mouse_move_normalized", data: mousePosition.current });
-          }
-        });
-      }
-    };
+  function schedule() {
+    frame ??= requestAnimationFrame(() => {
+      frame = undefined
+      if (scroll && (scroll.dx || scroll.dy)) send({ type: 'scroll_normalized', data: scroll })
+      if (move) send({ type: 'mouse_move_normalized', data: move })
+      scroll = move = undefined
+    })
+  }
 
-    function clearPosition() {
-      mousePosition.current = null;
-      if (pendingMouseMoveFrameId !== null) {
-        cancelAnimationFrame(pendingMouseMoveFrameId);
-        pendingMouseMoveFrameId = null;
+  function position({ clientX, clientY }: MouseEvent) {
+    const { left, top, width, height } = element.getBoundingClientRect()
+    if (!width || !height) return
+    const clamp = (n: number) => Math.min(1, Math.max(0, n))
+    return { x: clamp((clientX - left) / width), y: clamp((clientY - top) / height) }
+  }
+
+  function queueScroll(point: Point, dx: number, dy: number) {
+    if (!dx && !dy) return
+    move = undefined
+    if (scroll) {
+      dx += scroll.dx
+      dy += scroll.dy
+    }
+    scroll = { ...point, dx, dy }
+    schedule()
+  }
+
+  element.addEventListener('wheel', event => {
+    if (event.ctrlKey) return
+    const point = position(event)
+    if (!point) return
+    event.preventDefault()
+    const page = event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+    const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 40 : 1
+    queueScroll(point, event.deltaX * (page ? element.clientWidth : unit), event.deltaY * (page ? element.clientHeight : unit))
+  }, { signal, passive: false })
+
+  element.addEventListener('pointerdown', event => {
+    if (event.pointerType !== 'mouse') {
+      touch = event.isPrimary && !event.button ? { phase: 'tap', point: event } : undefined
+      return
+    }
+    if (event.button > 2 || drag) return
+    const point = position(event)
+    if (!point) return
+    event.preventDefault()
+    move = undefined
+    element.focus({ preventScroll: true })
+    element.setPointerCapture(event.pointerId)
+    drag = { id: event.pointerId, btn: event.button + 1, position: point }
+    send({ type: 'mouse_down_normalized', data: { ...point, btn: drag.btn } })
+  }, { signal })
+
+  function motion(event: PointerEvent) {
+    if (event.pointerType === 'mouse') {
+      move = position(event)
+      if (drag && move) drag.position = move
+      if (move) schedule()
+    } else if (touch && touch.point.pointerId === event.pointerId && event.type !== 'pointerenter') {
+      const dx = touch.point.clientX - event.clientX
+      const dy = touch.point.clientY - event.clientY
+      const point = position(event)
+      if (touch.phase === 'scroll' || Math.hypot(dx, dy) >= 8) {
+        touch = { phase: 'scroll', point: event }
+        if (point) queueScroll(point, dx, dy)
+      } else if (point && event.type === 'pointerup') {
+        send({ type: 'click_normalized', data: { ...point, btn: 1 } })
       }
     }
+  }
 
-    const press = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse") {
-        contact = event.isPrimary && event.button === 0 ? event : null;
-        scrolling = false;
-        return;
-      }
-      if (event.button > 2 || pressed) return;
-      const position = positionAt(event);
-      if (!position) return;
-      event.preventDefault();
-      clearPosition();
-      element.focus({ preventScroll: true });
-      element.setPointerCapture(event.pointerId);
-      pressed = { id: event.pointerId, btn: event.button + 1, position };
-      onInput({ type: "mouse_down_normalized", data: { ...position, btn: pressed.btn } });
-    };
-
-    const release = (event?: PointerEvent) => {
-      if (contact && (!event || contact.pointerId === event.pointerId)) {
-        if (event && event.type === "pointerup") {
-          moveContact(event);
-          const position = positionAt(event);
-          if (!scrolling && position) onInput({ type: "click_normalized", data: { ...position, btn: 1 } });
-        }
-        contact = null;
-      }
-      if (!pressed || (event && event.pointerId !== pressed.id)) return;
-      const { id, btn, position } = pressed;
-      pressed = null;
-      clearPosition();
-      const end = event && event.type === "pointerup" ? positionAt(event) : null;
-      onInput({ type: "mouse_up_normalized", data: { ...(end ?? position), btn } });
-      if (element.hasPointerCapture(id)) element.releasePointerCapture(id);
-    };
-    const releaseOnBlur = () => release();
-
-    function moveContact(event: PointerEvent) {
-      if (!contact || event.pointerId !== contact.pointerId) return;
-      const dx = contact.clientX - event.clientX;
-      const dy = contact.clientY - event.clientY;
-      if (!scrolling && Math.hypot(dx, dy) < 8) return;
-      scrolling = true;
-      contact = event;
-      const position = positionAt(event);
-      if (position) queueScroll(position, dx, dy);
+  function release(event?: PointerEvent) {
+    const up = event && event.type === 'pointerup'
+    if (touch && (!event || touch.point.pointerId === event.pointerId)) {
+      if (up) motion(event)
+      touch = undefined
     }
+    if (!drag || (event && drag.id !== event.pointerId)) return
+    const { id, btn, position: last } = drag
+    drag = move = undefined
+    send({ type: 'mouse_up_normalized', data: { ...(up ? position(event) ?? last : last), btn } })
+    if (element.hasPointerCapture(id)) element.releasePointerCapture(id)
+  }
 
-    const preventContextMenu = (event: MouseEvent) => event.preventDefault();
+  for (const type of ['pointermove', 'pointerenter'] as const) element.addEventListener(type, motion, { signal })
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) element.addEventListener(type, release, { signal })
+  element.addEventListener('pointerleave', () => { move = undefined }, { signal })
+  element.addEventListener('contextmenu', event => event.preventDefault(), { signal })
+  window.addEventListener('blur', () => release(), { signal })
+  element.addEventListener('blur', () => release(), { signal })
+  element.addEventListener('keydown', event => keyDown(event, element, send), { signal })
+  element.addEventListener('paste', event => paste(event, send), { signal })
 
-    const sendScroll = () => {
-      pendingScrollFrameId = null;
-      const batch = pendingScroll;
-      pendingScroll = null;
-      if (batch && (batch.dx !== 0 || batch.dy !== 0)) {
-        onInput({ type: "scroll_normalized", data: batch });
-      }
-    };
+  const keyboard = (navigator as Navigator & { keyboard?: EscapeKeyboard }).keyboard
+  const lock = escapeLock(keyboard)
+  function syncKeyboard() {
+    const full = document.fullscreenElement
+    lock(!!full && full.contains(element) && document.activeElement === element)
+  }
+  syncKeyboard()
+  document.addEventListener('fullscreenchange', syncKeyboard, { signal })
+  for (const type of ['focus', 'blur']) element.addEventListener(type, syncKeyboard, { signal })
+  return () => {
+    listeners.abort()
+    if (frame !== undefined) cancelAnimationFrame(frame)
+    lock(false)
+    release()
+  }
+}
 
-    const scroll = (event: WheelEvent) => {
-      if (event.ctrlKey) return;
-      const position = positionAt(event);
-      if (!position) return;
-      const { deltaMode, deltaX, deltaY } = event;
-      const scrollByPage = deltaMode === WheelEvent.DOM_DELTA_PAGE;
-      const pixelsPerUnit = deltaMode === WheelEvent.DOM_DELTA_LINE ? 40 : 1;
-      const dx = deltaX * (scrollByPage ? element.clientWidth : pixelsPerUnit);
-      const dy = deltaY * (scrollByPage ? element.clientHeight : pixelsPerUnit);
-      event.preventDefault();
-      queueScroll(position, dx, dy);
-    };
-
-    function queueScroll(position: NormalizedMousePosition, dx: number, dy: number) {
-      if (dx === 0 && dy === 0) return;
-      clearPosition();
-      pendingScroll = {
-        ...position,
-        dx: pendingScroll ? pendingScroll.dx + dx : dx,
-        dy: pendingScroll ? pendingScroll.dy + dy : dy,
-      };
-      if (pendingScrollFrameId === null) {
-        pendingScrollFrameId = requestAnimationFrame(sendScroll);
-      }
-    }
-
-    const keyboard = (navigator as Navigator & {
-      keyboard?: { lock(keys: string[]): Promise<void>; unlock(): void };
-    }).keyboard;
-    let lockRequested = false;
-    const syncKeyboard = () => {
-      if (document.fullscreenElement && document.fullscreenElement.contains(element) && document.activeElement === element) {
-        if (keyboard && !lockRequested) {
-          lockRequested = true;
-          void keyboard.lock(["Escape"]).catch(() => {});
-        }
-      } else if (keyboard && lockRequested) {
-        keyboard.unlock();
-        lockRequested = false;
-      }
-    };
-
-    const keyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && event.shiftKey) {
-        event.preventDefault();
-        event.stopPropagation();
-        element.blur();
-        return;
-      }
-      if (event.isComposing || ["Alt", "AltGraph", "Control", "Dead", "Meta", "Shift", "Unidentified"].includes(event.key)) return;
-      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
-        const key = event.key.toLowerCase();
-        if (key === "v") return;
-        if (key === "c") {
-          event.preventDefault();
-          if (!event.repeat) onInput({ type: "clipboard_copy" });
-          return;
-        }
-      }
-      if ((event.metaKey || event.ctrlKey) && !event.altKey && ["=", "+", "-", "0"].includes(event.key)) {
-        event.preventDefault();
-        const key = event.key === "+" ? "=" : event.key;
-        onInput({ type: "key_press", data: { key, mod: ["Control"] } });
-        return;
-      }
-      if (event.key === "Escape") event.stopPropagation();
-      const modifiers = [];
-      if (event.ctrlKey) modifiers.push("Control");
-      if (event.altKey) modifiers.push("Alt");
-      if (event.metaKey) modifiers.push("Meta");
-      if (event.shiftKey && (modifiers.length || [...event.key].length !== 1)) modifiers.push("Shift");
-      event.preventDefault();
-      onInput({ type: "key_press", data: { key: event.key, mod: modifiers } });
-    };
-
-    const paste = (event: ClipboardEvent) => {
-      event.preventDefault();
-      const text = event.clipboardData && event.clipboardData.getData("text/plain");
-      if (text) onInput({ type: "clipboard_paste", data: { text } });
-    };
-
-    syncKeyboard();
-    document.addEventListener("fullscreenchange", syncKeyboard);
-    element.addEventListener("focus", syncKeyboard);
-    element.addEventListener("blur", syncKeyboard);
-    element.addEventListener("pointerenter", updatePosition);
-    element.addEventListener("pointermove", updatePosition);
-    element.addEventListener("pointerleave", clearPosition);
-    element.addEventListener("pointerdown", press);
-    element.addEventListener("pointerup", release);
-    element.addEventListener("pointercancel", release);
-    element.addEventListener("lostpointercapture", release);
-    element.addEventListener("blur", releaseOnBlur);
-    window.addEventListener("blur", releaseOnBlur);
-    element.addEventListener("contextmenu", preventContextMenu);
-    element.addEventListener("wheel", scroll, { passive: false });
-    element.addEventListener("keydown", keyDown);
-    element.addEventListener("paste", paste);
-    return () => {
-      if (pendingScrollFrameId !== null) cancelAnimationFrame(pendingScrollFrameId);
-      release();
-      document.removeEventListener("fullscreenchange", syncKeyboard);
-      element.removeEventListener("focus", syncKeyboard);
-      element.removeEventListener("blur", syncKeyboard);
-      if (keyboard && lockRequested) keyboard.unlock();
-      element.removeEventListener("pointerenter", updatePosition);
-      element.removeEventListener("pointermove", updatePosition);
-      element.removeEventListener("pointerleave", clearPosition);
-      element.removeEventListener("pointerdown", press);
-      element.removeEventListener("pointerup", release);
-      element.removeEventListener("pointercancel", release);
-      element.removeEventListener("lostpointercapture", release);
-      element.removeEventListener("blur", releaseOnBlur);
-      window.removeEventListener("blur", releaseOnBlur);
-      element.removeEventListener("contextmenu", preventContextMenu);
-      element.removeEventListener("wheel", scroll);
-      element.removeEventListener("keydown", keyDown);
-      element.removeEventListener("paste", paste);
-      clearPosition();
-    };
-  }, [onInput]);
-
-  return { ref, mousePosition };
+function keyDown(event: KeyboardEvent, element: HTMLElement, send: Send) {
+  const { key, metaKey, ctrlKey, altKey, shiftKey } = event
+  if (key === 'Escape' && shiftKey) {
+    event.preventDefault()
+    event.stopPropagation()
+    return element.blur()
+  }
+  if (event.isComposing || ['Alt', 'AltGraph', 'Control', 'Dead', 'Meta', 'Shift', 'Unidentified'].includes(key)) return
+  const shortcut = (ctrlKey || metaKey) && !altKey
+  if (shortcut && !shiftKey && key.toLowerCase() === 'v') return
+  event.preventDefault()
+  if (shortcut && !shiftKey && key.toLowerCase() === 'c') {
+    if (!event.repeat) send({ type: 'clipboard_copy' })
+    return
+  }
+  if (shortcut && ['=', '+', '-', '0'].includes(key)) {
+    return send({ type: 'key_press', data: { key: key === '+' ? '=' : key, mod: ['Control'] } })
+  }
+  if (key === 'Escape') event.stopPropagation()
+  const mod = []
+  if (ctrlKey) mod.push('Control')
+  if (altKey) mod.push('Alt')
+  if (metaKey) mod.push('Meta')
+  if (shiftKey && (mod.length || [...key].length !== 1)) mod.push('Shift')
+  send({ type: 'key_press', data: { key, mod } })
 }

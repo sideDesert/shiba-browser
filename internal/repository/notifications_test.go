@@ -159,3 +159,51 @@ func TestNotificationDismissals(t *testing.T) {
 		t.Fatal("undo resurrected read messages")
 	}
 }
+
+func TestRoomInvitations(t *testing.T) {
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	ctx := context.Background()
+	alice := testutil.CreateTestUser(t, pool, uuid.NewString())
+	bob := testutil.CreateTestUser(t, pool, uuid.NewString())
+	room := testutil.CreateTestChatroom(t, pool, alice.ID, "Films")
+	friends := repository.NewFriendshipRepository(pool)
+	request, err := friends.CreateFriendRequest(ctx, alice.ID, bob.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = friends.AcceptFriendRequest(ctx, request.ID, bob.ID); err != nil {
+		t.Fatal(err)
+	}
+	dm := repository.NewDirectMessageRepository(pool)
+	rooms := repository.NewChatroomRepository(pool)
+	const origin = "https://example.test"
+	check := func(count int) {
+		t.Helper()
+		items, err := rooms.Invitations(ctx, bob.ID, origin)
+		if err != nil || len(items) != count || count > 0 && (items[0].ID != room.ID || items[0].From != alice.DisplayName || items[0].Code != room.InviteCode) {
+			t.Fatalf("items=%v err=%v", items, err)
+		}
+	}
+	send := func(text string) {
+		t.Helper()
+		m, err := dm.Send(ctx, alice.ID, bob.ID, text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = (repository.Notifications{Pool: pool}).Read(ctx, bob.ID, "direct", m.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send("https://wrong.test/join/" + room.InviteCode)
+	send(origin + "/join/" + room.InviteCode + "?bad")
+	check(0)
+	send(origin + "/join/" + room.InviteCode)
+	send(origin + "/join/" + room.InviteCode)
+	send("Ready?")
+	check(1)
+	if err = rooms.AddMember(ctx, room.ID, bob.ID, "member"); err != nil {
+		t.Fatal(err)
+	}
+	check(0)
+}

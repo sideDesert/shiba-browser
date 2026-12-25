@@ -4,6 +4,9 @@ inputs:
   component:
     description: Shiba component to deploy
     required: true
+  image:
+    description: Image digest published by the successful build job
+    required: true
 runs:
   using: composite
   steps:
@@ -21,7 +24,14 @@ runs:
       shell: bash
       env:
         COMPONENT: ${{ inputs.component }}
+        IMAGE: ${{ inputs.image }}
       run: |
+        [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]] || {
+          echo 'Production releases require a push to main.' >&2
+          exit 1
+        }
+        [[ "$COMPONENT" == frontend || "$COMPONENT" == backend ]]
+        [[ "$IMAGE" =~ ^ghcr\.io/sidedesert/shiba-$COMPONENT@sha256:[a-f0-9]{64}$ ]]
         : "${CIVO_KUBECONFIG:?Set the CIVO_KUBECONFIG production secret first}"
         umask 077
         export KUBECONFIG="$RUNNER_TEMP/shiba-kubeconfig"
@@ -37,12 +47,12 @@ runs:
             spec:
               containers:
                 - name: frontend
-                  image: ghcr.io/sidedesert/shiba-frontend:$GITHUB_SHA
+                  image: $IMAGE
                   env:
                     - name: SHIBA_PUBLIC_ORIGIN
                       value: https://shibabrowser.xyz
         EOF
         else
-          "${kube[@]}" set image deployment/shiba-backend "backend=ghcr.io/sidedesert/shiba-backend:$GITHUB_SHA"
+          "${kube[@]}" set image deployment/shiba-backend "backend=$IMAGE"
         fi
         "${kube[@]}" rollout status "deployment/shiba-$COMPONENT" --timeout=300s

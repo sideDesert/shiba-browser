@@ -1,19 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parse } from '@babel/parser'
+import { parseSource, visitNodes } from '../scripts/syntax.mjs'
 import { elementFactories, primitiveViolation } from '../scripts/primitive-owners.mjs'
 
 function issues(source, file = 'src/features/test.tsx') {
   const result = []
-  const { program } = parse(source, { sourceType: 'module', plugins: ['typescript', 'jsx'] })
+  const { program } = parseSource(source)
   const factories = elementFactories(program)
-  function visit(node) {
-    if (!node || typeof node !== 'object') return
+  visitNodes(program, node => {
     const message = primitiveViolation(file, node, factories)
     if (message) result.push(message)
-    for (const [key, child] of Object.entries(node)) if (key !== 'loc') visit(child)
-  }
-  visit(program)
+  })
   return result
 }
 

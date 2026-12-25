@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { outputDirectory, signIn } from './preview.mjs'
+import { writeFile } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
 import sharp from 'sharp'
-import { captureAlignment, composer, friends, rooms, toolbar } from './alignment.mjs'
+import { captureAlignment, composer } from './alignment.mjs'
 import { devices, webkit } from 'playwright-core'
 import { reset, startSocialPreview, stopSocialPreview } from '../test/browser/social-preview.mjs'
 
@@ -15,9 +15,7 @@ const profile = profiles[model] + ' ' + orientation
 const device = devices[orientation === 'landscape' ? profile : profiles[model]]
 const target = process.env.SHIBA_VERIFY_URL
 const fixture = { ...reset(), accepted: true, groupMessages: [], notifications: [] }
-const root = resolve('../tmp')
-await mkdir(root, { recursive: true })
-const dir = await mkdtemp(root + '/' + model + '-' + orientation + '-')
+const dir = await outputDirectory(model + '-' + orientation)
 const steps = []
 const issues = []
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -34,7 +32,7 @@ try {
   page.on('response', response => {
     if (response.status() >= 400) issues.push(response.status() + ' ' + new URL(response.url()).pathname)
   })
-  if (!target) await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
+  if (!target) await signIn(page, origin)
 
   async function report() {
     const cards = steps.map(({ file, action, notes }) =>
@@ -110,7 +108,7 @@ try {
 
   console.log(profile, dir + '/index.html')
   await page.goto(origin)
-  if (!target) await page.getByRole('button', { name: 'Open Film club' }).waitFor({ timeout: 10000 })
+  if (!target) await page.getByRole('button', { name: 'Lounge' }).waitFor({ timeout: 10000 })
   await capture('Launch')
   input = createInterface({ input: process.stdin, terminal: false })
   for await (const line of input) {
@@ -121,7 +119,7 @@ try {
     }
     if (line.startsWith('align ')) {
       const name = line.slice(6).trim()
-      const specs = { rooms, friends, filters: toolbar, composer: composer(false), reply: composer(true) }
+      const specs = { composer: composer(false), reply: composer(true) }
       try {
         if (!Object.hasOwn(specs, name)) throw new Error('Use align ' + Object.keys(specs).join('|'))
         const prefix = dir + '/' + steps.length + '-' + name

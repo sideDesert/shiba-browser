@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160">
+  <filter id="grain" x="0" y="0" width="100%" height="100%">
+    <feTurbulence type="fractalNoise" baseFrequency=".48" numOctaves="3" stitchTiles="stitch"/>
+    <feColorMatrix type="saturate" values="0"/>
+    <feDiffuseLighting surfaceScale="2" diffuseConstant=".7">
+      <feDistantLight azimuth="235" elevation="18"/>
+    </feDiffuseLighting>
+  </filter>
+  <rect width="100%" height="100%" filter="url(#grain)" opacity=".14"/>
+</svg>

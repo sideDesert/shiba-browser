@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"shiba/internal/models"
 	"shiba/internal/repository"
 	"shiba/internal/service"
@@ -27,7 +29,7 @@ func TestScreeningMemberRemoval(t *testing.T) {
 	ctx := context.Background()
 	rooms := repository.NewChatroomRepository(pool)
 	calls := repository.NewCallRepository(pool)
-	for _, action := range []string{"ban", "kick"} {
+	for _, action := range []string{"ban", "kick", "leave", "plain leave"} {
 		t.Run(action, func(t *testing.T) {
 			testutil.CleanupDB(t, pool)
 			host := testutil.CreateTestUser(t, pool, "Host")
@@ -63,6 +65,15 @@ func TestScreeningMemberRemoval(t *testing.T) {
 			remove := svc.BanMember
 			if action == "kick" {
 				remove = svc.KickMember
+			} else if action == "plain leave" {
+				remove = func(ctx context.Context, roomID, userID, _ uuid.UUID) error {
+					return svc.Leave(ctx, roomID, userID)
+				}
+			} else if action == "leave" {
+				remove = func(ctx context.Context, roomID, userID, _ uuid.UUID) error {
+					_, err := svc.LeaveWithReconciliation(ctx, roomID, userID)
+					return err
+				}
 			}
 			if err := remove(ctx, room.ID, guest.ID, host.ID); !errors.Is(err, unavailable) {
 				t.Fatalf("expected media failure, got %v", err)
@@ -85,8 +96,8 @@ func TestScreeningMemberRemoval(t *testing.T) {
 				t.Fatalf("removed viewer can rejoin: %v", err)
 			}
 			member, err = rooms.GetMember(ctx, room.ID, guest.ID)
-			if action == "kick" && !errors.Is(err, repository.ErrMemberNotFound) {
-				t.Fatalf("kick failed: %v %v", member, err)
+			if action != "ban" && !errors.Is(err, repository.ErrMemberNotFound) {
+				t.Fatalf("departure failed: %v %v", member, err)
 			}
 			if action == "ban" && (err != nil || !member.IsBanned) {
 				t.Fatalf("ban failed: %v %v", member, err)

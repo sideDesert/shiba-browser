@@ -1,8 +1,7 @@
 import { Button } from '../components/ui/button'
-import { createFileRoute, Link, notFound, useRouter, useRouterState } from '@tanstack/react-router'
+import { createFileRoute, Link, notFound, useRouter } from '@tanstack/react-router'
 import { getRoomForMember } from '../features/rooms/room-access'
-import { ScreeningRoomPending } from '../features/rooms/screening-room-pending'
-import { ScreeningRoom } from '../features/rooms/screening-room'
+import { RoutePending } from '../features/auth/route-pending'
 
 export const Route = createFileRoute('/_desktop/rooms/$roomId')({
   headers: () => ({ 'Cache-Control': 'private, no-store' }),
@@ -18,31 +17,11 @@ export const Route = createFileRoute('/_desktop/rooms/$roomId')({
   head: ({ loaderData }) => ({ meta: [{ title: (loaderData ? loaderData.name : 'Screening Room') + ' · Shiba' }] }),
   pendingMs: 180,
   pendingMinMs: 0,
-  pendingComponent: ScreeningRoomPending,
-  component: Room,
+  pendingComponent: () => <RoutePending label="Opening Lounge…" />,
+  component: () => null,
   notFoundComponent: () => <RoomIssue missing />,
   errorComponent: () => <RoomIssue />,
 })
-
-declare module '@tanstack/react-router' {
-  interface HistoryState { roomChatOrigin?: string }
-}
-
-function Room() {
-  const { history } = useRouter()
-  const origin = useRouterState({ select: state => state.location.state.roomChatOrigin })
-  const room = Route.useLoaderData()
-  const search = Route.useSearch()
-  const navigate = Route.useNavigate()
-  return <ScreeningRoom key={room.id} room={room} open={Boolean(search.chat)} setOpen={open => {
-    if (!open && origin === room.id && history.canGoBack()) {
-      history.back()
-      return
-    }
-    void navigate({ search: open ? { chat: true } : {}, state: { roomChatOrigin: open ? room.id : undefined },
-      replace: !open, resetScroll: false })
-  }} />
-}
 
 function RoomIssue({ missing = false }: { missing?: boolean }) {
   const router = useRouter()

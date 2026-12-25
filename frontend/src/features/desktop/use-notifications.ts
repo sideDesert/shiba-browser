@@ -1,46 +1,91 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { createContext, useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { z } from 'zod'
 import { api } from '../../lib/api'
 import { toast } from '../../components/ui/toast'
-import { soundEnabled, useSound } from '../../shared/audio/use-sound'
+import { pingOnce, soundEnabled, useSound } from '../../shared/audio/use-sound'
+import type { usePush } from './use-push'
 import type { RoomChat } from '../rooms/chat/room-chat'
+import { friendsApi } from '../friends/friends-api'
+import { endpoint, page, snapshot, summarize, type Destination, type Notice } from './notice-feed'
 
-const endpoint = '/api/notifications'
-export const destination = z.object({
-  kind: z.enum(['request', 'direct', 'group']), target: z.uuid(), name: z.string(), id: z.uuid(),
-})
-const snapshot = z.array(destination.extend({
-  visible: z.number().int().nonnegative().optional(),
-  count: z.number().int().positive(), invites: z.number().int().nonnegative(), latestInvite: z.boolean(),
-}))
-export type Notice = z.infer<typeof snapshot>[number]
-const noticeKey = (item: Notice) => item.kind + ':' + item.target
-type Reading = { key: string; messages: RoomChat['messages'] }
-export const ReadingChat = createContext<((chat?: Reading) => void) | undefined>(undefined)
-
-export function useReadingChat(chat: RoomChat, atBottom: boolean) {
-  const report = useContext(ReadingChat)
-  useEffect(() => {
-    if (!report || !chat.key || !atBottom || !chat.loaded) return
-    report({ key: chat.key, messages: chat.messages })
-    return () => report(undefined)
-  }, [report, chat.key, chat.messages, chat.loaded, atBottom])
+function noticeSymbol(kind: Notice['kind']) {
+  return kind === 'request' ? [96, 16, 22, 25, 22, 16, 104, 28, 8] : [127, 67, 69, 73, 81, 73, 69, 67, 127]
 }
 
-export function useNotifications(userId: string | undefined, open: (item: z.infer<typeof destination>) => void) {
+function badge(count: number) {
+  if (typeof navigator.setAppBadge === 'function') void navigator.setAppBadge(count).catch(() => {})
+}
+
+export type NoticeAction = { id: string; label: string; run: () => void | Promise<void>; resolvedLabel?: string }
+export type DisplayNotice = ReturnType<typeof useNotifications>['notices'][number]
+export type NoticeActions = {
+  push?: ReturnType<typeof usePush>
+  dismiss: (item: DisplayNotice) => Promise<string>
+  undo: (batch: string) => Promise<void>
+}
+
+const emptyFeed = summarize(undefined)
+export type Reading = { key: string; messages: RoomChat['messages'] }
+export function useNotifications(userId: string | undefined, path: string, open: (item: Pick<Destination, 'kind' | 'target'> & { invite?: boolean }) => void) {
+  const client = useQueryClient()
   const [reading, setReading] = useState<Reading>()
   const { data, dataUpdatedAt, refetch } = useQuery({
     queryKey: ['notifications', userId],
     queryFn: ({ signal }) => api.get(endpoint, snapshot, { signal }),
+    select: summarize,
     enabled: typeof window !== 'undefined',
     refetchInterval: 5000, refetchIntervalInBackground: false, refetchOnWindowFocus: true, retry: false,
   })
-  const playSound = useSound()
+  const { latest, unread, chatCount, total, requestIds, requestCount } = data ?? emptyFeed
+  const notificationCount = chatCount + (requestCount ?? 0)
+  useEffect(() => {
+    if (!notificationCount) return
+    const title = document.title
+    const next = '(' + notificationCount + ') ' + title
+    document.title = next
+    return () => { if (document.title === next) document.title = title }
+  }, [notificationCount, path])
+  useEffect(() => badge(notificationCount), [notificationCount])
+  useEffect(() => () => badge(0), [])
+  useSound()
+  const delivered = useRef(new Set<string>())
+  const openPush = useEffectEvent((kind: string, target: string) => {
+    if ((kind === 'direct' || kind === 'group' || kind === 'request') && z.uuid().safeParse(target).success) {
+      open({ kind, target })
+    }
+  })
+  useEffect(() => {
+    const hash = new URLSearchParams(window.location.hash.slice(1)).get('notice')
+    if (hash) {
+      history.replaceState(history.state, '', location.pathname + location.search)
+      const [kind, target] = hash.split(':')
+      openPush(kind, target)
+    }
+    async function receive({ data, ports }: MessageEvent) {
+      if (data?.type === 'shiba-open') openPush(data.kind, data.target)
+      if (data?.type !== 'shiba-push') return
+      if (!data.focused || !document.hasFocus()) {
+        const ids = delivered.current
+        if (ids.size >= 128) ids.delete(ids.values().next().value!)
+        ids.add(data.id)
+      }
+      const feed = await Promise.race([
+        refetch({ cancelRefetch: false }).then(result => result.data),
+        new Promise<undefined>(resolve => setTimeout(resolve, 500)),
+      ])
+      const item = feed?.latest.get(data.kind + ':' + data.target)
+      const event = data.kind === 'request' ? 'request'
+        : item?.id === data.id && item?.latestInvite ? 'invite' : 'message'
+      const handled = await pingOnce([data.id], event, data.deadline)
+      ports[0]?.postMessage(handled)
+    }
+    navigator.serviceWorker?.addEventListener('message', receive)
+    return () => navigator.serviceWorker?.removeEventListener('message', receive)
+  }, [refetch])
   const previous = useRef<Map<string, Notice>>(undefined)
-  const notify = useEffectEvent((items: Notice[]) => {
+  const notify = useEffectEvent((current: Map<string, Notice>) => {
     const before = previous.current
-    const current = new Map(items.map(item => [noticeKey(item), item]))
     previous.current = current
     if (!before) return
     for (const [key, item] of before) {
@@ -48,9 +93,11 @@ export function useNotifications(userId: string | undefined, open: (item: z.infe
       if (!next || next.id !== item.id || next.visible === 0) toast.dismiss('notice-' + item.id)
     }
     const sounds = new Set<string>()
+    const ids: string[] = []
     for (const [key, item] of current) {
       const prior = before.get(key)
-      if (item.visible === 0 || (prior && prior.id === item.id) || (reading && reading.key === key)) continue
+      if (delivered.current.delete(item.id) || item.visible === 0 || (prior && prior.id === item.id) || (reading && reading.key === key)) continue
+      ids.push(item.id)
       const request = item.kind === 'request'
       const invite = item.latestInvite || item.invites > (prior ? prior.invites : 0)
       if (request) sounds.add('request')
@@ -58,40 +105,52 @@ export function useNotifications(userId: string | undefined, open: (item: z.infe
         if (invite) sounds.add('invite')
         if (!item.latestInvite) sounds.add('message')
       }
+      if (invite) void client.invalidateQueries({ queryKey: ['room-invitations', userId] })
       toast.info(request ? 'Friend request' : invite ? 'Room invitation' :
         item.kind === 'group' ? 'Group message' : 'Direct message', {
         id: 'notice-' + item.id, description: (item.kind === 'group' ? 'In ' : 'From ') + item.name,
-        data: request ? 'friend-request' : undefined, duration: 8000,
-        action: { label: 'View', onAction: () => open(item), dismiss: true },
+        symbol: noticeSymbol(item.kind), duration: 8000,
+        action: { label: 'View', onAction: () => open({ ...item, invite }) },
       })
     }
     const sound = (['invite', 'request', 'message'] as const).find(event => sounds.has(event) && soundEnabled(event))
-    if (sound) playSound(sound)
+    if (sound && !document.hidden) void pingOnce(ids, sound)
   })
-  useEffect(() => { if (data) notify(data) }, [data])
+  useEffect(() => { if (data) notify(latest) }, [data, latest])
 
-  const { mutateAsync: markRead } = useMutation({
-    mutationFn: (item: Notice) => api.post(endpoint, { kind: item.kind, id: item.id }, z.void()),
+  const receipts = useRef(new Set<string>())
+  const { mutate: markRead } = useMutation({
+    mutationFn: ({ kind, id }: Notice) => api.post(endpoint, { kind, id }, z.void()),
+    onSuccess: async () => { await refetch() },
+    onSettled: (_, __, item) => { receipts.current.delete(item.id) },
   })
-  const pending = useRef<string>(undefined)
   useEffect(() => {
     if (!reading || document.hidden) return
-    const item = data && data.find(entry => noticeKey(entry) === reading.key)
-    if (!item || pending.current === item.id || !reading.messages.some(message => message.id === item.id)) return
-    pending.current = item.id
-    void markRead(item)
-      .then(() => refetch()).catch(() => {}).finally(() => {
-        if (pending.current === item.id) pending.current = undefined
-      })
-  }, [data, dataUpdatedAt, reading, refetch, markRead])
+    const item = latest.get(reading.key)
+    if (!item || receipts.current.has(item.id) || !reading.messages.some(message => message.id === item.id)) return
+    receipts.current.add(item.id)
+    markRead(item)
+  }, [latest, dataUpdatedAt, reading, markRead])
 
-  const unread = new Map<string, number>()
-  let chatCount = 0
-  for (const item of data ?? []) {
-    if (item.kind === 'request') continue
-    unread.set(noticeKey(item), item.count)
-    chatCount += item.count
+  const panel = useQuery({
+    queryKey: ['notification-panel', userId, data && [...latest.values()].map(item => [item.id, item.visible])],
+    queryFn: ({ signal }) => api.get(endpoint + '?panel=1', page, { signal }),
+    enabled: total > 0, gcTime: 0,
+  })
+  async function respond(id: string, action: 'accept' | 'reject') {
+    await friendsApi.act(action, id)
+    await Promise.all([client.invalidateQueries({ queryKey: ['friends'] }), refetch()])
   }
-  const panel = { userId, items: data, open }
-  return { panel, requests: data && data.filter(item => item.kind === 'request'), chatCount, unread, setReading, refetch }
+  const notices = (total && panel.data || []).map(item => ({
+    ...item, sender: item.author || item.name,
+    time: new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    subject: item.kind === 'request' ? 'Friend request' : item.invite ? 'Room invitation' : item.name,
+    body: item.preview,
+    symbol: noticeSymbol(item.kind),
+    actions: item.kind === 'request' ? [
+      { id: 'accept', label: 'ACCEPT', run: () => respond(item.id, 'accept'), resolvedLabel: 'ACCEPTED' },
+      { id: 'decline', label: 'DECLINE', run: () => respond(item.id, 'reject'), resolvedLabel: 'DECLINED' },
+    ] : [{ id: 'open', label: item.invite ? 'VIEW INVITE' : 'OPEN CHAT', run: () => open(item) }],
+  }))
+  return { notices, notificationCount, requestIds, unread, setReading, refetch }
 }

@@ -14,7 +14,7 @@ import (
 
 type ScreeningPresence interface {
 	RemoveParticipant(context.Context, string, string) error
-	ConnectedViewers(context.Context, string) (map[uuid.UUID]bool, error)
+	RoomPresence(context.Context, string) (map[uuid.UUID]bool, bool, error)
 }
 
 type ChatroomService struct {
@@ -78,21 +78,33 @@ func (s *ChatroomService) GetUserChatrooms(ctx context.Context, userID uuid.UUID
 	group.SetLimit(4)
 	for _, room := range rooms {
 		if room.LiveKitRoom == nil {
+			room.ScreeningState = "idle"
 			continue
 		}
 		group.Go(func() error {
-			viewers, err := s.presence.ConnectedViewers(ctx, *room.LiveKitRoom)
-			if err != nil {
-				room.PresenceUnavailable = true
-				return nil
-			}
-			if count := len(viewers); count > 0 {
-				room.ScreeningViewers = &count
-			}
+			viewers, streaming, err := s.presence.RoomPresence(ctx, *room.LiveKitRoom)
+			setRoomPresence(room, len(viewers), streaming, err)
 			return nil
 		})
 	}
 	return rooms, group.Wait()
+}
+
+func setRoomPresence(room *models.Chatroom, count int, streaming bool, err error) {
+	room.PresenceUnavailable = err != nil
+	room.ScreeningViewers = nil
+	switch {
+	case err != nil:
+		room.ScreeningState = ""
+	case count == 0:
+		room.ScreeningState = "idle"
+	default:
+		room.ScreeningViewers = &count
+		room.ScreeningState = "call"
+		if streaming {
+			room.ScreeningState = "screening"
+		}
+	}
 }
 
 func (s *ChatroomService) Update(ctx context.Context, chatroomID, userID uuid.UUID, input *models.UpdateChatroomInput) (*models.Chatroom, error) {
@@ -144,7 +156,7 @@ func (s *ChatroomService) AddFriends(ctx context.Context, roomID, actorID uuid.U
 }
 
 func (s *ChatroomService) Leave(ctx context.Context, chatroomID, userID uuid.UUID) error {
-	return s.chatroomRepo.LeaveChatroom(ctx, chatroomID, userID)
+	return s.chatroomRepo.LeaveChatroom(ctx, chatroomID, userID, s.disconnectViewer)
 }
 
 func (s *ChatroomService) GetInviteCode(ctx context.Context, roomID, userID uuid.UUID) (string, error) {
@@ -202,7 +214,7 @@ func (s *ChatroomService) IsMember(ctx context.Context, chatroomID, userID uuid.
 }
 
 func (s *ChatroomService) LeaveWithReconciliation(ctx context.Context, chatroomID, userID uuid.UUID) (*models.ReconciliationResult, error) {
-	result, err := s.chatroomRepo.LeaveWithReconciliation(ctx, chatroomID, userID)
+	result, err := s.chatroomRepo.LeaveWithReconciliation(ctx, chatroomID, userID, s.disconnectViewer)
 	if err != nil {
 		return nil, err
 	}
@@ -216,4 +228,24 @@ func (s *ChatroomService) LeaveWithReconciliation(ctx context.Context, chatroomI
 
 func (s *ChatroomService) GetMember(ctx context.Context, chatroomID, userID uuid.UUID) (*models.ChatroomMember, error) {
 	return s.chatroomRepo.GetMember(ctx, chatroomID, userID)
+}
+
+func (s *ChatroomService) Invitations(ctx context.Context, user uuid.UUID, origin string) ([]repository.RoomInvitation, error) {
+	items, err := s.chatroomRepo.Invitations(ctx, user, origin)
+	if err != nil {
+		return nil, err
+	}
+	var group errgroup.Group
+	group.SetLimit(4)
+	for idx := range items {
+		item := &items[idx]
+		if item.LiveKitRoom != nil {
+			group.Go(func() error {
+				viewers, live, err := s.presence.RoomPresence(ctx, *item.LiveKitRoom)
+				item.Streaming = err == nil && live && len(viewers) > 0
+				return nil
+			})
+		}
+	}
+	return items, group.Wait()
 }

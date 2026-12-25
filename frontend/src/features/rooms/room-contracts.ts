@@ -8,11 +8,14 @@ export const roomSchema = z.object({
   role: z.enum(['master', 'admin', 'member']).transform(role => role === 'master' ? 'admin' as const : role),
   memberCount: z.number().int().nonnegative().optional(),
   presenceUnavailable: z.boolean().optional(),
+  screeningState: z.enum(['idle', 'call', 'screening']).optional(),
   screeningViewers: z.number().int().nonnegative().optional(),
 })
-export const cinemaPersonSchema = z.object({ id: z.string(), name: z.string(), portrait: z.string().optional() })
-export const roomMemberSchema = cinemaPersonSchema.extend({ role: roomSchema.shape.role.optional() })
-export const cinemaPeopleSchema = z.array(z.object({ label: z.string(), members: z.array(roomMemberSchema) }))
+export const roomInvitations = z.array(z.object({
+  id: z.uuid(), name: z.string(), from: z.string(), code: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), streaming: z.boolean(),
+}))
+const personSchema = z.object({ id: z.string(), name: z.string(), portrait: z.string().optional() })
+export const roomMemberSchema = personSchema.extend({ role: roomSchema.shape.role.optional() })
 export const addFriendsSchema = z.object({ added: z.number().int().nonnegative() })
 export const contextSchema = z.object({
   replyToId: z.uuid().optional(),
@@ -25,8 +28,18 @@ export const messageSchema = z.object({
   mentions: contextSchema.shape.mentions,
   id: z.string(), userId: z.string(), author: z.string(), portrait: z.url().refine(value => value.startsWith('https://')).optional(), content: z.string(), createdAt: z.iso.datetime({ offset: true }),
 })
+export const tombstone = z.object({ id: z.string(), is_deleted: z.literal(true) })
+export const moderation = z.object({
+  id: z.uuid(), browser: z.boolean(), participants: z.array(z.object({ user_id: z.uuid(), is_muted: z.boolean() })),
+})
 export const callSchema = z.object({ callId: z.string(), token: z.string(), url: z.string(), browserPod: z.string().optional() })
 
+export type GroupMember = z.infer<typeof roomMemberSchema>
 export type LiveRoom = z.infer<typeof roomSchema>
+export type RoomStatus = NonNullable<LiveRoom['screeningState']> | 'unavailable'
+
+export function roomStatus(room: LiveRoom): RoomStatus {
+  if (room.presenceUnavailable) return 'unavailable'
+  return room.screeningState ?? (room.screeningViewers ? 'screening' : 'idle')
+}
 export type LiveMessage = z.infer<typeof messageSchema>
-export type CinemaPeople = z.infer<typeof cinemaPeopleSchema>

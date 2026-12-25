@@ -11,9 +11,11 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as DesktopRouteImport } from './routes/_desktop'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as PlaygroundRouteImport } from './routes/playground'
+import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as DesktopIndexRouteImport } from './routes/_desktop.index'
+import { Route as ApiAttachmentsRouteImport } from './routes/api.attachments'
 import { Route as ApiFriendsRouteImport } from './routes/api.friends'
+import { Route as ApiLoungeIconsRouteImport } from './routes/api.lounge-icons'
 import { Route as ApiNotificationsRouteImport } from './routes/api.notifications'
 import { Route as ApiPicturesRouteImport } from './routes/api.pictures'
 import { Route as ApiProfileRouteImport } from './routes/api.profile'
@@ -33,9 +35,9 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PlaygroundRoute = PlaygroundRouteImport.update({
-  id: '/playground',
-  path: '/playground',
+const WelcomeRoute = WelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DesktopIndexRoute = DesktopIndexRouteImport.update({
@@ -43,9 +45,19 @@ const DesktopIndexRoute = DesktopIndexRouteImport.update({
   path: '/',
   getParentRoute: () => DesktopRoute,
 } as any)
+const ApiAttachmentsRoute = ApiAttachmentsRouteImport.update({
+  id: '/api/attachments',
+  path: '/api/attachments',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiFriendsRoute = ApiFriendsRouteImport.update({
   id: '/api/friends',
   path: '/api/friends',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiLoungeIconsRoute = ApiLoungeIconsRouteImport.update({
+  id: '/api/lounge-icons',
+  path: '/api/lounge-icons',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiNotificationsRoute = ApiNotificationsRouteImport.update({
@@ -97,8 +109,10 @@ const AuthGoogleCallbackRoute = AuthGoogleCallbackRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof DesktopIndexRoute
   '/login': typeof LoginRoute
-  '/playground': typeof PlaygroundRoute
+  '/welcome': typeof WelcomeRoute
+  '/api/attachments': typeof ApiAttachmentsRoute
   '/api/friends': typeof ApiFriendsRoute
+  '/api/lounge-icons': typeof ApiLoungeIconsRoute
   '/api/notifications': typeof ApiNotificationsRoute
   '/api/pictures': typeof ApiPicturesRoute
   '/api/profile': typeof ApiProfileRoute
@@ -111,8 +125,10 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
-  '/playground': typeof PlaygroundRoute
+  '/welcome': typeof WelcomeRoute
+  '/api/attachments': typeof ApiAttachmentsRoute
   '/api/friends': typeof ApiFriendsRoute
+  '/api/lounge-icons': typeof ApiLoungeIconsRoute
   '/api/notifications': typeof ApiNotificationsRoute
   '/api/pictures': typeof ApiPicturesRoute
   '/api/profile': typeof ApiProfileRoute
@@ -128,8 +144,10 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_desktop': typeof DesktopRouteWithChildren
   '/login': typeof LoginRoute
-  '/playground': typeof PlaygroundRoute
+  '/welcome': typeof WelcomeRoute
+  '/api/attachments': typeof ApiAttachmentsRoute
   '/api/friends': typeof ApiFriendsRoute
+  '/api/lounge-icons': typeof ApiLoungeIconsRoute
   '/api/notifications': typeof ApiNotificationsRoute
   '/api/pictures': typeof ApiPicturesRoute
   '/api/profile': typeof ApiProfileRoute
@@ -146,8 +164,10 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/login'
-    | '/playground'
+    | '/welcome'
+    | '/api/attachments'
     | '/api/friends'
+    | '/api/lounge-icons'
     | '/api/notifications'
     | '/api/pictures'
     | '/api/profile'
@@ -160,8 +180,10 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
-    | '/playground'
+    | '/welcome'
+    | '/api/attachments'
     | '/api/friends'
+    | '/api/lounge-icons'
     | '/api/notifications'
     | '/api/pictures'
     | '/api/profile'
@@ -176,8 +198,10 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_desktop'
     | '/login'
-    | '/playground'
+    | '/welcome'
+    | '/api/attachments'
     | '/api/friends'
+    | '/api/lounge-icons'
     | '/api/notifications'
     | '/api/pictures'
     | '/api/profile'
@@ -193,8 +217,10 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   DesktopRoute: typeof DesktopRouteWithChildren
   LoginRoute: typeof LoginRoute
-  PlaygroundRoute: typeof PlaygroundRoute
+  WelcomeRoute: typeof WelcomeRoute
+  ApiAttachmentsRoute: typeof ApiAttachmentsRoute
   ApiFriendsRoute: typeof ApiFriendsRoute
+  ApiLoungeIconsRoute: typeof ApiLoungeIconsRoute
   ApiNotificationsRoute: typeof ApiNotificationsRoute
   ApiPicturesRoute: typeof ApiPicturesRoute
   ApiProfileRoute: typeof ApiProfileRoute
@@ -220,11 +246,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/playground': {
-      id: '/playground'
-      path: '/playground'
-      fullPath: '/playground'
-      preLoaderRoute: typeof PlaygroundRouteImport
+    '/welcome': {
+      id: '/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_desktop/': {
@@ -234,11 +260,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DesktopIndexRouteImport
       parentRoute: typeof DesktopRoute
     }
+    '/api/attachments': {
+      id: '/api/attachments'
+      path: '/api/attachments'
+      fullPath: '/api/attachments'
+      preLoaderRoute: typeof ApiAttachmentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/friends': {
       id: '/api/friends'
       path: '/api/friends'
       fullPath: '/api/friends'
       preLoaderRoute: typeof ApiFriendsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/lounge-icons': {
+      id: '/api/lounge-icons'
+      path: '/api/lounge-icons'
+      fullPath: '/api/lounge-icons'
+      preLoaderRoute: typeof ApiLoungeIconsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/notifications': {
@@ -335,8 +375,10 @@ const AuthGoogleRouteWithChildren = AuthGoogleRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   DesktopRoute: DesktopRouteWithChildren,
   LoginRoute: LoginRoute,
-  PlaygroundRoute: PlaygroundRoute,
+  WelcomeRoute: WelcomeRoute,
+  ApiAttachmentsRoute: ApiAttachmentsRoute,
   ApiFriendsRoute: ApiFriendsRoute,
+  ApiLoungeIconsRoute: ApiLoungeIconsRoute,
   ApiNotificationsRoute: ApiNotificationsRoute,
   ApiPicturesRoute: ApiPicturesRoute,
   ApiProfileRoute: ApiProfileRoute,

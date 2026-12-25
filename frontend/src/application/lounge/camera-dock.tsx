@@ -1,0 +1,166 @@
+import { observeSize } from '../../lib/observe-size'
+import { dragSurface, usePanelDrag } from './panel-drag'
+import { camera } from './camera-styles'
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { EndCallIcon, PinIcon, PinOffIcon, VideocameraIcon, VideocameraOffIcon } from '@solar-icons/react/linear'
+import { DockBase } from '../../features/desktop/dock-base'
+import { Button } from '../../components/ui/button'
+
+type Participant = {
+  id: string
+  name: string
+  media: ReactNode
+  local?: boolean
+}
+
+export function CallButton({ label, children, tile, disabled, pressed, onClick }: {
+  label: string; children: ReactNode; tile?: boolean; disabled?: boolean; pressed?: boolean; onClick: () => void
+}) {
+  return <Button type="button" variant="overlay" size={tile ? 'small' : undefined} iconOnly title={label}
+    aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>{children}</Button>
+}
+
+function Camera({ person, pinned, pin }: { person: Participant; pinned: boolean; pin: () => void }) {
+  const { name, local, media } = person
+  const [shown, setVisible] = useState(true)
+  const visible = local || shown
+  const Pin = pinned ? PinOffIcon : PinIcon
+  const Toggle = visible ? VideocameraOffIcon : VideocameraIcon
+  const label = (visible ? 'Hide ' : 'Show ') + name + ' video'
+  return <li className={camera.cameraTile} aria-label={name} data-pinned={pinned || undefined}>
+    {(visible && media) || <VideocameraOffIcon size={24} />}
+    <span title={name}>{pinned && <PinIcon size={14} aria-hidden />}<span className="truncate">{name}</span></span>
+    <div className={camera.cameraActions}>
+      <CallButton tile label={(pinned ? 'Unpin ' : 'Pin ') + name} onClick={pin}>
+        <Pin size={14} />
+      </CallButton>
+      {!local && <CallButton tile label={label} onClick={() => setVisible(!shown)}>
+        <Toggle size={14} />
+      </CallButton>}
+    </div>
+  </li>
+}
+
+function expandLounge(dock: HTMLElement, exit: Animation) {
+  const body = dock.parentElement && dock.parentElement.querySelector<HTMLElement>('.aqua-window .aq-lobby > .aq-body')
+  if (!body || !exit.effect || getComputedStyle(dock).getPropertyValue('--camera-offset').trim() === '0px') return
+  const sides = Array.from(body.querySelectorAll<HTMLElement>(':scope > .aq-stack'))
+  if (sides.length !== 2) return
+  const { duration } = exit.effect.getComputedTiming()
+  if (typeof duration !== 'number' || !duration) return
+  const widths = () => sides.map(side => side.getBoundingClientRect().width)
+  const before = widths()
+  if (before.every(Boolean)) return
+
+  const time = exit.currentTime ?? 0
+  const gap = () => parseFloat(getComputedStyle(body).columnGap)
+  const initialGap = gap()
+  exit.currentTime = duration
+  const after = widths()
+  const finalGap = gap()
+  exit.currentTime = time
+  if (!after.some((width, i) => width && !before[i])) return
+
+  const columns = ([left, right]: number[]) =>
+    `${left}px minmax(0, 1fr)${after[1] ? ` ${right}px` : ''}`
+  const easing = (exit.effect as KeyframeEffect).getKeyframes()[0].easing
+  const animations = [body.animate(
+    {
+      gridTemplateColumns: [columns(before), columns(after)],
+      columnGap: [before[0] ? initialGap / 2 + 'px' : '0px', finalGap + 'px'],
+    },
+    { duration, easing, fill: 'both' },
+  )]
+  sides.forEach((side, i) => {
+    if (!after[i] || before[i]) return
+    animations.push(side.animate({
+      display: ['grid', 'grid'],
+      overflow: ['clip', 'clip'],
+      gridTemplateColumns: [after[i] + 'px', after[i] + 'px'],
+    }, { duration, fill: 'both' }))
+  })
+  animations.forEach(animation => { animation.currentTime = time })
+  return () => animations.forEach(animation => animation.cancel())
+}
+
+export function CameraDock({ open = true, leave, leaving, participants, controls, status }: {
+  open?: boolean
+  leave: () => void
+  leaving?: boolean
+  participants: Participant[]
+  controls?: ReactNode
+  status?: string
+}) {
+  const dock = useRef<HTMLElement>(null)
+  const position = useRef<{ x: number; y: number } | null>(null)
+  function placePanel(panel: HTMLElement) {
+    if (!position.current) return
+    const surface = dragSurface(panel)
+    const area = surface.getBoundingClientRect()
+    const rect = panel.getBoundingClientRect()
+    const x = position.current.x * Math.max(0, area.width - rect.width)
+    const y = position.current.y * Math.max(0, area.height - rect.height)
+    const origin = panel.offsetParent ? panel.offsetParent.getBoundingClientRect() : area
+    panel.style.translate = `${area.left - origin.left + x - panel.offsetLeft}px ${area.top - origin.top + y - panel.offsetTop}px`
+  }
+  const drag = usePanelDrag((next, panel) => {
+    position.current = next
+    panel.dataset.floating = 'true'
+    placePanel(panel)
+  }, true)
+
+  const [presence, setPresence] = useState<'visible' | 'exiting' | 'hidden'>(open ? 'visible' : 'hidden')
+  const present = open || presence !== 'hidden'
+  useLayoutEffect(() => {
+    const el = dock.current
+    if (!el) return
+    const footer = el.parentElement && el.parentElement.nextElementSibling
+    if (footer instanceof HTMLElement && footer.matches('.desktop-dock')) {
+      el.style.setProperty('--camera-height-delta', (footer.offsetHeight - el.offsetHeight) + 'px')
+    }
+    if (open) return setPresence('visible')
+    const exit = el.getAnimations().find(a => a instanceof CSSAnimation && a.animationName === 'aq-camera-out')
+    if (!exit) return setPresence('hidden')
+    setPresence('exiting')
+    const cleanup = expandLounge(el, exit)
+    let active = true
+    const finish = () => { if (active) { if (cleanup) cleanup(); setPresence('hidden') } }
+    exit.finished.then(finish, finish)
+    return () => { active = false; if (cleanup) cleanup() }
+  }, [open])
+  useLayoutEffect(() => {
+    const panel = dock.current
+    if (!panel) {
+      position.current = null
+      return
+    }
+    return observeSize(() => placePanel(panel), panel, panel.parentElement!, dragSurface(panel))
+  }, [present])
+  const [pinned, setPinned] = useState<string>()
+  const list = useRef<HTMLUListElement>(null)
+  if (!present) return null
+  return (
+    <aside ref={dock} inert={!open} className={camera.cameraDock} aria-label="Participants" {...drag}>
+      <DockBase>
+        <div aria-hidden="true" className="hidden any-pointer-coarse:grid shrink-0 -mt-(--space-10) h-(--space-32) touch-none place-items-center">
+          <span className="w-(--space-32) h-(--space-4) rounded-full bg-(--hardware-steel-glint)" />
+        </div>
+        <ul ref={list} tabIndex={0} aria-label="Participant videos">
+          {participants.map(person => <Camera key={person.id} person={person} pinned={pinned === person.id}
+            pin={() => {
+              setPinned(pinned === person.id ? undefined : person.id)
+              if (list.current) list.current.scrollTo(0, 0)
+            }} />)}
+        </ul>
+        {status && <div className={camera.cameraStatus} role="status">{status}</div>}
+        <div className={camera.cameraControls}>
+          {controls}
+          <Button className="camera-leave scheme-light" variant="primary" iconOnly disabled={leaving}
+            aria-label="Leave call" title="Leave call" onClick={leave}>
+            <EndCallIcon size={16} aria-hidden />
+          </Button>
+        </div>
+      </DockBase>
+    </aside>
+  )
+}

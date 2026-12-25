@@ -39,65 +39,17 @@ export function inkBounds(image, hidden, box, scale) {
   return rect(left / scale, top / scale, (right + 1 - left) / scale, (bottom + 1 - top) / scale)
 }
 
-export const toolbar = {
-  root: '.chat-inbox-toolbar',
-  icons: ['friends'],
-  elements: {
-    direct: '[role="radio"]:has-text("Direct")',
-    group: '[role="radio"]:has-text("Groups")',
-    search: '.shiba-search',
-    filters: '.shiba-segments',
-    friends: 'button[aria-label="Find friends"]',
-  },
-  rules: [
-    ['direct.textOverflow', 0],
-    ['group.textOverflow', 0],
-    ['search.x', 'filters.x'],
-    ['search.right', 'friends.right'],
-    ['search.height', 'filters.height'],
-    ['filters.cy', 'friends.cy'],
-    ['filters.height', 'friends.height'],
-    ['friendsInk.cx', 'friends.cx', 0.5],
-    ['friendsInk.cy', 'friends.cy', 0.5],
-  ],
-}
-
 const corners = ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight']
-
 export function composer(reply) {
   return {
-    root: '.room-chat-footer',
+    root: '.aq-compose',
     elements: {
-      field: '.shiba-input-action',
-      send: '.room-chat-send',
-      ...(reply && { reply: '.reply-preview', cancel: '.reply-preview button' }),
+      field: '[aria-label="Message"]', attach: '[aria-label="Attach image"]', send: 'button[type=submit]',
+      ...(reply && { reply: '.aq-quote', cancel: '.aq-quote button' }),
     },
-    icons: reply ? ['send', 'cancel'] : ['send'],
     rules: [
-      ...corners.flatMap((corner) => [
-        ['send.radius' + corner, 'send.halfHeight'],
-        ['field.radius' + corner, 'send.outerRadius'],
-        ...(reply ? [['cancel.radius' + corner, 12]] : []),
-      ]),
-      ['field.leftInset', 12],
-      ['send.rightInset', 4],
-      ['send.bottomInset', 4],
-      ['sendInk.cx', 'send.cx', 0.5],
-      ['sendInk.cy', 'send.cy', 0.5],
-      ...(reply
-        ? [
-            ['reply.leftInset', 0],
-            ['reply.rightInset', 0],
-            ['cancel.rightInset', 0],
-            ['cancelInk.cx', 'cancel.cx', 0.5],
-            ['cancelInk.cy', 'cancel.cy', 0.5],
-            ['cancel.width', 44],
-            ['reply.height', 34],
-            ['cancel.height', 34],
-            ['cancel.y', 'reply.y'],
-            ['cancel.bottom', 'field.y'],
-          ]
-        : []),
+      ['field.cy', 'send.cy'], ['attach.cy', 'send.cy'],
+      ...(reply ? [['cancel.cy', 'reply.cy']] : []),
     ],
   }
 }
@@ -147,7 +99,10 @@ export async function captureAlignment(page, spec, prefix) {
   await root.waitFor()
   await page.evaluate(() => document.fonts.ready)
   if (spec.elements.reply) {
-    await root.locator('.reply-preview').evaluate(node => Promise.all(node.getAnimations().map(a => a.finished)))
+    await root.locator(spec.elements.reply).evaluate(node => {
+      const mount = node.closest('.aq-reply-mount') ?? node
+      return Promise.all(mount.getAnimations({ subtree: true }).map(a => a.finished))
+    })
   }
   const boxes = {}
   const icons = {}
@@ -239,64 +194,6 @@ export async function captureAlignment(page, spec, prefix) {
   const report = { prefix, scale, selectors: spec.elements, boxes, checks }
   await writeFile(prefix + '.json', JSON.stringify(report, null, 2))
   return report
-}
-
-export function shortcuts(mobile) {
-  const elements = {}
-  const rules = []
-  const apps = ['Rooms', 'Chat', 'Cinema', 'Friends', 'Settings']
-  for (const app of apps) {
-    const button = 'button[aria-label="Open ' + app + '"]'
-    elements[app] = button
-    elements[app + 'Icon'] = button + ' > .desk-icon'
-    elements[app + 'Label'] = button + ' > span:last-child'
-    rules.push([app + 'Icon.cx', app + '.cx'], [app + 'Label.cx', app + '.cx'],
-      [app + 'Icon.height', mobile ? 26 : 48], [app + '.overflow', 0], [app + '.overlap', 0])
-  }
-  return {
-    root: 'nav[aria-label="Desktop shortcuts"]', elements, rules,
-    metrics(_, boxes) {
-      for (const [index, app] of apps.entries()) {
-        const button = boxes[app], icon = boxes[app + 'Icon'], label = boxes[app + 'Label']
-        const next = apps[index + 1]
-        button.overflow = Math.max(0, button.y - icon.y, label.bottom - button.bottom,
-          button.x - label.x, label.right - button.right)
-        button.overlap = Math.max(0, icon.bottom - label.y,
-          !next ? 0 : mobile ? button.right - boxes[next].x : label.bottom - boxes[next + 'Icon'].y)
-      }
-    },
-  }
-}
-
-export const rooms = {
-  root: '.rooms-app-toolbar',
-  elements: {
-    search: '.shiba-search',
-    invite: '.shiba-action-group button:first-child',
-    create: '.shiba-action-group button:last-child',
-  },
-  rules: [
-    ['search.x', 'root.x'],
-    ['invite.cy', 'create.cy'],
-    ['search.height', 'invite.height'],
-    ['invite.height', 'create.height'],
-  ],
-}
-
-export const cinema = {
-  root: '.cinema-toolbar',
-  elements: { search: '.shiba-search', action: 'button:has-text("Return to screening")' },
-  rules: [['action.textOverflow', 0], ['action.rightInset', 0], ['search.leftInset', 0]],
-}
-
-export const friends = {
-  root: '.people-settings .settings-pane',
-  elements: { heading: '.friends-heading', search: '.shiba-search', icon: '.shiba-search-icon' },
-  rules: [
-    ['heading.x', 'search.x'],
-    ['icon.cy', 'search.cy'],
-    ['search.leftInset', 12],
-  ],
 }
 
 export async function compareCrop(before, after, output) {

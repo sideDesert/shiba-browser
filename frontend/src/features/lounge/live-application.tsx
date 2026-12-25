@@ -1,0 +1,317 @@
+import { aqua } from '../../application/lounge/aqua/styles'
+import { useEffect, useState, useReducer } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate, useRouteContext } from '@tanstack/react-router'
+import { ApplicationShell } from '../../application/application'
+import { Frame } from '../../application/lounge/aqua/frame'
+import { Key, Rows, Toolbar, Panel, Folder, Screening, Members, Requests, type Request } from '../../application/lounge/aqua/parts'
+import { Reveal } from '../../application/lounge/aqua/reveal'
+import { Sheet, SheetActions, SheetEmpty, SheetLink, SheetSection } from '../../application/lounge/aqua/sheets'
+import { LiveChat } from '../../application/lounge/aqua/live-chat'
+import { useLiveScreening } from '../../application/lounge/aqua/live-screening'
+import { useNotifications } from '../desktop/use-notifications'
+import { useFriends } from '../friends/use-friends'
+import { friendsApi } from '../friends/friends-api'
+import { roomStatus } from '../rooms/room-contracts'
+import { liveApi, type LiveRoom } from '../rooms/live-api'
+import { roomList, roomMembers } from '../rooms/room-queries'
+import type { ChatKey, DraftSessions } from '../rooms/chat/room-chat'
+import { InviteFriendsPanel } from '../rooms/room-invite'
+import { AddRoomFriends } from '../rooms/add-room-friends'
+import { toast } from '../../components/ui/toast'
+import { IconPicker, useIdentity } from './identity'
+import { FriendDirectory, MemberFriendship, RoomForm, MemberDetails } from './management'
+
+import { loungeNavigation, type Page } from './navigation'
+
+// Let the container queries decide which panels need mounting. Keep their state on rotation.
+function usePanelMount() {
+  const [mounted, setMounted] = useState(false)
+  const [observe] = useState(() => (node: HTMLElement | null) => {
+    if (!node) return
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width) setMounted(true)
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  })
+  return [mounted, mounted ? undefined : observe] as const
+}
+
+type Props = { userId?: string; routeRoom?: LiveRoom }
+export function LiveApplication({ userId, routeRoom }: Props) {
+  const navigate = useNavigate()
+  const canUpload = useRouteContext({ from: '/_desktop', select: context => context.session.canUploadPictures })
+  return <ConnectedLounge userId={userId} routeRoom={routeRoom} canUpload={canUpload}
+    Shell={ApplicationShell} useScreening={useLiveScreening}
+    leave={() => void navigate({ to: '/', replace: true })}
+    enter={roomId => void navigate({ to: '/rooms/$roomId', params: { roomId } })} />
+}
+
+export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreening, enter, leave }: Props & {
+  canUpload: boolean
+  Shell: typeof ApplicationShell
+  useScreening: typeof useLiveScreening
+  enter?: (id: string) => void
+  leave?: () => void
+}) {
+  const client = useQueryClient()
+  const [navigation, mountNavigation] = usePanelMount()
+  const [sidebar, mountSidebar] = usePanelMount()
+  const [visible, setVisible] = useState(false)
+  const [launch, setLaunch] = useState(0)
+  const [{ selected, page, trail, finding, routeId }, dispatch] = useReducer(loungeNavigation, {})
+  const show = (page?: Page) => {
+    if (page === 'Invites') void invitations.refetch()
+    dispatch({ type: 'sheet', page })
+  }
+  const [drafts] = useState<DraftSessions>(() => new Map())
+  const rooms = useQuery(roomList)
+  const notifications = useNotifications(userId, routeRoom ? routeRoom.id : '/', item => {
+    setLaunch(n => n + 1)
+    if (item.kind === 'request' || item.invite) show('Invites')
+    else choose(item.kind + ':' + item.target)
+  })
+  const invitations = useQuery({
+    queryKey: ['room-invitations', userId], queryFn: ({ signal }) => liveApi.invitations(signal),
+    enabled: visible, retry: false, refetchInterval: page === 'Invites' ? 4000 : 15000,
+  })
+  const friends = useFriends(notifications.requestIds, visible)
+  const contacts = friends.contacts
+  const groups = rooms.data ?? []
+  const peers = contacts ? contacts.friends : []
+  const nextId = routeRoom && routeRoom.id
+  if (routeId !== nextId) dispatch({ type: 'route', id: nextId })
+  const current = selected ?? routeRoom
+  const direct = selected && selected.kind === 'direct' && peers.find(p => p.id === selected.id)
+  const room = direct ? undefined : (current && groups.find(r => r.id === current.id)) ?? routeRoom ?? groups[0]
+  const peer = direct || (room ? undefined : peers[0])
+  const name = room ? room.name : peer ? peer.name : 'Lounge'
+  const key: ChatKey | '' = room ? `group:${room.id}` : peer ? `direct:${peer.id}` : ''
+  const roster = useQuery({ ...roomMembers(room ? room.id : ''), enabled: !!room && visible })
+  const members = room ? roster.data ?? [] : peer ? [peer] : []
+  const received = contacts ? contacts.received : []
+  const { icon } = useIdentity([...members, ...peers, ...received.map(r => r.person)].map(p => p.id))
+  const participants = members.map(({ id, name }) => {
+    const self = id === userId
+    const relation = contacts && contacts.relationships.get(id)
+    return { id, name: self ? 'You' : name, self, friend: relation && relation.kind === 'friend', icon: icon(id) }
+  })
+  const pending = received.map(({ id, person }) => ({
+    id, name: person.name, icon: icon(person.id),
+  }))
+  const respond = useMutation({
+    mutationFn: ({ id, accept }: { id: string; accept: boolean }) => friendsApi.act(accept ? 'accept' : 'reject', id),
+    onSuccess: (_, { id, accept }) => {
+      const request = received.find(r => r.id === id)
+      if (accept && request) choose('direct:' + request.person.id)
+      else show()
+    },
+    onError: error => { toast.error(error.message) },
+    onSettled: () => { friends.refresh(); void notifications.refetch() },
+  })
+
+  function exitRoom() {
+    if (routeRoom && leave) leave()
+  }
+  function choose(value: string) {
+    const [kind, id] = value.split(':')
+    if (routeRoom && routeRoom.id !== id) exitRoom()
+    dispatch({ type: 'choose', selected: { kind: kind === 'group' ? 'group' : 'direct', id } })
+  }
+  function removed(id: string) {
+    const draft = drafts.get(`group:${id}`)
+    if (draft) draft.discard()
+    client.setQueryData(roomList.queryKey, old => old && old.filter(r => r.id !== id))
+    client.removeQueries({ queryKey: ['room', id] })
+    if (room && room.id === id) { exitRoom(); dispatch({ type: 'choose' }) }
+    void rooms.refetch()
+  }
+
+  const call = useScreening({
+    room, onLeave: exitRoom,
+    onStart: () => {
+      if (room && !routeRoom && enter) enter(room.id)
+    },
+  })
+  const [watchRoom, setWatchRoom] = useState<string>()
+  const invites = (invitations.data ?? []).filter(i => !groups.some(group => group.id === i.id))
+  const join = useMutation({
+    mutationFn: (invite: typeof invites[number]) => {
+      if (invite.streaming) void import('livekit-client').catch(() => {})
+      return liveApi.joinRoom(invite.code)
+    },
+    onSuccess: async (joined, invite) => {
+      await client.cancelQueries({ queryKey: roomList.queryKey })
+      client.setQueryData(roomList.queryKey, old => [joined, ...(old ?? []).filter(r => r.id !== joined.id)])
+      void client.invalidateQueries({ queryKey: roomList.queryKey })
+      choose('group:' + joined.id)
+      if (invite.streaming && joined.id === invite.id) setWatchRoom(joined.id)
+    },
+    onError: error => toast.error(error.message),
+    onSettled: () => { void invitations.refetch() },
+  })
+  useEffect(() => {
+    if (!watchRoom) return
+    setWatchRoom(undefined)
+    if (room?.id === watchRoom && !call.inCall) call.start()
+  }, [watchRoom, room, call])
+  const thread = key ? <LiveChat key={key} report={visible && !page ? notifications.setReading : undefined}
+      finding={finding === key} closeSearch={() => dispatch({ type: 'search' })} drafts={drafts} userId={userId} source={key}
+      onDeleted={() => { if (room) removed(room.id) }} />
+    : <div className={aqua.empty}>
+      {rooms.isError || friends.error
+        ? <Key onClick={() => { void rooms.refetch(); friends.refresh() }}>Retry</Key>
+        : rooms.isPending || !contacts ? 'Loading…'
+        : <Key onClick={() => show('Rooms')}>Create or join a room</Key>}
+    </div>
+
+  function label(id: string, name: string) {
+    const count = notifications.unread.get(id)
+    return count ? name + ' (' + count + ')' : name
+  }
+  const status = call.callSize ? (call.watching ? 'screening' : 'call')
+    : room ? (rooms.isError || !rooms.data ? 'unavailable' : roomStatus(room)) : undefined
+  const roomRows = groups.map(r => ({ status: room && r.id === room.id ? status : roomStatus(r), id: 'group:' + r.id, name: label('group:' + r.id, r.name), icon: 'film' as const }))
+  const friendRows = peers.map(p => ({ id: 'direct:' + p.id, name: label('direct:' + p.id, p.name), icon: icon(p.id) }))
+  const details = (request: Request) => show({ kind: 'request', request })
+  const admin = !!room && room.role === 'admin'
+  const selection = { selected: key, choose }
+  const retryMembers = <Key onClick={() => void roster.refetch()}>Retry members</Key>
+  const retryFriends = <Key onClick={friends.refresh}>Retry friends</Key>
+  const changeIcon = <SheetLink icon="star" open={() => show('My icon')}>Change my icon</SheetLink>
+  const group = { canUpload, room, userId, removed }
+  const directory = { contacts, refresh: friends.refresh, choose }
+
+  function content(view: Page) {
+    if (typeof view === 'object') {
+      if (view.kind === 'request') {
+        const { name, id } = view.request
+        const decide = (accept: boolean) => { if (id && !respond.isPending) respond.mutate({ id, accept }) }
+        return <>
+          <SheetEmpty icon={view.request.icon} hint="Sent you a friend request">{name}</SheetEmpty>
+          <SheetActions>
+            <Key disabled={respond.isPending} onClick={() => decide(false)}>Decline</Key>
+            <Key primary disabled={respond.isPending} onClick={() => decide(true)}>Accept</Key>
+          </SheetActions>
+        </>
+      }
+      const member = members.find(p => p.id === view.id)
+      if (!member) return <p>This member is no longer available.</p>
+      return <MemberDetails {...group} member={member}>
+        {member.id === userId ? changeIcon
+          : friends.error ? retryFriends
+          : <MemberFriendship id={member.id} {...directory} />}
+      </MemberDetails>
+    }
+    if (view === 'Room settings') return room ? <MemberDetails {...group} key={room.id}>
+      <SheetSection title="Members">
+        <SheetLink icon="friends" open={() => show('Members')}>View members</SheetLink>
+        {admin && <SheetLink icon="mail" open={() => show('Invite')}>Invite friends</SheetLink>}
+      </SheetSection>
+    </MemberDetails> : 'Room no longer available.'
+    if (view === 'My icon') return userId ? <IconPicker id={userId} /> : 'Sign in to choose an icon.'
+    if (view === 'Friends') return friends.error ? retryFriends : <FriendDirectory {...directory} />
+    if ((view === 'Invite' || view === 'Add friends') && !admin) return 'Only room admins can invite friends.'
+    if (view === 'Join room' || view === 'Create room') return <RoomForm join={view === 'Join room'} choose={choose} />
+    if (view === 'Invite' && room) return <>
+      {roster.data ? <SheetLink icon="friends" open={() => show('Add friends')}>Add friends</SheetLink>
+        : roster.isError ? retryMembers : 'Loading members…'}
+      <InviteFriendsPanel room={room} members={roster.data} />
+    </>
+    if (view === 'Add friends' && room)
+      return !roster.data ? retryMembers : <AddRoomFriends roomId={room.id} roomName={room.name} members={roster.data} />
+    return (matches: (name: string) => boolean, searching: boolean) => {
+      if (view === 'Invites') {
+        const rooms = invites.filter(i => matches(i.name) || matches(i.from))
+        const requests = pending.filter(p => matches(p.name))
+        return <>
+          {rooms.length > 0 && <SheetSection title="Room invitations">
+            {rooms.map(i => <div key={i.id} className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="truncate">{i.name}</div>
+                <div className={aqua.caption + ' truncate'}>From {i.from}</div>
+              </div>
+              <Key primary disabled={join.isPending} onClick={() => join.mutate(i)}>
+                {join.isPending && join.variables.id === i.id ? 'Joining…' : i.streaming ? 'Join & Watch' : 'Join room'}
+              </Key>
+            </div>)}
+          </SheetSection>}
+          {requests.length > 0 && <SheetSection title="Friend requests">
+            {requests.map(p => <SheetLink key={p.id} icon={p.icon} open={() => details(p)}>{p.name}</SheetLink>)}
+          </SheetSection>}
+          {invitations.isError ? <Key onClick={() => void invitations.refetch()}>Retry room invitations</Key>
+            : invitations.isPending ? 'Loading invitations…'
+            : !rooms.length && !requests.length && <SheetEmpty icon="mail">{searching ? 'No matching invitations.' : 'No pending invitations'}</SheetEmpty>}
+        </>
+      }
+      if (view === 'Members') {
+        if (room && roster.isError) return retryMembers
+        if (room && roster.isPending) return 'Loading members…'
+        const entries = participants.filter(p => matches(p.name))
+        if (!entries.length) return <SheetEmpty icon="friends">No matching members.</SheetEmpty>
+        return entries.map(person => <SheetLink key={person.id} icon={person.icon}
+          open={() => show({ kind: 'info', id: person.id })}>{person.name}</SheetLink>)
+      }
+      const roomsOnly = view === 'Rooms'
+      const results = (roomsOnly ? roomRows : [...roomRows, ...friendRows]).filter(p => matches(p.name))
+      return <>
+        {results.length ? <div className="grid min-w-0"><Rows entries={results} {...selection} /></div>
+          : <SheetEmpty icon={roomsOnly ? 'rooms' : 'friends'}>{searching
+            ? roomsOnly ? 'No matching rooms.' : 'No matching conversations.'
+            : roomsOnly ? 'No rooms yet' : 'No conversations yet'}</SheetEmpty>}
+        {roomsOnly ? <>
+          {room && !searching && <SheetLink icon="film" open={() => show('Room settings')}>{room.name + ' · Settings'}</SheetLink>}
+          <SheetActions>
+            <Key onClick={() => show('Create room')}>Create room</Key>
+            <Key onClick={() => show('Join room')}>Join room</Key>
+          </SheetActions>
+        </> : <div className="grid min-w-0 border-t border-(--rim) pt-(--space-em-50)">
+          <SheetLink icon="friends" open={() => show('Friends')}>Find friends</SheetLink>
+          <SheetLink icon="rooms" open={() => show('Rooms')}>Rooms</SheetLink>
+          {key && <SheetLink icon="file" open={() => dispatch({ type: 'search', key })}>Search this chat</SheetLink>}
+        </div>}
+      </>
+    }
+  }
+
+  const title = typeof page === 'object' ? page.kind === 'request' ? 'Friend request' : 'Member info' : page === 'Invite' ? 'Invite to ' + name : page
+  const count = room ? members.length || room.memberCount || 0 : members.length
+  return <Shell openLounge={routeRoom ? routeRoom.id + ':' + launch : launch ? String(launch) : undefined}
+    onLoungeVisible={setVisible} onCloseLounge={exitRoom} notices={notifications.notices} notificationCount={notifications.notificationCount}
+    appStatus={{ Lounge: { text: room ? count + ' members' : peer ? 'Direct chat' : 'Lounge', action: call.watching ? undefined :
+      { label: count + ' members', open: () => show('Members') } } }}
+    loungeDock={call.dock}
+    lounge={<Frame watching={call.watching} screen={call.screen(call.watching ? thread : null)}>
+      <Toolbar showInvites={!room && invites.length > 0} count={pending.length + invites.length} status={status} canStart={!room || admin} open={show} current={title}
+        inCall={call.inCall} busy={call.busy} screen={() => {
+          if (!room) show(invites.length ? 'Invites' : 'Rooms')
+          else if (!call.inCall && status === 'unavailable') void rooms.refetch()
+          else call.start()
+        }} />
+      <div className={aqua.body} data-watch="false">
+        <aside ref={mountNavigation} className={aqua.stack + ' ' + aqua.nav}>
+          {navigation && <>
+            <Panel title="Conversations">
+              <Folder title="Rooms" entries={roomRows} {...selection} />
+              <Folder title="Direct" entries={friendRows} {...selection} />
+            </Panel>
+            <Panel title="Requests"><Requests items={pending} open={details} /></Panel>
+          </>}
+        </aside>
+        <Panel center title={name}>{!call.watching && thread}</Panel>
+        <aside ref={mountSidebar} className={aqua.stack}>
+          {sidebar && <>
+            <Panel title={'Members (' + count + ')'}>{roster.isError && room
+              ? <div className={aqua.empty}><Key onClick={() => void roster.refetch()}>Retry</Key></div>
+              : <Members key={key} members={participants} invite={admin} show={show} message={choose} />}</Panel>
+            <Panel title="Screening"><Screening status={status} viewers={call.callSize ?? (room && room.screeningViewers)} /></Panel>
+          </>}
+        </aside>
+      </div>
+      <div className={aqua.mark}><i />TOMOSHIBI</div>
+      <Reveal className={aqua.dialogMount}>{page && title && <Sheet key={title} title={title} close={() => show()} back={trail && trail.length ? () => dispatch({ type: 'back' }) : undefined}>
+        {content(page)}
+      </Sheet>}</Reveal>
+    </Frame>} />
+}

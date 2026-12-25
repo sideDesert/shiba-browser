@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -106,8 +107,12 @@ func (h *AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	tokens, err := h.authService.RefreshToken(r.Context(), req.RefreshToken)
-	if err != nil {
+	if errors.Is(err, service.ErrInvalidToken) {
 		Error(w, http.StatusUnauthorized, "invalid_token", "refresh token is invalid or expired")
+		return
+	}
+	if err != nil {
+		Error(w, http.StatusServiceUnavailable, "refresh_unavailable", "could not renew the session")
 		return
 	}
 

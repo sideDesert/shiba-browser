@@ -1,0 +1,38 @@
+name: Shiba design tokens
+
+on:
+  pull_request:
+    paths:
+      - frontend/**
+      - .github/workflows/design-tokens.yml
+  push:
+    branches: [main]
+    paths:
+      - frontend/**
+      - .github/workflows/design-tokens.yml
+
+permissions:
+  contents: read
+
+jobs:
+  tokens:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test:tokens
+      - run: npx playwright-core install --with-deps chromium
+      - run: node --test test/browser/tokens.test.mjs
+      - run: npm run --silent tokens > "$RUNNER_TEMP/shiba-tokens.json"

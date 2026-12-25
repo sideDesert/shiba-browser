@@ -354,3 +354,28 @@ func TestRemoveParticipantAlreadyGone(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestScreenTracks(t *testing.T) {
+	for _, tc := range []struct {
+		identity    string
+		source      lk.TrackSource
+		kind        lk.TrackType
+		muted, want bool
+	}{
+		{uuid.NewString(), lk.TrackSource_CAMERA, lk.TrackType_VIDEO, false, false},
+		{uuid.NewString(), lk.TrackSource_SCREEN_SHARE, lk.TrackType_VIDEO, false, true},
+		{"browser-worker", lk.TrackSource_CAMERA, lk.TrackType_VIDEO, false, true},
+		{"browser-worker", lk.TrackSource_CAMERA, lk.TrackType_VIDEO, true, false},
+		{"browser-worker", lk.TrackSource_MICROPHONE, lk.TrackType_AUDIO, false, false},
+		{"recorder", lk.TrackSource_SCREEN_SHARE, lk.TrackType_VIDEO, false, false},
+	} {
+		p := &lk.ParticipantInfo{Identity: tc.identity, State: lk.ParticipantInfo_ACTIVE, Tracks: []*lk.TrackInfo{{Source: tc.source, Type: tc.kind, Muted: tc.muted}}}
+		if hasScreen([]*lk.ParticipantInfo{p}) != tc.want {
+			t.Errorf("wrong screening status for %+v", tc)
+		}
+		p.State = lk.ParticipantInfo_DISCONNECTED
+		if hasScreen([]*lk.ParticipantInfo{p}) {
+			t.Error("disconnected track counted")
+		}
+	}
+}

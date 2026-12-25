@@ -402,7 +402,7 @@ func TestChatroomRepository_LeaveChatroom(t *testing.T) {
 	repo.AddMember(context.Background(), chatroom.ID, member.ID, models.RoleMember)
 
 	t.Run("member can leave", func(t *testing.T) {
-		err := repo.LeaveChatroom(context.Background(), chatroom.ID, member.ID)
+		err := repo.LeaveChatroom(context.Background(), chatroom.ID, member.ID, nil)
 		if err != nil {
 			t.Fatalf("expected no error, got %v", err)
 		}
@@ -413,8 +413,11 @@ func TestChatroomRepository_LeaveChatroom(t *testing.T) {
 		}
 	})
 
-	t.Run("master cannot leave", func(t *testing.T) {
-		err := repo.LeaveChatroom(context.Background(), chatroom.ID, creator.ID)
+	t.Run("plain leave cannot transfer ownership even with another admin", func(t *testing.T) {
+		if err := repo.AddMember(context.Background(), chatroom.ID, member.ID, models.RoleAdmin); err != nil {
+			t.Fatal(err)
+		}
+		err := repo.LeaveChatroom(context.Background(), chatroom.ID, creator.ID, nil)
 		if err != repository.ErrCannotLeaveMaster {
 			t.Errorf("expected ErrCannotLeaveMaster, got %v", err)
 		}
@@ -528,7 +531,7 @@ func TestChatroomRepository_LeaveWithReconciliation(t *testing.T) {
 		repo.Create(context.Background(), chatroom, master.ID)
 		repo.AddMember(context.Background(), chatroom.ID, member.ID, models.RoleMember)
 
-		result, err := repo.LeaveWithReconciliation(context.Background(), chatroom.ID, member.ID)
+		result, err := repo.LeaveWithReconciliation(context.Background(), chatroom.ID, member.ID, nil)
 		if err != nil {
 			t.Fatalf("expected no error, got %v", err)
 		}
@@ -552,7 +555,7 @@ func TestChatroomRepository_LeaveWithReconciliation(t *testing.T) {
 		repo.Create(context.Background(), chatroom, master.ID)
 		repo.AddMember(context.Background(), chatroom.ID, admin.ID, models.RoleAdmin)
 
-		result, err := repo.LeaveWithReconciliation(context.Background(), chatroom.ID, master.ID)
+		result, err := repo.LeaveWithReconciliation(context.Background(), chatroom.ID, master.ID, nil)
 		if err != nil {
 			t.Fatalf("expected no error, got %v", err)
 		}
@@ -616,13 +619,13 @@ func TestAdminRace(t *testing.T) {
 	b := testutil.CreateTestUser(t, pool, "Bob").ID
 	id := testutil.CreateTestChatroom(t, pool, a, "Group").ID
 	repo := repository.NewChatroomRepository(pool)
-	if _, err := repo.LeaveWithReconciliation(ctx, id, a); !errors.Is(err, repository.ErrCannotLeaveMaster) {
+	if _, err := repo.LeaveWithReconciliation(ctx, id, a, nil); !errors.Is(err, repository.ErrCannotLeaveMaster) {
 		t.Fatal(err)
 	}
 	if err := repo.AddMember(ctx, id, b, models.RoleMember); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.LeaveWithReconciliation(ctx, id, a); !errors.Is(err, repository.ErrCannotLeaveMaster) {
+	if _, err := repo.LeaveWithReconciliation(ctx, id, a, nil); !errors.Is(err, repository.ErrCannotLeaveMaster) {
 		t.Fatal(err)
 	}
 	if err := repo.ChangeRole(ctx, id, b, a, models.RoleAdmin); err != nil {

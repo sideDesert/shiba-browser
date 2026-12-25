@@ -50,20 +50,15 @@ async function request<T>(method: string, path: Path, schema: z.ZodType<T>, opti
   return result.data
 }
 
+function write(method: 'POST' | 'PUT' | 'PATCH') {
+  return <T>(path: Path, body: Json | undefined, schema: z.ZodType<T>, options?: Options) =>
+    request(method, path, schema, options, body)
+}
+
 export const api = {
-  get<T>(path: Path, schema: z.ZodType<T>, options?: Options) {
-    return request('GET', path, schema, options)
-  },
-  post<T>(path: Path, body: Json | undefined, schema: z.ZodType<T>, options?: Options) {
-    return request('POST', path, schema, options, body)
-  },
-  put<T>(path: Path, body: Json | undefined, schema: z.ZodType<T>, options?: Options) {
-    return request('PUT', path, schema, options, body)
-  },
-  patch<T>(path: Path, body: Json | undefined, schema: z.ZodType<T>, options?: Options) {
-    return request('PATCH', path, schema, options, body)
-  },
-  delete<T>(path: Path, schema: z.ZodType<T>, options?: Options) {
-    return request('DELETE', path, schema, options)
-  },
+  get: <T>(path: Path, schema: z.ZodType<T>, options?: Options) => request('GET', path, schema, options),
+  delete: <T>(path: Path, schema: z.ZodType<T>, options?: Options) => request('DELETE', path, schema, options),
+  post: write('POST'),
+  put: write('PUT'),
+  patch: write('PATCH'),
 }

@@ -1,31 +1,47 @@
+import { observeSize } from '../../lib/observe-size'
 import { createResize, definePrimitive, live, type ResizeBox, type ResizeDraft, type ResizeHandle } from '@ui-sdk/core'
 
-type Options = { title: string; maximized: boolean; minWidth: number; minHeight: number }
+type Options = { onDragRestore?: () => void; title: string; maximized: boolean; minWidth: number; minHeight: number }
 type State = { box: ResizeBox | null; draft: ResizeDraft | null; maximized: boolean }
 
 export const windowGeometry = definePrimitive({
   name: 'window',
-  options: { title: 'string', maximized: 'boolean', minWidth: 'number', minHeight: 'number' },
+  options: { onDragRestore: 'callback', title: 'string', maximized: 'boolean', minWidth: 'number', minHeight: 'number' },
   state: (options: Options): State => ({ box: null, draft: null, maximized: options.maximized }),
   sync: options => ({ maximized: options.maximized }),
   live: ['draft'],
   api: context => {
     const element = () => context.element('root')
+    let gesture: { phase: 'idle' | 'moving' | 'resizing' } | { phase: 'restore'; start: PointerEvent } = { phase: 'idle' }
     const bounds = () => {
       const root = element()
       const stage = root && root.parentElement
-      return { left: 0, top: 0, right: stage ? stage.clientWidth : 0, bottom: stage ? stage.clientHeight : 0 }
+      if (!stage) return { left: 0, top: 0, right: 0, bottom: 0 }
+      const surface = stage.closest<HTMLElement>('[data-drag-surface]')
+      if (!surface || !stage.parentElement || (gesture.phase !== 'resizing' && getComputedStyle(root).getPropertyValue('--window-bounds').trim() === 'stage')) {
+        return { left: 0, top: 0, right: stage.clientWidth, bottom: stage.clientHeight }
+      }
+      const workspace = stage.parentElement.getBoundingClientRect()
+      const area = surface.getBoundingClientRect()
+      return {
+        left: area.left - workspace.left,
+        top: area.top - workspace.top,
+        right: stage.clientWidth + area.right - workspace.right,
+        bottom: stage.clientHeight + area.bottom - workspace.bottom,
+      }
     }
-    const minimum = () => ({
-      width: Math.min(bounds().right, context.options().minWidth),
-      height: Math.min(bounds().bottom, context.options().minHeight),
-    })
+    const minimum = () => {
+      const { left, top, right, bottom } = bounds()
+      return {
+        width: Math.min(right - left, context.options().minWidth),
+        height: Math.min(bottom - top, context.options().minHeight),
+      }
+    }
     function fit(box: ResizeBox): ResizeBox {
-      const { right, bottom } = bounds()
-      const min = minimum()
-      const width = Math.min(right, Math.max(min.width, box.width))
-      const height = Math.min(bottom, Math.max(min.height, box.height))
-      return { width, height, x: Math.max(0, Math.min(box.x, right - width)), y: Math.max(0, Math.min(box.y, bottom - height)) }
+      const { left, top, right, bottom } = bounds()
+      const width = Math.min(right - left, Math.max(context.options().minWidth, box.width))
+      const height = Math.min(bottom - top, Math.max(context.options().minHeight, box.height))
+      return { width, height, x: Math.max(left, Math.min(box.x, right - width)), y: Math.max(top, Math.min(box.y, bottom - height)) }
     }
     const resize = createResize(context, {
       boxes: state => state.box ? { frame: state.box } : {} as Record<string, ResizeBox>,
@@ -47,20 +63,54 @@ export const windowGeometry = definePrimitive({
     return {
       resize,
       start(event: PointerEvent, side: ResizeHandle, handle: HTMLElement) {
-        if (event.button === 0 && event.isPrimary && prepare()) resize.pointerdown(event, 'frame', side, handle)
+        if (event.button !== 0 || !event.isPrimary) return
+        gesture = { phase: side === 'move' ? 'moving' : 'resizing' }
+        if (side === 'move' && context.options().maximized && context.options().onDragRestore) {
+          gesture = { phase: 'restore', start: event }
+          handle.setPointerCapture(event.pointerId)
+        } else if (prepare()) resize.pointerdown(event, 'frame', side, handle)
+        else gesture = { phase: 'idle' }
+      },
+      restore(event: PointerEvent, handle: HTMLElement) {
+        if (gesture.phase !== 'restore') return
+        const { start } = gesture
+        if (start.pointerId !== event.pointerId || !handle.hasPointerCapture(event.pointerId)) return
+        if (Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 5) return
+        gesture = { phase: 'moving' }
+        const rect = handle.getBoundingClientRect()
+        const anchorX = (start.clientX - rect.left) / rect.width
+        const anchorY = start.clientY - rect.top
+        const { onDragRestore } = context.options()
+        if (onDragRestore) onDragRestore()
+        if (!prepare()) {
+          gesture = { phase: 'idle' }
+          return
+        }
+        const restored = handle.getBoundingClientRect()
+        const box = context.store.get().box!
+        context.store.set({ box: fit({ ...box,
+          x: box.x + start.clientX - restored.left - restored.width * anchorX,
+          y: box.y + start.clientY - restored.top - anchorY,
+        }) })
+        resize.pointerdown(start, 'frame', 'move', handle)
+      },
+      release(event: PointerEvent) {
+        if (gesture.phase !== 'restore' || gesture.start.pointerId === event.pointerId) gesture = { phase: 'idle' }
       },
       key(event: KeyboardEvent, side: ResizeHandle) {
-        if (event.key.startsWith('Arrow') && prepare() && resize.keydown(event, 'frame', side)) event.stopPropagation()
+        if (!event.key.startsWith('Arrow')) return
+        const previous = gesture
+        gesture = { phase: side === 'move' ? 'moving' : 'resizing' }
+        if (prepare() && resize.keydown(event, 'frame', side)) event.stopPropagation()
+        gesture = previous
       },
       watch(el: HTMLElement) {
         const parent = el.parentElement
         if (!parent) return
-        const observer = new ResizeObserver(() => {
+        return observeSize(() => {
           const box = context.store.get().box
           if (box && parent.clientWidth && parent.clientHeight) context.store.set({ box: fit(box) })
-        })
-        observer.observe(parent)
-        return () => observer.disconnect()
+        }, parent, parent.closest('[data-drag-surface]'))
       },
     }
   },
@@ -78,6 +128,8 @@ export const windowGeometry = definePrimitive({
       attrs: (_state, { api, props }) => props.side === 'move' ? {} : api.resize.handleAttrs(props.side),
       on: {
         pointerdown: (event, { el, api, props }) => { if (el) api.start(event, props.side, el) },
+        pointermove: (event, { el, api }) => { if (el) api.restore(event, el) },
+        lostpointercapture: (event, { api }) => api.release(event),
         keydown: (event, { api, props }) => api.key(event, props.side),
       },
     }),

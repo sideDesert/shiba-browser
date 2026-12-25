@@ -19,7 +19,7 @@ let previousBucket
 function reset() {
   return {
     room: { id: roomId, name: 'Film club', my_role: 'admin', member_count: 2 },
-    inviteRequests: 0,
+    inviteRequests: 0, groupMessages: [], notifications: [],
     members: [{ user: host, role: 'admin' }, { user: match, role: 'member' }],
     accepted: false, sent: false, joined: false, messages: [],
   }
@@ -31,15 +31,44 @@ async function respond(request, response, fixture) {
   const method = request.method
   const chunks = []
   for await (const chunk of request) chunks.push(chunk)
-  const body = chunks.length ? JSON.parse(Buffer.concat(chunks)) : {}
+  const body = chunks.length && path !== '/api/attachments' ? JSON.parse(Buffer.concat(chunks)) : {}
   function json(value, status = 200) {
     response.writeHead(status, { 'Content-Type': 'application/json' })
     response.end(JSON.stringify(value))
   }
   if (request.headers.authorization !== 'Bearer test-session') return json({}, 401)
+  if (path === '/api/lounge-icons') {
+    if (method === 'PATCH') {
+      fixture.icon = body.icon
+      return json(body)
+    }
+    return json({ [match.id]: 'flower', ...(fixture.icon && { [host.id]: fixture.icon }) })
+  }
+  if (path === '/api/attachments') {
+    if (method === 'POST') {
+      fixture.attachment = { bytes: Buffer.concat(chunks), kind: url.searchParams.get('kind'), target: url.searchParams.get('target') }
+      return json({ id: requestId }, 201)
+    }
+    if (url.searchParams.get('id') !== requestId || !fixture.attachment) return json({}, 404)
+    response.writeHead(200, { 'Content-Type': 'image/webp' })
+    return response.end(fixture.attachment.bytes)
+  }
   if (path === '/api/notifications' && fixture.onNotifications) return fixture.onNotifications(url, method, body, json)
   if (path === '/api/notifications' && fixture.notifications) return json(fixture.notifications)
-  if (path === '/api/users/me') return json(host)
+  if (path === '/api/users/me/browser/status') return json({ is_active: !fixture.resetBrowser })
+  if (path === '/api/users/me/browser/profile' && method === 'DELETE') {
+    fixture.resetBrowser = true
+    return json(null, 204)
+  }
+  if (path === '/api/users/me') {
+    if (method === 'DELETE') {
+      if (fixture.ownsRoom) return json({ message: 'Transfer your rooms first' }, 409)
+      fixture.deletedAccount = true
+      return json(null, 204)
+    }
+    if (method === 'PATCH') fixture.profile = body
+    return json({ ...host, ...fixture.profile })
+  }
   if (path === '/api/users/search') {
     const query = url.searchParams.get('q')
     return json({ users: query === 'Mika' ? [match, { ...match, id: '65ebfef0-a6e4-4071-8b12-9271aec852aa', friend_number: 100008 }]
@@ -67,15 +96,32 @@ async function respond(request, response, fixture) {
     fixture.sent = true
     return json({ id: requestId })
   }
-  if (path === '/api/chatrooms') return json({ chatrooms: [fixture.room] })
+  if (path === '/api/chatrooms/invitations') return json(fixture.joined ? [] : fixture.invitations ?? [])
+  if (path === '/api/chatrooms') return json({ chatrooms: fixture.invitations && !fixture.joined ? [] : [fixture.room] })
+  if (path === roomPath + '/call/join' && method === 'POST') {
+    fixture.joinAttempts = (fixture.joinAttempts ?? 0) + 1
+    return json({ error: 'no_active_call' }, 404)
+  }
   if (path === roomPath && method === 'PATCH') fixture.room.name = body.name
   if (path === roomPath) {
     if (fixture.pendingRoom) await fixture.pendingRoom
     return json(fixture.room)
   }
+  if (path === roomPath + '/regenerate-invite' && method === 'POST') {
+    fixture.newCode = 'New_9ysWLqe54P'
+    return json({ invite_code: fixture.newCode })
+  }
+  if (path.startsWith('/api/messages/')) {
+    const message = fixture.groupMessages.find(m => m.id === path.split('/')[3])
+    if (!message) return json({}, 404)
+    if (path.endsWith('/receipts')) return json({ count: 1 })
+    if (method === 'PATCH') message.content = body.content
+    if (method === 'DELETE') message.is_deleted = true
+    return json({})
+  }
   if (path === roomPath + '/invite') {
     fixture.inviteRequests++
-    return fixture.room.my_role === 'member' ? json({ error: 'forbidden' }, 403) : json({ invite_code: code })
+    return fixture.room.my_role === 'member' ? json({ error: 'forbidden' }, 403) : json({ invite_code: fixture.newCode ?? code })
   }
   if (path === roomPath + '/members') return json({ members: fixture.members })
   if (path === roomPath + '/members/' + match.id && method === 'PATCH' && ['admin', 'member'].includes(body.role)) {
@@ -87,8 +133,17 @@ async function respond(request, response, fixture) {
     fixture.members = fixture.members.filter(member => member.user.id !== match.id)
     return json({})
   }
+  if (path === '/api/calls/' + requestId + '/browser/status') return json({ is_active: true })
+  if (path === '/api/calls/' + requestId + '/mute/' + match.id) {
+    fixture.muted = body.muted
+    return json({})
+  }
+  if (path === '/api/calls/' + requestId + '/kick/' + match.id) {
+    fixture.kicked = true
+    return json({})
+  }
   if (path === roomPath + '/call') return fixture.room.screening_viewers
-    ? json({ call: { id: 'fixture-call', participants: [{ user: host }] } })
+    ? json({ call: { id: requestId, participants: fixture.kicked ? [] : [{ user_id: match.id, is_muted: !!fixture.muted }] } })
     : json({ error: 'no_active_call' }, 404)
   if (path === roomPath + '/messages') {
     if (method === 'GET') return json({ messages: fixture.groupMessages ?? [] })

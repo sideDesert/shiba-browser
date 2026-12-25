@@ -1,5 +1,6 @@
 .env
 .env.secrets
+.env.civo.livekit
 .git
 frontend
 etc

@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createQueryClient } from './lib/query'
 import { createRouter } from '@tanstack/react-router'
-import { routeTree } from '#route-tree'
+import { routeTree } from './routeTree.gen'
 
 export function getRouter() {
   const queryClient = createQueryClient()

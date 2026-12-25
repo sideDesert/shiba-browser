@@ -17,14 +17,24 @@ const (
 	maxMessageSize = 4096
 )
 
+type clientPhase uint8
+
+const (
+	pending clientPhase = iota
+	online
+	disconnecting
+	disconnected
+)
+
 type Client struct {
+	phase         clientPhase
 	hub           *Hub
 	conn          *websocket.Conn
 	userID        uuid.UUID
 	send          chan []byte
 	logger        *log.Logger
 	subscriptions map[uuid.UUID]bool
-	subMu         sync.RWMutex
+	mu            sync.RWMutex
 }
 
 func NewClient(hub *Hub, conn *websocket.Conn, userID uuid.UUID, logger *log.Logger) *Client {
@@ -43,32 +53,66 @@ func (c *Client) UserID() uuid.UUID {
 }
 
 func (c *Client) IsSubscribed(chatroomID uuid.UUID) bool {
-	c.subMu.RLock()
-	defer c.subMu.RUnlock()
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return c.subscriptions[chatroomID]
 }
 
 func (c *Client) Subscribe(chatroomID uuid.UUID) {
-	c.subMu.Lock()
+	c.mu.Lock()
 	c.subscriptions[chatroomID] = true
-	c.subMu.Unlock()
+	c.mu.Unlock()
 }
 
 func (c *Client) Unsubscribe(chatroomID uuid.UUID) {
-	c.subMu.Lock()
+	c.mu.Lock()
 	delete(c.subscriptions, chatroomID)
-	c.subMu.Unlock()
+	c.mu.Unlock()
 }
 
 func (c *Client) GetSubscriptions() []uuid.UUID {
-	c.subMu.RLock()
-	defer c.subMu.RUnlock()
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 
 	subs := make([]uuid.UUID, 0, len(c.subscriptions))
 	for id := range c.subscriptions {
 		subs = append(subs, id)
 	}
 	return subs
+}
+
+func (c *Client) isOnline() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.phase == online
+}
+
+func (c *Client) activate() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.phase != pending {
+		return false
+	}
+	c.phase = online
+	return true
+}
+
+func (c *Client) close() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.phase == disconnected {
+		return
+	}
+	c.phase = disconnected
+	clear(c.subscriptions)
+	close(c.send)
+}
+
+func (c *Client) unregister() {
+	select {
+	case c.hub.unregister <- c:
+	case <-c.hub.done:
+	}
 }
 
 func (c *Client) Send(msg *ServerMessage) {
@@ -78,17 +122,39 @@ func (c *Client) Send(msg *ServerMessage) {
 		return
 	}
 
+	c.enqueue(data, disconnectOnOverflow)
+}
+
+type overflowPolicy uint8
+
+const (
+	dropOnOverflow overflowPolicy = iota
+	disconnectOnOverflow
+)
+
+func (c *Client) enqueue(data []byte, policy overflowPolicy) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.phase != online {
+		return
+	}
 	select {
 	case c.send <- data:
 	default:
+		if policy == dropOnOverflow {
+			c.logger.Printf("client %s buffer full, skipping message", c.userID)
+			return
+		}
 		c.logger.Printf("client %s send buffer full, closing", c.userID)
-		c.hub.unregister <- c
+		c.phase = disconnecting
+		// Send can run on the hub loop itself, which receives unregister.
+		go c.unregister()
 	}
 }
 
 func (c *Client) ReadPump() {
 	defer func() {
-		c.hub.unregister <- c
+		c.unregister()
 		c.conn.Close()
 	}()
 
@@ -125,9 +191,9 @@ func (c *Client) handleMessage(msg *ClientMessage) {
 			c.Send(NewErrorMessage("invalid_chatroom", "chatroom_id is required"))
 			return
 		}
-		c.hub.subscribe <- &SubscribeRequest{
-			client:     c,
-			chatroomID: msg.ChatroomID,
+		select {
+		case c.hub.subscribe <- &SubscribeRequest{client: c, chatroomID: msg.ChatroomID}:
+		case <-c.hub.done:
 		}
 
 	case ClientEventUnsubscribe:
@@ -135,9 +201,9 @@ func (c *Client) handleMessage(msg *ClientMessage) {
 			c.Send(NewErrorMessage("invalid_chatroom", "chatroom_id is required"))
 			return
 		}
-		c.hub.unsubscribe <- &UnsubscribeRequest{
-			client:     c,
-			chatroomID: msg.ChatroomID,
+		select {
+		case c.hub.unsubscribe <- &UnsubscribeRequest{client: c, chatroomID: msg.ChatroomID}:
+		case <-c.hub.done:
 		}
 
 	case ClientEventTyping:
@@ -145,9 +211,9 @@ func (c *Client) handleMessage(msg *ClientMessage) {
 			c.Send(NewErrorMessage("invalid_chatroom", "chatroom_id is required"))
 			return
 		}
-		c.hub.typing <- &TypingRequest{
-			client:     c,
-			chatroomID: msg.ChatroomID,
+		select {
+		case c.hub.typing <- &TypingRequest{client: c, chatroomID: msg.ChatroomID}:
+		case <-c.hub.done:
 		}
 
 	case ClientEventPing:

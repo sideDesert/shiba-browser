@@ -5,6 +5,8 @@ resources:
   - postgres.yml
   - nats.yml
   - browser-network.yml
+  - civo-browser-media.yml
+  - civo-livekit.yml
 patches:
   - target:
       kind: StatefulSet

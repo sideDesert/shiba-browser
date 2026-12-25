@@ -1,3 +1,4 @@
+import { baseUtility } from './tailwind-utility.mjs'
 import selectorParser from 'postcss-selector-parser'
 import { controlClasses } from './component-source.mjs'
 
@@ -32,10 +33,7 @@ function sizing(prop, value) {
 }
 
 function sizeUtility(token) {
-  let name = token.includes(']:') ? token.slice(token.lastIndexOf(']:') + 2) : token
-  const bracket = name.indexOf('[')
-  const prefix = bracket < 0 ? name : name.slice(0, bracket)
-  name = name.slice(prefix.lastIndexOf(':') + 1).split('!').join('')
+  const name = baseUtility(token)
   if (name.startsWith('[')) {
     const [prop, value] = name.slice(1, -1).split(':')
     return sizing(prop, value)

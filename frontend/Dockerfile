@@ -5,6 +5,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY vite.config.ts tsconfig.json tsconfig.build.json ./
+COPY scripts/pcm.ts scripts/route-styles.ts ./scripts/
 COPY public/ ./public/
 COPY src/ ./src/
 RUN npm run build:civo

@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import postcss from 'postcss'
 
+import { utilities, utilityStyles } from './utility-styles.mjs'
 import selectorParser from 'postcss-selector-parser'
 
 const shells = new Set([
@@ -11,22 +12,10 @@ const shells = new Set([
   'shiba-select',
   'shiba-photo-overlay',
 ])
-const borderProperties = new Set()
-for (const side of [
-  '',
-  '-top',
-  '-right',
-  '-bottom',
-  '-left',
-  '-block',
-  '-inline',
-  '-block-start',
-  '-block-end',
-  '-inline-start',
-  '-inline-end',
-]) {
-  for (const part of ['', '-width', '-color', '-style']) borderProperties.add('border' + side + part)
-}
+const sides = ['top', 'right', 'bottom', 'left', 'block', 'inline']
+const logical = ['block', 'inline'].flatMap(axis => [axis + '-start', axis + '-end'])
+const borderProperties = new Set(['border', ...[...sides, ...logical].map(side => 'border-' + side)]
+  .flatMap(prop => [prop, prop + '-width', prop + '-color', prop + '-style']))
 
 function fieldTarget(selector) {
   let shell = false,
@@ -98,6 +87,8 @@ export function inspectBorders(css, path) {
           allowed = ['none', '0', '0px', '0rem']
         else if (borderProperties.has(prop)) {
           const colors = [color, 'var(--field-border)']
+          if (prop.endsWith('style') && value === 'var(--tw-border-style)' &&
+              rule.some(node => node.prop === 'border-width' && node.value === '0px')) continue
           if (embedded) allowed = ['0', 'none', '0px', 'transparent']
           else if (prop.endsWith('width')) allowed = ['1px']
           else if (prop.endsWith('style')) allowed = ['solid']
@@ -118,14 +109,45 @@ export function inspectBorders(css, path) {
   })
   return findings
 }
+export async function fieldUtilities() {
+  const groups = [
+    ['input', 'fieldChromeClasses', '[data-shiba-field]'],
+    ['input', 'fieldInputClasses', '[data-shiba-field]'],
+    ['input', 'embeddedFieldClasses', '.shiba-search'],
+    ['search-field', 'shibaSearchClasses', '.shiba-search'],
+    ['photo-input', 'shibaPhotoOverlayClasses', '.shiba-photo-overlay'],
+    ['analog-slider', 'analogSliderClasses', '.analog-slider'],
+  ].map(([owner, name, selector]) => {
+    const path = 'src/components/ui/' + owner + '.tsx'
+    return { path, selector, tokens: utilities(path, name) }
+  })
+  const css = await utilityStyles(groups.map(group => group.tokens))
+  const findings = []
+  css.walkRules(rule => {
+    const selector = selectorParser().astSync(rule.selector).first
+    const utility = selector.first
+    if (utility.type !== 'class') return
+    for (const { path, selector: target, tokens } of groups) {
+      const line = tokens.get(utility.value)
+      if (!line) continue
+      const copy = rule.clone({ selector: target + selector.nodes.slice(1).join('') })
+      for (const finding of inspectBorders(postcss.root({ nodes: [copy] }), path)) {
+        findings.push({ ...finding, source: path + ':' + line })
+      }
+    }
+  })
+  return findings
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const files = readdirSync('src', { recursive: true })
-    .filter((f) => f.endsWith('.css') && !f.startsWith('features/playground/'))
+    .filter((f) => f.endsWith('.css'))
     .sort()
   const findings = files.flatMap((file) => {
     const path = 'src/' + file
     return inspectBorders(postcss.parse(readFileSync(path, 'utf8'), { from: path }), path)
   })
+  findings.push(...await fieldUtilities())
   console.log(JSON.stringify({ files: files.length, findings }))
   process.exitCode = findings.length ? 1 : 0
 }

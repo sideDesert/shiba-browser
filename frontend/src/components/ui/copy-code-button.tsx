@@ -1,63 +1,41 @@
-import { useEffect, useRef, useState } from 'react'
-import { Button } from './button'
-import { IconTooltipButton } from './icon-tooltip-button'
-import { CheckIcon, CopyIcon, LinkIcon } from '@solar-icons/react/linear'
-import './copy-code-button.css'
+import { useEffect, useState } from 'react'
+import { Key } from './aqua-key'
+import { CheckIcon, CopyIcon } from '@solar-icons/react/linear'
 
-type CopyResult = { value: string; status: 'copied' | 'failed' }
+const shibaCopyCodeClasses = `shiba-copy-code
+  [&[data-copied]_svg]:text-(--status-success-text)`
 
-type CopyCodeButtonProps = { value: string; size?: 'list' } & (
-  { variant?: 'regular' | 'toolbar' } | { variant: 'reference'; referenceLabel: string }
-)
+type CopyResult = { value: string; status: 'copying' | 'copied' | 'failed' }
 
-export function CopyCodeButton(props: CopyCodeButtonProps) {
-  const { value, variant } = props
-  const referenceLabel = props.variant === 'reference' ? props.referenceLabel : undefined
-  const toolbar = variant === 'toolbar'
+export function CopyCodeButton({ value }: { value: string }) {
   const [result, setResult] = useState<CopyResult>()
-  const inFlight = useRef(false)
   const status = result && result.value === value ? result.status : undefined
 
   useEffect(() => {
     if (!result || result.status !== 'copied') return
-    const timeout = setTimeout(() => setResult(undefined), toolbar ? 1600 : 2000)
+    const timeout = setTimeout(() => setResult(undefined), 2000)
     return () => clearTimeout(timeout)
-  }, [result, toolbar])
+  }, [result])
 
   async function copy() {
-    if (inFlight.current) return
-    inFlight.current = true
+    if (result && result.status === 'copying') return
+    setResult({ value, status: 'copying' })
     try {
       await navigator.clipboard.writeText(value)
       setResult({ value, status: 'copied' })
     } catch {
       setResult({ value, status: 'failed' })
-    } finally {
-      inFlight.current = false
     }
   }
 
-  const Icon = status === 'copied' ? CheckIcon : toolbar ? LinkIcon : CopyIcon
-  const label = referenceLabel ? `Copy ${referenceLabel} ${value}`
-    : status === 'copied' ? 'Copied' : status === 'failed' ? 'Try again' : toolbar ? 'Copy invite code' : 'Copy code'
-  const icon = <Icon size={toolbar ? 13 : 15} aria-hidden="true" />
-  const copied = status === 'copied' || undefined
-  const announcement = status === 'copied' ? (referenceLabel ?? 'Invite code') + ' copied.'
-    : status === 'failed' ? referenceLabel ? `Couldn’t copy. Try again or select the ${referenceLabel} to copy it manually.`
-      : toolbar ? 'Couldn’t copy the invite code.' : 'Couldn’t copy. Select the invite code to copy it manually.'
-    : ''
+  const Icon = status === 'copied' ? CheckIcon : CopyIcon
+  const label = status === 'copied' ? 'Copied' : status === 'failed' ? 'Try again' : 'Copy code'
   return <>
-    {referenceLabel
-      ? <IconTooltipButton className="shiba-copy-reference" size={props.size ?? "compact"} iconOnly={false} aria-label={label}
-          data-copied={copied} onClick={copy}>
-          <span className="truncate font-normal tabular-nums select-text">{value}</span>{icon}
-        </IconTooltipButton>
-      : toolbar
-      ? <IconTooltipButton className="shiba-copy-invite" tooltipClassName="shiba-copy-invite-tooltip" tooltipSide="bottom"
-          variant="ghost" iconOnly={false} aria-label={label} onClick={copy}>{icon}<span>{label}</span></IconTooltipButton>
-      : <Button className="shiba-copy-code" data-copied={copied} type="button" onClick={copy}>{icon}<span>{label}</span></Button>}
-    <span className={referenceLabel && status === 'failed' ? 'text-xs' : 'sr-only'} role="status">
-      {announcement}
+    <Key className={shibaCopyCodeClasses} data-copied={status === 'copied' || undefined} type="button" onClick={copy}>
+      <Icon size={15} aria-hidden="true" /><span>{label}</span>
+    </Key>
+    <span className="sr-only" role="status">
+      {status === 'copied' ? 'Invite code copied.' : status === 'failed' && 'Couldn’t copy. Select the invite code to copy it manually.'}
     </span>
   </>
 }

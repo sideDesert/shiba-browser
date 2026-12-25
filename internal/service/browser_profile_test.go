@@ -128,7 +128,7 @@ func TestPersonalBrowser(t *testing.T) {
 	if err := svc.DeleteUserData(ctx, bob.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := rooms.LeaveWithReconciliation(ctx, b.ChatroomID, alice.ID); err != nil {
+	if _, err := NewChatroomService(rooms, calls, svc.livekit).LeaveWithReconciliation(ctx, b.ChatroomID, alice.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.DeleteUserData(ctx, alice.ID, true); err != nil {

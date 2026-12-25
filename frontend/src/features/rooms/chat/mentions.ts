@@ -1,5 +1,5 @@
 import { isLetter, isNumeric } from 'unicode-segmenter/general'
-import type { Mention } from '../room-contracts'
+import type { GroupMember, Mention } from '../room-contracts'
 
 export function mentionTerm(draft: string, caret: number) {
   if (caret < 0) return
@@ -8,6 +8,17 @@ export function mentionTerm(draft: string, caret: number) {
   if (start < 0 || (start > 0 && prefix[start - 1].trim())) return
   const term = prefix.slice(start + 1)
   return term.includes('\n') ? undefined : term
+}
+
+export function mentionOptions(members: GroupMember[], term: string, ownId?: string) {
+  const prefix = term.toLowerCase()
+  const options: GroupMember[] = []
+  for (const person of members) {
+    if (person.id === ownId || (prefix && !person.name.toLowerCase().startsWith(prefix))) continue
+    options.push(person)
+    if (options.length === 8) break
+  }
+  return options
 }
 
 export function moveMentions(previous: string, next: string, mentions: Mention[]) {

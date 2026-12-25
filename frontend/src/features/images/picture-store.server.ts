@@ -1,36 +1,24 @@
+import { authorizedBackend, isSameOrigin, readSession } from '../auth/server/identity.server'
+import { privateHeaders, RequestFailure } from '../../lib/private-response.server'
 import { imageStore } from './image-store-config.server'
 import { createHash } from 'node:crypto'
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import sharp from 'sharp'
 import { pictureSizeLimit, pictureTypes } from '../../shared/picture'
 
-export class PictureError extends Error {
-  constructor(readonly status: number, message: string) { super(message) }
-}
-
-const tooLarge = () => new PictureError(413, 'Choose a picture of 5 MiB or less.')
+const tooLarge = () => new RequestFailure(413, 'Choose a picture of 5 MiB or less.')
 
 async function readPicture(request: Request) {
   if (Number(request.headers.get('content-length')) > pictureSizeLimit) throw tooLarge()
-  if (!request.body) throw new PictureError(400, 'Choose a picture first.')
-  const reader = request.body.getReader()
+  if (!request.body) throw new RequestFailure(400, 'Choose a picture first.')
   const chunks: Uint8Array[] = []
   let size = 0
-  try {
-    while (true) {
-      const { value, done } = await reader.read()
-      if (done) break
-      size += value.byteLength
-      if (size > pictureSizeLimit) {
-        await reader.cancel()
-        throw tooLarge()
-      }
-      if (value.byteLength) chunks.push(value)
-    }
-    return Buffer.concat(chunks, size)
-  } finally {
-    reader.releaseLock()
+  for await (const chunk of request.body) {
+    size += chunk.byteLength
+    if (size > pictureSizeLimit) throw tooLarge()
+    if (chunk.byteLength) chunks.push(chunk)
   }
+  return Buffer.concat(chunks, size)
 }
 
 function fileType(bytes: Buffer) {
@@ -49,18 +37,22 @@ async function normalize(bytes: Buffer) {
     }
     return await photo.rotate().resize(512, 512, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 78 }).toBuffer()
   } catch {
-    throw new PictureError(422, 'Choose a still picture up to 20 megapixels and 8192 pixels per side.')
+    throw new RequestFailure(422, 'Choose a still picture up to 20 megapixels and 8192 pixels per side.')
   }
 }
 
-export async function storePicture(request: Request) {
+async function normalizedPicture(request: Request) {
   const type = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
-  if (!type || !pictureTypes.includes(type)) throw new PictureError(415, 'Choose a JPEG, PNG, or WebP picture.')
-  const config = imageStore()
-  if (!config) throw new PictureError(503, 'Picture storage is not configured yet.')
+  if (!type || !pictureTypes.includes(type)) throw new RequestFailure(415, 'Choose a JPEG, PNG, or WebP picture.')
   const bytes = await readPicture(request)
-  if (fileType(bytes) !== type) throw new PictureError(415, 'The file contents do not match its image type.')
-  const webp = await normalize(bytes)
+  if (fileType(bytes) !== type) throw new RequestFailure(415, 'The file contents do not match its image type.')
+  return normalize(bytes)
+}
+
+async function storePicture(request: Request) {
+  const config = imageStore()
+  if (!config) throw new RequestFailure(503, 'Picture storage is not configured yet.')
+  const webp = await normalizedPicture(request)
   const key = 'pictures/' + createHash('sha256').update(webp).digest('hex') + '.webp'
   const client = new S3Client({ region: config.region, endpoint: config.endpoint, credentials: config.credentials, forcePathStyle: true })
   try {
@@ -73,4 +65,32 @@ export async function storePicture(request: Request) {
     client.destroy()
   }
   return config.base + '/' + key
+}
+
+const attachmentHeaders = { ...privateHeaders, 'Cross-Origin-Resource-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff' }
+const attachmentPath = (request: Request) => '/api/attachments' + new URL(request.url).search
+
+export async function attachment({ request }: { request: Request }) {
+  const { response } = await authorizedBackend(attachmentPath(request))
+  if (!response.ok) return Response.json({ message: 'Image unavailable.' }, { status: response.status, headers: attachmentHeaders })
+  return new Response(response.body, { headers: { ...attachmentHeaders, 'Content-Type': 'image/webp' } })
+}
+
+export async function uploadImage(request: Request, target: 'attachment' | 'picture') {
+  const chat = target === 'attachment'
+  const headers = chat ? attachmentHeaders : privateHeaders
+  const fail = (status: number, message: string) => Response.json({ message }, { status, headers })
+  if (!isSameOrigin(request)) return fail(403, 'A same-origin request is required.')
+  try {
+    if (!await readSession()) return fail(401, chat ? 'Sign in to attach an image.' : 'Sign in to upload a picture.')
+    if (!chat) return Response.json({ url: await storePicture(request) }, { headers, status: 201 })
+    const { response } = await authorizedBackend(attachmentPath(request), {
+      method: 'POST', headers: { 'Content-Type': 'image/webp' }, body: new Uint8Array(await normalizedPicture(request)),
+    })
+    if (!response.ok) return fail(response.status, 'Could not attach an image to this chat.')
+    return Response.json(await response.json(), { headers, status: 201 })
+  } catch (error) {
+    if (error instanceof RequestFailure) return fail(error.status, error.message)
+    return fail(503, chat ? 'Image upload unavailable.' : 'Picture upload is unavailable. Try again later.')
+  }
 }

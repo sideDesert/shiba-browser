@@ -1,57 +1,33 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { chromium, webkit, devices } from 'playwright-core'
-import { createServer } from 'vite'
-import tailwind from '@tailwindcss/vite'
-import react from '@vitejs/plugin-react'
+import { serveFixture } from './fixture.mjs'
 
 test('shared browser forwards mobile gestures', async t => {
-  const server = await createServer({
-    configFile: false, cacheDir: 'node_modules/.vite-pad-test', plugins: [tailwind(), react(), {
-      name: 'pad-test',
-      resolveId(id) { if (id === '/pad-test.js') return id },
-      load(id) {
-        if (id === '/pad-test.js') return `
-            import '/src/styles.css'
-            import { createElement } from 'react'
-            import { createRoot } from 'react-dom/client'
-            import { ControlPad } from '/src/features/browser/controlpad.tsx'
-            import { BrowserCall } from '/src/features/rooms/media/browser-call.ts'
-            window.inputs = []
-            window.destinations = []
-            const call = new BrowserCall(null, 'room', true, true, () => {})
-            call.room = { localParticipant: {
-              async publishData(payload, options) {
-                inputs.push(JSON.parse(new TextDecoder().decode(payload)))
-                destinations.push(options)
-              },
-            } }
-            call.update({ phase: 'connected', browserInputIdentity: 'input-browser-test' })
-            window.revoke = () => call.updatePermissions(true, false)
-            createRoot(document.querySelector('div')).render(createElement(ControlPad, {
-              aspectRatio: 16/9, onInput: call.sendBrowserInput
-            }, createElement('video', { playsInline: true, muted: true })))
-          `
+  const load = await serveFixture(t, 'pad', `
+    import '/src/styles.css'
+    import { createElement } from 'react'
+    import { createRoot } from 'react-dom/client'
+    import { ControlPad } from '/src/features/browser/controlpad.tsx'
+    import { BrowserCall } from '/src/features/rooms/media/browser-call.ts'
+    window.inputs = []
+    window.destinations = []
+    const call = new BrowserCall(null, 'room', true, true, () => {})
+    call.room = { localParticipant: {
+      async publishData(payload, options) {
+        inputs.push(JSON.parse(new TextDecoder().decode(payload)))
+        destinations.push(options)
       },
-    }],
-    server: { host: '127.0.0.1', port: 5198, hmr: false },
-  })
-  t.after(() => server.close())
-  await server.listen()
+    } }
+    call.update({ phase: 'connected', browserInputIdentity: 'input-browser-test' })
+    window.revoke = () => call.updatePermissions(true, false)
+    createRoot(document.querySelector('div')).render(createElement(ControlPad, {
+      aspectRatio: 16/9, onInput: call.sendBrowserInput
+    }, createElement('video', { playsInline: true, muted: true })))
+  `, '<div style="container-type:size;width:320px;height:180px"></div>')
   for (const [engine, device] of [[webkit, 'iPhone 13'], [chromium, 'Pixel 5']]) {
     await t.test(device, async t => {
-      const browser = await engine.launch()
-      t.after(() => browser.close())
-      const page = await browser.newPage(devices[device])
-      page.setDefaultTimeout(5000)
-      page.on('pageerror', error => console.error(error))
-      await page.route('**/pad.html', route => route.fulfill({
-        contentType: 'text/html', body: `
-          <meta name="viewport" content="width=device-width,initial-scale=1">
-          <div style="container-type:size;width:320px;height:180px"></div>
-          <script type="module" src="/pad-test.js"></script>`,
-      }))
-      await page.goto(server.resolvedUrls.local[0] + 'pad.html')
+      const page = await load(t, engine, devices[device], 5000)
       const pad = page.getByRole('group')
       await pad.tap()
       assert.deepEqual(await page.evaluate(() => inputs), [

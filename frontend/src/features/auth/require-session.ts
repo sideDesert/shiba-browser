@@ -12,6 +12,7 @@ export async function requireDesktopSession(client: QueryClient, next?: string) 
   const session = await checkSession(client).catch(() => {
     throw redirect({ to: '/login', search: { error: 'unavailable', next: destination } })
   })
+  if (!session && !destination) throw redirect({ to: '/welcome' })
   if (!session) throw redirect({ to: '/login', search: { next: destination } })
   return session
 }

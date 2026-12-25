@@ -1,648 +1,614 @@
-import { checkFriendActions } from './friend-actions.mjs'
-import { checkChatControls } from './chat-controls.mjs'
-import { checkAppLayout } from './window-layout.mjs'
-import { configureImageStore } from '../image-store-fixture.mjs'
+import sharp from 'sharp'
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
-import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
-import { QRCodeSVG } from 'qrcode.react'
-import { chromium } from 'playwright-core'
-import { host, friend, match, requestId, roomId, code, reset, startSocialPreview, stopSocialPreview } from './social-preview.mjs'
+import { chromium, devices, webkit } from 'playwright-core'
+import { reset, code, startSocialPreview, stopSocialPreview, roomId, friend, requestId } from './social-preview.mjs'
 
-let browser
-let origin
-let fixture
+let origin, fixture
+before(async () => { origin = await startSocialPreview(() => fixture) })
+after(stopSocialPreview)
 
-before(async () => {
-  origin = await startSocialPreview(() => fixture)
-  browser = await chromium.launch()
-})
-
-after(async () => {
-  if (browser) await browser.close()
-  await stopSocialPreview()
-})
-
-for (const colorScheme of ['light', 'dark']) {
-  test('Inbox selection survives hover and keyboard focus in ' + colorScheme, async t => {
-    fixture = { ...reset(), accepted: true }
-    const page = await browser.newPage({ viewport: { width: 1320, height: 840 }, colorScheme })
-    page.setDefaultTimeout(7000)
-    t.after(() => page.close())
-    await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
-    await page.goto(origin)
-    await page.getByRole('button', { name: 'Open Chat', exact: true }).click()
-    const chat = page.getByRole('region', { name: 'Chat window' })
-    const group = chat.getByRole('button', { name: 'Film club', exact: true })
-    const direct = chat.getByRole('button', { name: 'Aya', exact: true })
-    await group.click()
-    await chat.getByRole('region', { name: 'Film club group chat' }).waitFor()
-    await page.mouse.move(0, 0)
-
-    const background = row => row.evaluate(element => getComputedStyle(element).backgroundColor)
-    const selected = await background(group)
-    const unselected = await background(direct)
-    assert.notEqual(selected, unselected)
-    await group.hover()
-    assert.equal(await background(group), selected)
-    await direct.hover()
-    assert.notEqual(await background(direct), selected)
-    assert.notEqual(await background(direct), unselected)
-
-    await page.mouse.move(0, 0)
-    await group.focus()
-    await page.keyboard.press('Tab')
-    assert.equal(await direct.evaluate(element => element.matches(':focus-visible')), true)
-    assert.equal(await direct.evaluate(element => getComputedStyle(element).outlineWidth), '2px')
-    await page.keyboard.press('Enter')
-    await chat.getByRole('region', { name: 'Aya conversation' }).waitFor()
-    assert.equal(await direct.getAttribute('aria-pressed'), 'true')
-    assert.equal(await group.getAttribute('aria-pressed'), 'false')
-    assert.equal(await background(direct), selected)
-    assert.equal(await background(group), unselected)
-  })
-}
-
-for (const width of [1320, 390]) {
-  test('Friends, group management and a QR invitation at ' + width + 'px', async t => {
-    fixture = reset()
-    const page = await browser.newPage({ viewport: { width, height: 840 }, hasTouch: width === 390,
-      colorScheme: width === 1320 ? 'dark' : 'light' })
-    page.setDefaultTimeout(7000)
-    t.after(() => page.close())
-    const errors = []
-    page.on('pageerror', error => errors.push(error.message))
-    const cookie = { name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }
-    await page.context().addCookies([cookie])
-    if (width === 1320) await page.addInitScript(userId => localStorage.setItem('shiba-chat-' + userId + '-background', 'hillside'), host.id)
-    await page.goto(origin)
-    const friendsShortcut = page.getByRole('button', { name: 'Open Friends', exact: true })
-    const friendsIcon = friendsShortcut.locator('svg.solar-users-group-rounded-linear')
-    const badge = friendsShortcut.locator('.desk-icon-badge')
-    assert.equal(await badge.innerText(), '1')
-    assert.equal(await friendsIcon.count(), 1)
-    assert.equal(await friendsShortcut.getAttribute('aria-description'), '1 pending friend request')
-    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await page.getByRole('navigation', { name: 'Desktop shortcuts' })
-      .screenshot({ path: '/tmp/shiba-badge-' + width + '.png' })
-    const rooms = page.getByRole('region', { name: 'Rooms window' })
-    await page.getByRole('button', { name: 'Open Rooms', exact: true }).click()
-    await rooms.getByRole('button', { name: 'Open Film club' }).click()
-    const inviteFriend = rooms.getByRole('button', { name: 'Invite a friend', exact: true })
-    await inviteFriend.click()
-    const notifications = page.getByRole('region', { name: 'Notifications' })
-    await notifications.getByText('No friends available to add.').waitFor({ timeout: 2500 })
-    assert.equal(await rooms.getByText('No friends available to add.').count(), 0)
-    assert.equal(await inviteFriend.getAttribute('aria-expanded'), 'true')
-    assert.equal(await rooms.getByRole('textbox', { name: 'Invite code' }).inputValue(), code)
-    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await page.screenshot({ path: '/tmp/shiba-invite-toast-' + width + '.png' })
-    await notifications.getByRole('button', { name: 'Dismiss notification' }).click()
-    await notifications.getByText('No friends available to add.').waitFor({ state: 'hidden' })
-    await rooms.getByRole('button', { name: 'All rooms', exact: true }).click()
-    await page.getByRole('button', { name: '1 friend request' }).click()
-    const friends = page.getByRole('region', { name: 'Friends window' })
-    assert.equal(await friendsShortcut.getAttribute('aria-current'), 'true')
-    assert.equal(await friendsShortcut.locator('svg.solar-users-group-rounded-linear').count(), 1)
-    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await page.getByRole('navigation', { name: 'Desktop shortcuts' })
-      .screenshot({ path: '/tmp/shiba-navigation-selected-' + width + '.png' })
-    await friends.getByRole('button', { name: 'Accept request from Aya' }).click()
-    await notifications.getByText('Friend added', { exact: true }).waitFor()
-    await notifications.getByText('Aya', { exact: true }).waitFor()
-    await friends.getByText('No incoming requests.').waitFor()
-    assert.equal(await friends.getByText('Aya added to friends.').count(), 0)
-    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await page.screenshot({ path: '/tmp/shiba-friend-added-' + width + '.png' })
-    await page.getByRole('button', { name: '1 friend request' }).waitFor({ state: 'detached' })
-    await badge.waitFor({ state: 'detached' })
-    assert.equal(await friendsShortcut.getAttribute('aria-description'), null)
-    await friends.getByRole(width === 390 ? 'tab' : 'button', { name: 'Friends', exact: true }).click()
-    if (width > 660) {
-      const text = await friends.getByRole('heading', { name: 'Your friends', exact: true }).evaluate(element => {
-        const range = document.createRange()
-        range.selectNodeContents(element)
-        const box = range.getBoundingClientRect()
-        return { left: box.left, right: box.right, y: box.top + box.height / 2 }
-      })
-      await page.mouse.move(text.left + 1, text.y)
-      await page.mouse.down()
-      await page.mouse.move(text.right - 1, text.y, { steps: 5 })
-      await page.mouse.up()
-      assert.equal(await page.evaluate(() => String(getSelection())), '')
-      if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await friends.screenshot({ path: '/tmp/shiba-selection-' + width + '.png' })
-    }
-    const search = friends.getByRole('searchbox', { name: 'Find a friend' })
-    const copyUserId = friends.getByRole('button', { name: 'Copy User ID #100001' })
-    await copyUserId.waitFor()
-    assert.equal(await copyUserId.getAttribute('data-variant'), 'ghost')
-    const userIdText = copyUserId.getByText('#100001', { exact: true })
-    await userIdText.waitFor()
-    await friends.getByText('Your ID', { exact: true }).waitFor()
-    const headingBox = await friends.getByRole('heading', { name: 'Friends', exact: true, level: 2 }).boundingBox()
-    const idBox = await userIdText.boundingBox()
-    const copyBox = await copyUserId.boundingBox()
-    assert.ok(idBox.x > headingBox.x + headingBox.width)
-    assert.ok(copyBox.x <= idBox.x && copyBox.x + copyBox.width >= idBox.x + idBox.width)
-    assert.ok(Math.abs(copyBox.y + copyBox.height / 2 - headingBox.y - headingBox.height / 2) < 2)
-    await search.fill('Mika')
-    await search.press('ControlOrMeta+a')
-    assert.deepEqual(await search.evaluate(input => [input.selectionStart, input.selectionEnd]), [0, 4])
-    await friends.getByRole('button', { name: 'Send friend request to Mika #100008' }).waitFor()
-    await search.fill('#100007')
-    const add = friends.getByRole('button', { name: 'Send friend request to Mika #100007' })
-    await friends.getByRole('button', { name: 'Send friend request to Mika #100008' }).waitFor({ state: 'detached' })
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
-    if (width === 390) await userIdText.click()
-    else await copyUserId.press('Enter')
-    await friends.getByText('User ID copied.', { exact: true }).waitFor()
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), '#100001')
-    await add.waitFor()
-    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await page.screenshot({ path: '/tmp/shiba-friends-' + width + '.png' })
-    await add.click()
-    await notifications.getByText('Friend request sent', { exact: true }).waitFor()
-    await notifications.getByText('Mika #100007', { exact: true }).waitFor()
-    assert.equal(fixture.sent, true)
-    await friends.getByRole(width === 390 ? 'tab' : 'button', { name: 'Requests', exact: true }).click()
-    await friends.getByRole('button', { name: 'Withdraw request to Mika #100007' }).click()
-    await friends.getByText('No sent requests.').waitFor()
-    await notifications.getByText('Request withdrawn', { exact: true }).waitFor()
-    assert.equal(fixture.sent, false)
-    if (width > 660) await friends.getByRole('button', { name: 'Close Friends' }).click()
-
-    await page.getByRole('button', { name: 'Open Chat', exact: true }).click()
-    const chat = page.getByRole('region', { name: 'Chat window' })
-    const filters = chat.getByRole('radiogroup', { name: 'Conversation type' })
-    const findFriends = chat.getByRole('button', { name: 'Find friends' })
-    const fullRadius = await filters.evaluate(node => getComputedStyle(node).getPropertyValue('--radius-full').trim())
-    for (const control of [filters, findFriends]) {
-      assert.equal(await control.evaluate(node => getComputedStyle(node).borderTopLeftRadius), fullRadius)
-    }
-    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await chat.locator('.chat-inbox-toolbar')
-      .screenshot({ path: '/tmp/shiba-radii-' + width + '.png' })
-    await page.getByRole('button', { name: 'Open Rooms', exact: true }).click()
-    await rooms.getByRole('button', { name: 'Open Film club' }).click()
-    await rooms.getByRole('button', { name: 'Open chat' }).click()
-    const groupHeader = chat.getByRole('button', { name: 'Open group settings for Film club', exact: true })
-    await checkChatControls(chat, groupHeader)
-    assert.equal(await chat.getByRole('button', { name: 'Group settings', exact: true }).count(), 0)
-    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await chat.screenshot({ path: '/tmp/shiba-group-header-' + width + '.png' })
-    await groupHeader.press('Enter')
-    const settings = chat.getByRole('dialog')
-    const ownerRow = settings.getByRole('listitem').filter({ hasText: 'Rowan' })
-    const memberRow = settings.getByRole('listitem').filter({ hasText: 'Mika' })
-    await ownerRow.getByText('Admin', { exact: true }).waitFor()
-    assert.equal(await memberRow.getByText('Admin', { exact: true }).count(), 0)
-    assert.equal(await settings.getAttribute('aria-labelledby') !== null, true)
-    const titlebar = settings.locator('.desk-window-title')
-    const closeButton = titlebar.getByRole('button', { name: 'Close chat settings' })
-    const titlebarBox = await titlebar.boundingBox()
-    const closeBox = await closeButton.boundingBox()
-    assert.ok(closeBox.x + closeBox.width / 2 > titlebarBox.x + titlebarBox.width / 2)
-    const panelPadding = await settings.locator('.group-settings-body').evaluate(node => getComputedStyle(node).padding)
-    assert.equal(panelPadding, '12px')
-    assert.equal(await settings.getByLabel('Group photo').count(), 0)
-    const frame = await chat.locator('.chat-inbox').boundingBox()
-    const panel = await settings.boundingBox()
-    assert.ok(Math.abs((frame.x + frame.width / 2) - (panel.x + panel.width / 2)) < 2)
-    assert.ok(Math.abs((frame.y + frame.height / 2) - (panel.y + panel.height / 2)) < 2)
-    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await settings.screenshot({ path: '/tmp/shiba-live-settings-' + width + '.png' })
-    await settings.getByRole('button', { name: 'Chat background' }).click()
-    await settings.getByRole('heading', { name: 'Chat background', exact: true }).waitFor()
-    await settings.getByRole('button', { name: 'Harbor', exact: true }).click()
-    await settings.getByLabel('Choose photo').setInputFiles('public/assets/wallpapers/harbor-light.webp')
-    await settings.getByRole('button', { name: 'My photo', pressed: true }).waitFor()
-    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await settings.screenshot({ path: '/tmp/shiba-live-wallpaper-' + width + '.png' })
-    await settings.getByRole('button', { name: 'Back to group settings' }).click()
-    const layout = () => settings.locator('.group-settings-overview, .group-appearance, .group-members-heading, .group-settings-footer')
-      .evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()))
-    const initialLayout = await layout()
-    await settings.getByRole('button', { name: 'Rename group' }).click()
-    await settings.getByRole('textbox', { name: 'Group name' }).fill('Friday films')
-    assert.deepEqual(await layout(), initialLayout)
-    await settings.getByRole('button', { name: 'Save', exact: true }).click()
-    await page.getByRole('region', { name: 'Notifications' }).getByText('Group name saved.').waitFor()
-    assert.deepEqual(await layout(), initialLayout)
-    const more = memberRow.getByRole('button', { name: 'More actions for Mika' })
-    await more.click()
-    await page.getByRole('menuitem', { name: 'Make admin' }).click()
-    await memberRow.getByText('Admin', { exact: true }).waitFor()
-    assert.equal(fixture.members.find(member => member.user.id === match.id).role, 'admin')
-    await ownerRow.getByText('Admin', { exact: true }).waitFor()
-    assert.equal(await settings.getByRole('button', { name: 'Make host' }).count(), 0)
-    const leaveGroup = settings.getByRole('button', { name: 'Leave group' })
-    assert.ok(await leaveGroup.isEnabled())
-    await more.click()
-    await page.getByRole('menuitem', { name: 'Dismiss as admin' }).click()
-    await memberRow.getByText('Admin', { exact: true }).waitFor({ state: 'detached' })
-    assert.ok(await leaveGroup.isDisabled())
-    assert.equal(fixture.members.find(member => member.user.id === match.id).role, 'member')
-    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await settings.screenshot({ path: '/tmp/shiba-hosts-' + width + '.png' })
-    await more.click()
-    await page.getByRole('menuitem', { name: 'Remove member' }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Confirm removal' }).click()
-    await settings.getByText('Member removed.').waitFor()
-    assert.deepEqual(fixture.members.map(member => member.user.id), [host.id])
-    await settings.getByRole('button', { name: 'Invite friends' }).click()
-    const inviteSearch = settings.getByRole('searchbox', { name: 'Search friends' })
-    await inviteSearch.fill('Nobody')
-    await inviteSearch.press('Tab')
-    await page.keyboard.press('Enter')
-    assert.equal(await inviteSearch.inputValue(), '')
-    assert.equal(await inviteSearch.evaluate(field => field === document.activeElement), true)
-    await inviteSearch.fill('Aya')
-    await settings.getByRole('button', { name: 'Send invite' }).click()
-    await page.getByRole('region', { name: 'Notifications' }).getByText('Invitation sent', { exact: true }).waitFor()
-    const invite = origin + '/join/' + code
-    assert.equal(fixture.messages[0].content, invite)
-    const reference = renderToStaticMarkup(createElement(QRCodeSVG, { value: invite, size: 144, marginSize: 4 }))
-    const qr = settings.locator('figure svg')
-    assert.equal(await qr.evaluate((element, markup) => {
-      const expected = new DOMParser().parseFromString(markup, 'image/svg+xml')
-      return element.querySelector('path:last-of-type').getAttribute('d') === expected.querySelector('path:last-of-type').getAttribute('d')
-    }, reference), true)
-    await qr.scrollIntoViewIfNeeded()
-    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await page.screenshot({ path: '/tmp/shiba-room-qr-' + width + '.png' })
-
-    await settings.getByRole('button', { name: 'Back to group settings' }).click()
-    await closeButton.click()
-    await settings.waitFor({ state: 'hidden' })
-    const renamedGroupHeader = chat.getByRole('button', { name: 'Open group settings for Friday films', exact: true })
-    assert.equal(await renamedGroupHeader.evaluate(node => node === document.activeElement), true)
-    await chat.getByRole('heading', { name: 'Friday films' }).waitFor()
-    assert.ok(await chat.locator('.room-chat-pane').evaluate(node => getComputedStyle(node).backgroundImage.includes('data:image/webp;')))
-    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await chat.screenshot({ path: '/tmp/shiba-live-applied-' + width + '.png' })
-    const back = chat.getByRole('button', { name: 'Back to conversations' })
-    if (await back.isVisible()) await back.click()
-    await chat.getByRole('button', { name: 'Aya', exact: true }).click()
-    const readWallpaper = () => chat.locator('.room-chat-pane').evaluate(node => getComputedStyle(node).backgroundImage)
-    assert.ok((await readWallpaper()).includes('rain-garden-'))
-    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) await chat.screenshot({ path: '/tmp/shiba-wallpaper-other-chat-' + width + '.png' })
-    await chat.getByRole('button', { name: 'Chat settings', exact: true }).click()
-    await settings.getByRole('button', { name: 'Harbor', exact: true }).click()
-    await closeButton.click()
-    assert.ok((await readWallpaper()).includes('harbor-'))
-    if (await back.isVisible()) await back.click()
-    await chat.getByRole('button', { name: 'Friday films', exact: true }).click()
-    assert.ok((await readWallpaper()).includes('data:image/webp;'))
-    await page.reload()
-    await page.getByRole('button', { name: 'Open Chat', exact: true }).click()
-    await chat.getByRole('button', { name: 'Aya', exact: true }).click()
-    await chat.getByRole('heading', { name: 'Aya', exact: true }).waitFor()
-    assert.ok((await readWallpaper()).includes('harbor-'))
-    const send = chat.getByRole('button', { name: 'Send message' })
-    assert.equal(await send.locator('svg.solar-plane-linear').count(), 1)
-    if (process.env.SHIBA_SOCIAL_SCREENSHOTS) {
-      await chat.getByRole('textbox', { name: 'Message' }).fill('See you at the screening!')
-      await chat.locator('.room-chat-footer').screenshot({ path: '/tmp/shiba-send-' + width + '.png' })
-    }
-    const invitation = chat.getByRole('link', { name: 'Open room invitation' })
-    await invitation.waitFor()
-    assert.equal(await invitation.getAttribute('href'), '/join/' + code)
-    await page.context().clearCookies()
-    await invitation.click()
-    await page.waitForURL(url => url.pathname === '/login')
-    assert.equal(await page.locator('form[action="/auth/google"] input[name=next]').inputValue(), '/join/' + code)
-    await page.context().addCookies([cookie])
-    await page.reload()
-    await page.waitForURL(invite)
-    assert.equal(fixture.joined, false)
-    await page.getByRole('button', { name: 'Join room' }).click()
-    await page.waitForURL(url => url.pathname === '/rooms/' + roomId)
-    assert.equal(fixture.joined, true)
-    const showChat = page.getByRole('button', { name: 'Show chat' })
-    await showChat.click()
-    const chatPanel = page.getByRole('region', { name: 'Room chat' })
-    await chatPanel.getByRole('button', { name: 'Close chat' }).click()
-    await chatPanel.waitFor({ state: 'hidden' })
-    await showChat.waitFor()
-    if (width === 390) {
-      const cinema = page.getByRole('region', { name: 'Cinema window' })
-      await cinema.getByRole('heading', { name: 'Friday films' }).waitFor()
-      const stream = await cinema.getByRole('region', { name: 'Browser stream' }).elementHandle()
-      await cinema.getByRole('button', { name: 'Show chat' }).click()
-      const draft = cinema.getByRole('textbox', { name: 'Message' })
-      await draft.fill('Meet you here.')
-      for (const viewport of [{ width: 320, height: 460 }, { width: 660, height: 780 }]) {
-        await page.setViewportSize(viewport)
-        const box = await cinema.boundingBox()
-        assert.equal(box.width, viewport.width)
-        const field = await draft.boundingBox()
-        assert.ok(field.y + field.height <= viewport.height)
-      }
-      await page.goBack()
-      await cinema.getByRole('button', { name: 'Show chat' }).click()
-      assert.equal(await draft.inputValue(), 'Meet you here.')
-      await cinema.getByRole('button', { name: 'Close chat' }).click()
-      await draft.waitFor({ state: 'hidden' })
-      assert.ok(await stream.evaluate(node => node.isConnected))
-    }
-    assert.deepEqual(errors, [])
-  })
-}
-
-test('a failed chat portrait shows the same initials in the list and message, then recovers', async t => {
-  fixture = reset()
-  fixture.accepted = true
-  const portrait = 'https://images.example.test/aya.png'
-  const message = { id: 'portrait-test', author: friend.display_name, userId: friend.id,
-    content: 'Hello', createdAt: '2026-01-01T00:00:00Z', portrait }
-  fixture.messages.push(message)
-  const page = await browser.newPage({ viewport: { width: 1320, height: 840 } })
-  t.after(() => page.close())
-  await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
-  await page.route(portrait, route => route.fulfill({ status: 404, body: '' }))
-  await page.goto(origin)
-  await page.getByRole('button', { name: 'Open Chat', exact: true }).click()
-  const entry = page.getByRole('button', { name: friend.display_name, exact: true })
-  assert.equal(await entry.locator('[data-slot="avatar-fallback"]').innerText(), 'AY')
-  await entry.click()
-  const avatar = page.locator('.room-chat-entry [data-slot="avatar"]')
-  await avatar.locator('[data-slot="avatar-fallback"][data-loading-status="error"]').waitFor()
-  assert.equal(await avatar.innerText(), 'AY')
-  const updatedPortrait = 'https://images.example.test/updated.png'
-  await page.route(updatedPortrait, route => route.fulfill({ contentType: 'image/png', body: Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jhAAAAABJRU5ErkJggg==', 'base64') }))
-  message.portrait = updatedPortrait
-  await avatar.locator('img[data-loading-status="loaded"]').waitFor({ timeout: 15000 })
-  assert.equal(await avatar.locator('[data-slot="avatar-fallback"]').isVisible(), false)
-})
-
-test('finishing a group edit after switching conversations keeps the direct chat open', async t => {
-  fixture = reset()
-  fixture.accepted = true
-  const page = await browser.newPage({ viewport: { width: 1320, height: 840 } })
-  t.after(() => page.close())
-  await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
-  await page.goto(origin)
-  const rooms = page.getByRole('region', { name: 'Rooms window' })
-  await rooms.getByRole('button', { name: 'Open Film club' }).click()
-  await rooms.getByRole('button', { name: 'Group settings', exact: true }).click()
-  const chat = page.getByRole('region', { name: 'Chat window' })
-  const settings = chat.getByRole('dialog', { name: 'Group settings' })
-  await settings.getByRole('button', { name: 'Rename group' }).click()
-  await settings.getByRole('textbox', { name: 'Group name' }).fill('Movie night')
-  const pendingRequest = new Promise(resolve => page.route('**/api/rooms?action=update-room&**', resolve))
-  await settings.getByRole('button', { name: 'Save', exact: true }).click()
-  const route = await pendingRequest
-  await page.keyboard.press('Escape')
-  await chat.getByRole('button', { name: 'Aya', exact: true }).click()
-  await route.continue()
-  await chat.getByRole('button', { name: 'Movie night', exact: true }).waitFor()
-  assert.ok(await chat.getByRole('heading', { name: 'Aya', exact: true }).isVisible())
-})
-
-for (const configured of [false, true]) {
-  test('account and group file pickers follow storage configuration: ' + configured, async t => {
-    fixture = reset()
-    if (configured) configureImageStore(t)
-    const page = await browser.newPage({ viewport: { width: 1320, height: 840 } })
-    t.after(() => page.close())
-    await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
-    await page.goto(origin)
-    await page.getByRole('button', { name: 'Open Settings', exact: true }).click()
-    const account = page.getByRole('region', { name: 'Settings window' })
-    await account.getByRole('button', { name: 'Account', exact: true }).click()
-    await account.getByRole('textbox', { name: 'Display name' }).waitFor()
-    assert.equal(await account.getByRole('textbox', { name: 'Profile picture URL' }).count(), 0)
-    assert.equal(await account.getByLabel('Upload profile picture').count(), Number(configured))
-    await account.getByRole('button', { name: 'Close Settings' }).click()
-    const rooms = page.getByRole('region', { name: 'Rooms window' })
-    await rooms.getByRole('button', { name: 'Open Film club' }).click()
-    await rooms.getByRole('button', { name: 'Group settings', exact: true }).click()
-    const group = page.getByRole('dialog', { name: 'Group settings' })
-    await group.getByRole('button', { name: 'Rename group' }).waitFor()
-    assert.equal(await group.getByLabel('Group photo').count(), Number(configured))
-    await group.getByRole('button', { name: 'Chat background' }).click()
-    await page.getByRole('dialog', { name: 'Chat background' }).getByLabel('Choose photo').waitFor({ state: 'attached' })
-  })
-}
-
-for (const role of ['member', 'admin']) {
-  test('room invite access for ' + role, async t => {
-    fixture = reset()
-    fixture.room.my_role = role
-    fixture.members[0].role = role
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
-    t.after(() => page.close())
-    page.setDefaultTimeout(6000)
-    await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
-    await page.goto(origin)
-    const rooms = page.getByRole('region', { name: 'Rooms window' })
-    await rooms.getByRole('button', { name: 'Open Film club' }).click()
-    await rooms.getByRole('heading', { name: 'Members' }).waitFor()
-    const toggle = rooms.getByRole('button', { name: 'Invite a friend' })
-    const field = rooms.getByRole('textbox', { name: 'Invite code' })
-    assert.equal(fixture.inviteRequests, 0)
-    assert.equal(await field.count(), 0)
-    if (role === 'member') {
-      assert.equal(await toggle.count(), 0)
-      await rooms.getByRole('button', { name: 'Group settings' }).click()
-      await page.getByRole('dialog', { name: 'Group settings' }).getByRole('heading', { name: 'Members' }).waitFor()
-      assert.equal(await page.getByRole('button', { name: 'Invite friends' }).count(), 0)
-      assert.equal(fixture.inviteRequests, 0)
-      return
-    }
-    for (let i = 1; i <= 2; i++) {
-      await toggle.press('Enter')
-      assert.equal(await field.inputValue(), code)
-      assert.equal(fixture.inviteRequests, i)
-      await toggle.press('Enter')
-      await field.waitFor({ state: 'detached' })
-    }
-    fixture.room.my_role = 'member'
-    await toggle.press('Enter')
-    await rooms.getByText('Couldn’t load the invite.').waitFor()
-    assert.equal(await field.count(), 0)
-  })
-}
-
-test('delayed reads use skeletons and retain controls, and a failed invite list can be retried', async t => {
-  fixture = reset()
-  fixture.accepted = true
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', hasTouch: true })
-  page.setDefaultTimeout(7000)
-  t.after(() => page.close())
-  await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
-  let releaseRooms
-  const roomsGate = new Promise(resolve => { releaseRooms = resolve })
-  await page.route(url => url.pathname === '/api/rooms' && url.searchParams.get('action') === 'rooms', async route => {
-    await roomsGate
-    await route.continue()
-  }, { times: 1 })
-  await page.goto(origin)
-  const rooms = page.getByRole('region', { name: 'Rooms window' })
-  const skeleton = rooms.locator('.shiba-skeleton-art')
-  await skeleton.waitFor({ state: 'attached' })
-  assert.deepEqual(await skeleton.evaluate(element => {
-    const animation = element.getAnimations()[0]
-    animation.pause()
-    animation.currentTime = 179
-    const earlyVisibility = getComputedStyle(element).visibility
-    animation.currentTime = 181
-    return [getComputedStyle(element).animationName, earlyVisibility, getComputedStyle(element).visibility]
-  }), ['shiba-skeleton-reveal', 'hidden', 'visible'])
-  assert.equal(await skeleton.locator('.shiba-skeleton-block').first().evaluate(element =>
-    getComputedStyle(element).backgroundColor), 'rgb(232, 223, 237)')
-  if (process.env.SHIBA_LOADING_SCREENSHOTS) await page.screenshot({ path: '/private/tmp/shiba-loading-rooms-phone.png' })
-  await rooms.getByRole('searchbox', { name: 'Find a room' }).fill('Film')
-  assert.equal(await rooms.getByText('No matching rooms.').count(), 0)
-  releaseRooms()
-  let finishMembers
-  const memberGate = new Promise(resolve => { finishMembers = resolve })
-  await page.route(url => url.searchParams.get('action') === 'members', async route => {
-    await memberGate
-    await route.continue()
-  }, { times: 1 })
-  await rooms.getByRole('button', { name: 'Open Film club' }).click()
-  await rooms.locator('.shiba-skeleton-art').waitFor()
-  assert.ok(await rooms.getByRole('heading', { name: 'Members' }).isVisible())
-  finishMembers()
-  await rooms.getByText('Rowan', { exact: true }).waitFor()
-
-  let rejectFriends = true
-  await page.route(url => url.pathname === '/api/friends' && !url.search, async route => {
-    if (rejectFriends) {
-      rejectFriends = false
-      await route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
-    } else await route.continue()
-  })
-  await rooms.getByRole('button', { name: 'Invite a friend', exact: true }).click()
-  await rooms.getByRole('alert').getByText('Couldn’t load friends.').waitFor()
-  await rooms.getByRole('button', { name: 'Retry', exact: true }).click()
-  await rooms.getByRole('button', { name: 'Send invite', exact: true }).waitFor()
-})
-
-test('pending chat, people, profile and screening reads preserve their surrounding UI', async t => {
-  fixture = reset()
-  fixture.accepted = true
-  const page = await browser.newPage({ viewport: { width: 1320, height: 900 }, colorScheme: 'dark' })
-  page.setDefaultTimeout(7000)
-  t.after(() => page.close())
-  await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
-  const requested = (action, path = '/api/rooms') => url => url.pathname === path && url.searchParams.get('action') === action
-  async function pause(match) {
-    let release
-    const gate = new Promise(resolve => { release = resolve })
-    const handler = async route => { await gate; await route.continue() }
-    await page.route(match, handler, { times: 1 })
-    return release
-  }
-  const open = name => page.getByRole('button', { name: 'Open ' + name, exact: true }).click()
-  const app = name => page.getByRole('region', { name: name + ' window' })
-  const screenshot = async name => {
-    if (process.env.SHIBA_LOADING_SCREENSHOTS) await page.screenshot({ path: '/private/tmp/shiba-loading-' + name + '.png' })
-  }
-  await page.goto(origin)
-  await app('Rooms').getByRole('button', { name: 'Open Film club' }).waitFor()
-
-  const finishSearch = await pause(url => url.pathname === '/api/friends' && url.searchParams.get('q') === 'Mika')
-  await open('Friends')
-  const friendSearch = app('Friends').getByRole('searchbox', { name: 'Find a friend' })
-  await friendSearch.fill('Mika')
-  await app('Friends').locator('.shiba-skeleton-art').waitFor()
-  assert.equal(await app('Friends').getByText('No matches.').count(), 0)
-  finishSearch()
-  await app('Friends').getByRole('button', { name: 'Send friend request to Mika #100007' }).waitFor()
-  assert.equal(await friendSearch.inputValue(), 'Mika')
-  await app('Friends').getByRole('button', { name: 'Close Friends' }).click()
-
-  const finishHistory = await pause(requested('direct-history'))
-  await open('Chat')
-  const conversation = app('Chat').getByRole('button', { name: 'Aya', exact: true })
-  await conversation.click()
-  await app('Chat').locator('.room-chat-thread .shiba-skeleton-art').waitFor()
-  assert.equal(await conversation.getAttribute('aria-pressed'), 'true')
-  const selectedFill = await conversation.evaluate(element => getComputedStyle(element).backgroundColor)
-  assert.equal(await app('Chat').locator('.room-chat-thread .shiba-skeleton-block').first().evaluate(element =>
-    getComputedStyle(element).backgroundColor), selectedFill)
-  await app('Chat').getByRole('textbox', { name: 'Message' }).fill('Draft survives loading')
-  assert.equal(await app('Chat').getByText('No messages yet. Say hello.').count(), 0)
-  await screenshot('history')
-  await finishHistory()
-  await app('Chat').getByText('No messages yet. Say hello.').waitFor()
-  assert.equal(await app('Chat').getByRole('textbox', { name: 'Message' }).inputValue(), 'Draft survives loading')
-
-  const finishProfile = await pause(requested(null, '/api/profile'))
-  await open('Settings')
-  await app('Settings').getByRole('button', { name: 'Account' }).click()
-  await app('Settings').locator('.shiba-skeleton-art').waitFor()
-  assert.ok(await app('Settings').getByRole('button', { name: 'Sign out' }).isVisible())
-  await finishProfile()
-  await app('Settings').getByRole('textbox', { name: 'Display name' }).waitFor()
-
-  const finishDirectory = await pause(requested('rooms'))
-  await open('Cinema')
-  await app('Cinema').getByRole('button', { name: 'People in Film club' }).waitFor()
-  assert.equal(await app('Cinema').locator('.shiba-skeleton-art').count(), 0)
-  assert.ok(await app('Cinema').getByRole('searchbox', { name: 'Search your rooms' }).isVisible())
-  await screenshot('cinema')
-  await finishDirectory()
-  const finishPeople = await pause(requested('cinema-people'))
-  await app('Cinema').getByRole('button', { name: 'People in Film club' }).click()
-  await app('Cinema').locator('.cinema-people-list .shiba-skeleton-art').waitFor()
-  await finishPeople()
-  const people = app('Cinema').getByRole('heading', { name: 'Room members' })
-  await people.waitFor()
-  await page.keyboard.press('Escape')
-
-  const finishAdmission = await pause(requested('start-call'))
-  let finishRoom
-  fixture.pendingRoom = new Promise(resolve => { finishRoom = resolve })
-  await app('Cinema').getByRole('button', { name: 'Start screening in Film club' }).click()
-  await app('Cinema').getByRole('status').getByText('Opening screening…').waitFor()
-  await app('Cinema').locator('.shiba-skeleton-art').waitFor()
-  await screenshot('opening')
-  finishRoom()
-  await app('Cinema').getByRole('region', { name: 'Browser stream' }).waitFor()
-  await app('Cinema').getByRole('status').getByText('Opening screening…').waitFor({ state: 'detached' })
-  await app('Cinema').getByRole('status').getByText('Connecting to LiveKit…').waitFor()
-  finishAdmission()
-  const failure = page.locator('.shiba-toast[data-type="error"]')
-  await failure.getByRole('button', { name: 'Dismiss notification' }).click()
-  await failure.waitFor({ state: 'hidden' })
-})
-
-test('the Google handoff shows pending feedback and resets on page restore', async t => {
-  const page = await browser.newPage()
-  page.setDefaultTimeout(7000)
-  t.after(() => page.close())
-  await page.goto(origin + '/login')
-  await page.waitForLoadState('networkidle')
-  await page.evaluate(() => window.addEventListener('submit', event => event.preventDefault(), { once: true }))
-  assert.equal(await page.locator('form').getAttribute('action'), '/auth/google')
-  const original = page.getByRole('button', { name: 'Continue with Google' })
-  await original.click()
-  const pending = page.getByRole('button', { name: 'Connecting to Google…' })
-  await pending.waitFor()
-  assert.equal(await pending.isDisabled(), true)
-  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
-  await original.waitFor()
-  assert.equal(await original.isEnabled(), true)
-})
-
-for (const width of [1320, 390]) {
-  test('window headers and content share one gutter at ' + width + 'px', async t => {
-    fixture = { ...reset(), accepted: true }
-    await checkAppLayout(t, browser, origin, width)
-  })
-}
-
-for (const width of [1320, 390]) {
-  test('Friend actions and idle rooms at ' + width, async t => {
-    fixture = { ...reset(), accepted: true }
-    await checkFriendActions(t, browser, origin, width, fixture)
-  })
-}
-
-test('Start a show opens the selected room with a start intent', async t => {
-  fixture = reset()
-  const page = await browser.newPage()
-  t.after(() => page.close())
+async function session(t, mobile = false, path = '/') {
+  fixture = { ...reset(), accepted: true }
+  const browser = await (mobile ? webkit : chromium).launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage(mobile ? devices['iPhone 15'] : { viewport: { width: 1320, height: 840 } })
+  const errors = []
+  page.on('pageerror', e => errors.push(e.message))
+  t.after(() => assert.deepEqual(errors, []))
   page.setDefaultTimeout(6000)
   await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
+  const button = name => page.getByRole('button', { name, exact: true })
+  const open = async () => {
+    await page.goto(origin + path)
+    if (path === '/') await button('Lounge').click()
+    await page.getByText('Start a conversation').waitFor()
+  }
+  return { page, open, button, input: page.getByRole('textbox', { name: 'Message' }) }
+}
+
+for (const mobile of [false, true]) test('Lounge sends group messages and joins by code on ' + (mobile ? 'phone' : 'desktop'), async t => {
+  const { page, open, button, input } = await session(t, mobile)
+  await open()
+  await input.fill('Watch together')
+  await button('Send').click()
+  await page.locator('.aq-bubble').getByText('Watch together').waitFor()
+  assert.equal(fixture.groupSend.content, 'Watch together')
+  await button('Rooms').click()
+  await button('Join room').click()
+  await page.getByLabel('Invite code').fill(code)
+  await button('Join room').click()
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  assert.ok(fixture.joined)
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+})
+
+test('a deep link preserves group drafts when switching to direct chat', async t => {
+  const { page, open, button, input } = await session(t, false, '/rooms/' + roomId)
+  await open()
+  await input.fill('group draft')
+  await button('Aya').click()
+  await page.waitForURL(origin + '/')
+  await input.fill('Private')
+  await button('Send').click()
+  await page.locator('.aq-bubble').getByText('Private').waitFor()
+  assert.equal(fixture.directSend.content, 'Private')
+  await button('Film club').first().click()
+  await page.locator('input[aria-label="Message"][value="group draft"]').waitFor()
+})
+
+for (const mobile of [false, true]) test('Friends keeps long names and IDs clear of Unfriend on ' + (mobile ? 'phone' : 'desktop'), async t => {
+  const { page, open, button } = await session(t, mobile)
+  const name = 'Alexandria Montgomery'
+  const original = friend.display_name
+  t.after(() => { friend.display_name = original })
+  friend.display_name = name
+  await open()
+  await button('Friends').click()
+  const label = page.getByRole('dialog').getByText(name + ' #100006', { exact: true })
+  await label.waitFor()
+  const [person, action] = await Promise.all([label.locator('xpath=ancestor::button').boundingBox(), button('Unfriend').boundingBox()])
+  assert.ok(person.x + person.width <= action.x)
+  assert.ok(await label.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight))
+})
+
+test('Friends searches from the empty state and closes with Escape', async t => {
+  const { page, open, button } = await session(t)
+  fixture.accepted = false
+  await open()
+  await button('Friends').click()
+  const dialog = page.getByRole('dialog', { name: 'Friends' })
+  await dialog.getByText('No friends yet.').waitFor()
+  const search = dialog.getByRole('textbox', { name: 'Find a friend' })
+  await search.fill('Mika')
+  await dialog.getByText('Mika #100007').waitFor()
+  assert.equal(await dialog.getByRole('button', { name: 'Add friend' }).count(), 2)
+  await search.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+})
+
+test('incoming friend requests accept through the authenticated API', async t => {
+  const { page, open, button } = await session(t)
+  fixture.accepted = false
+  await open()
+  await button('Aya · Friend').click()
+  await button('Accept').click()
+  await button('Aya').first().waitFor()
+  assert.ok(fixture.accepted)
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+})
+
+test('a live notification opens the correct direct conversation', async t => {
+  const { page, button } = await session(t)
+  const notice = { id: requestId, kind: 'direct', name: 'Aya', target: friend.id }
+  fixture.onNotifications = (url, method, body, json) => json([url.searchParams.has('panel')
+    ? { ...notice, author: 'Aya', preview: 'Incoming', invite: false, createdAt: new Date().toISOString() }
+    : { ...notice, count: 1, invites: 0, latestInvite: false }])
   await page.goto(origin)
-  await page.getByRole('button', { name: 'Open Rooms', exact: true }).click()
-  await page.getByRole('button', { name: 'Start a show' }).click()
-  const starting = page.waitForRequest(request => new URL(request.url()).searchParams.get('action') === 'start-call')
-  await page.getByRole('dialog', { name: 'Start a show' }).getByRole('button', { name: 'Film club' }).click()
-  await starting
-  assert.equal(new URL(page.url()).pathname, '/rooms/' + roomId)
+  await button('Notifications').click()
+  await page.locator('.notice-body').getByText('Incoming').waitFor()
+  await button('OPEN CHAT').click()
+  await page.locator('.aq-body').getByText('Aya', { exact: true }).first().waitFor()
+  await page.getByText('Start a conversation').waitFor()
+})
+
+test('Lounge remembers my icon and finds messages without losing drafts', async t => {
+  const { page, open, button, input } = await session(t)
+  await open()
+  await button('My icon').click()
+  await button('Sprout').click()
+  await button('Sprout').and(page.locator('[aria-pressed=true]')).waitFor()
+  assert.equal(fixture.icon, 'leaf')
+  await page.evaluate(() => localStorage.clear())
+  await button('Done').click()
+  await open()
+  await input.fill('First message')
+  await button('Send').click()
+  await page.locator('.aq-line [data-art="leaf"]').waitFor()
+  await input.fill('draft')
+  await button('New Chat').click()
+  await button('Search this chat').click()
+  await page.getByRole('textbox', { name: 'Search this chat' }).fill('first')
+  await page.getByText('1/1', { exact: true }).waitFor()
+  await page.locator('.aq-compose').getByRole('button', { name: 'Done' }).click()
+  assert.equal(await input.inputValue(), 'draft')
+})
+
+test('group messages support receipts, editing and confirmed deletion', async t => {
+  const { page, open, button, input } = await session(t)
+  await open()
+  await input.fill('Original')
+  await button('Send').click()
+  await button('Message options').click()
+  await page.getByText('Read by 1').waitFor()
+  await button('Edit message').click()
+  await page.getByRole('textbox', { name: 'Edit message' }).fill('Edited')
+  await button('Save message').click()
+  await page.locator('.aq-bubble').getByText('Edited').waitFor()
+  assert.equal(fixture.groupMessages[0].content, 'Edited')
+  await button('Message options').click()
+  await button('Delete message').click()
+  await button('Delete for everyone').click()
+  await page.getByText('Start a conversation').waitFor()
+  assert.ok(fixture.groupMessages[0].is_deleted)
+})
+
+test('room settings and invite links are reachable through Rooms', async t => {
+  const { page, open, button } = await session(t)
+  await open()
+  await button('Rooms').click()
+  await button('Film club · Settings').click()
+  await page.getByRole('textbox', { name: 'Room name' }).waitFor()
+  assert.ok(await button('Save').isDisabled())
+  await button('Delete room').click()
+  await button('Cancel').click()
+  await button('View members').click()
+  await button('Back').click()
+  await button('Invite friends').click()
+  await button('Replace invite link').click()
+  await button('Confirm new link').click()
+  await page.locator('input[value="New_9ysWLqe54P"]').waitFor()
+  await button('Done').click()
+  await button('Rooms').click()
+  await button('Join room').click()
+  await page.getByLabel('Invite code or link').fill(origin + '/join/' + code)
+  await button('Join room').click()
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  assert.ok(fixture.joined)
+})
+
+test('chat images use authenticated WebP storage without a public photo URL', async t => {
+  const { page, open, button, input } = await session(t)
+  await open()
+  await input.fill('Look')
+  const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: 'red' } }).png().toBuffer()
+  await page.locator('.aq-compose input[type=file]').setInputFiles({
+    name: 'picture.png', mimeType: 'image/png', buffer: png,
+  })
+  await page.getByText('Private to this chat').waitFor()
+  assert.equal(fixture.attachment, undefined)
+  await button('Upload').click()
+  await page.locator('.aq-compose input[value="Look [image:' + requestId + ']"]').waitFor()
+  assert.equal(fixture.attachment.target, roomId)
+  assert.equal(fixture.attachment.kind, 'group')
+  assert.equal((await sharp(fixture.attachment.bytes).metadata()).format, 'webp')
+  await button('Send').click()
+  const link = page.getByRole('link', { name: 'View private image' })
+  await link.waitFor()
+  const path = await link.getAttribute('href')
+  assert.equal(path, '/api/attachments?id=' + requestId)
+  const image = await page.request.get(origin + path)
+  assert.equal(image.status(), 200)
+  assert.equal(image.headers()['cache-control'], 'private, no-store')
+  assert.deepEqual(await image.body(), fixture.attachment.bytes)
+  await page.context().clearCookies()
+  assert.equal((await page.request.get(origin + path)).status(), 401)
+})
+
+test('call moderators can mute and remove a connected participant', async t => {
+  const { open, button } = await session(t)
+  fixture.room.screening_viewers = 2
+  await open()
+  await button('Mika').click()
+  await button('Info…').click()
+  await button('Mute in call').click()
+  await button('Unmute in call').waitFor()
+  assert.equal(fixture.muted, true)
+  await button('Remove from call').click()
+  assert.ok(!fixture.kicked)
+  await button('Confirm: Remove from call').click()
+  await button('Unmute in call').waitFor({ state: 'hidden' })
+  assert.ok(fixture.kicked)
+})
+
+test('a room member can be added without searching again', async t => {
+  const { page, open, button } = await session(t)
+  await open()
+  await button('Mika').locator('[data-art="flower"]').waitFor()
+  await button('Mika').click()
+  await button('Info…').click()
+  await button('Add friend').click()
+  await page.getByText('Request sent', { exact: true }).waitFor()
+  assert.ok(fixture.sent)
+})
+
+test('Account confirms data deletion and handles owned rooms', async t => {
+  const { page, button } = await session(t)
+  await page.goto(origin)
+  await button('Settings').click()
+  await page.getByRole('tab', { name: 'Account' }).click()
+  await button('Manage data').click()
+  await button('Reset browser').click()
+  await button('Cancel').click()
+  assert.ok(!fixture.resetBrowser)
+  await button('Reset browser').click()
+  await button('Confirm browser reset').click()
+  await page.getByRole('status', { name: 'Browser reset requested' }).waitFor()
+  assert.ok(fixture.resetBrowser)
+  fixture.ownsRoom = true
+  await button('Delete account').click()
+  await button('Confirm account deletion').click()
+  await page.getByRole('alert', { name: 'Transfer your rooms first' }).waitFor()
+  assert.ok(!fixture.deletedAccount)
+  fixture.ownsRoom = false
+  await button('Confirm account deletion').click()
+  await page.waitForURL(origin + '/login')
+  assert.ok(fixture.deletedAccount)
+})
+
+test('Account loads and saves the signed-in profile', async t => {
+  const { page, button } = await session(t)
+  await page.goto(origin)
+  await button('Settings').click()
+  await page.getByRole('tab', { name: 'Account' }).click()
+  const field = page.getByRole('textbox', { name: 'Display name' })
+  await field.waitFor()
+  assert.equal(await field.inputValue(), 'Rowan')
+  await field.fill('Kei')
+  await button('Save changes').click()
+  await button('Save changes').waitFor({ state: 'hidden' })
+  assert.equal(fixture.profile.display_name, 'Kei')
+})
+
+test('Lounge updates call, screening and unavailable states without waiting for polling', async t => {
+  const { page, open, button } = await session(t)
+  await page.addInitScript(() => {
+    window.EventSource = class {
+      constructor(url) {
+        if (url.includes('action=events')) window.roomEvents = this
+      }
+      close() {}
+    }
+  })
+  await open()
+  await button('Start Screening').waitFor()
+  async function change(state, count, action, text) {
+    fixture.room.screening_state = state
+    fixture.room.screening_viewers = count
+    fixture.room.presence_unavailable = !state
+    await page.evaluate(() => window.roomEvents.onmessage({ data: 'browser' }))
+    await button(action).waitFor()
+    await page.getByText(text, { exact: true }).waitFor()
+    assert.equal(await page.locator('.aq-nav [data-state="call"], .aq-nav [data-state="screening"]').count(), count ? 1 : 0)
+  }
+  await change('call', 2, 'Join Call', '2 in call')
+  await change('screening', 2, 'Join Screening', '2 watching')
+  await change('call', 1, 'Join Call', '1 in call')
+  await change(undefined, undefined, 'Retry Status', 'Status unavailable')
+  await change('idle', undefined, 'Start Screening', 'No screening active')
+  await change('call', 1, 'Join Call', '1 in call')
+  fixture.room.screening_state = 'idle'
+  fixture.room.screening_viewers = undefined
+  await button('Join Call').click()
+  await button('Start Screening').waitFor()
+  assert.equal(fixture.joinAttempts, 1)
+})
+
+test('Lounge keeps long names and message actions within their panels', async t => {
+  const { page, open, button, input } = await session(t)
+  fixture.room.name = 'InternationalFilmFestival'.repeat(4)
+  fixture.members[1] = { ...fixture.members[1], user: { ...fixture.members[1].user, display_name: 'LongDisplayName'.repeat(3) } }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await open()
+  await input.fill('A message with actions')
+  await button('Send').click()
+  await button('Message options').click()
+  await page.getByText('Read by 1').waitFor()
+  for (const width of [1320, 800, 535, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    const overflow = await page.locator('.aq-lobby :is(.aq-bar,.aq-heading,.aq-content,.aq-list,.aq-log,.aq-compose,.aq-actions):visible')
+      .evaluateAll(nodes => nodes.filter(el => el.scrollWidth > el.clientWidth + 1)
+        .map(el => [el.classList[0], el.scrollWidth - el.clientWidth]))
+    assert.deepEqual(overflow, [], 'Overflow at ' + width + ': ' + JSON.stringify(overflow))
+  }
+  await button('Delete message').click()
+  await button('Cancel').click()
+  await page.getByText('A message with actions').waitFor()
+})
+
+test('Lounge opens long phone chats at the newest message without mounting hidden panels', async t => {
+  const { page, button } = await session(t, true)
+  const now = Date.now()
+  fixture.groupMessages = Array.from({ length: 40 }, (_, i) => ({
+    id: crypto.randomUUID(), user_id: friend.id, user: friend, content: 'History message ' + (40 - i),
+    created_at: new Date(now - i * 1000).toISOString(),
+  }))
+  await page.goto(origin)
+  await button('Lounge').tap()
+  await page.getByText('History message 40').waitFor()
+  await page.waitForFunction(() => {
+    const log = document.querySelector('.aq-log')
+    return log.scrollTop > 0 && log.scrollHeight - log.clientHeight - log.scrollTop < 2
+  })
+  assert.equal(await page.locator('.aq-stack .aq-panel').count(), 0)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.locator('.aq-stack .aq-panel').first().waitFor()
+})
+
+test('Lounge keeps the composer visible through phone rotation', async t => {
+  const { page, open, input } = await session(t, true)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await open()
+  await page.setViewportSize({ width: 852, height: 393 })
+  await page.locator('.sv-front[data-position=Right]').waitFor()
+  const field = await input.boundingBox()
+  const chat = await page.locator('.aq-chat:visible').boundingBox()
+  assert.ok(field.y >= chat.y && field.y + field.height <= chat.y + chat.height)
+  assert.ok((await page.locator('.aq-log:visible').boundingBox()).height > field.height)
+  await page.setViewportSize({ width: 393, height: 852 })
+  await page.locator('.sv-front[data-position=Bottom]').waitFor()
+})
+
+for (const standalone of [false, true]) {
+  test(`iPhone chat fits above the keyboard in ${standalone ? 'the PWA' : 'Safari'}`, async t => {
+    const { page, open, input } = await session(t, true)
+    if (standalone) await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+    await open()
+    assert.ok(await input.evaluate(field => parseFloat(getComputedStyle(field).fontSize) >= 16))
+    const dock = page.locator('.desktop-dock')
+    const front = page.locator('.sv-front')
+    const room = page.locator('.hibari-console')
+    await input.tap()
+    for (const [height, offsetTop] of [[376, 0], [376, 95]]) {
+      await page.evaluate(({ height, offsetTop }) => {
+        const viewport = window.visualViewport
+        Object.defineProperties(viewport, { height: { value: height, configurable: true }, offsetTop: { value: offsetTop, configurable: true } })
+        viewport.dispatchEvent(new Event(offsetTop ? 'scroll' : 'resize'))
+      }, { height, offsetTop })
+      await dock.waitFor({ state: 'hidden' })
+      assert.equal(await front.evaluate(el => getComputedStyle(el).overflowY), 'clip')
+      const frame = await room.boundingBox()
+      assert.equal(frame.y, offsetTop)
+      assert.equal(frame.height, height)
+      const box = await input.boundingBox()
+      const gap = offsetTop + height - box.y - box.height
+      assert.ok(gap >= 0 && gap < 48, 'keyboard gap ' + gap)
+      assert.equal(await page.evaluate(() => {
+        window.scrollTo(0, innerHeight)
+        return scrollY
+      }), 0)
+    }
+    await page.evaluate(() => {
+      delete visualViewport.height
+      delete visualViewport.offsetTop
+      visualViewport.dispatchEvent(new Event('resize'))
+    })
+    await dock.waitFor()
+    assert.equal((await room.boundingBox()).y, 0)
+  })
+}
+
+test('iOS shows installation steps only in a browser tab', async t => {
+  const { page, button } = await session(t, true)
+  await page.goto(origin, { timeout: 30000 })
+  await button('Notifications').click()
+  const install = button('Install Shiba')
+  await install.tap()
+  const steps = page.getByText('Add to Home Screen', { exact: true })
+  await steps.waitFor()
+  assert.equal(await install.getAttribute('aria-expanded'), 'true')
+  await install.tap()
+  await steps.waitFor({ state: 'hidden' })
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+  await page.reload()
+  await button('Notifications').click()
+  await page.locator('.notice-summary').waitFor()
+  assert.equal(await install.count(), 0)
+})
+
+test('browser alerts opt in from the drawer and a push click opens the DM', async t => {
+  const { page, button } = await session(t)
+  await page.addInitScript(() => {
+    let subscription
+    Object.defineProperty(Notification, 'permission', { get: () => subscription ? 'granted' : 'default' })
+    Notification.requestPermission = async () => 'granted'
+    PushManager.prototype.getSubscription = async () => subscription
+    PushManager.prototype.subscribe = async options => {
+      if (!options.userVisibleOnly || options.applicationServerKey.length !== 65) throw Error('Unexpected subscription options')
+      subscription = { endpoint: 'https://fcm.googleapis.com/test', toJSON: () => ({ keys: { auth: 'a', p256dh: 'b' } }),
+        unsubscribe: async () => { subscription = undefined; return true } }
+      return subscription
+    }
+  })
+  let endpoint = ''
+  await page.route('**/api/notifications?push=1', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { endpoint, publicKey: 'A'.repeat(87) } })
+    endpoint = route.request().postDataJSON().endpoint ?? ''
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto(origin)
+  await button('Notifications').click()
+  const alerts = button('Browser alerts')
+  assert.equal(await button('Install Shiba').count(), 0)
+  await alerts.press('Space')
+  await alerts.and(page.locator('[aria-pressed=true]')).waitFor()
+  assert.equal(endpoint, 'https://fcm.googleapis.com/test')
+  await alerts.click()
+  await alerts.and(page.locator('[aria-pressed=false]')).waitFor()
+  assert.equal(endpoint, '')
+  await page.goto(origin + '/#notice=direct:' + friend.id)
+  await page.reload()
+  await page.locator('.aq-body').getByText('Aya', { exact: true }).first().waitFor()
+})
+
+test('two background tabs share one notification ping across push, polling and retries', async t => {
+  fixture = { ...reset(), accepted: true }
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const context = await browser.newContext()
+  context.setDefaultTimeout(6500)
+  await context.addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
+  const tabs = [await context.newPage(), await context.newPage()]
+  for (const tab of tabs) {
+    await tab.goto(origin)
+    await tab.getByRole('button', { name: 'Notifications', exact: true }).waitFor()
+    await tab.evaluate(async () => {
+      await navigator.serviceWorker.ready
+      window.pings = 0
+      const start = AudioBufferSourceNode.prototype.start
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        if (Math.abs(this.buffer.duration - .85) < .001) window.pings++
+        return start.apply(this, args)
+      }
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+      document.hasFocus = () => false
+    })
+    await tab.keyboard.press('Shift')
+  }
+  const worker = context.serviceWorkers()[0]
+  await worker.evaluate(() => {
+    self.registration.showNotification = async (_, options) => { self.silent = options.silent }
+  })
+  async function push(id) {
+    return worker.evaluate(async ({ id, target }) => {
+      const data = JSON.stringify({ kind: 'direct', id, target })
+      const event = new PushEvent('push', { data })
+      let done
+      event.waitUntil = promise => { done = promise }
+      self.dispatchEvent(event)
+      await done
+      return self.silent
+    }, { id, target: friend.id })
+  }
+  async function count() {
+    const counts = await Promise.all(tabs.map(tab => tab.evaluate(() => window.pings)))
+    return counts.reduce((a, b) => a + b)
+  }
+  assert.equal(await push(requestId), true)
+  assert.equal(await count(), 1)
+  assert.equal(await push(requestId), true)
+  assert.equal(await count(), 1)
+  for (const tab of tabs) await tab.evaluate(() => {
+    delete document.hidden
+    document.hasFocus = () => true
+  })
+  fixture.notifications = [{ id: requestId, kind: 'direct', target: friend.id, name: 'Aya', count: 1, invites: 0, latestInvite: false }]
+  for (const tab of tabs) await tab.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  for (const tab of tabs) await tab.waitForFunction(() => document.title.startsWith('(1)'))
+  assert.equal(await count(), 1)
+  fixture.notifications[0] = { ...fixture.notifications[0], id: roomId, count: 2 }
+  for (const tab of tabs) await tab.waitForFunction(() => document.title.startsWith('(2)'))
+  await Promise.all(tabs.map(tab => tab.evaluate(() => navigator.locks.request('shiba.alerts.played', () => {}))))
+  assert.equal(await count(), 2)
+  assert.equal(await push(roomId), true)
+  assert.equal(await count(), 2)
+  await tabs[0].evaluate(() => localStorage.setItem('shiba.sound.all', 'off'))
+  assert.equal(await push(friend.id), true)
+  assert.equal(await count(), 2)
+})
+
+for (const mobile of [false, true]) test('Invites joins a live room from ' + (mobile ? 'phone' : 'desktop'), async t => {
+  const { page, button } = await session(t, mobile)
+  fixture.room.my_role = 'member'
+  fixture.invitations = [{ id: roomId, name: 'Film club', from: 'Aya', code, streaming: false }]
+  await page.goto(origin)
+  await button('Lounge').click()
+  await button('Invites (1)').waitFor()
+  await button(mobile ? 'View Invites' : 'Invites (1)').click()
+  await page.getByText('From Aya', { exact: true }).waitFor()
+  await button('Join room').waitFor()
+  fixture.invitations[0].streaming = true
+  await button('Join & Watch').waitFor({ timeout: 9000 })
+  const admission = page.waitForRequest(r => r.url().includes('action=join-call'))
+  await button('Join & Watch').click()
+  await admission
+  await page.getByText('This screening has ended.', { exact: true }).first().waitFor()
+  assert.equal(fixture.joined, true)
+  assert.equal(fixture.joinAttempts, 1)
+  await button('No active call').waitFor()
+  assert.equal(await button('No active call').isDisabled(), true)
+  await page.getByText('This screening has ended.', { exact: true }).first().waitFor({ state: 'hidden', timeout: 10000 })
+  await button('Invites').click()
+  await page.getByText('No pending invitations').waitFor()
+})
+
+for (const mobile of [false, true]) test('Settings loads on demand and preserves drafts on ' + (mobile ? 'phone' : 'desktop'), async t => {
+  const { page, button } = await session(t, mobile)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const press = mobile ? 'tap' : 'click'
+  const release = Promise.withResolvers()
+  let loads = 0
+  page.on('request', request => {
+    if (request.url().includes('/assets/rig-')) loads++
+  })
+  if (!mobile) await page.route('**/assets/rig-*.js', async route => {
+    await release.promise
+    await route.continue()
+  })
+  await page.goto(origin)
+  await button('Settings').waitFor()
+  const panel = page.locator('.sv-back .rig')
+  assert.equal(await panel.count(), 0)
+  assert.equal(loads, 0)
+  const request = page.waitForRequest('**/assets/rig-*.js')
+  await button('Settings')[press]()
+  await request
+  if (!mobile) {
+    assert.equal(await page.locator('main.sv-room').getAttribute('data-open'), 'false')
+    await page.keyboard.press('Escape')
+    await page.locator('.desktop-dock [aria-label="Settings"][aria-pressed="false"]').waitFor()
+    release.resolve()
+    await button('Settings')[press]()
+  }
+  await page.getByRole('tab', { name: 'Account' })[press]()
+  const name = page.getByRole('textbox', { name: 'Display name' })
+  await name.fill('Kei')
+  await button('Return to desktop')[press]()
+  await panel.waitFor({ state: 'detached' })
+  await button('Settings')[press]()
+  await name.waitFor()
+  assert.equal(await name.inputValue(), 'Kei')
+  assert.equal(loads, 1)
+})
+
+test('Settings starts the CRT while its module loads and cancels without opening the shutter', async t => {
+  const { page, button } = await session(t)
+  const release = Promise.withResolvers()
+  await page.route('**/assets/rig-*.js', async route => {
+    await release.promise
+    await route.continue()
+  })
+  await page.goto(origin)
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate
+    window.transitions = []
+    Element.prototype.animate = function (...args) {
+      if (this.matches('.sv-front, .sv-shutter')) window.transitions.push(this.classList[0])
+      return animate.apply(this, args)
+    }
+  })
+  try {
+    await button('Settings').click()
+    await page.waitForFunction(() => window.transitions.includes('sv-front'))
+    await page.locator('.sv-sparks canvas').waitFor({ state: 'attached' })
+    assert.deepEqual(await page.evaluate(() => window.transitions), ['sv-front'])
+    await page.keyboard.press('Escape')
+    await button('Settings').waitFor()
+    assert.equal(await page.locator('.sv-sparks canvas').count(), 0)
+  } finally {
+    release.resolve()
+  }
+  await button('Settings').click()
+  await button('Return to desktop').waitFor()
+  assert.deepEqual(await page.evaluate(() => window.transitions), ['sv-front', 'sv-front', 'sv-shutter'])
 })

@@ -722,7 +722,7 @@ func TestSubscriber_SubscribeToChatroom(t *testing.T) {
 	var received []*Event
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	wg.Add(3)
+	wg.Add(6)
 
 	err = subscriber.SubscribeToChatroom(chatroomID, func(event *Event) {
 		mu.Lock()
@@ -737,6 +737,9 @@ func TestSubscriber_SubscribeToChatroom(t *testing.T) {
 	message := &models.Message{ID: uuid.New(), Content: "test"}
 	publisher.PublishNewMessage(chatroomID, message)
 	publisher.PublishTyping(chatroomID, uuid.New())
+	publisher.PublishParticipantJoined(chatroomID, uuid.New(), uuid.New())
+	publisher.PublishBrowserStarted(chatroomID, uuid.New(), &models.BrowserContainer{})
+	publisher.PublishScreeningChanged(chatroomID)
 	publisher.PublishReadReceipt(chatroomID, uuid.New(), uuid.New())
 
 	done := make(chan struct{})
@@ -754,8 +757,24 @@ func TestSubscriber_SubscribeToChatroom(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 
-	if len(received) != 3 {
-		t.Errorf("expected 3 events, got %d", len(received))
+	for _, kind := range []string{EventNewMessage, EventTyping, EventReadReceipt, EventParticipantJoined, EventBrowserStarted, EventScreeningChanged} {
+		found := false
+		for _, event := range received {
+			if event.Type != kind {
+				continue
+			}
+			found = true
+			switch kind {
+			case EventParticipantJoined, EventBrowserStarted, EventScreeningChanged:
+				data, ok := event.Data.(map[string]uuid.UUID)
+				if !ok || len(data) != 1 || data["chatroom_id"] != chatroomID {
+					t.Errorf("unexpected %s payload: %v", kind, event.Data)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("missing %s", kind)
+		}
 	}
 }
 
@@ -780,8 +799,15 @@ func TestSubscriber_UnsubscribeFromChatroom(t *testing.T) {
 		t.Fatalf("failed to subscribe: %v", err)
 	}
 
-	if len(subscriber.subscriptions) == 0 {
-		t.Error("expected subscriptions after subscribing")
+	before := client.conn.NumSubscriptions()
+	if before == 0 {
+		t.Fatal("room has no subscriptions")
+	}
+	if err := subscriber.SubscribeToChatroom(chatroomID, func(event *Event) {}); err != nil {
+		t.Fatal(err)
+	}
+	if got := client.conn.NumSubscriptions(); got != before {
+		t.Fatalf("duplicate subscription changed topic count from %d to %d", before, got)
 	}
 
 	err = subscriber.UnsubscribeFromChatroom(chatroomID)

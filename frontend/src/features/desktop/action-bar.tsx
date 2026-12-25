@@ -1,0 +1,133 @@
+import { ActionToast, useActionToast } from './action-toast'
+import { CountBadge } from '../../components/ui/count-badge'
+import { useEffect, useId, useReducer, useState } from 'react'
+import { ExtendedGlyphScreen } from './extended-glyph-screen'
+import { SignalReceiver, stations } from './signal-receiver'
+import type { DisplayNotice, NoticeActions } from './use-notifications'
+import { NotificationDrawer } from './notification-drawer'
+import { HardwareVolume } from '../../shared/audio/use-sound'
+import { PowerIcon } from '@solar-icons/react/linear'
+import { AnalogButton } from '../../components/ui/analog-button'
+import { ActionBarFrame } from './action-bar-frame'
+import { Button } from '../../components/ui/button'
+import { GlyphScreen } from '../../components/ui/glyph-screen'
+import { GlyphMarquee, GlyphText } from '../../components/ui/glyph-text'
+import { ClockTime } from './clock-time'
+import { FactoryMark } from './factory-mark'
+import { Weather } from './weather'
+import { OsTooltip, OsTooltipRail } from '../../components/ui/os-tooltip'
+import { NotificationButton, WifiButton } from './signal-buttons'
+import { AnalogSlider } from '../../components/ui/analog-slider'
+
+export type DisplayStatus = { text: string; action?: { label: string; open: () => void } }
+export type Notifications = {
+  notices?: DisplayNotice[]
+  notificationCount?: number
+  noticeActions?: NoticeActions
+  openLounge?: string
+}
+type Panel = 'wifi' | 'notifications'
+
+export function ActionBar({ title, status, value, volume, onVolumeChange, powered: on, onPowerChange,
+  notices = [], notificationCount, noticeActions, openLounge }: Notifications & {
+  title: string
+  status?: DisplayStatus
+  value: (field: string) => string
+  volume: number
+  onVolumeChange: (volume: number) => void
+  powered: boolean
+  onPowerChange: (on: boolean) => void
+}) {
+  const indicators = value('visible indicators')
+  const [drawer, setDrawer] = useState<{ phase: 'open' | 'closed'; panel: Panel }>({
+    phase: 'closed', panel: 'notifications',
+  })
+  const toggle = (panel: Panel, open: boolean) => setDrawer({ panel, phase: open ? 'open' : 'closed' })
+  const close = () => setDrawer(current => current.phase === 'open' ? { ...current, phase: 'closed' } : current)
+  useEffect(() => { if (openLounge) close() }, [openLounge])
+  const { current, waiting, fullscreen, dismiss } = useActionToast()
+  const toast = on && (drawer.phase === 'closed' || fullscreen) ? current : undefined
+  const panel = toast && !fullscreen ? 'toast' : drawer.panel
+  const open = drawer.phase === 'open' || panel === 'toast'
+  const closePanel = panel === 'toast' ? dismiss : close
+  const message = toast && <ActionToast key={toast.key} item={toast} waiting={waiting} onDismiss={dismiss} fullscreen={fullscreen} />
+  const active = on && open ? panel : undefined
+  const id = useId()
+  function trigger(panel: Panel) {
+    const pressed = active === panel
+    return { pressed, 'aria-expanded': pressed, 'aria-controls': id, onPressedChange: (next: boolean) => toggle(panel, next) }
+  }
+  const [{ selected, unlocked }, tune] = useReducer(
+    (state: { selected?: number; unlocked: boolean }, selected: number) =>
+      ({ selected, unlocked: state.unlocked || stations[selected].name === 'Western Array' }),
+    { unlocked: false },
+  )
+  const station = selected === undefined ? undefined : stations[selected]
+  const condition = !station || (station.name === 'Unknown' && !unlocked) ? 'Second sunset' : station.weather
+  const content = (
+    <GlyphMarquee onlyOverflow>
+      <span className="digital-display flex items-center justify-between gap-[calc(12_*_var(--pitch))] leading-none">
+        <GlyphText>{title}</GlyphText>
+        {status && <GlyphText>{status.text}</GlyphText>}
+        <ClockTime format={value('clock format') === '24 hour' ? 24 : 12} />
+        {value('weather') === 'On' && <Weather condition={condition} />}
+        <FactoryMark />
+      </span>
+    </GlyphMarquee>
+  )
+  const display = <GlyphScreen size="compact" density="fine">
+    {status && status.action ? (
+      <Button type="button" variant="unstyled" size="row" className={`
+        digital-status grid min-w-0 border-0 bg-transparent text-inherit cursor-pointer
+        focus-visible:[outline:1px_solid_currentColor] focus-visible:[outline-offset:var(--space-4)]
+      `}
+        aria-label={status.action.label} aria-haspopup="dialog" onClick={status.action.open}>
+        {content}
+      </Button>
+    ) : content}
+  </GlyphScreen>
+  return <HardwareVolume.Provider value={volume}>
+    <OsTooltipRail><div className="action-bar-base w-full min-h-[44px] rounded-b-md" onKeyDown={event => {
+      if (event.key !== 'Escape' || !active) return
+      event.stopPropagation()
+      const key = event.currentTarget.querySelector<HTMLElement>('[aria-expanded="true"]')
+      if (key) key.focus()
+      closePanel()
+    }}>
+      <ActionBarFrame on={on} display={display}>
+        <div className="action-controls flex items-center gap-(--space-12) max-[336.01px]:gap-(--space-6)" inert={!on}>
+          {indicators !== 'Signal' && indicators !== 'None' && <div className="relative"><OsTooltip label="Notifications" disabled={active === 'notifications'}>
+            <NotificationButton {...trigger('notifications')} />
+          </OsTooltip>
+            {on && <CountBadge count={notificationCount ?? 0} className="pointer-events-none absolute right-0 top-0 z-10" />}
+          </div>}
+          <OsTooltip label="Volume" value={volume + '%'}>
+            <AnalogSlider label="Volume" value={volume} onChange={onVolumeChange} />
+          </OsTooltip>
+          {indicators !== 'None' && <OsTooltip label="Wi-Fi" disabled={active === 'wifi'}>
+            <WifiButton {...trigger('wifi')} />
+          </OsTooltip>}
+        </div>
+        <OsTooltip label="Power" disabled={!on}>
+          <AnalogButton label="Power" light="amber" pressed={on} onPressedChange={next => {
+            if (!next) toggle('notifications', false)
+            onPowerChange(next)
+          }}><PowerIcon size={21} /></AnalogButton>
+        </OsTooltip>
+      </ActionBarFrame>
+      {fullscreen && message}
+      {on && <ExtendedGlyphScreen id={id} open={open} compact={panel === 'toast'} light={panel === 'wifi' ? 'blue' : 'amber'}
+        onPullStart={() => {
+          if (panel !== 'notifications') toggle('notifications', false)
+        }}
+        onOpenChange={next => next ? toggle('notifications', true) : closePanel()}
+        label={panel === 'wifi' ? 'Signal receiver' : panel === 'toast' ? 'Toast' : 'Notifications'}>
+        {panel === 'toast' && message}
+        {panel === 'wifi' && <SignalReceiver active={open} selected={selected ?? 0} unlocked={unlocked} onTune={tune} />}
+        <div hidden={panel !== 'notifications'} className="h-full">
+          <NotificationDrawer items={notices} actions={noticeActions} />
+        </div>
+      </ExtendedGlyphScreen>}
+    </div></OsTooltipRail>
+  </HardwareVolume.Provider>
+}

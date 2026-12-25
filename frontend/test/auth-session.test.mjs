@@ -140,10 +140,21 @@ test('only a same-origin POST may clear the session', async () => {
   assert.ok(logout.headers.getSetCookie().every((cookie) => cookie.includes('Max-Age=0')))
 })
 
-test('visiting a private page requires sign-in and an existing session takes you home', async t => {
+test('guests see the public tour, room links keep their destination, and signed-in users go home', async t => {
   mockBackend(t, () => Response.json({ display_name: 'Mina' }))
   const anonymous = await browser('/')
-  assert.equal(new URL(anonymous.headers.get('location'), appOrigin).pathname, '/login')
+  assert.equal(new URL(anonymous.headers.get('location'), appOrigin).pathname, '/welcome')
+  const welcome = await browser('/welcome')
+  assert.equal(welcome.status, 200)
+  const html = await welcome.text()
+  assert.match(html, /What does Shiba save/)
+  assert.match(html, /Screening demo/)
+  assert.match(html, /<video[^>]*watch-party[^>]*muted/)
+  assert.doesNotMatch(html, /View full size|Free and open source/i)
+  const invitation = await browser('/join/test123')
+  const signIn = new URL(invitation.headers.get('location'), appOrigin)
+  assert.equal(signIn.pathname, '/login')
+  assert.equal(signIn.searchParams.get('next'), '/join/test123')
   const authorized = await browser('/login', { headers: { cookie: 'shiba_access=test' } })
   assert.equal(new URL(authorized.headers.get('location'), appOrigin).pathname, '/')
 })
@@ -166,4 +177,44 @@ test('Google sign-in restores only a validated room destination bound to its OAu
     const callback = await browser('/auth/google/callback?' + callbackParams, { headers: { Cookie: cookieHeader(start) } })
     assertLoginRedirect(callback, result)
   }
+})
+
+test('renewed credentials get one retry before a missing identity ends the session', async t => {
+  const requests = mockBackend(t, request => {
+    if (new URL(request.url).pathname === '/auth/refresh') return Response.json(tokens)
+    return new Response(null, { status: 404 })
+  })
+  const response = await browser('/login', { headers: { cookie: 'shiba_access=old; shiba_refresh=refresh' } })
+  assert.deepEqual(requests.map(request => new URL(request.url).pathname), ['/api/users/me', '/auth/refresh', '/api/users/me'])
+  assert.equal(requests[2].headers.get('authorization'), 'Bearer ' + tokens.access_token)
+  assert.ok((await response.text()).includes('Continue with Google'))
+  const cookies = response.headers.getSetCookie()
+  for (const name of ['shiba_access', 'shiba_refresh']) {
+    assert.ok(cookies.findLast(cookie => cookie.startsWith(name + '=')).includes('Max-Age=0'))
+  }
+})
+
+test('push subscriptions require same-origin consent and logout removes this device', async t => {
+  const device = '94318f13-b877-4808-9b41-b36c224628bf'
+  const requests = mockBackend(t, request => {
+    assert.equal(new URL(request.url).pathname, '/api/notifications/push')
+    assert.equal(request.headers.get('authorization'), 'Bearer test-session')
+    if (request.method === 'POST') return Response.json({ device })
+    assert.equal(request.method, 'DELETE')
+    assert.equal(request.headers.get('x-push-device'), device)
+    return new Response(null, { status: 204 })
+  })
+  const cookie = 'shiba_access=test-session'
+  const path = '/api/notifications?push=1'
+  const body = JSON.stringify({ endpoint: 'https://fcm.googleapis.com/fcm/send/example', keys: { auth: 'secret', p256dh: 'key' } })
+  const forbidden = await browser(path, { method: 'POST', headers: { cookie, origin: 'https://other.example' }, body })
+  assert.equal(forbidden.status, 403)
+  const enabled = await browser(path, { method: 'POST', headers: { cookie, origin: appOrigin }, body })
+  assert.equal(enabled.status, 204)
+  assert.match(cookieHeader(enabled), /shiba_push=/)
+  const logout = await browser('/auth/logout', { method: 'POST', headers: {
+    cookie: cookie + '; ' + cookieHeader(enabled), origin: appOrigin,
+  } })
+  assert.equal(logout.status, 303)
+  assert.equal(requests.length, 2)
 })

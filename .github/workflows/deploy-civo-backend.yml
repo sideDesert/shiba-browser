@@ -11,6 +11,10 @@ on:
       - .dockerignore
       - go.mod
       - go.sum
+      - migrations/**
+      - .github/actions/deploy-civo/**
+      - .github/workflows/deploy-civo.yml
+      - .github/workflows/deploy-civo-backend.yml
 
 permissions:
   contents: read
@@ -39,5 +43,6 @@ jobs:
       - uses: ./.github/actions/deploy-civo
         with:
           component: backend
+          image: ${{ needs.build.outputs.image }}
         env:
           CIVO_KUBECONFIG: ${{ secrets.CIVO_KUBECONFIG }}

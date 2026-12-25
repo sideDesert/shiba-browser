@@ -1,12 +1,8 @@
-import { useEffect, useSyncExternalStore } from 'react'
-import { renderSound, type Sound } from './rain-garden'
+import { createContext, useContext, useEffect, useSyncExternalStore } from 'react'
+import { isMotor, renderSound, type HardwareSound, type Sound } from './rain-garden'
 
-export const soundLabels = {
-  message: 'Messages', invite: 'Room invites', request: 'Friend requests',
-  remote: 'Remote handover', join: 'Room joins', leave: 'Room leaves',
-}
-type SoundEvent = keyof typeof soundLabels
-type Preference = SoundEvent | 'all'
+type SoundEvent = 'message' | 'invite' | 'request' | 'remote' | 'join' | 'leave'
+type Preference = SoundEvent | 'all' | 'startup' | 'dial'
 const key = (event: Preference) => 'shiba.sound.' + event
 
 const temporary = new Map<Preference, boolean>()
@@ -49,23 +45,55 @@ function getContext() {
   return context
 }
 
+let resuming: AudioContext | undefined
+
+function resumeHardware(audio: AudioContext) {
+  if (audio.state === 'running') return
+  resuming = audio
+  const clear = () => { if (resuming === audio) resuming = undefined }
+  void audio.resume().then(clear, clear)
+}
+
 function activate(event: Event) {
   if (!event.isTrusted || typeof AudioContext !== 'function') return
   try {
     const audio = getContext()
-    if (audio.state !== 'running') void audio.resume().catch(() => {})
+    resumeHardware(audio)
   } catch {}
 }
 
 function playSound(event: SoundEvent) {
   if (!context || context.state !== 'running' || document.hidden || !soundEnabled('all') || !soundEnabled(event)) return
-  const sound = event === 'request' ? 'invite' : event
+  return playBuffer(context, event === 'request' ? 'invite' : event)
+}
+
+type AlertSound = 'message' | 'invite' | 'request'
+
+// Push and polling can race in different tabs. Only claim an ID when audio can actually start.
+export async function pingOnce(ids: string[], sound: AlertSound, deadline = Infinity) {
+  const key = 'shiba.alerts.played'
+  try {
+    return await navigator.locks.request(key, () => {
+      const played: string[] = JSON.parse(localStorage.getItem(key) ?? '[]')
+      const fresh = ids.filter(id => !played.includes(id))
+      if (!fresh.length || !soundEnabled('all') || !soundEnabled(sound)) return true
+      if (!context || context.state !== 'running' || Date.now() > deadline) return false
+      localStorage.setItem(key, JSON.stringify([...played, ...fresh].slice(-256)))
+      playBuffer(context, sound === 'request' ? 'invite' : sound)
+      return true
+    })
+  } catch {
+    return false
+  }
+}
+
+function playBuffer(context: AudioContext, sound: Sound, output: AudioNode = context.destination, offset = 0) {
   const buffer = buffers.get(sound) ?? renderSound(context, sound)
   buffers.set(sound, buffer)
   const source = context.createBufferSource()
   source.buffer = buffer
-  source.connect(context.destination)
-  source.start()
+  source.connect(output)
+  source.start(0, offset)
   return source
 }
 
@@ -122,4 +150,23 @@ export function useSound(mode?: 'preview') {
     }
   }, [])
   return mode === 'preview' ? previewSound : playSound
+}
+
+export const HardwareVolume = createContext(65)
+
+export function useHardwareSound() {
+  useSound()
+  const level = useContext(HardwareVolume)
+  return (sound: HardwareSound, volume = level, offset = 0) => {
+    if (isMotor(sound) && (!context || context.state !== 'running')) return
+    if (!volume || !soundEnabled('all') || document.hidden || typeof AudioContext !== 'function') return
+    try {
+      const audio = getContext()
+      if (resuming !== audio) resumeHardware(audio)
+      const gain = audio.createGain()
+      gain.gain.value = volume / 100
+      gain.connect(audio.destination)
+      return { source: playBuffer(audio, sound, gain, offset), gain }
+    } catch {}
+  }
 }

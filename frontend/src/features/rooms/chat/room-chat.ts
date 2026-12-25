@@ -1,166 +1,243 @@
-import { type QueryClient, useQuery, useQueryClient, skipToken } from '@tanstack/react-query'
-import { runMutation } from '../../../lib/query'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { Session } from '../../../lib/session'
+import { z } from 'zod'
+import { pictureError } from '../../../shared/picture'
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
 import { liveApi, type LiveMessage } from '../live-api'
 import type { Mention } from '../room-contracts'
+import { directHistoryKey, roomList, roomMembers } from '../room-queries'
+import { prepareMessage, validateDraft, type Composer } from './outgoing'
 import { moveMentions } from './mentions'
 
-export type ChatPreview = {
-  messages: LiveMessage[]
-  send: (content: string, latest: LiveMessage | undefined) => LiveMessage
+export type ChatKey = `${'group' | 'direct'}:${string}`
+
+type ChatState = Composer & {
+  connection: 'detached' | 'polling' | 'connected' | 'deleted'
+  attachment:
+    | { phase: 'empty' }
+    | { phase: 'invalid'; issue: string }
+    | { phase: 'selected'; file: File }
+    | { phase: 'uploading'; file: File; controller: AbortController }
+    | { phase: 'failed'; file: File; issue: string }
 }
 
-type ChatSource = string | ChatPreview | { peerId: string }
+const emptyHistory: LiveMessage[] = []
+const groupHistoryKey = (id: string) => ['room', id, 'history'] as const
 
-type ChatState = {
-  messages: LiveMessage[]
-  draft: string
-  reply?: LiveMessage
-  mentions: Mention[]
-  sending: boolean
-  connected: boolean
-  deleted: boolean
-  sendError: string
-}
-
-function mergeMessages(existing: LiveMessage[], received: LiveMessage[]) {
-  const messages = new Map(existing.map(message => [message.id, message]))
-  for (const message of received) messages.set(message.id, message)
-  return [...messages.values()].sort((a, b) =>
-    Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id),
-  )
-}
-
-export function exceedsMessageLimit(text: string) {
-  return new TextEncoder().encode(text.trim()).byteLength > 4000
-}
-
-function historyKey(source: ChatSource) {
-  return typeof source === 'string' ? ['room', source, 'history'] :
-    'peerId' in source ? ['direct', source.peerId, 'history'] : ['preview']
-}
-
-function chatSession(source: ChatSource, client: QueryClient) {
-  const preview = typeof source !== 'string' && 'messages' in source
-  let state: ChatState = {
-    messages: preview ? source.messages : [], draft: '', mentions: [], sending: false,
-    connected: false, deleted: false, sendError: '',
+function mergeMessages(existing: LiveMessage[], received: (LiveMessage | { id: string; is_deleted: true })[]) {
+  if (!received.length) return existing
+  if (received.length === existing.length && received.every((entry, i): entry is LiveMessage =>
+    !('is_deleted' in entry) && entry.id === existing[i].id && entry.createdAt === existing[i].createdAt)) return received
+  const [first] = received
+  const last = existing.at(-1)
+  if (received.length === 1 && !('is_deleted' in first) && (!last || Date.parse(first.createdAt) > Date.parse(last.createdAt))
+    && !existing.some(message => message.id === first.id)) return [...existing, first]
+  const messages = new Map<string, LiveMessage>()
+  for (const message of existing) messages.set(message.id, message)
+  for (const message of received) {
+    if ('is_deleted' in message) messages.delete(message.id)
+    else messages.set(message.id, message)
   }
-  const listeners = new Set<() => void>()
+  return Array.from(messages.values(), message => ({ message, time: Date.parse(message.createdAt) }))
+    .sort((a, b) => a.time - b.time || a.message.id.localeCompare(b.message.id))
+    .map(entry => entry.message)
+}
 
-  function update(changes: Partial<ChatState>) {
-    state = { ...state, ...changes }
-    for (const listener of listeners) listener()
+const initial: ChatState = {
+  draft: '', mentions: [], delivery: 'idle', connection: 'detached', attachment: { phase: 'empty' },
+}
+export type DraftSessions = Map<ChatKey, ChatSession>
+export function openChat(key: ChatKey, client: QueryClient, drafts: DraftSessions) {
+  return drafts.get(key) ?? new ChatSession(client, key, drafts)
+}
+
+class ChatSession extends Session<ChatState> {
+  readonly history
+  readonly roomId
+  private readonly target
+  private readonly post
+  constructor(client: QueryClient, private key: ChatKey, private drafts: DraftSessions) {
+    super(client, initial)
+    const [kind, target] = key.split(':')
+    const group = kind === 'group'
+    const queryKey = group ? groupHistoryKey(target) : directHistoryKey(target)
+    const read = group ? liveApi.history : liveApi.directHistory
+    this.target = target
+    this.roomId = group ? target : undefined
+    this.post = group ? liveApi.send : liveApi.directSend
+    this.history = {
+      queryKey,
+      async queryFn({ signal }: { signal: AbortSignal }) {
+        const received = await read(target, signal)
+        return mergeMessages(client.getQueryData<LiveMessage[]>(queryKey) ?? emptyHistory, received)
+      },
+    }
   }
 
-  function connect() {
-    if (typeof source !== 'string') return
-    const queryKey = historyKey(source)
-    let closed = false
-    let queued = false
+  snapshot = this.getSnapshot
+  get deleted() { return this.state.connection === 'deleted' }
+
+  protected transition(next: ChatState) {
+    if (this.deleted) return false
+    const { connection, draft, reply, delivery, attachment } = next
+    const empty = !draft && !reply && delivery !== 'sending' && !('file' in attachment)
+    if (connection !== 'deleted' && (connection !== 'detached' || !empty)) this.drafts.set(this.key, this)
+    else if (this.drafts.get(this.key) === this) this.drafts.delete(this.key)
+  }
+
+  discard() {
+    const { attachment } = this.state
+    if (attachment.phase === 'uploading') attachment.controller.abort()
+    this.update({ ...initial, connection: 'deleted', reply: undefined })
+  }
+
+  connect = (onDeleted?: () => void) => {
+    if (this.deleted) return
+    this.update({ connection: 'polling' })
+    const detach = () => {
+      const { attachment } = this.state
+      const pending = attachment.phase === 'uploading' || attachment.phase === 'failed'
+      this.update({ connection: 'detached', attachment: pending ? attachment : initial.attachment })
+    }
+    const { client, target, history: { queryKey } } = this
+    if (!this.roomId) return detach
+    let refreshState: 'idle' | 'queued' | 'closed' = 'idle'
+    const closed = () => refreshState === 'closed' || this.deleted
     async function refresh() {
-      if (queued) return
-      queued = true
+      if (refreshState !== 'idle') return
+      refreshState = 'queued'
       const pending = client.getQueryCache().find({ queryKey })
       if (pending && pending.promise) await pending.promise.catch(() => {})
-      queued = false
-      if (!closed) void client.invalidateQueries({ queryKey })
+      if (closed()) return
+      refreshState = 'idle'
+      void client.invalidateQueries({ queryKey })
     }
-    const stop = liveApi.subscribe(source, change => {
-      if (change === 'messages') {
-        void refresh()
-        void client.invalidateQueries({ queryKey: ['notifications'] })
-      } else if (change === 'membership') {
-        void client.invalidateQueries({ queryKey: ['room', source, 'members'] })
-        void client.invalidateQueries({ queryKey: ['rooms'] })
-      } else if (change === 'room-deleted') update({ deleted: true })
-    }, connected => {
-      update({ connected })
-      if (connected) void refresh()
+    const stop = liveApi.subscribe(target, change => {
+      if (closed()) return
+      if (change === 'room-deleted') {
+        this.discard()
+        return onDeleted && onDeleted()
+      }
+      if (change === 'offline') return this.update({ connection: 'polling' })
+      if (change === 'ready') this.update({ connection: 'connected' })
+      if (change === 'messages' || change === 'ready') void refresh()
+      if (change === 'membership') void client.invalidateQueries({ queryKey: roomMembers(target).queryKey })
+      void client.invalidateQueries({ queryKey: change === 'messages' ? ['notifications'] : roomList.queryKey })
     })
     return () => {
-      closed = true
+      refreshState = 'closed'
       stop()
-      update({ connected: false })
+      detach()
     }
   }
 
-  async function send() {
-    const { draft, reply, mentions } = state
-    const trim = draft.length - draft.trimStart().length
-    const context = {
-      replyToId: reply && reply.id,
-      mentions: mentions.length ? mentions.map(m => ({ ...m, start: m.start - trim })) : undefined,
-    }
-    const content = draft.trim()
-    if (!content || exceedsMessageLimit(content) || state.sending) return false
-    update({ sending: true, sendError: '' })
+  send = async () => {
+    if (this.deleted || 'file' in this.state.attachment) return false
+    const outgoing = prepareMessage(this.state)
+    if (!outgoing) return false
+    const { content, context, acknowledge } = outgoing
+    this.update({ delivery: 'sending' })
     try {
-      const message = preview
-        ? { ...source.send(content, state.messages.at(-1)), reply, mentions }
-        : await runMutation(client, () => typeof source === 'string'
-          ? liveApi.send(source, content, context) : liveApi.directSend(source.peerId, content, context))
-      if (!preview) client.setQueryData<LiveMessage[]>(historyKey(source), old => mergeMessages(old ?? [], [message]))
-      update({
-        ...(preview ? { messages: mergeMessages(state.messages, [message]) } : {}),
-        ...(state.draft === draft && state.mentions === mentions ? { draft: '', mentions: [] } : {}),
-        ...(state.reply === reply ? { reply: undefined } : {}),
-        sending: false,
-      })
+      const message = await this.mutate(() => this.post(this.target, content, context))
+      if (this.deleted) return false
+      this.client.setQueryData<LiveMessage[]>(this.history.queryKey, old => mergeMessages(old ?? [], [message]))
+      this.update(acknowledge(this.state))
       return true
     } catch (error) {
-      update({ sending: false, sendError: error instanceof Error ? error.message : 'Message couldn’t be sent.' })
+      this.update({ delivery: { error: error instanceof Error ? error.message : 'Message couldn’t be sent.' } })
       return false
     }
   }
 
-  const session = {
-    source,
-    connect,
-    snapshot: () => state,
-    subscribe(listener: () => void) {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
-    setReply: (reply?: LiveMessage) => update({ reply, sendError: '' }),
-    setDraft(draft: string, added?: Mention) {
-      const mentions = moveMentions(state.draft, draft, state.mentions)
-      update({ draft, mentions: added ? [...mentions, added].sort((a, b) => a.start - b.start) : mentions, sendError: '' })
-    },
-    send,
+  private edit(changes: Partial<Pick<Composer, 'draft' | 'mentions' | 'reply'>>) {
+    this.update({ ...changes, delivery: this.state.delivery === 'sending' ? 'sending' : 'idle' })
   }
-  return session
+
+  upload = async () => {
+    const { attachment } = this.state
+    if (this.deleted || (attachment.phase !== 'selected' && attachment.phase !== 'failed')) return
+    const { file } = attachment
+    const controller = new AbortController()
+    this.update({ attachment: { phase: 'uploading', file, controller } })
+    try {
+      const response = await fetch('/api/attachments?' + new URLSearchParams({ kind: this.roomId ? 'group' : 'direct', target: this.target }), {
+        method: 'POST', headers: { 'Content-Type': file.type }, body: file, signal: controller.signal,
+      })
+      const body = await response.json()
+      if (!response.ok) throw new Error(body.message || 'Image upload failed.')
+      const { id } = z.object({ id: z.uuid() }).parse(body)
+      const draft = [this.state.draft, '[image:' + id + ']'].filter(Boolean).join(' ')
+      this.update({ draft, delivery: 'idle', attachment: initial.attachment })
+    } catch (error) {
+      const issue = error instanceof Error ? error.message : 'Upload failed.'
+      this.update({ attachment: { phase: 'failed', file, issue } })
+    }
+  }
+
+  pick = (file?: File) => {
+    const { delivery, attachment } = this.state
+    if (delivery === 'sending' || attachment.phase === 'uploading') return
+    if (!file) return this.update({ attachment: initial.attachment })
+    const issue = pictureError(file)
+    this.update({ attachment: issue ? { phase: 'invalid', issue } : { phase: 'selected', file } })
+  }
+
+  setReply = (reply?: LiveMessage) => this.edit({ reply })
+  setDraft = (draft: string, added?: Mention) => {
+    const mentions = moveMentions(this.state.draft, draft, this.state.mentions)
+    this.edit({ draft, mentions: added ? [...mentions, added].sort((a, b) => a.start - b.start) : mentions })
+  }
 }
 
-export type DraftSessions = Map<string, ReturnType<typeof chatSession>>
-
-export function useRoomChat(source: ChatSource, drafts?: DraftSessions) {
+export function useRoomChat(key: ChatKey, drafts: DraftSessions, onDeleted?: () => void) {
   const client = useQueryClient()
-  const key = typeof source === 'string' ? 'group:' + source : 'peerId' in source ? 'direct:' + source.peerId : undefined
-  const [session, setSession] = useState(() => (key && drafts && drafts.get(key)) || chatSession(source, client))
-  if (session.source !== source && !drafts) setSession(chatSession(source, client))
-  const state = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot)
-  const preview = typeof source !== 'string' && 'messages' in source
-  const queryKey = historyKey(source)
+  const [session] = useState(() => openChat(key, client, drafts))
+  const { subscribe, snapshot, history: options, connect, roomId, upload, send, pick, setReply, setDraft } = session
+  const state = useSyncExternalStore(subscribe, snapshot, snapshot)
+  const { delivery, connection, ...composer } = state
+  const deleted = connection === 'deleted'
   const history = useQuery({
-    queryKey,
-    queryFn: preview ? skipToken : async ({ signal }) => {
-      const received = await (typeof source === 'string' ? liveApi.history(source, signal)
-        : liveApi.directHistory(source.peerId, signal))
-      return mergeMessages(client.getQueryData<LiveMessage[]>(queryKey) ?? [], received)
-    },
-    refetchInterval: state.connected || preview ? false : 5000,
+    ...options,
+    enabled: !deleted,
+    refetchInterval: connection === 'polling' ? 5000 : false,
   })
-  useEffect(session.connect, [session])
+  const reportDeletion = useEffectEvent(() => { if (onDeleted) onDeleted() })
   useEffect(() => {
-    if (!drafts || !key) return
-    if (state.deleted || (!state.draft && !state.reply && !state.sending)) drafts.delete(key)
-    else drafts.set(key, session)
-  }, [drafts, key, session, state.deleted, state.draft, state.reply, state.sending])
-  return { ...state, key, roomId: typeof source === 'string' ? source : undefined,
-    preview, messages: history.data ?? state.messages, loaded: preview || history.data !== undefined,
-    loadError: history.error ? history.error.message : '', send: session.send, retry: () => void history.refetch(),
-    setDraft: session.setDraft, setReply: session.setReply }
+    if (!deleted) return connect(reportDeletion)
+  }, [connect, deleted])
+  const { canSend, tooLong } = validateDraft(state)
+  return {
+    ...composer, canSend, tooLong, deleted, sending: delivery === 'sending',
+    sendError: typeof delivery === 'object' ? delivery.error : undefined,
+    roomId, upload, send, pick, setReply, setDraft,
+    messages: history.data ?? emptyHistory, loaded: history.data !== undefined,
+    loadError: history.error ? history.error.message : '', retry: () => void history.refetch(),
+  }
 }
 
 export type RoomChat = ReturnType<typeof useRoomChat>
+
+export function useMessageActions(roomId: string, id: string, own: boolean, content: string, close: () => void) {
+  const client = useQueryClient()
+  const receipts = useQuery({
+    queryKey: ['room', roomId, 'receipts', id],
+    queryFn: () => liveApi.receipts(roomId, id),
+    enabled: own,
+  })
+  const change = useMutation({
+    mutationFn: (action: 'edit' | 'delete' | 'read') => liveApi.changeMessage(roomId, id, action, content),
+    onSuccess: async (_, action) => {
+      const queryKey = groupHistoryKey(roomId)
+      if (action !== 'read') {
+        await client.cancelQueries({ queryKey })
+        client.setQueryData<LiveMessage[]>(queryKey, old => old && (action === 'delete'
+          ? old.filter(m => m.id !== id)
+          : old.map(m => m.id === id ? { ...m, content: content.trim(), mentions: undefined } : m)))
+        void client.invalidateQueries({ queryKey })
+      }
+      void client.invalidateQueries({ queryKey: ['notifications'] })
+      close()
+    },
+  })
+  return { receipts, change }
+}

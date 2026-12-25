@@ -1,103 +1,78 @@
+import { endpoint, json, noContent, RequestFailure } from '../../lib/private-response.server'
 import { httpsPicture } from '../../shared/picture'
-import { isRoomId, tokenCharacters } from '../../lib/identifiers'
-import { authorizedBackend, isSameOrigin, requestBackend } from '../auth/server/identity.server'
+import { isRoomId, isInvitePath } from '../../lib/identifiers'
+import { backendClient, jsonInput, posted } from '../auth/server/identity.server'
 import { z } from 'zod'
-import { contextSchema, addFriendsSchema, callSchema, messageSchema, roomSchema, type LiveMessage, type LiveRoom } from './room-contracts'
+import { roomInvitations, moderation, tombstone, contextSchema, addFriendsSchema, callSchema, messageSchema, roomSchema, type LiveRoom } from './room-contracts'
 import { roomEventStream } from './live-api-events.server'
 
-class RoomFailure extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) { super(message) }
-}
+const invalid = (message: string) => new RequestFailure(400, message, 'invalid_request')
+const unavailable = () => new RequestFailure(502, 'The room service is unavailable.', 'unavailable')
 
-const denied = () => new RoomFailure(401, 'sign_in_required', 'Sign in to use a live room.')
-const invalid = (message: string) => new RoomFailure(400, 'invalid_request', message)
-const unavailable = () => new RoomFailure(502, 'unavailable', 'The room service is unavailable.')
-const cacheHeaders = { 'Cache-Control': 'private, no-store' }
-
-function json(value: unknown, status = 200) {
-  return Response.json(value, { status, headers: cacheHeaders })
-}
-
-const backendRoom = z.object({
-  id: roomSchema.shape.id,
-  name: roomSchema.shape.name,
+const backendRoom = roomSchema.pick({ id: true, name: true }).extend({
   icon_url: z.string().nullish(),
   description: roomSchema.shape.description.nullable(),
   my_role: roomSchema.shape.role.optional(),
   member_count: roomSchema.shape.memberCount,
   presence_unavailable: roomSchema.shape.presenceUnavailable,
+  screening_state: roomSchema.shape.screeningState,
   screening_viewers: roomSchema.shape.screeningViewers,
 })
-const backendPerson = z.object({ id: z.string(), display_name: z.string(), avatar_url: z.string().nullish() })
-const peopleEntries = z.array(z.object({ user: backendPerson, role: roomSchema.shape.role.optional() }))
-const backendMessage = z.object({
-  id: messageSchema.shape.id,
-  user_id: messageSchema.shape.userId,
-  user: z.object({ display_name: messageSchema.shape.author, avatar_url: z.string().nullish() }),
-  created_at: messageSchema.shape.createdAt,
-  content: messageSchema.shape.content,
-  reply: messageSchema.shape.reply, mentions: messageSchema.shape.mentions,
-})
+const person = z.object({ display_name: z.string(), avatar_url: z.string().nullish() })
+const member = z.object({ user: person.extend({ id: z.string() }), role: roomSchema.shape.role.optional() })
+  .transform(({ user, role }) => ({ id: user.id, name: user.display_name, portrait: httpsPicture(user.avatar_url), role }))
+const backendMessage = messageSchema.pick({ id: true, content: true, reply: true, mentions: true }).extend({
+  user_id: messageSchema.shape.userId, user: person, created_at: messageSchema.shape.createdAt,
+}).transform(({ user_id, user, created_at, ...message }) => ({
+  ...message, userId: user_id, author: user.display_name, portrait: httpsPicture(user.avatar_url), createdAt: created_at,
+}))
 const activeCall = z.object({ call: z.object({ id: callSchema.shape.callId, browser_container: z.object({ pod_name: z.string() }).nullish() }) })
 const admission = activeCall.extend({ token: callSchema.shape.token, livekit_url: callSchema.shape.url })
-const messageEntry = z.union([z.object({ is_deleted: z.literal(true) }), backendMessage])
-const history = z.object({ messages: z.array(messageEntry).nullable() })
+  .transform(({ call, token, livekit_url }) => ({
+    callId: call.id, token, url: process.env.SHIBA_PUBLIC_LIVEKIT_URL || livekit_url,
+    browserPod: call.browser_container ? call.browser_container.pod_name : undefined,
+  }))
+const messageEntry = z.union([tombstone, backendMessage])
+const history = z.object({ messages: z.array(messageEntry).nullable() }).transform(({ messages }) => (messages ?? []).reverse())
+const invite = z.object({ invite_code: z.string().min(1) }).transform(result => result.invite_code)
+const roster = z.object({ members: z.array(member) }).transform(result => result.members)
+const rooms = z.object({ chatrooms: z.array(backendRoom) }).transform(result => result.chatrooms.map(room => readRoom(room)))
+const callDetails = z.object({ call: z.object({ id: moderation.shape.id, participants: moderation.shape.participants.optional() }) })
+const browserStatus = z.object({ is_active: z.boolean() })
+const receiptCount = z.object({ count: z.number().int().nonnegative() }).transform(result => result.count)
+const friends = z.array(z.uuid()).min(1).max(50)
+const uuid = z.uuid()
+const remove = { method: 'DELETE' }
+
+function required<T>(schema: z.ZodType<T>, value: unknown, issue: string) {
+  const result = schema.safeParse(value)
+  if (!result.success) throw invalid(issue)
+  return result.data
+}
+
 const issueBody = z.object({ error: z.string().optional(), message: z.string().optional() })
 
 function readRoom(room: z.infer<typeof backendRoom>, role = room.my_role): LiveRoom {
   if (!role) throw unavailable()
   return { id: room.id, name: room.name, role, description: room.description ?? undefined,
     portrait: httpsPicture(room.icon_url),
-    memberCount: room.member_count, presenceUnavailable: room.presence_unavailable, screeningViewers: room.screening_viewers || undefined }
+    memberCount: room.member_count, presenceUnavailable: room.presence_unavailable,
+    screeningState: room.screening_state, screeningViewers: room.screening_viewers || undefined }
 }
 
-function cinemaPerson({ id, display_name, avatar_url }: z.infer<typeof backendPerson>) {
-  return { id, name: display_name, portrait: httpsPicture(avatar_url) }
-}
+const { read: backend, discard } = backendClient(async (response, path) => {
+  const { status } = response
+  if (status === 401) return new RequestFailure(401, 'Sign in to use a live room.', 'sign_in_required')
+  const { error, message } = issueBody.safeParse(await response.json().catch(() => null)).data ?? {}
+  if (status < 500) return new RequestFailure(status, message || 'The room request failed.', error ?? 'room_error')
+  if (path.endsWith('/call/start') && message && message.startsWith('failed to create livekit room:'))
+    return new RequestFailure(503, 'The backend could not reach LiveKit. Check the SFU and retry.', 'sfu_unavailable')
+  return unavailable()
+})
 
-function readMessage(message: z.infer<typeof backendMessage>): LiveMessage {
-  return {
-    id: message.id, userId: message.user_id, author: message.user.display_name,
-    content: message.content, reply: message.reply, mentions: message.mentions, createdAt: message.created_at,
-    portrait: httpsPicture(message.user.avatar_url),
-  }
-}
-
-async function authorized(path: string, options: RequestInit = {}, verifiedAccess?: string) {
-  const { response, access } = verifiedAccess
-    ? { response: await requestBackend(path, { headers: { Authorization: 'Bearer ' + verifiedAccess } }), access: verifiedAccess }
-    : await authorizedBackend(path, options)
-  if (response.status === 401) throw denied()
-  if (!response.ok) {
-    const error = issueBody.safeParse(await response.json().catch(() => null)).data ?? {}
-    if (response.status >= 500) {
-      if (path.endsWith('/call/start') && typeof error.message === 'string' && error.message.startsWith('failed to create livekit room:')) {
-        throw new RoomFailure(503, 'sfu_unavailable', 'The backend could not reach LiveKit. Check the SFU and retry.')
-      }
-      throw unavailable()
-    }
-    throw new RoomFailure(response.status, error.error ?? 'room_error',
-      error.message || 'The room request failed.')
-  }
-  if (!access) throw denied()
-  return { response, access }
-}
-
-async function releaseBackendResponse(path: string, options?: RequestInit) {
-  const { response, access } = await authorized(path, options)
-  if (response.body) await response.body.cancel()
-  return access
-}
-
-const noContent = () => new Response(null, { status: 204, headers: cacheHeaders })
-
-function posted(body?: Record<string, unknown>): RequestInit {
-  return { method: 'POST', body: body ? JSON.stringify(body) : undefined }
-}
-
-async function backend<T>(path: string, schema: z.ZodType<T>, options?: RequestInit, verifiedAccess?: string): Promise<T> {
-  const { response } = await authorized(path, options, verifiedAccess)
-  return schema.parse(await response.json())
+async function change(path: string, options = posted()) {
+  await discard(path, options)
+  return noContent()
 }
 
 export async function roomForMember(id: string): Promise<LiveRoom | null> {
@@ -105,19 +80,13 @@ export async function roomForMember(id: string): Promise<LiveRoom | null> {
   try {
     return readRoom(await backend('/api/chatrooms/' + id, backendRoom))
   } catch (error) {
-    if (error instanceof RoomFailure && (error.status === 403 || error.status === 404)) return null
+    if (error instanceof RequestFailure && (error.status === 403 || error.status === 404)) return null
     throw error
   }
 }
 
 async function input(request: Request) {
-  if (!isSameOrigin(request)) {
-    throw new RoomFailure(403, 'forbidden', 'A same-origin request is required.')
-  }
-  if ((request.headers.get('content-type') ?? '').split(';')[0] !== 'application/json') {
-    throw invalid('A JSON request is required.')
-  }
-  const data = await request.json().catch(() => null)
+  const data = await jsonInput(request, () => invalid('A JSON request is required.'), 'forbidden')
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw invalid('Invalid request body.')
   return data as Record<string, unknown>
 }
@@ -131,148 +100,125 @@ function textInput(value: unknown, limit: number, label: string) {
 
 function messageInput(values: Record<string, unknown>, direct = false) {
   const content = textInput(values.content, 4000, 'message')
-  const context = contextSchema.safeParse(values)
-  if (!context.success || (direct && context.data.mentions && context.data.mentions.length)) throw invalid('Invalid reply or mention.')
-  return posted({ content, ...context.data })
+  const issue = 'Invalid reply or mention.'
+  const context = required(contextSchema, values, issue)
+  if (direct && context.mentions && context.mentions.length) throw invalid(issue)
+  return posted({ content, ...context })
 }
 
 async function dispatch(request: Request) {
-  const url = new URL(request.url)
-  const action = url.searchParams.get('action')
+  const params = new URL(request.url).searchParams
+  const action = params.get('action')
   const values = request.method === 'POST' ? await input(request) : undefined
-
-  if (action === 'rooms' && !values) {
-    const { chatrooms } = await backend('/api/chatrooms', z.object({ chatrooms: z.array(backendRoom) }))
-    return json(chatrooms.map(room => readRoom(room)))
-  }
-  if (action === 'create' && values) {
-    const name = textInput(values.name, 100, 'room name')
-    return json(readRoom(await backend('/api/chatrooms', backendRoom, posted({ name })), 'admin'), 201)
-  }
-  if (action === 'join' && values) {
-    const code = textInput(values.inviteCode, 64, 'invite code')
-    if (!code || !Array.from(code).every(letter => tokenCharacters.includes(letter))) throw invalid('Enter a valid invite code.')
-    return json(readRoom(await backend('/api/chatrooms/join/' + code, backendRoom, posted())))
-  }
-
   if (action === 'direct-history' || action === 'direct-send') {
-    const peer = url.searchParams.get('peer')
+    const peer = params.get('peer')
     if (!peer || !isRoomId(peer)) throw invalid('Select a valid friend.')
     const path = '/api/friends/' + peer + '/messages'
-    if (action === 'direct-history' && !values) return json(await backend(path, z.array(messageSchema)))
-    if (action === 'direct-send' && values) {
-      return json(await backend(path, messageSchema, messageInput(values, true)), 201)
-    }
+    if (action === 'direct-history' && !values) return backend(path, z.array(messageSchema))
+    if (action === 'direct-send' && values) return json(await backend(path, messageSchema, messageInput(values, true)), 201)
     throw invalid('Unknown chat operation.')
   }
 
-  const id = url.searchParams.get('room')
-  if (!id || !isRoomId(id)) throw invalid('Select a valid room.')
-  const room = '/api/chatrooms/' + id
+  const base = '/api/chatrooms'
+  if (!values && action === 'invitations') {
+    const origin = process.env.SHIBA_PUBLIC_ORIGIN || new URL(request.url).origin
+    return backend(base + '/invitations?' + new URLSearchParams({ origin }), roomInvitations)
+  }
+  if (!values && action === 'rooms') return backend(base, rooms)
+  if (values && action === 'create') {
+    const name = textInput(values.name, 100, 'room name')
+    return json(readRoom(await backend(base, backendRoom, posted({ name })), 'admin'), 201)
+  }
+  if (values && action === 'join') {
+    const path = '/join/' + textInput(values.inviteCode, 64, 'invite code')
+    if (!isInvitePath(path)) throw invalid('Enter a valid invite code.')
+    return readRoom(await backend(base + path, backendRoom, posted()))
+  }
 
-  if (action === 'invite' && request.method === 'GET') {
-    const result = await backend(room + '/invite', z.object({ invite_code: z.string().min(1) }))
-    return json(result.invite_code)
-  }
-  if (action === 'update-room' && values) {
-    const name = values.name === undefined && values.portrait !== undefined ? undefined : textInput(values.name, 100, 'group name')
-    const portrait = values.portrait
-    const url = typeof portrait === 'string' && URL.parse(portrait)
-    if (portrait !== undefined && (typeof portrait !== 'string' || portrait.length > 2048 || !url || url.protocol !== 'https:' || url.username || url.password)) {
-      throw invalid('Choose a valid group picture.')
+  const id = params.get('room')
+  if (!id || !isRoomId(id)) throw invalid('Select a valid room.')
+  const room = base + '/' + id
+  const callPath = room + '/call'
+  if (!values) {
+    if (action === 'invite' && request.method === 'GET') return backend(room + '/invite', invite)
+    if (action === 'members') return backend(room + '/members', roster)
+    if (action === 'history') {
+      const entries = await backend(room + '/messages', history)
+      return params.get('deleted') === '1' ? entries : entries.filter(message => !('is_deleted' in message))
     }
-    await releaseBackendResponse(room, { method: 'PATCH', body: JSON.stringify({ name, icon_url: portrait }) })
-    return noContent()
-  }
-  if (action === 'leave-room' && values) {
-    if (values.memberId !== undefined) throw invalid('Promote an admin before leaving.')
-    await releaseBackendResponse(room + '/leave', posted({}))
-    return noContent()
-  }
-  if (action === 'delete-room' && values) {
-    await releaseBackendResponse(room, { method: 'DELETE' })
-    return noContent()
-  }
-  if ((action === 'remove-member' || action === 'promote-member' || action === 'demote-member') && values) {
-    const member = z.uuid().safeParse(values.memberId)
-    if (!member.success) throw invalid('Choose a valid room member.')
-    await releaseBackendResponse(room + '/members/' + member.data, action !== 'remove-member'
-      ? { method: 'PATCH', body: JSON.stringify({ role: action === 'promote-member' ? 'admin' : 'member' }) }
-      : { method: 'DELETE' })
-    return noContent()
-  }
-  if (action === 'add-friends' && values) {
-    const friends = z.array(z.uuid()).min(1).max(50).safeParse(values.friendIds)
-    if (!friends.success) throw invalid('Select between 1 and 50 friends.')
-    return json(await backend(room + '/members', addFriendsSchema, posted({ friend_ids: [...new Set(friends.data)] })))
-  }
-  if (action === 'members' && !values) {
-    const { members } = await backend(room + '/members', z.object({ members: peopleEntries }))
-    return json(members.map(entry => ({ ...cinemaPerson(entry.user), role: entry.role })))
-  }
-  if (action === 'history' && !values) {
-    const { messages } = await backend(room + '/messages', history)
-    return json((messages ?? []).reverse().flatMap(message => 'is_deleted' in message ? [] : [readMessage(message)]))
-  }
-  if (action === 'cinema-people' && !values) {
-    const access = await releaseBackendResponse(room)
-    const [{ members }, screening] = await Promise.all([
-      backend(room + '/members', z.object({ members: peopleEntries }), undefined, access),
-      backend(room + '/call', z.object({ call: z.object({ participants: peopleEntries.optional() }) }), undefined, access).catch(error => {
-        if (error instanceof RoomFailure && error.status === 404 && error.code === 'no_active_call') return null
+    if (action === 'events') return roomEventStream(id, await discard(room), request.signal)
+    if (action === 'moderation') {
+      const { call } = await backend(callPath, callDetails)
+      const status = await backend('/api/calls/' + call.id + '/browser/status', browserStatus)
+      return { id: call.id, browser: status.is_active, participants: call.participants ?? [] }
+    }
+    if (action === 'call') {
+      try {
+        return (await backend(callPath, activeCall)).call.id
+      } catch (error) {
+        if (error instanceof RequestFailure && error.status === 404 && error.code === 'no_active_call') return null
         throw error
-      }),
-    ])
-    const rolesById = new Map(members.map(({ user, role }) => [user.id, role]))
-    const participants = screening && screening.call.participants
-    const viewers = (participants ?? []).map(({ user }) => ({ ...cinemaPerson(user), role: rolesById.get(user.id) }))
-    const watching = new Set(viewers.map(person => person.id))
-    return json([
-      { label: 'In screening', members: viewers },
-      { label: 'Room members', members: members.filter(({ user }) => !watching.has(user.id)).map(({ user, role }) => ({ ...cinemaPerson(user), role })) },
-    ])
-  }
-  if (action === 'send' && values) {
-    return json(readMessage(await backend(room + '/messages', backendMessage, messageInput(values))), 201)
-  }
-  if (action === 'events' && !values) {
-    const access = await releaseBackendResponse(room)
-    return roomEventStream(id, access, request.signal)
-  }
-  if (action === 'call' && !values) {
-    try {
-      const { call } = await backend(room + '/call', activeCall)
-      return json(call.id)
-    } catch (error) {
-      if (error instanceof RoomFailure && error.status === 404 && error.code === 'no_active_call') return json(null)
-      throw error
+      }
     }
+    throw invalid('Unknown room operation.')
   }
-  if ((action === 'start-call' || action === 'join-call') && values) {
-    const result = await backend(room + '/call/' + (action === 'start-call' ? 'start' : 'join'), admission, posted())
-    const url = process.env.SHIBA_PUBLIC_LIVEKIT_URL || result.livekit_url
-    return json({ callId: result.call.id, token: result.token, url, browserPod: result.call.browser_container ? result.call.browser_container.pod_name : undefined })
-  }
-  if ((action === 'start-browser' || action === 'stop-browser') && values) {
-    const callId = values.callId
+
+  if (!action || !Object.hasOwn(commands, action)) throw invalid('Unknown room operation.')
+  return commands[action](room, values)
+}
+
+type Command = (room: string, values: Record<string, unknown>) => Promise<unknown>
+
+const message = (id: unknown) => '/api/messages/' + required(uuid, id, 'Select a valid message.')
+const memberPath = (room: string, id: unknown) => room + '/members/' + required(uuid, id, 'Choose a valid room member.')
+const participant = (id: unknown) => required(uuid, id, 'Choose a valid participant.')
+
+function control(run: (call: { path: string; memberId: unknown; room: string }) => Promise<Response>): Command {
+  return async (room, { callId, memberId }) => {
     if (typeof callId !== 'string' || !isRoomId(callId)) throw invalid('Select a valid call.')
     const { call } = await backend(room + '/call', activeCall)
     if (call.id !== callId) throw invalid('This call is no longer active.')
-    await releaseBackendResponse('/api/calls/' + callId + '/browser/' + (action === 'start-browser' ? 'start' : 'stop'), posted())
-    return noContent()
+    return run({ path: '/api/calls/' + call.id, memberId, room })
   }
-  if (action === 'leave-call' && values) {
-    await releaseBackendResponse(room + '/call/leave', posted())
-    return noContent()
-  }
-  throw invalid('Unknown room operation.')
 }
 
-export async function handleRoomRequest(request: Request) {
-  try {
-    return await dispatch(request)
-  } catch (error) {
-    const failure = error instanceof RoomFailure ? error : unavailable()
-    return json({ code: failure.code, message: failure.message }, failure.status)
-  }
+const commands: Record<string, Command> = {
+  send: async (room, body) => json(await backend(room + '/messages', backendMessage, messageInput(body)), 201),
+  'regenerate-invite': room => backend(room + '/regenerate-invite', invite, posted()),
+  'read-message': (_, { messageId }) => change(message(messageId) + '/read'),
+  receipts: (_, { messageId }) => backend(message(messageId) + '/receipts', receiptCount),
+  'delete-message': (_, { messageId }) => change(message(messageId), remove),
+  'edit-message': (_, { messageId, content }) => change(message(messageId), posted({ content: textInput(content, 4000, 'message') }, 'PATCH')),
+  'delete-room': room => change(room, remove),
+  'leave-room': (room, { memberId }) => {
+    if (memberId !== undefined) throw invalid('Promote an admin before leaving.')
+    return change(room + '/leave', posted({}))
+  },
+  'update-room': (room, { portrait, name }) => {
+    if (name !== undefined || portrait === undefined) name = textInput(name, 100, 'room name')
+    if (portrait !== undefined) {
+      const url = typeof portrait === 'string' && portrait.length <= 2048 && URL.parse(portrait)
+      if (!url || url.protocol !== 'https:' || url.username || url.password) throw invalid('Choose a valid room picture.')
+    }
+    return change(room, posted({ name, icon_url: portrait }, 'PATCH'))
+  },
+  'ban-member': (room, body) => change(memberPath(room, body.memberId) + '/ban'),
+  'remove-member': (room, body) => change(memberPath(room, body.memberId), remove),
+  'promote-member': (room, body) => change(memberPath(room, body.memberId), posted({ role: 'admin' }, 'PATCH')),
+  'demote-member': (room, body) => change(memberPath(room, body.memberId), posted({ role: 'member' }, 'PATCH')),
+  'add-friends': (room, { friendIds }) => {
+    const ids = required(friends, friendIds, 'Select between 1 and 50 friends.')
+    return backend(room + '/members', addFriendsSchema, posted({ friend_ids: [...new Set(ids)] }))
+  },
+  'start-call': room => backend(room + '/call/start', admission, posted()),
+  'join-call': room => backend(room + '/call/join', admission, posted()),
+  'leave-call': room => change(room + '/call/leave'),
+  'end-call': control(({ room }) => change(room + '/call/end')),
+  'start-browser': control(({ path }) => change(path + '/browser/start')),
+  'stop-browser': control(({ path }) => change(path + '/browser/stop')),
+  kick: control(({ path, memberId }) => change(path + '/kick/' + participant(memberId))),
+  mute: control(({ path, memberId }) => change(path + '/mute/' + participant(memberId), posted({ muted: true }))),
+  unmute: control(({ path, memberId }) => change(path + '/mute/' + participant(memberId), posted({ muted: false }))),
 }
+
+export const handleRoomRequest = endpoint(dispatch, unavailable)

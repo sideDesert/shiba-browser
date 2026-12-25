@@ -19,6 +19,7 @@ const (
 	EventTyping        = "user_typing"
 	EventReadReceipt   = "message_read"
 
+	EventScreeningChanged  = "screening_changed"
 	EventCallStarted       = "call_started"
 	EventCallEnded         = "call_ended"
 	EventParticipantJoined = "participant_joined"
@@ -177,6 +178,10 @@ func (p *Publisher) PublishCallEnded(chatroomID uuid.UUID, callID uuid.UUID) {
 	p.publishRoomEvent(chatroomID, SubjectCalls, EventCallEnded, "call ended", &CallEndedEvent{ChatroomID: chatroomID, CallID: callID})
 }
 
+func (p *Publisher) PublishScreeningChanged(id uuid.UUID) {
+	p.publishRoomEvent(id, SubjectCalls, EventScreeningChanged, "screening changed", map[string]uuid.UUID{"chatroom_id": id})
+}
+
 func (p *Publisher) PublishParticipantJoined(chatroomID, callID, userID uuid.UUID) {
 	p.publishRoomEvent(chatroomID, SubjectCalls, EventParticipantJoined, "participant joined", &ParticipantEvent{
 		ChatroomID: chatroomID,
@@ -240,21 +245,27 @@ func (p *Publisher) publishRoomEvent(roomID uuid.UUID, suffix, eventType, label 
 type Subscriber struct {
 	client        *Client
 	logger        *log.Logger
-	subscriptions []*nats.Subscription
+	subscriptions map[uuid.UUID][]*nats.Subscription
 }
 
 func NewSubscriber(client *Client, logger *log.Logger) *Subscriber {
 	return &Subscriber{
 		client:        client,
 		logger:        logger,
-		subscriptions: make([]*nats.Subscription, 0),
+		subscriptions: make(map[uuid.UUID][]*nats.Subscription),
 	}
 }
 
 func (s *Subscriber) SubscribeToChatroom(chatroomID uuid.UUID, handler func(*Event)) error {
+	if _, active := s.subscriptions[chatroomID]; active {
+		return nil
+	}
+	var topics []*nats.Subscription
 	for _, topic := range []struct{ suffix, label string }{
 		{SubjectMessages, "message"},
 		{SubjectTyping, "typing"},
+		{SubjectCalls, "call"},
+		{SubjectBrowser, "browser"},
 		{SubjectReadReceipts, "read receipt"},
 	} {
 		subject := getChatroomSubject(chatroomID, topic.suffix)
@@ -264,40 +275,38 @@ func (s *Subscriber) SubscribeToChatroom(chatroomID uuid.UUID, handler func(*Eve
 				s.logger.Printf("failed to unmarshal %s event: %v", topic.label, err)
 				return
 			}
+			// Room clients only need a refresh hint, never pod or call metadata.
+			if topic.suffix == SubjectCalls || topic.suffix == SubjectBrowser {
+				event.Data = map[string]uuid.UUID{"chatroom_id": chatroomID}
+			}
 			handler(&event)
 		})
 		if err != nil {
+			s.unsubscribe(topics)
 			return fmt.Errorf("failed to subscribe to %s: %w", subject, err)
 		}
-		s.subscriptions = append(s.subscriptions, sub)
+		topics = append(topics, sub)
 	}
-
+	s.subscriptions[chatroomID] = topics
 	return nil
 }
 
-func (s *Subscriber) UnsubscribeFromChatroom(chatroomID uuid.UUID) error {
-	prefix := getChatroomSubject(chatroomID, "")
-	var remaining []*nats.Subscription
-
-	for _, sub := range s.subscriptions {
-		if len(sub.Subject) >= len(prefix) && sub.Subject[:len(prefix)] == prefix {
-			if err := sub.Unsubscribe(); err != nil {
-				s.logger.Printf("failed to unsubscribe from %s: %v", sub.Subject, err)
-			}
-		} else {
-			remaining = append(remaining, sub)
-		}
-	}
-
-	s.subscriptions = remaining
-	return nil
-}
-
-func (s *Subscriber) UnsubscribeAll() {
-	for _, sub := range s.subscriptions {
+func (s *Subscriber) unsubscribe(topics []*nats.Subscription) {
+	for _, sub := range topics {
 		if err := sub.Unsubscribe(); err != nil {
 			s.logger.Printf("failed to unsubscribe from %s: %v", sub.Subject, err)
 		}
 	}
-	s.subscriptions = nil
+}
+
+func (s *Subscriber) UnsubscribeFromChatroom(chatroomID uuid.UUID) error {
+	s.unsubscribe(s.subscriptions[chatroomID])
+	delete(s.subscriptions, chatroomID)
+	return nil
+}
+
+func (s *Subscriber) UnsubscribeAll() {
+	for id := range s.subscriptions {
+		s.UnsubscribeFromChatroom(id)
+	}
 }

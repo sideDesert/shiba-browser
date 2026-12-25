@@ -141,8 +141,11 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (*T
 	}
 
 	_, err = s.userRepo.GetByID(ctx, userID)
-	if err != nil {
+	if errors.Is(err, repository.ErrUserNotFound) {
 		return nil, ErrInvalidToken
+	}
+	if err != nil {
+		return nil, fmt.Errorf("refresh identity lookup: %w", err)
 	}
 
 	return s.generateTokenPair(userID)

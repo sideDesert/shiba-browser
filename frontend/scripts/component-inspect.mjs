@@ -18,40 +18,45 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
     const target = document.elementFromPoint(b.cx, b.cy)
     return !!target && (el.contains(target) || target.contains(el) || el.contains(document.activeElement))
   }
+  const candidates = new Map()
   function source(el, prop) {
-    return styles
-      .filter((s) => {
-        if (!s.properties.some((p) => p.includes(prop) || prop.includes(p))) return false
-        try {
-          return el.matches(s.selector)
-        } catch {
-          return false
-        }
-      })
-      .slice(-8)
-      .map(({ location, selector }) => ({ location, selector }))
-  }
-  function path(el) {
-    const parts = []
-    while (el && el !== document.body) {
-      const id = Array.from(el.parentElement.children).indexOf(el) + 1
-      parts.unshift(el.localName + ':nth-child(' + id + ')')
-      el = el.parentElement
+    if (!candidates.has(prop)) candidates.set(prop, styles.filter(style =>
+      style.properties.some(name => name.includes(prop) || prop.includes(name))).reverse())
+    const matches = []
+    for (const { location, selector } of candidates.get(prop)) {
+      try {
+        if (el.matches(selector)) matches.unshift({ location, selector })
+      } catch {}
+      if (matches.length === 8) break
     }
-    return 'body > ' + parts.join(' > ')
+    return matches
   }
+  const paths = new WeakMap([[document.body, 'body']])
+  function path(el) {
+    if (!paths.has(el)) {
+      const parent = el.parentElement
+      const index = Array.prototype.indexOf.call(parent.children, el) + 1
+      paths.set(el, path(parent) + ' > ' + el.localName + ':nth-child(' + index + ')')
+    }
+    return paths.get(el)
+  }
+  function probeColor(parent, color) {
+    const probe = document.createElement('span')
+    probe.style.cssText = 'position:fixed;visibility:hidden'
+    probe.style.color = color
+    parent.append(probe)
+    const result = getComputedStyle(probe).color
+    probe.remove()
+    return result
+  }
+  const inset = (css, side) => css.backgroundClip === 'padding-box' ? parseFloat(css['border' + side + 'Width']) : 0
   const corners = ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight']
-  const radius = (el, i) => {
-    const css = getComputedStyle(el),
-      v = css['border' + corners[i] + 'Radius']
-    const r = v.endsWith('%') ? (parseFloat(v) * Math.min(el.offsetWidth, el.offsetHeight)) / 100 : parseFloat(v)
-    return Math.max(
-      0,
-      Math.min(r, Math.min(el.offsetWidth, el.offsetHeight) / 2) -
-        (css.backgroundClip === 'padding-box'
-          ? parseFloat(css[i < 2 ? 'borderTopWidth' : 'borderBottomWidth'])
-          : 0),
-    )
+  function radius(el, i) {
+    const css = getComputedStyle(el)
+    const value = css['border' + corners[i] + 'Radius']
+    const size = Math.min(el.offsetWidth, el.offsetHeight)
+    const r = value.endsWith('%') ? parseFloat(value) * size / 100 : parseFloat(value)
+    return Math.max(0, Math.min(r, size / 2) - inset(css, i < 2 ? 'Top' : 'Bottom'))
   }
   function measure(el, item) {
     let component, role, label = el, surface = el
@@ -65,10 +70,13 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
       component = 'ListItem'
       surface = el.closest('li') || el.parentElement
       role = 'person'
-    } else if (el.matches('.chat-inbox-entry')) {
+    } else if (el.matches('.aq-bar > button:has(.aq-tool)')) {
+      component = 'LoungeTool'
+      label = el.querySelector('.aq-tool')
+    } else if (el.matches('.aq-list button:has(.aq-row)')) {
       component = 'ListItem'
       role = 'conversation'
-      label = el.querySelector('.conversation-summary > span') || el
+      label = el.querySelector('.aq-label') || el.querySelector('.aq-row > span') || el.querySelector('.aq-row')
     } else if (el.matches('.shiba-button:not(.friend-message)')) {
       component = 'Button'
       role = icon ? 'icon' : 'text'
@@ -85,9 +93,9 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
     } else return
 
     const rail = el.closest('[data-slot="tabs-list"],[data-slot="segmented-control"]')
-    const size = surface.dataset.size || el.dataset.size || (rail && rail.dataset.size) || 'default'
+    const size = surface.dataset.fieldSize || surface.dataset.size || el.dataset.size || (rail && rail.dataset.size) || 'default'
     const variant = [role, surface.dataset.variant, role === size ? null : size].filter(Boolean).join('/')
-    const rect = box(surface)
+    const rect = surface === el ? item.box : box(surface)
     const text = getComputedStyle(label)
     const metrics = {}
     if (!icon) {
@@ -116,8 +124,8 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
     const railLabel = rail && [...label.childNodes].filter(n => n.nodeType === Node.TEXT_NODE)
       .map(n => n.textContent.trim()).join(' ').trim()
     item.sizing = {
-      component, variant, metrics, box: rect, selector: path(surface),
-      label: railLabel || label.getAttribute('aria-label') || label.getAttribute('placeholder') || item.label,
+      component, variant, metrics, box: rect, selector: surface === el ? item.selector : path(surface),
+      label: railLabel || el.getAttribute('aria-label') || label.getAttribute('aria-label') || label.getAttribute('placeholder') || item.label,
       ...(dynamic && { excluded: 'content-dependent height' }),
     }
   }
@@ -129,36 +137,22 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
     ...samples.keys(),
   ])) {
     const sample = samples.get(el)
-    if (!(el instanceof HTMLElement)) continue
+    if (!(el instanceof HTMLElement) && !(sample && el instanceof SVGSVGElement)) continue
     const classes = [...el.classList].filter((k) => Object.hasOwn(owners, k))
     const slot = el.dataset.slot
-    if (
-      !sample &&
-      !classes.length &&
-      !slot &&
-      !el.matches('[data-shiba-field],.shiba-select,.shiba-command-search')
-    )
-      continue
-    if (slot === 'window-grip') continue
-    if (!visible(el)) continue
-    const b = box(el),
-      css = getComputedStyle(el)
+    if (!sample && !classes.length && !slot && !el.matches('[data-shiba-field],.shiba-select,.shiba-command-search')) continue
+    if (slot === 'window-grip' || !visible(el)) continue
+    const b = box(el)
+    const css = getComputedStyle(el)
+    const files = classes.flatMap(key => owners[key]).concat(slots[slot] ?? [])
+    if (sample) files.push('src/components/ui/' + sample + '.tsx')
     const item = {
       sample,
       kind: classes[0] || slot || sample || 'field',
       classes,
       slot,
-      owners: [
-        ...new Set(
-          classes
-            .flatMap((k) => owners[k])
-            .concat(slots[slot] ?? [], sample ? ['src/components/ui/' + sample + '.tsx'] : []),
-        ),
-      ],
-      label:
-        el.getAttribute('aria-label') ||
-        el.getAttribute('placeholder') ||
-        (el.innerText ?? '').trim().slice(0, 55),
+      owners: [...new Set(files)],
+      label: el.getAttribute('aria-label') || el.getAttribute('placeholder') || (el.innerText ?? '').trim().slice(0, 55),
       selector: path(el),
       box: b,
       checks: 0,
@@ -168,20 +162,10 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
     found.push(item)
     function check(rule, actual, expected, prop, tolerance = 0.5, target = el, level = 'error') {
       item.checks++
-      if (
-        typeof actual === 'number' && typeof expected === 'number'
-          ? Math.abs(actual - expected) <= tolerance
-          : actual === expected
-      )
-        return
-      item.findings.push({
-        rule,
-        actual: typeof actual === 'number' ? round(actual) : actual,
-        expected: typeof expected === 'number' ? round(expected) : expected,
-        tolerance,
-        level,
-        sources: source(target, prop),
-      })
+      const numeric = typeof actual === 'number' && typeof expected === 'number'
+      if (numeric ? Math.abs(actual - expected) <= tolerance : actual === expected) return
+      const display = value => typeof value === 'number' ? round(value) : value
+      item.findings.push({ rule, actual: display(actual), expected: display(expected), tolerance, level, sources: source(target, prop) })
     }
     if (sample) check('viewport.vertical', Math.max(0, -b.y, b.bottom - innerHeight), 0, 'height', 1)
     if (
@@ -195,13 +179,9 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
         offset: css.outlineOffset,
         shadow: css.boxShadow,
       }
-      if (css.getPropertyValue('--field-focus').trim()) {
-        const probe = document.createElement('span')
-        probe.style.cssText = 'position:fixed;visibility:hidden;color:var(--field-focus)'
-        probe.style.color = css.getPropertyValue('--field-focus')
-        el.parentElement.append(probe)
-        const color = getComputedStyle(probe).color
-        probe.remove()
+      const focus = css.getPropertyValue('--field-focus')
+      if (focus.trim()) {
+        const color = probeColor(el.parentElement, focus)
         for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
           check('focus.border.' + side, css['border' + side], '1px solid ' + color, 'border')
         }
@@ -215,7 +195,7 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
       }
     }
     check('viewport.horizontal', Math.max(0, -b.x, b.right - innerWidth), 0, 'width', 1, el, 'review')
-    if (el.matches('.shiba-button,.shiba-image-choice,[data-slot="segmented-control-item"],.settings-nav')) {
+    if (el.matches('.shiba-button,[data-slot="segmented-control-item"],.settings-nav')) {
       item.hoverable = !el.matches(':disabled,[aria-disabled="true"]')
       item.hoverKey = [item.kind, el.dataset.variant, ...classes].join('/')
       item.hoverSources = source(el, 'padding')
@@ -225,24 +205,14 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
         '.desk-window-content[data-padded],.shiba-toolbar,.shiba-action-group,.shiba-button:not(.shiba-icon-button),.settings-nav',
       )
     ) {
-      for (const [a, b] of [
-        ['Left', 'Right'],
-        ['Top', 'Bottom'],
-      ]) {
-        check(
-          'padding.' + a.toLowerCase(),
-          parseFloat(css['padding' + a]),
-          parseFloat(css['padding' + b]),
-          'padding',
-          0.25,
-          el,
-          'review',
-        )
-      }
+      const padding = side => parseFloat(css['padding' + side])
+      for (const [a, b] of [['Left', 'Right'], ['Top', 'Bottom']])
+        check('padding.' + a.toLowerCase(), padding(a), padding(b), 'padding', 0.25, el, 'review')
     }
     if (el.matches('.shiba-icon-button,.shiba-avatar')) {
-      const inset = side => css.backgroundClip === 'padding-box' ? parseFloat(css['border' + side + 'Width']) : 0
-      check('shape.square', b.width - inset('Left') - inset('Right'), b.height - inset('Top') - inset('Bottom'), 'width')
+      const width = b.width - inset(css, 'Left') - inset(css, 'Right')
+      const height = b.height - inset(css, 'Top') - inset(css, 'Bottom')
+      check('shape.square', width, height, 'width')
     }
     if (el.matches('.shiba-icon-button,.shiba-search')) {
       const icon = el.querySelector(':scope > svg')
@@ -253,19 +223,14 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
         check('icon.centerY', item.icon.cy, b.cy, 'translate', 0.5, icon)
       }
     }
-    if (el.matches('.shiba-button,.shiba-segments,[data-slot="segmented-control-item"],.shiba-image-choice')) {
+    if (el.matches('.shiba-button,.shiba-segments,[data-slot="segmented-control-item"]')) {
       const range = document.createRange()
       for (const n of el.childNodes)
         if (n.nodeType === Node.TEXT_NODE && n.textContent.trim()) {
           range.selectNodeContents(n)
           const r = range.getBoundingClientRect()
-          check(
-            'label.overflow',
-            Math.max(0, b.x - r.left, r.right - b.right, b.y - r.top, r.bottom - b.bottom),
-            0,
-            'padding',
-            0.5,
-          )
+          const overflow = Math.max(0, b.x - r.left, r.right - b.right, b.y - r.top, r.bottom - b.bottom)
+          check('label.overflow', overflow, 0, 'padding')
         }
     }
     if (
@@ -279,17 +244,13 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
       check('border.width', parseFloat(css.borderTopWidth), 1, 'border', 0)
       const token = el.matches('.shiba-search,.shiba-input-action') ? '--field-border' : '--rim'
       if (css.getPropertyValue(token).trim() && !el.matches(':focus-within,:hover')) {
-        const probe = document.createElement('span')
-        probe.style.cssText = 'position:fixed;visibility:hidden;color:var(' + token + ')'
-        el.append(probe)
-        const expected = getComputedStyle(probe).color
-        probe.remove()
+        const expected = probeColor(el, 'var(' + token + ')')
         check('border.color', css.borderTopColor, expected, 'border', 0, el, 'review')
       }
     }
-    if (el.matches('.shiba-input-action,.shiba-image-choice,.shiba-search,.shiba-segments')) {
+    if (el.matches('.shiba-input-action,.shiba-search,.shiba-segments')) {
       for (const child of el.querySelectorAll(
-        ':scope > .shiba-icon-button,:scope > [data-checked],:scope.shiba-image-choice > span:first-child',
+        ':scope > .shiba-icon-button,:scope > [data-checked]',
       )) {
         const c = box(child),
           s = getComputedStyle(child)
@@ -300,16 +261,15 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
           if (Math.abs(dx - dy) > 0.5 || dx < 0 || dx > 10) continue
           if (s.backgroundColor === 'rgba(0, 0, 0, 0)' && s.backgroundImage === 'none' && s.boxShadow === 'none')
             continue
-          const extra =
-            s.backgroundClip === 'padding-box' ? parseFloat(i < 2 ? s.borderTopWidth : s.borderBottomWidth) : 0
-          const inset = dx + extra
-          if (inset >= radius(el, i)) continue
-          const expected = child.matches('.shiba-icon-button') ? Math.min(c.width, c.height) / 2 - extra : radius(el, i) - inset
+          const extra = inset(s, i < 2 ? 'Top' : 'Bottom')
+          const remaining = radius(el, i) - (dx + extra)
+          if (remaining <= 0) continue
+          const expected = child.matches('.shiba-icon-button') ? Math.min(c.width, c.height) / 2 - extra : remaining
           check('nested.radius.' + corner, radius(child, i), expected, 'radius', 0.25, child)
         }
       }
     }
-    if (el.matches('.shiba-button,.shiba-image-choice,.shiba-segments,.shiba-search')) {
+    if (el.matches('.shiba-button,.shiba-segments,.shiba-search')) {
       const key = [
         item.kind,
         el.dataset.variant,
@@ -331,16 +291,15 @@ export function inspectControls({ owners, slots = {}, styles, targets = {} }) {
 }
 
 const navigationRails = [
-  ['chat', 'segmented-control-item', ['All', 'Direct', 'Groups']],
-  ['friends', 'tabs-tab', ['Friends', 'Requests']],
-  ['settings', 'tabs-tab', ['Appearance', 'Wallpaper', 'Sounds', 'Account']],
+  ['lounge', 'LoungeTool', ['New Chat', 'Friends', 'Rooms', 'Invites']],
+  ['settings', 'tabs-tab', ['Appearance', 'Account', 'About', 'System']],
 ]
 
 function compareNavigation(profile, observations, { mismatches, comparisons, gaps }) {
   const component = 'MobileNavigation'
   const metrics = ['fontSize', 'lineHeight', 'fontWeight']
-  const controls = []
   for (const [state, slot, labels] of navigationRails) {
+    const controls = []
     for (const label of labels) {
       const matches = observations.filter(o => o.state === state && o.component === slot && o.label === label)
       const missing = metrics.filter(key => !matches.length || matches.some(o => !Number.isFinite(o.metrics[key])))
@@ -349,14 +308,14 @@ function compareNavigation(profile, observations, { mismatches, comparisons, gap
       }
       controls.push(...matches)
     }
-  }
-  for (const metric of metrics) {
-    const samples = controls.map(({ state, label, selector, screenshot, variant, metrics, owners }) =>
-      ({ state, label, selector, screenshot, variant, owners, value: metrics[metric] }))
-      .filter(s => Number.isFinite(s.value))
-    const result = { profile, component, variant: 'navigation', metric, tolerance: 0, samples }
-    if (new Set(samples.map(s => s.value)).size > 1) mismatches.push(result)
-    else if (!gaps.some(g => g.profile === profile && g.required && g.missing.includes(metric))) comparisons.push(result)
+    for (const metric of metrics) {
+      const samples = controls.map(({ state, label, selector, screenshot, variant, metrics, owners }) =>
+        ({ state, label, selector, screenshot, variant, owners, value: metrics[metric] }))
+        .filter(s => Number.isFinite(s.value))
+      const result = { profile, component, variant: slot, metric, tolerance: 0, samples }
+      if (new Set(samples.map(s => s.value)).size > 1) mismatches.push(result)
+      else if (!gaps.some(g => g.profile === profile && g.required && g.missing.includes(metric))) comparisons.push(result)
+    }
   }
 }
 

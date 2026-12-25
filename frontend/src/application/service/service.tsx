@@ -1,0 +1,266 @@
+import { GlyphText } from '../../components/ui/glyph-text'
+import { Skylark } from '../../components/ui/hibari-logo'
+import { FactoryMark } from '../../features/desktop/factory-mark'
+
+import { observeSize } from '../../lib/observe-size'
+import { svRoom } from './service-classes'
+import { useCarriage } from './carriage'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { HardwareVolume, soundEnabled } from '../../shared/audio/use-sound'
+import chime from '../hibari.wav'
+import { ActionBar, type DisplayStatus, type Notifications } from '../../features/desktop/action-bar'
+import { useWindowStack } from '../../features/desktop/windows'
+import { DesktopDock, type DockApp } from '../desktop-dock'
+import { moveBetweenControls } from './settings-keys'
+import type { AccountSource } from './account-preview'
+import { useSettings } from './use-settings'
+import { previewStage, AppWindow, radio } from '../app-window'
+import { toast } from '../../components/ui/toast'
+
+export type LoungeProps = Notifications & {
+  lounge: ReactNode
+  loungeDock?: ReactNode
+  onLoungeVisible?: (visible: boolean) => void
+  onCloseLounge?: () => void
+  appStatus?: Partial<Record<DockApp, DisplayStatus>>
+}
+
+export function Console({ initialApp, lounge, loungeDock, appStatus, account, onLoungeVisible, onCloseLounge,
+  initiallyPowered = false, ...notifications }: LoungeProps & {
+  initiallyPowered?: boolean
+  initialApp?: DockApp
+  account?: AccountSource
+}) {
+  const { openLounge } = notifications
+  const stack = useWindowStack<DockApp>(initialApp ? [initialApp] : openLounge ? ['Lounge'] : [])
+  const state = useSettings(account)
+  const { value, wallpaper } = state.settings
+  const factory = value('icon style') === 'Factory'
+  const [panel, setPanel] = useState<typeof import('./rig')>()
+  const requested = stack.active === 'Settings'
+  const active = stack.active
+  const statuses = {
+    Radio: { text: radio.caption + '  ' + radio.title },
+    Settings: { text: state.tabLabel },
+    Sidedesert: { text: 'Terminal' },
+    Lounge: undefined,
+    ...appStatus,
+  }
+  const ignition = useRef<HTMLAudioElement>(null)
+  const [powerMode, setPowerMode] = useState<'off' | 'on' | 'startup'>(initiallyPowered ? 'on' : 'off')
+  const power = powerMode !== 'off'
+  const boot = powerMode === 'startup'
+
+  const closeSettings = () => stack.close('Settings')
+  const cancelSettings = useEffectEvent(closeSettings)
+  useEffect(() => {
+    if (!requested || panel) return
+    let cancelled = false
+    import('./rig').then(module => {
+      if (cancelled) return
+      module.preloadPanel()
+      setPanel(module)
+    }, () => {
+      if (cancelled) return
+      cancelSettings()
+      toast.error('Couldn’t load Settings. Try again.')
+    })
+    return () => { cancelled = true }
+  }, [requested, panel])
+
+  const root = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const room = root.current
+    const viewport = window.visualViewport
+    if (!room || !viewport) return
+    const fit = () => {
+      const height = Math.min(document.documentElement.clientHeight, viewport.height)
+      room.toggleAttribute('data-occluded', viewport.scale === 1 && window.innerHeight - height > 120)
+      room.style.setProperty('--visible-height', height + 'px')
+      room.style.setProperty('--visible-top', viewport.offsetTop + 'px')
+    }
+    fit()
+    room.addEventListener('focusin', fit)
+    window.addEventListener('resize', fit)
+    viewport.addEventListener('resize', fit)
+    viewport.addEventListener('scroll', fit)
+    return () => {
+      room.removeEventListener('focusin', fit)
+      window.removeEventListener('resize', fit)
+      viewport.removeEventListener('resize', fit)
+      viewport.removeEventListener('scroll', fit)
+      room.removeAttribute('data-occluded')
+      room.style.removeProperty('--visible-height')
+      room.style.removeProperty('--visible-top')
+    }
+  }, [])
+  const [volume, setVolume] = useState(65)
+  const { shutter, open, moving, settledOpen, closing } = useCarriage(requested, !!panel, power, volume)
+  const focusedSide = useRef<boolean | undefined>(open)
+  const showLounge = useEffectEvent(() => {
+    stack.close('Settings')
+    stack.open('Lounge')
+  })
+  useEffect(() => {
+    if (openLounge) showLounge()
+  }, [openLounge])
+  const [shortStage, setShortStage] = useState(false)
+  const dockPosition = value('position')
+  const sideDock = active === 'Lounge' && shortStage && dockPosition === 'Bottom' && value('auto-hide') !== 'On'
+  const visible = power && !moving && active === 'Lounge'
+  useLayoutEffect(() => {
+    const front = shutter.current && shutter.current.querySelector<HTMLElement>('.sv-front')
+    const screen = front && front.querySelector<HTMLElement>('.aqua-window')
+    const stage = screen && screen.parentElement
+    if (!front || !screen || !stage || !power || active !== 'Lounge') return
+
+    const follow = () => {
+      setShortStage(front.clientHeight < 360 && front.clientWidth > front.clientHeight)
+      if (!screen.hasAttribute('data-positioned') || screen.dataset.zoom === 'true') {
+        front.removeAttribute('data-over-dock')
+        front.style.removeProperty('--dock-x')
+        front.style.removeProperty('--dock-y')
+        return
+      }
+      const gap = stage.clientHeight * .02
+      const bottom = screen.offsetTop + screen.offsetHeight
+      front.toggleAttribute('data-over-dock', bottom > stage.clientHeight)
+      front.style.setProperty('--dock-x', (screen.offsetLeft + (screen.offsetWidth - stage.clientWidth) / 2) + 'px')
+      front.style.setProperty('--dock-y', (bottom + gap - stage.clientHeight) + 'px')
+    }
+    const position = new MutationObserver(follow)
+    position.observe(screen, { attributes: true, attributeFilter: ['style', 'data-zoom', 'data-positioned'] })
+    const stopObserving = observeSize(follow, front, stage, screen)
+    return () => {
+      position.disconnect()
+      stopObserving()
+      front.removeAttribute('data-over-dock')
+      front.style.removeProperty('--dock-x')
+      front.style.removeProperty('--dock-y')
+    }
+  }, [active, power, shutter])
+  const reportVisible = useEffectEvent(() => { if (onLoungeVisible) onLoungeVisible(visible) })
+  useEffect(() => {
+    if (!visible) return reportVisible()
+    // Let chat paint before starting the roster, friends and invitation queries.
+    const frame = requestAnimationFrame(() => reportVisible())
+    return () => cancelAnimationFrame(frame)
+  }, [visible])
+  function playChime() {
+    const player = ignition.current
+    if (player && soundEnabled('all') && soundEnabled('startup')) void player.play().catch(() => {})
+  }
+
+  useEffect(() => {
+    if (focusedSide.current === open) return
+    focusedSide.current = undefined
+    if (moving || (shutter.current && shutter.current.getAnimations().length)) return
+    focusedSide.current = open
+    const target = root.current && root.current.querySelector<HTMLElement>(
+      open ? '[aria-label="Settings dial"]' : '.desktop-dock [aria-label="Settings"]')
+    if (target) target.focus({ preventScroll: true })
+  }, [open, moving])
+
+  useEffect(() => {
+    function key(event: KeyboardEvent) {
+      if (!open && power && !moving && event.target === document.body && event.key.startsWith('Arrow')) {
+        event.preventDefault()
+        const first = root.current && root.current.querySelector<HTMLElement>('.desktop-dock button')
+        if (first) first.focus()
+      }
+      if (requested && power && event.key === 'Escape' && !event.defaultPrevented &&
+          root.current && !root.current.querySelector('.action-bar [aria-expanded="true"]')) cancelSettings()
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [requested, power, moving])
+
+  return (
+    <div data-finish="Tape deck" data-send="blue" style={{ display: 'contents' }}>
+      <main
+        onKeyDown={moveBetweenControls}
+        className={`${svRoom} hibari-console hibari-startup`}
+        ref={root}
+        data-open={open}
+        data-closing={closing || undefined}
+        data-moving={moving || undefined}
+      >
+        <audio ref={ignition} src={chime} preload="auto" />
+        <div className="sv-fixed service-toolbar relative z-1">
+          <ActionBar {...notifications} title={active ?? 'SHIBA II'} status={active && statuses[active]}
+            value={value} volume={volume} onVolumeChange={setVolume} powered={power}
+            onPowerChange={(next) => {
+              if (!next && onCloseLounge) onCloseLounge()
+              setPowerMode(next ? 'startup' : 'off')
+              const player = ignition.current
+              if (!player) return
+              player.pause()
+              player.currentTime = 0
+              player.volume = volume / 100
+            }}
+          />
+        </div>
+        <div className="sv-stage relative overflow-clip isolate" hidden={!power}>
+          {/* Keep inert on the controls in Rig. Toggling the entire textured bay stalls WebKit. */}
+          <div className="sv-back service-bay pointer-coarse:transform-gpu absolute inset-0 overflow-auto flex" aria-hidden={!settledOpen}>
+            <HardwareVolume.Provider value={power && settledOpen ? volume : 0}>
+              {panel && <panel.Rig state={state} active={settledOpen && power} closing={closing} onReturn={closeSettings} />}
+            </HardwareVolume.Provider>
+          </div>
+          <div className="sv-shutter absolute inset-0 [transform:translateX(0)]" ref={shutter} inert={open || moving}>
+            <div
+              className={`sv-front service-desktop absolute inset-0 isolate flex flex-col justify-end bg-ink overflow-auto ${boot ? 'hibari-desktop motion-safe:animate-[hibari-reception_calc(2_*_var(--beat))_var(--ease-control)_var(--desktop-start)_both]' : ''}`}
+              data-drag-surface=""
+              data-position={sideDock ? 'Right' : dockPosition}
+              data-size={value('size')}
+              data-hide={value('auto-hide') === 'On' || undefined}
+              data-icons={value('icon style')}
+              data-shadows={value('shadows')}
+              data-title={value('title bar style')}
+              style={{ '--glass-amount': value('transparency') } as CSSProperties}
+            >
+              {power && (
+                <>
+                  <div
+                    className="sv-paper absolute inset-0 [background:center/cover] -z-1"
+                    style={{
+                      backgroundImage: `url("${wallpaper.image}")`,
+                      backgroundSize: wallpaper.fit ? 'contain' : 'cover',
+                      backgroundRepeat: 'no-repeat',
+                      filter: `brightness(${value('brightness')}) saturate(${value('saturation')})`,
+                    }}
+                  />
+                  <div className="sv-workspace pointer-coarse:transform-gpu [@media(max-width:600px)_and_(orientation:portrait)]:has-[.camera-dock]:flex-col z-2 flex flex-1 min-w-0 min-h-0">
+                    <div className={previewStage}>
+                      <HardwareVolume.Provider value={volume}>
+                        {stack.windows.map((entry, index) => entry.id !== 'Settings' &&
+                          <AppWindow lounge={lounge} key={entry.id} entry={entry} layer={index + 1} stack={stack} />)}
+                      </HardwareVolume.Provider>
+                    </div>
+                    {stack.windows.some(entry => entry.id === 'Lounge' && !entry.minimized) && loungeDock}
+                  </div>
+                  <DesktopDock stack={stack} factory={factory} />
+                </>
+              )}
+            </div>
+            {boot && <div className={`
+              hibari-ignition absolute inset-0 grid place-content-center justify-items-center gap-(--space-32)
+              text-(--screen-phosphor)
+            `}>
+              <div className="hibari-wings [&_svg]:block [&_svg]:fill-current motion-reduce:animate-none"><Skylark /></div>
+              <div className="hibari-model [transform:scale(2)] animate-[hibari-spread_var(--beat)_steps(12)_var(--title-start)_both] motion-reduce:[animation:hibari-light_0s_linear_var(--title-start)_backwards]"><GlyphText emphasis="peak">SHIBA II</GlyphText></div>
+              <div className={`
+                hibari-origin animate-[hibari-light_var(--duration-picker)_linear_var(--chime-start)_both] motion-reduce:[animation:hibari-light_0s_linear_var(--title-start)_backwards]
+                motion-reduce:[animation-delay:var(--chime-start)]
+              `} onAnimationStart={playChime}><FactoryMark /></div>
+            </div>}
+            <div aria-hidden="true" className="sv-raster [background:repeating-linear-gradient(transparent_0_2px,var(--dark)_2px_3px)] absolute inset-0 m-auto pointer-events-none opacity-0" />
+            <div aria-hidden="true" className="sv-bloom [backdrop-filter:blur(9px)_contrast(2.5)_brightness(.78)] absolute inset-0 m-auto pointer-events-none opacity-0 mix-blend-screen" />
+          </div>
+          <canvas aria-hidden="true" className="sv-phosphor absolute inset-0 m-auto pointer-events-none opacity-100 w-full h-[160px]" />
+          <div className="sv-sparks [&>canvas]:size-full text-(--hardware-brass-highlight) absolute inset-0 pointer-events-none size-full" aria-hidden="true" />
+        </div>
+      </main>
+    </div>
+  )
+}

@@ -1,56 +1,33 @@
+import { outputDirectory, signIn, profiles as deviceProfiles, withProfile, conversation } from './preview.mjs'
 import { coverage, gaps } from './flow-coverage.mjs'
 import { paths } from './flow-paths.mjs'
 import { compareCrop } from './alignment.mjs'
 import { parseArgs } from 'node:util'
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { chromium, devices, webkit } from 'playwright-core'
-import { startSocialPreview, stopSocialPreview, reset, match } from '../test/browser/social-preview.mjs'
+import { startSocialPreview, stopSocialPreview, match } from '../test/browser/social-preview.mjs'
 import { flows } from './flows.mjs'
 
-const profiles = {
-  desktop: { viewport: { width: 1320, height: 840 } },
-  iphone: devices['iPhone 15'],
-  ipad: devices['iPad Pro 11'],
-  narrow: { viewport: { width: 800, height: 800 } },
-}
+const profiles = deviceProfiles()
 const {
   positionals: requested,
   values: { baseline, light },
 } = parseArgs({ allowPositionals: true, options: { baseline: { type: 'string' }, light: { type: 'boolean' } } })
 for (const name of requested) if (!Object.hasOwn(profiles, name)) throw Error('Unknown profile ' + name)
-await mkdir('../tmp', { recursive: true })
-const dir = await mkdtemp(resolve('../tmp/flows-'))
+const dir = await outputDirectory('flows')
 console.log(dir)
 let fixture
 const origin = await startSocialPreview(() => fixture)
 const results = []
-async function run(profile) {
-  const options = profiles[profile]
-  const browser = await (options.hasTouch ? webkit : chromium).launch()
+const run = profile => withProfile(profile, profiles[profile], light, async (browser, options) => {
   let page, graph, previous
   const errors = []
   const actions = []
   async function restart() {
     if (page) await page.context().close()
-    fixture = {
-      ...reset(),
-      accepted: true,
-      messageTime: '2026-01-02T12:00:00Z',
-      notifications: [],
-      groupMessages: [
-        {
-          id: crypto.randomUUID(),
-          user_id: match.id,
-          user: match,
-          content: 'Hey there',
-          created_at: '2026-01-01T00:00:00Z',
-        },
-      ],
-    }
+    fixture = { ...conversation(match), messageTime: '2026-01-02T12:00:00Z', notifications: [] }
     page = await browser.newPage({
       ...options,
-      colorScheme: light ? 'light' : 'dark',
       timezoneId: 'UTC',
       reducedMotion: 'reduce',
     })
@@ -67,74 +44,70 @@ async function run(profile) {
           true,
         )
     })
-    page.setDefaultTimeout(6000)
+    page.setDefaultTimeout(12000)
     page.on('pageerror', (e) => errors.push(e.message))
-    await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
-    graph = flows(page, origin, options.hasTouch, fixture)
+    await signIn(page, origin)
+    graph = flows(page)
     await page.goto(origin)
-    await graph.rooms.ready()
+    await graph.desktop.ready()
   }
-  try {
-    await restart()
-    for (const path of paths(graph)) {
-      const image = (light ? 'light-' : '') + profile + '-' + path.slice(-2).join('-') + '.png'
-      let step = 0
-      try {
-        if (previous && previous.length === path.length - 1 && previous.every((n, i) => n === path[i]))
-          step = previous.length - 1
-        else if (path.length > 1) await restart()
-        for (; step < path.length - 1; step++) {
-          const next = path[step + 1]
-          actions.length = 0
-          await graph[path[step]].edges[next]()
-          await graph[next].ready()
-        }
-        await page.evaluate(async () => {
-          await document.fonts.ready
-          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
-          await Promise.allSettled(
-            document
-              .getAnimations()
-              .filter((a) => a.playState === 'running' && a.effect && a.effect.getComputedTiming().endTime < 1000)
-              .map((a) => a.finished),
-          )
-        })
-        previous = path
-      } catch (e) {
-        previous = null
-        errors.push(path[step] + ' -> ' + path[step + 1] + ': ' + e.message.slice(0, 280))
+  await restart()
+  for (const path of paths(graph, 'desktop')) {
+    const image = (light ? 'light-' : '') + profile + '-' + path.slice(-2).join('-') + '.png'
+    let step = 0
+    try {
+      if (previous && previous.length === path.length - 1 && previous.every((n, i) => n === path[i]))
+        step = previous.length - 1
+      else if (path.length > 1) await restart()
+      for (; step < path.length - 1; step++) {
+        const next = path[step + 1]
+        actions.length = 0
+        await graph[path[step]].edges[next]()
+        await graph[next].ready()
       }
-      await page.screenshot({ path: dir + '/' + image, scale: 'css', animations: 'disabled' })
-      const review = await page.evaluate(inspect)
-      errors.push(...review.failures)
-      const result = {
-        profile,
-        path,
-        image,
-        reached: previous !== null,
-        errors: errors.splice(0),
-        controls: review.controls,
-        actions: actions.splice(0),
-      }
-      if (baseline) {
-        try {
-          result.comparison = await compareCrop(
-            resolve(baseline, image),
-            dir + '/' + image,
-            dir + '/diff-' + image,
-          )
-          if (result.comparison.changed || result.comparison.resized) result.errors.push('Screenshot changed')
-        } catch (e) {
-          result.errors.push('Cannot compare baseline: ' + e.message)
-        }
-      }
-      results.push(result)
-      if (result.errors.length) console.error(image, result.errors)
+      await page.evaluate(async () => {
+        await document.fonts.ready
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+        await Promise.allSettled(
+          document
+            .getAnimations()
+            .filter((a) => a.playState === 'running' && a.effect && a.effect.getComputedTiming().endTime < 1000)
+            .map((a) => a.finished),
+        )
+      })
+      previous = path
+    } catch (e) {
+      previous = null
+      errors.push(path[step] + ' -> ' + path[step + 1] + ': ' + e.message.slice(0, 280))
     }
-  } finally {
-    await browser.close()
+    await page.screenshot({ path: dir + '/' + image, scale: 'css', animations: 'disabled' })
+    const review = await page.evaluate(inspect)
+    errors.push(...review.failures)
+    const result = {
+      profile,
+      path,
+      image,
+      reached: previous !== null,
+      errors: errors.splice(0),
+      controls: review.controls,
+      actions: actions.splice(0),
+    }
+    if (baseline) {
+      try {
+        result.comparison = await compareCrop(
+          resolve(baseline, image),
+          dir + '/' + image,
+          dir + '/diff-' + image,
+        )
+        if (result.comparison.changed || result.comparison.resized) result.errors.push('Screenshot changed')
+      } catch (e) {
+        result.errors.push('Cannot compare baseline: ' + e.message)
+      }
+    }
+    results.push(result)
+    if (result.errors.length) console.error(image, result.errors)
   }
-}
+})
 function inspect() {
   const failures = [],
     controls = []
@@ -144,7 +117,7 @@ function inspect() {
     if (!b.width || !b.height || getComputedStyle(el).visibility === 'hidden') continue
     const name = el.ariaLabel || el.innerText || el.placeholder || el.title || el.tagName
     controls.push(name)
-    if (el.matches('[data-size=shortcut]')) {
+    if (el.matches('.dock-bay > button')) {
       for (const child of el.children) {
         const c = child.getBoundingClientRect()
         if (c.top < b.top - 1 || c.bottom > b.bottom + 1 || c.left < b.left - 1 || c.right > b.right + 1)

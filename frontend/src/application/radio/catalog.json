@@ -1,0 +1,532 @@
+[
+  {
+    "name": "Pacific Leisure",
+    "genre": "Japanese favorites",
+    "songs": [
+      {
+        "file": "pacific-leisure/01.mp3",
+        "artist": "Sakanaction",
+        "title": "怪獣 (Kaijū)"
+      },
+      {
+        "file": "pacific-leisure/02.mp3",
+        "artist": "Vaundy",
+        "title": "裸の勇者 (Hadaka no Yusha)"
+      },
+      {
+        "file": "pacific-leisure/03.mp3",
+        "artist": "Hanae",
+        "title": "神様はじめました (Kamisama Hajimemashita)"
+      },
+      {
+        "file": "pacific-leisure/04.mp3",
+        "artist": "Sheena Ringo",
+        "title": "Marunouchi Sadistic"
+      },
+      {
+        "file": "pacific-leisure/05.mp3",
+        "artist": "Lanndo feat. Eve & suis",
+        "title": "宇宙の季節 (Music Video)"
+      },
+      {
+        "file": "pacific-leisure/06.mp3",
+        "artist": "Yorushika",
+        "title": "Thoughtcrime"
+      },
+      {
+        "file": "pacific-leisure/07.mp3",
+        "artist": "PEOPLE 1",
+        "title": "常夜燈"
+      },
+      {
+        "file": "pacific-leisure/08.mp3",
+        "artist": "Tatsuya Kitani",
+        "title": "青のすみか (Where Our Blue Is)"
+      },
+      {
+        "file": "pacific-leisure/09.mp3",
+        "artist": "BURNOUT SYNDROMES",
+        "title": "FLY HIGH!!"
+      },
+      {
+        "file": "pacific-leisure/10.mp3",
+        "artist": "Vaundy",
+        "title": "踊り子 (Odoriko)"
+      },
+      {
+        "file": "pacific-leisure/11.mp3",
+        "artist": "Yorushika",
+        "title": "カトレア"
+      },
+      {
+        "file": "pacific-leisure/12.mp3",
+        "artist": "Eve",
+        "title": "Kororon"
+      },
+      {
+        "file": "pacific-leisure/13.mp3",
+        "artist": "Sakanaction",
+        "title": "新宝島 (Shin Takarajima)"
+      },
+      {
+        "file": "pacific-leisure/14.mp3",
+        "artist": "Kenshi Yonezu",
+        "title": "KICK BACK"
+      },
+      {
+        "file": "pacific-leisure/15.mp3",
+        "artist": "BURNOUT SYNDROMES",
+        "title": "Hikariare"
+      },
+      {
+        "file": "pacific-leisure/16.mp3",
+        "artist": "ZUTOMAYO",
+        "title": "秒針を噛む"
+      },
+      {
+        "file": "pacific-leisure/17.mp3",
+        "artist": "Yorushika",
+        "title": "老人と海"
+      },
+      {
+        "file": "pacific-leisure/18.mp3",
+        "artist": "Vaundy",
+        "title": "不可幸力"
+      },
+      {
+        "file": "pacific-leisure/19.mp3",
+        "artist": "Tatsuya Kitani",
+        "title": "スカー (Scar)"
+      },
+      {
+        "file": "pacific-leisure/20.mp3",
+        "artist": "Yorushika",
+        "title": "冬眠"
+      }
+    ]
+  },
+  {
+    "name": "Continental",
+    "genre": "Hip-hop & R&B",
+    "songs": [
+      {
+        "file": "continental/01.mp3",
+        "artist": "Monsune",
+        "title": "JADE"
+      },
+      {
+        "file": "continental/02.mp3",
+        "artist": "Tyler, The Creator feat. A$AP Rocky",
+        "title": "WHARF TALK"
+      },
+      {
+        "file": "continental/03.mp3",
+        "artist": "Kendrick Lamar & SZA",
+        "title": "luther"
+      },
+      {
+        "file": "continental/04.mp3",
+        "artist": "Snoh Aalegra",
+        "title": "DO 4 LOVE"
+      },
+      {
+        "file": "continental/05.mp3",
+        "artist": "Steve Lacy",
+        "title": "Give You the World"
+      },
+      {
+        "file": "continental/06.mp3",
+        "artist": "Baby Keem",
+        "title": "16"
+      },
+      {
+        "file": "continental/07.mp3",
+        "artist": "Kendrick Lamar feat. Jay Rock",
+        "title": "Money Trees"
+      },
+      {
+        "file": "continental/08.mp3",
+        "artist": "Joey Bada$$",
+        "title": "TEMPTATION"
+      },
+      {
+        "file": "continental/09.mp3",
+        "artist": "Kanye West feat. Dwele",
+        "title": "Flashing Lights"
+      },
+      {
+        "file": "continental/10.mp3",
+        "artist": "Childish Gambino",
+        "title": "Sober"
+      },
+      {
+        "file": "continental/11.mp3",
+        "artist": "Monsune",
+        "title": "1998"
+      },
+      {
+        "file": "continental/12.mp3",
+        "artist": "Khai Dreams",
+        "title": "Ultimately"
+      },
+      {
+        "file": "continental/13.mp3",
+        "artist": "Dre’es feat. Lali Bi Baby",
+        "title": "Warm"
+      },
+      {
+        "file": "continental/14.mp3",
+        "artist": "Steve Lacy",
+        "title": "Dark Red"
+      },
+      {
+        "file": "continental/15.mp3",
+        "artist": "Tyler, The Creator feat. Kali Uchis",
+        "title": "See You Again"
+      },
+      {
+        "file": "continental/16.mp3",
+        "artist": "Frank Ocean",
+        "title": "Thinkin Bout You"
+      },
+      {
+        "file": "continental/17.mp3",
+        "artist": "Snoh Aalegra",
+        "title": "IN YOUR EYES"
+      },
+      {
+        "file": "continental/18.mp3",
+        "artist": "Brent Faiyaz",
+        "title": "JACKIE BROWN"
+      },
+      {
+        "file": "continental/19.mp3",
+        "artist": "Baby Keem & Kendrick Lamar",
+        "title": "family ties"
+      },
+      {
+        "file": "continental/20.mp3",
+        "artist": "Khai Dreams",
+        "title": "Sunkissed"
+      }
+    ]
+  },
+  {
+    "name": "Desert Service",
+    "genre": "Indian psychedelia",
+    "songs": [
+      {
+        "file": "desert-service/01.mp3",
+        "artist": "Darzi",
+        "title": "Nazar"
+      },
+      {
+        "file": "desert-service/02.mp3",
+        "artist": "Lifafa",
+        "title": "Nikamma"
+      },
+      {
+        "file": "desert-service/03.mp3",
+        "artist": "shauharty & ARSLAN",
+        "title": "Surpanakha"
+      },
+      {
+        "file": "desert-service/04.mp3",
+        "artist": "Prabh Deep",
+        "title": "Wapas"
+      },
+      {
+        "file": "desert-service/05.mp3",
+        "artist": "Peter Cat Recording Co.",
+        "title": "People Never Change"
+      },
+      {
+        "file": "desert-service/06.mp3",
+        "artist": "Lifafa",
+        "title": "Din Raat"
+      },
+      {
+        "file": "desert-service/07.mp3",
+        "artist": "Darzi",
+        "title": "Tezaab"
+      },
+      {
+        "file": "desert-service/08.mp3",
+        "artist": "shauharty & ARSLAN",
+        "title": "Oh Dear, Falguni"
+      },
+      {
+        "file": "desert-service/09.mp3",
+        "artist": "Peter Cat Recording Co.",
+        "title": "Floated By"
+      },
+      {
+        "file": "desert-service/10.mp3",
+        "artist": "Parekh & Singh",
+        "title": "I Love You Baby, I Love You Doll"
+      },
+      {
+        "file": "desert-service/11.mp3",
+        "artist": "Lifafa",
+        "title": "Chaku Chidiya"
+      },
+      {
+        "file": "desert-service/12.mp3",
+        "artist": "Darzi",
+        "title": "Lata Ka Sapna"
+      },
+      {
+        "file": "desert-service/13.mp3",
+        "artist": "Prabh Deep",
+        "title": "Amar"
+      },
+      {
+        "file": "desert-service/14.mp3",
+        "artist": "shauharty, ARSLAN & soorma",
+        "title": "KLABZR JAZZ CLUB"
+      },
+      {
+        "file": "desert-service/15.mp3",
+        "artist": "Peter Cat Recording Co.",
+        "title": "Where the Money Flows"
+      },
+      {
+        "file": "desert-service/16.mp3",
+        "artist": "The F16s",
+        "title": "Moon Child"
+      },
+      {
+        "file": "desert-service/17.mp3",
+        "artist": "Lifafa",
+        "title": "Ek Nagma"
+      },
+      {
+        "file": "desert-service/18.mp3",
+        "artist": "Darzi",
+        "title": "Andhera"
+      },
+      {
+        "file": "desert-service/19.mp3",
+        "artist": "Peter Cat Recording Co.",
+        "title": "Memory Box"
+      },
+      {
+        "file": "desert-service/20.mp3",
+        "artist": "Lifafa",
+        "title": "Jaago"
+      }
+    ]
+  },
+  {
+    "name": "Velvet",
+    "genre": "1930s–50s oldies",
+    "songs": [
+      {
+        "file": "velvet/01.mp3",
+        "artist": "Nat King Cole",
+        "title": "Orange Colored Sky"
+      },
+      {
+        "file": "velvet/02.mp3",
+        "artist": "The Five Stars",
+        "title": "Atom Bomb Baby"
+      },
+      {
+        "file": "velvet/03.mp3",
+        "artist": "The Ink Spots & Ella Fitzgerald",
+        "title": "Into Each Life Some Rain Must Fall"
+      },
+      {
+        "file": "velvet/04.mp3",
+        "artist": "Billie Holiday",
+        "title": "Easy Living"
+      },
+      {
+        "file": "velvet/05.mp3",
+        "artist": "The Ink Spots",
+        "title": "I Don’t Want to Set the World on Fire"
+      },
+      {
+        "file": "velvet/06.mp3",
+        "artist": "The Andrews Sisters",
+        "title": "Boogie Woogie Bugle Boy"
+      },
+      {
+        "file": "velvet/07.mp3",
+        "artist": "Louis Jordan",
+        "title": "Ain’t Nobody Here but Us Chickens"
+      },
+      {
+        "file": "velvet/08.mp3",
+        "artist": "Ella Fitzgerald",
+        "title": "A-Tisket, A-Tasket"
+      },
+      {
+        "file": "velvet/09.mp3",
+        "artist": "Duke Ellington",
+        "title": "Take the “A” Train"
+      },
+      {
+        "file": "velvet/10.mp3",
+        "artist": "The Mills Brothers",
+        "title": "Paper Doll"
+      },
+      {
+        "file": "velvet/11.mp3",
+        "artist": "Bing Crosby & The Andrews Sisters",
+        "title": "Pistol Packin’ Mama"
+      },
+      {
+        "file": "velvet/12.mp3",
+        "artist": "Roy Brown",
+        "title": "Good Rockin’ Tonight"
+      },
+      {
+        "file": "velvet/13.mp3",
+        "artist": "Wynonie Harris",
+        "title": "Grandma Plays the Numbers"
+      },
+      {
+        "file": "velvet/14.mp3",
+        "artist": "The Ink Spots",
+        "title": "Maybe"
+      },
+      {
+        "file": "velvet/15.mp3",
+        "artist": "Peggy Lee",
+        "title": "Why Don’t You Do Right? (with Benny Goodman)"
+      },
+      {
+        "file": "velvet/16.mp3",
+        "artist": "Glenn Miller",
+        "title": "In the Mood"
+      },
+      {
+        "file": "velvet/17.mp3",
+        "artist": "Louis Armstrong",
+        "title": "A Kiss to Build a Dream On"
+      },
+      {
+        "file": "velvet/18.mp3",
+        "artist": "Frank Sinatra",
+        "title": "I’ve Got You Under My Skin"
+      },
+      {
+        "file": "velvet/19.mp3",
+        "artist": "Julie London",
+        "title": "Cry Me a River"
+      },
+      {
+        "file": "velvet/20.mp3",
+        "artist": "Vera Lynn",
+        "title": "We’ll Meet Again"
+      }
+    ]
+  },
+  {
+    "name": "The Groove",
+    "genre": "Soul, funk & disco",
+    "songs": [
+      {
+        "file": "the-groove/01.mp3",
+        "artist": "Jungle",
+        "title": "The Wave"
+      },
+      {
+        "file": "the-groove/02.mp3",
+        "artist": "Aaron Frazer",
+        "title": "Into the Blue"
+      },
+      {
+        "file": "the-groove/03.mp3",
+        "artist": "Gotts Street Park",
+        "title": "Flowers"
+      },
+      {
+        "file": "the-groove/04.mp3",
+        "artist": "Michael Kiwanuka",
+        "title": "Cold Little Heart"
+      },
+      {
+        "file": "the-groove/05.mp3",
+        "artist": "The Dø",
+        "title": "A Take Away Show (La Blogothèque)"
+      },
+      {
+        "file": "the-groove/06.mp3",
+        "artist": "Black Pumas",
+        "title": "Colors"
+      },
+      {
+        "file": "the-groove/07.mp3",
+        "artist": "Jungle",
+        "title": "Back on 74"
+      },
+      {
+        "file": "the-groove/08.mp3",
+        "artist": "Orgone",
+        "title": "Funky Nassau"
+      },
+      {
+        "file": "the-groove/09.mp3",
+        "artist": "Durand Jones & The Indications",
+        "title": "Circles"
+      },
+      {
+        "file": "the-groove/10.mp3",
+        "artist": "Gotts Street Park & Flikka",
+        "title": "Are You Still A Friend?"
+      },
+      {
+        "file": "the-groove/11.mp3",
+        "artist": "Michael Kiwanuka",
+        "title": "Hero"
+      },
+      {
+        "file": "the-groove/12.mp3",
+        "artist": "SAULT",
+        "title": "Wildfires"
+      },
+      {
+        "file": "the-groove/13.mp3",
+        "artist": "Childish Gambino",
+        "title": "Redbone"
+      },
+      {
+        "file": "the-groove/14.mp3",
+        "artist": "Khruangbin",
+        "title": "Time (You and I)"
+      },
+      {
+        "file": "the-groove/15.mp3",
+        "artist": "Jungle",
+        "title": "Where Are You Now?"
+      },
+      {
+        "file": "the-groove/16.mp3",
+        "artist": "Aaron Frazer",
+        "title": "Tell Me"
+      },
+      {
+        "file": "the-groove/17.mp3",
+        "artist": "Thee Sinseers & Joey Quiñones",
+        "title": "How Lonely Is Lonely"
+      },
+      {
+        "file": "the-groove/18.mp3",
+        "artist": "Black Pumas",
+        "title": "Black Moon Rising"
+      },
+      {
+        "file": "the-groove/19.mp3",
+        "artist": "Gotts Street Park & Matt Maltese",
+        "title": "Some Birds Don’t Fly"
+      },
+      {
+        "file": "the-groove/20.mp3",
+        "artist": "Durand Jones & The Indications",
+        "title": "Flower Moon"
+      }
+    ]
+  }
+]

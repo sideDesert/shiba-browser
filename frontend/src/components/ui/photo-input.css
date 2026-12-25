@@ -1,4 +1,0 @@
-.shiba-photo-overlay { position: relative; border-radius: var(--radius-md); }
-.shiba-photo-overlay > input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.shiba-photo-overlay[data-size='compact'] { font-size: var(--text-xs); }
-.shiba-photo-overlay[data-size='tile'] { padding: 8px; font-size: var(--text-xs); line-height: 16px; }

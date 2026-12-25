@@ -1,0 +1,154 @@
+import { aqua } from './styles'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { FullScreenIcon, MagnifierZoomInIcon, MicrophoneIcon, MicrophoneOffIcon, MinimizeIcon, MonitorIcon, VideocameraIcon, VideocameraOffIcon, VolumeLoudIcon } from '@solar-icons/react/linear'
+import { toast } from '../../../components/ui/toast'
+import { MobileKeyboard } from '../../../features/browser/mobile-keyboard'
+import { roomStatus } from '../../../features/rooms/room-contracts'
+import type { LiveRoom } from '../../../features/rooms/live-api'
+import { BrowserCall, browserControls, connectedStageStatus } from '../../../features/rooms/media/browser-call'
+import { Audio, Video } from '../../../features/rooms/media/tracks'
+import { useSound } from '../../../shared/audio/use-sound'
+import { CallButton, CameraDock } from '../camera-dock'
+import { TheatreLayout } from './frame'
+import { BrowserStop, RailButton } from './parts'
+
+type Options = {
+  room?: LiveRoom
+  onLeave: () => void
+  onStart: () => void
+}
+
+export function useLiveScreening({ room, onLeave, onStart }: Options) {
+  const client = useQueryClient()
+  const play = useSound()
+  const id = room ? room.id : null
+  const admin = !!room && room.role === 'admin'
+  const [call, setCall] = useState(() => new BrowserCall(client, id, admin, admin, play))
+  if (call.roomId !== id) setCall(new BrowserCall(client, id, admin, admin, play))
+  const state = useSyncExternalStore(call.subscribe, call.getSnapshot, call.getSnapshot)
+  const { phase, error, video, sharing, microphone, browserInputIdentity } = state
+  const inCall = phase !== 'idle'
+  const connected = phase === 'connected'
+  const browser = browserControls(state)
+  const watching = inCall && (browser.active || !!video || sharing)
+  const [zoomTrack, setZoomTrack] = useState<typeof video>()
+  const zoom = !!video && video === zoomTrack
+  const previous = useRef({ call, inCall })
+  useEffect(() => call.updatePermissions(admin, admin), [admin, call])
+  useEffect(() => {
+    if (error) toast.error(error, { id: 'screening-' + id })
+  }, [id, error])
+  useEffect(() => {
+    const last = previous.current
+    previous.current = { call, inCall }
+    if (last.call === call && last.inCall && !inCall) onLeave()
+  }, [call, inCall, onLeave])
+
+  function start() {
+    if (!room) return
+    onStart()
+    void call.connect(admin && (connected || roomStatus(room) === 'idle') ? 'start' : 'join')
+  }
+
+  const Mic = microphone ? MicrophoneIcon : MicrophoneOffIcon
+  const Camera = state.camera ? VideocameraIcon : VideocameraOffIcon
+  const send = connected && admin && browserInputIdentity ? call.sendBrowserInput : undefined
+  const status = phase === 'connecting' ? 'Connecting…' : phase === 'reconnecting' ? 'Reconnecting…' : phase === 'leaving' ? 'Leaving…' : undefined
+  const dock = <CameraDock key={id} open={inCall} leave={() => void call.leave()} leaving={phase === 'leaving'} status={status}
+    participants={state.cameras.map((tile, index) => ({
+      id: tile.id, name: tile.name,
+      media: tile.video && <Video track={tile.video} label={tile.name + ' camera'} />,
+      local: index === 0,
+    }))}
+    controls={<>
+      <CallButton disabled={!connected}
+        pressed={microphone} label={microphone ? 'Mute mic' : 'Unmute mic'} onClick={() => call.toggleDevice('microphone')}>
+        <Mic size={16} />
+      </CallButton>
+      <CallButton disabled={!connected} pressed={state.camera}
+        label={state.camera ? 'Turn camera off' : 'Turn camera on'} onClick={() => call.toggleDevice('camera')}>
+        <Camera size={16} />
+      </CallButton>
+      {(sharing || (!browser.active && typeof navigator !== 'undefined' && navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function')) &&
+        <CallButton disabled={!connected} label={sharing ? 'Stop sharing' : 'Share tab'}
+          pressed={sharing} onClick={() => call.toggleDevice('screen')}><MonitorIcon size={16} /></CallButton>}
+      {state.audioBlocked && !!state.audio.length &&
+        <CallButton label="Enable audio" onClick={call.enableAudio}><VolumeLoudIcon size={16} /></CallButton>}
+    </>}
+  />
+
+  function screen(thread: ReactNode) {
+    return <Session call={call}>
+      {state.audio.map(({ id, track }) => <Audio key={id} track={track} />)}
+      <TheatreLayout playing={watching} title={room ? room.name : ''}
+        stage={<div className={aqua.browser + ' grid place-items-center overflow-hidden [container-type:size]'}>
+          {video && <Video track={video} label="Shared browser video" controlled onInput={send} zoom={zoom} />}
+          {watching && (!video || browser.stopping || phase === 'reconnecting') &&
+            <span className={aqua.keyFeedback} role="status">{phase === 'reconnecting' ? 'Reconnecting…' : connectedStageStatus(state)}</span>}
+        </div>}
+        controls={<>
+          {send && <MobileKeyboard key={browserInputIdentity} rail send={send} />}
+          {video && <div className="pointer-fine:[&&]:hidden">
+            <RailButton label="Pinch to zoom" pressed={zoom} onClick={() => setZoomTrack(zoom ? undefined : video)}>
+              <MagnifierZoomInIcon size={18} />
+            </RailButton>
+          </div>}
+          {watching && <Fullscreen />}
+          {connected && admin && browser.canStop && !browser.busy && <BrowserStop stop={call.stopBrowser} />}
+        </>}>
+        {thread}
+      </TheatreLayout>
+    </Session>
+  }
+
+  return { watching, inCall, dock, screen, start, busy: inCall && !connected, callSize: connected ? state.cameras.length : undefined }
+}
+
+function Session({ call, children }: { call: BrowserCall; children: ReactNode }) {
+  useEffect(() => call.watch(), [call])
+  return children
+}
+
+function Fullscreen() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [fullscreen, setFullscreen] = useState(false)
+  useEffect(() => {
+    const pane = ref.current?.closest<HTMLElement>('.aq-unit')
+    if (!pane) return
+    const change = () => setFullscreen(document.fullscreenElement === pane || pane.hasAttribute('popover'))
+    document.addEventListener('fullscreenchange', change)
+    return () => {
+      document.removeEventListener('fullscreenchange', change)
+      if (document.fullscreenElement === pane) void document.exitFullscreen().catch(() => {})
+      pane.removeAttribute('popover')
+    }
+  }, [])
+  async function expand() {
+    const pane = ref.current?.closest<HTMLElement>('.aq-unit')
+    if (!pane) return
+    if (document.fullscreenElement === pane) return document.exitFullscreen()
+    if (pane.hasAttribute('popover')) {
+      pane.removeAttribute('popover')
+      setFullscreen(false)
+      return
+    }
+    if (document.fullscreenEnabled) {
+      try {
+        await pane.requestFullscreen()
+        return
+      } catch {}
+    }
+    if (typeof pane.showPopover === 'function') {
+      pane.setAttribute('popover', 'manual')
+      pane.showPopover()
+      setFullscreen(true)
+      return
+    }
+    toast.error('Fullscreen is unavailable here.')
+  }
+  const Icon = fullscreen ? MinimizeIcon : FullScreenIcon
+  return <RailButton ref={ref} label={fullscreen ? 'Exit fullscreen' : 'Expand browser stream'} onClick={expand}>
+    <Icon size={18} />
+  </RailButton>
+}

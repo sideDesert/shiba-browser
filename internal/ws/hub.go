@@ -27,6 +27,12 @@ type TypingRequest struct {
 	chatroomID uuid.UUID
 }
 
+type roomSubscriber interface {
+	SubscribeToChatroom(uuid.UUID, func(*nats.Event)) error
+	UnsubscribeFromChatroom(uuid.UUID) error
+	UnsubscribeAll()
+}
+
 type Hub struct {
 	clients map[uuid.UUID]map[*Client]bool
 	mu      sync.RWMutex
@@ -34,46 +40,39 @@ type Hub struct {
 	chatrooms  map[uuid.UUID]map[*Client]bool
 	chatroomMu sync.RWMutex
 
-	register    chan *Client
 	unregister  chan *Client
 	subscribe   chan *SubscribeRequest
 	unsubscribe chan *UnsubscribeRequest
 	typing      chan *TypingRequest
 
-	natsClient     *nats.Client
-	natsSubscriber *nats.Subscriber
+	natsSubscriber roomSubscriber
 	publisher      *nats.Publisher
 	chatroomRepo   *repository.ChatroomRepository
 	logger         *log.Logger
 
+	stop sync.Once
 	done chan struct{}
 }
 
 func NewHub(natsClient *nats.Client, publisher *nats.Publisher, chatroomRepo *repository.ChatroomRepository, logger *log.Logger) *Hub {
 	return &Hub{
-		clients:      make(map[uuid.UUID]map[*Client]bool),
-		chatrooms:    make(map[uuid.UUID]map[*Client]bool),
-		register:     make(chan *Client),
-		unregister:   make(chan *Client),
-		subscribe:    make(chan *SubscribeRequest),
-		unsubscribe:  make(chan *UnsubscribeRequest),
-		typing:       make(chan *TypingRequest),
-		natsClient:   natsClient,
-		publisher:    publisher,
-		chatroomRepo: chatroomRepo,
-		logger:       logger,
-		done:         make(chan struct{}),
+		clients:        make(map[uuid.UUID]map[*Client]bool),
+		chatrooms:      make(map[uuid.UUID]map[*Client]bool),
+		unregister:     make(chan *Client),
+		subscribe:      make(chan *SubscribeRequest),
+		unsubscribe:    make(chan *UnsubscribeRequest),
+		typing:         make(chan *TypingRequest),
+		natsSubscriber: nats.NewSubscriber(natsClient, logger),
+		publisher:      publisher,
+		chatroomRepo:   chatroomRepo,
+		logger:         logger,
+		done:           make(chan struct{}),
 	}
 }
 
 func (h *Hub) Run() {
-	h.natsSubscriber = nats.NewSubscriber(h.natsClient, h.logger)
-
 	for {
 		select {
-		case client := <-h.register:
-			h.registerClient(client)
-
 		case client := <-h.unregister:
 			h.unregisterClient(client)
 
@@ -94,17 +93,21 @@ func (h *Hub) Run() {
 }
 
 func (h *Hub) Stop() {
-	close(h.done)
+	h.stop.Do(func() { close(h.done) })
 }
 
 func (h *Hub) Register(client *Client) {
-	h.register <- client
-}
-
-func (h *Hub) registerClient(client *Client) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-
+	select {
+	case <-h.done:
+		client.close()
+		return
+	default:
+	}
+	if !client.activate() {
+		return
+	}
 	if h.clients[client.userID] == nil {
 		h.clients[client.userID] = make(map[*Client]bool)
 	}
@@ -115,28 +118,21 @@ func (h *Hub) registerClient(client *Client) {
 
 func (h *Hub) unregisterClient(client *Client) {
 	h.mu.Lock()
-	if clients, ok := h.clients[client.userID]; ok {
-		if _, exists := clients[client]; exists {
-			delete(clients, client)
-			close(client.send)
-			if len(clients) == 0 {
-				delete(h.clients, client.userID)
-			}
-		}
+	clients := h.clients[client.userID]
+	if !clients[client] {
+		h.mu.Unlock()
+		return
+	}
+	delete(clients, client)
+	if len(clients) == 0 {
+		delete(h.clients, client.userID)
 	}
 	h.mu.Unlock()
 
-	h.chatroomMu.Lock()
-	for chatroomID := range client.subscriptions {
-		if clients, ok := h.chatrooms[chatroomID]; ok {
-			delete(clients, client)
-			if len(clients) == 0 {
-				delete(h.chatrooms, chatroomID)
-			}
-		}
+	for _, id := range client.GetSubscriptions() {
+		h.detach(client, id)
 	}
-	h.chatroomMu.Unlock()
-
+	client.close()
 	h.logger.Printf("client unregistered: user=%s", client.userID)
 }
 
@@ -144,49 +140,63 @@ func (h *Hub) handleSubscribe(req *SubscribeRequest) {
 	client := req.client
 	chatroomID := req.chatroomID
 
+	if !client.isOnline() {
+		return
+	}
 	member, err := h.chatroomRepo.IsMember(context.Background(), chatroomID, client.userID)
 	if err != nil || !member {
 		client.Send(NewErrorMessage("not_member", "you are not a member of this chatroom"))
 		return
 	}
 
-	h.chatroomMu.Lock()
-	if h.chatrooms[chatroomID] == nil {
-		h.chatrooms[chatroomID] = make(map[*Client]bool)
-
-		// First subscriber - set up NATS subscription
-		err := h.natsSubscriber.SubscribeToChatroom(chatroomID, func(event *nats.Event) {
-			h.broadcastToChatroom(chatroomID, event)
-		})
-		if err != nil {
-			h.logger.Printf("failed to subscribe to NATS for chatroom %s: %v", chatroomID, err)
-		}
+	if err := h.attach(client, chatroomID); err != nil {
+		h.logger.Printf("failed to subscribe to NATS for chatroom %s: %v", chatroomID, err)
+		client.Send(NewErrorMessage("subscription_failed", "could not subscribe to this chatroom"))
+		return
 	}
-	h.chatrooms[chatroomID][client] = true
-	h.chatroomMu.Unlock()
-
-	client.Subscribe(chatroomID)
 	client.Send(NewSubscribedMessage(chatroomID))
 
 	h.logger.Printf("client subscribed: user=%s, chatroom=%s", client.userID, chatroomID)
+}
+
+// Only the hub loop changes room membership. Publish the first member
+// after all topics are ready, and release them when the last member leaves.
+func (h *Hub) attach(client *Client, id uuid.UUID) error {
+	h.chatroomMu.Lock()
+	defer h.chatroomMu.Unlock()
+	if h.chatrooms[id] == nil {
+		if err := h.natsSubscriber.SubscribeToChatroom(id, func(event *nats.Event) {
+			h.broadcastToChatroom(id, event)
+		}); err != nil {
+			return err
+		}
+		h.chatrooms[id] = make(map[*Client]bool)
+	}
+	h.chatrooms[id][client] = true
+	client.Subscribe(id)
+	return nil
+}
+
+func (h *Hub) detach(client *Client, id uuid.UUID) {
+	h.chatroomMu.Lock()
+	defer h.chatroomMu.Unlock()
+	clients := h.chatrooms[id]
+	if !clients[client] {
+		return
+	}
+	delete(clients, client)
+	client.Unsubscribe(id)
+	if len(clients) == 0 {
+		delete(h.chatrooms, id)
+		h.natsSubscriber.UnsubscribeFromChatroom(id)
+	}
 }
 
 func (h *Hub) handleUnsubscribe(req *UnsubscribeRequest) {
 	client := req.client
 	chatroomID := req.chatroomID
 
-	h.chatroomMu.Lock()
-	if clients, ok := h.chatrooms[chatroomID]; ok {
-		delete(clients, client)
-		if len(clients) == 0 {
-			delete(h.chatrooms, chatroomID)
-			// Last subscriber - remove NATS subscription
-			h.natsSubscriber.UnsubscribeFromChatroom(chatroomID)
-		}
-	}
-	h.chatroomMu.Unlock()
-
-	client.Unsubscribe(chatroomID)
+	h.detach(client, chatroomID)
 	client.Send(NewUnsubscribedMessage(chatroomID))
 
 	h.logger.Printf("client unsubscribed: user=%s, chatroom=%s", client.userID, chatroomID)
@@ -196,6 +206,9 @@ func (h *Hub) handleTyping(req *TypingRequest) {
 	client := req.client
 	chatroomID := req.chatroomID
 
+	if !client.isOnline() {
+		return
+	}
 	member, err := h.chatroomRepo.IsMember(context.Background(), chatroomID, client.userID)
 	if err != nil || !member || !client.IsSubscribed(chatroomID) {
 		client.Send(NewErrorMessage("not_subscribed", "not subscribed to this chatroom"))
@@ -213,8 +226,6 @@ func (h *Hub) broadcastToChatroom(chatroomID uuid.UUID, event *nats.Event) {
 		h.logger.Printf("membership check failed: %v", err)
 		return
 	}
-	h.mu.RLock()
-	defer h.mu.RUnlock()
 	h.chatroomMu.RLock()
 	defer h.chatroomMu.RUnlock()
 	clients := h.chatrooms[chatroomID]
@@ -235,23 +246,16 @@ func (h *Hub) broadcastToChatroom(chatroomID uuid.UUID, event *nats.Event) {
 	}
 
 	for client := range clients {
-		if !h.clients[client.userID][client] || (!members[client.userID] && event.Type != nats.EventChatroomDeleted) {
-			continue
-		}
-		select {
-		case client.send <- data:
-		default:
-			h.logger.Printf("client %s buffer full, skipping message", client.userID)
+		if members[client.userID] || event.Type == nats.EventChatroomDeleted {
+			client.enqueue(data, dropOnOverflow)
 		}
 	}
 }
 
 func (h *Hub) BroadcastToUser(userID uuid.UUID, msg *ServerMessage) {
 	h.mu.RLock()
-	clients := h.clients[userID]
-	h.mu.RUnlock()
-
-	for client := range clients {
+	defer h.mu.RUnlock()
+	for client := range h.clients[userID] {
 		client.Send(msg)
 	}
 }
@@ -283,7 +287,7 @@ func (h *Hub) shutdown() {
 	h.mu.Lock()
 	for _, clients := range h.clients {
 		for client := range clients {
-			close(client.send)
+			client.close()
 		}
 	}
 	h.clients = make(map[uuid.UUID]map[*Client]bool)

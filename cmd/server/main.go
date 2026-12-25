@@ -22,6 +22,7 @@ import (
 	"shiba/internal/livekit"
 	"shiba/internal/middleware"
 	"shiba/internal/nats"
+	"shiba/internal/push"
 	"shiba/internal/repository"
 	"shiba/internal/service"
 	"shiba/internal/ws"
@@ -37,7 +38,6 @@ func main() {
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 
 	db, err := database.New(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -45,6 +45,12 @@ func main() {
 	}
 	defer db.Close()
 	logger.Println("connected to database")
+	sender, err := push.New(db.Pool, os.Getenv("VAPID_PRIVATE_KEY"), os.Getenv("VAPID_CONTACT"))
+	if err != nil {
+		logger.Fatal(err)
+	}
+	go sender.Run(ctx, logger)
+	defer cancel()
 
 	if cfg.Env == "production" && !strings.HasPrefix(cfg.NatsURL, "tls://") {
 		logger.Fatal("production requires TLS for NATS")
@@ -112,6 +118,8 @@ func main() {
 	r.Use(chimiddleware.Recoverer)
 	r.Use(middleware.CORS([]string{"*"})) // TODO: restrict in production
 
+	r.Post("/webhooks/livekit", handler.LiveKitEvents(cfg.LiveKitAPIKey, cfg.LiveKitAPISecret, publisher.PublishScreeningChanged))
+
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		if !natsClient.IsConnected() {
 			http.Error(w, "message service unavailable", http.StatusServiceUnavailable)
@@ -131,9 +139,19 @@ func main() {
 	r.Route("/api", func(r chi.Router) {
 		r.Use(authMiddleware.Authenticate)
 
+		lounge := handler.Lounge{Pool: db.Pool}
+		r.Get("/lounge-icons", lounge.Icons)
+		r.Patch("/lounge-icons", lounge.Icons)
+		r.Post("/attachments", lounge.Images)
+		r.Get("/attachments", lounge.Images)
+
 		notifications := handler.Notifications(repository.Notifications{Pool: db.Pool})
 		r.Get("/notifications", notifications)
 		r.Post("/notifications", notifications)
+		pushSettings := handler.Push(db.Pool, sender.PublicKey())
+		r.Get("/notifications/push", pushSettings)
+		r.Post("/notifications/push", pushSettings)
+		r.Delete("/notifications/push", pushSettings)
 
 		r.Route("/users", func(r chi.Router) {
 			r.Get("/me", userHandler.GetMe)
@@ -159,6 +177,7 @@ func main() {
 
 		r.Route("/chatrooms", func(r chi.Router) {
 			r.Get("/", chatroomHandler.List)
+			r.Get("/invitations", chatroomHandler.Invitations)
 			r.Post("/", chatroomHandler.Create)
 			r.Post("/join/{code}", chatroomHandler.Join)
 			r.Route("/{id}", func(r chi.Router) {

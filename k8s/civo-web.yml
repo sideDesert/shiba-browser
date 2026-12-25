@@ -41,6 +41,8 @@ spec:
               value: http://shiba-backend:8080
             - name: SHIBA_PUBLIC_ORIGIN
               value: https://shibabrowser.xyz
+            - name: SHIBA_PUBLIC_LIVEKIT_URL
+              value: wss://livekit.shibabrowser.xyz
           ports:
             - name: http
               containerPort: 3000

@@ -1,0 +1,178 @@
+{
+  "status": "Proposed navigation and content. Some controls require new product features.",
+  "entry": "settings",
+  "screens": {
+    "settings": {
+      "title": "Settings",
+      "initialFocus": "appearance",
+      "back": "desktop",
+      "layout": "Small tabs across the top. The rotary selector switches tabs."
+    },
+    "tab": {
+      "title": "Settings / {tab}",
+      "left": "Preview or illustration for the focused subsection",
+      "right": "Numbered subsections with current values where useful. Scroll the list independently.",
+      "initialFocus": "First subsection on first visit, last focused subsection on return",
+      "back": "settings"
+    },
+    "subsection": {
+      "title": "Settings / {tab} / {subsection}",
+      "left": "Preview or contextual details",
+      "right": "Controls for this subsection",
+      "back": "parent tab"
+    }
+  },
+  "navigation": {
+    "focus": "Use the dial or left and right arrows on the tabs. Up and down move between subsection rows.",
+    "open": "Click, tap or press Enter on a row to replace the current list with its destination.",
+    "back": "Use the visible Back button or Escape to go up one level. Dismiss an open picker or dialog first.",
+    "restore": "Restore the previous list's scroll position and focus the row that opened the child.",
+    "close": "Return to desktop from any level and focus the Settings launcher.",
+    "unsaved": "Apply visual preferences immediately. For unsaved forms offer Save, Discard or Stay before leaving.",
+    "reset": "Offer Restore defaults for reversible preferences in the current subsection only."
+  },
+  "appearanceFlow": [
+    {
+      "action": "Open Settings or select Appearance",
+      "screen": "appearance",
+      "focus": "wallpaper",
+      "view": "Show the wallpaper and its name with Wallpaper selected."
+    },
+    {
+      "action": "Choose Wallpaper",
+      "screen": "appearance/wallpaper",
+      "focus": "Current wallpaper",
+      "view": "Scroll the thumbnail gallery independently. Keep the preview, Upload, Fit, Shuffle and Back visible."
+    },
+    {
+      "action": "Select a thumbnail",
+      "screen": "appearance/wallpaper",
+      "view": "Apply and save the wallpaper immediately. Update the preview, name and selection marker. Stay in the gallery."
+    },
+    {
+      "action": "Back",
+      "screen": "appearance",
+      "focus": "wallpaper",
+      "view": "Restore the Appearance list with the new wallpaper name beside Wallpaper."
+    }
+  ],
+  "tabs": [
+    {
+      "number": "01",
+      "id": "appearance",
+      "label": "Appearance",
+      "subsections": [
+        {
+          "number": "01.1",
+          "id": "wallpaper",
+          "label": "Wallpaper",
+          "contents": [
+            "Gallery",
+            "upload",
+            "fit",
+            "shuffle"
+          ]
+        },
+        {
+          "number": "01.2",
+          "id": "display",
+          "label": "Display",
+          "contents": [
+            "Brightness",
+            "saturation"
+          ]
+        },
+        {
+          "number": "01.3",
+          "id": "hardware",
+          "label": "Hardware",
+          "contents": [
+            "Chassis finish",
+            "display colour"
+          ]
+        },
+        {
+          "number": "01.4",
+          "id": "dock",
+          "label": "Dock",
+          "contents": [
+            "Size",
+            "position",
+            "auto-hide",
+            "icon style"
+          ]
+        },
+        {
+          "number": "01.5",
+          "id": "windows",
+          "label": "Windows",
+          "contents": [
+            "Transparency",
+            "shadows",
+            "title bar style"
+          ]
+        },
+        {
+          "number": "01.6",
+          "id": "action-bar",
+          "label": "Action bar",
+          "contents": [
+            "Clock format",
+            "weather",
+            "visible indicators"
+          ]
+        }
+      ]
+    },
+    {
+      "number": "02",
+      "id": "account",
+      "label": "Account",
+      "subsections": [],
+      "contents": [
+        "Display name",
+        "Profile photo",
+        "Google email",
+        "Log out"
+      ]
+    },
+    {
+      "number": "03",
+      "id": "about",
+      "label": "About",
+      "contents": [
+        "Model",
+        "Serial",
+        "Build",
+        "Support"
+      ],
+      "subsections": [
+        {
+          "number": "03.1",
+          "id": "manual",
+          "label": "Household manual",
+          "contents": [
+            "Shiba II",
+            "Stone care",
+            "Warranty card",
+            "Factory dog"
+          ]
+        }
+      ]
+    },
+    {
+      "number": "04",
+      "id": "system",
+      "label": "System",
+      "contents": ["Startup chime", "Dial clicks", "Play chime"],
+      "subsections": [
+        {
+          "number": "04.1",
+          "id": "display-test",
+          "label": "Display test",
+          "contents": ["All dots", "Odd rows", "Even rows"]
+        }
+      ]
+    }
+  ]
+}
