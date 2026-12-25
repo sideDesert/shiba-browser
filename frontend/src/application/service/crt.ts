@@ -6,7 +6,6 @@ export function animateCRT(panel: HTMLElement, open: boolean, closedAt: number) 
     duration: crtMs,
     direction: open ? 'normal' : 'reverse',
     delay: open ? 0 : closedAt,
-    // Keep the desktop dark during the return slide, then release the filter.
     fill: open ? 'none' : 'backwards',
   }
   const offset = (ms: number) => ms / crtMs
@@ -31,7 +30,6 @@ export function animateCRT(panel: HTMLElement, open: boolean, closedAt: number) 
     pulse('.sv-bloom', [65, .08], [158, .68], [200, .92], [220, 0]),
   ]
   if (!open) {
-    // Keep three blur radii of dark backdrop on each side of the expanding picture.
     const bounds = frames.map(({ offset, easing, scale }) => ({
       offset, easing, height: `calc(${scale * 100}% + 60px)`,
     }))
