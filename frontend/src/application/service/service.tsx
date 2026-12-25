@@ -221,7 +221,6 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
               event.stopPropagation()
             }}>
             <HardwareVolume.Provider value={power && settledOpen ? volume : 0}>
-              {/* Leave the rack's controls and running gear painted until the shutter covers them. */}
               {panel && <panel.Rig state={state} active={rackPowered && power} onReturn={closeSettings} />}
             </HardwareVolume.Provider>
           </div>
