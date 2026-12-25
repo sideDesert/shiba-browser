@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type ReactNode } from 'react'
+import { startTransition, useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import { AltArrowRightIcon } from '@solar-icons/react/linear'
 import { Dialog, DialogContent, DialogTitle } from '../../../components/ui/dialog'
 import { Input } from '../../../components/ui/input'
@@ -7,6 +7,22 @@ import { Icon, type IconName } from './icons'
 import { aqua } from './styles'
 
 type Search = (matches: (name: string) => boolean, searching: boolean) => ReactNode
+
+export function PrepareSheet({ opened }: { opened: boolean }) {
+  const [phase, setPhase] = useState<'waiting' | 'preparing' | 'done'>('waiting')
+  useEffect(() => {
+    if (phase === 'done') return
+    if (opened || phase === 'preparing') return setPhase('done')
+    const timer = setTimeout(() => startTransition(() => setPhase('preparing')), 100)
+    return () => clearTimeout(timer)
+  }, [opened, phase])
+  if (phase !== 'preparing' || opened) return null
+  return <div hidden inert>
+    <Dialog open={false} modal="trap-focus">
+      <DialogContent inline keepMounted />
+    </Dialog>
+  </div>
+}
 
 export function Sheet({ title, close, back, children }: {
   title: string; close: () => void; back?: () => void; children: ReactNode | Search

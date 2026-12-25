@@ -6,7 +6,7 @@ import { ApplicationShell } from '../../application/application'
 import { Frame } from '../../application/lounge/aqua/frame'
 import { Key, Rows, Toolbar, Panel, Folder, Screening, Members, Requests, type Request } from '../../application/lounge/aqua/parts'
 import { Reveal } from '../../application/lounge/aqua/reveal'
-import { Sheet, SheetActions, SheetEmpty, SheetLink, SheetSection } from '../../application/lounge/aqua/sheets'
+import { PrepareSheet, Sheet, SheetActions, SheetEmpty, SheetLink, SheetSection } from '../../application/lounge/aqua/sheets'
 import { LiveChat } from '../../application/lounge/aqua/live-chat'
 import { useLiveScreening } from '../../application/lounge/aqua/live-screening'
 import { useNotifications } from '../desktop/use-notifications'
@@ -372,6 +372,7 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
         </aside>
       </div>
       <div className={aqua.mark}><i />TOMOSHIBI</div>
+      <PrepareSheet opened={!!page} />
       <Reveal className={aqua.dialogMount}>{page && title && <Sheet key={title} title={title} close={() => show()} back={trail && trail.length ? () => dispatch({ type: 'back' }) : undefined}>
         {content(page)}
       </Sheet>}</Reveal>
