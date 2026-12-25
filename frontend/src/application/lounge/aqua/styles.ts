@@ -3,6 +3,7 @@ export const aqua = {
     [color-scheme:var(--lounge-scheme,light)] text-(--text) [font-family:var(--lounge-font)]
     tracking-tight`,
   display: `aq-display min-w-0 min-h-0 [&_.screen-glyphs]:min-w-full
+    pointer-coarse:will-change-transform
     motion-safe:[&_.glyph-text]:animate-[aq-ignite_250ms_4.85s_ease-out_backwards]`,
   bubble: `aq-bubble relative isolate min-w-0 wrap-anywhere leading-[1.18]
     p-[calc(var(--space-em-15)_+_var(--space-1))_var(--space-em-80)] font-medium
