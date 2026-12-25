@@ -53,18 +53,35 @@ export function CrystalCreature({ active, powered, paused }: { active: boolean; 
     if (!powered) return
     const interior = (world.current ??= new CrystalInterior())
     const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+    const handheld = matchMedia('(pointer: coarse) and (max-width: 660px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px)')
     let gpu: ReturnType<typeof crystalMaterial> = null
+    let playing = false
     let frame = 0
     let previous = 0
     let lastStrike = -Infinity
     let lastSave = 0
     let drawnStrike = -Infinity
 
+    function playback(enabled: boolean) {
+      if (playing === enabled) return
+      playing = enabled
+      if (enabled) void clip.play().catch(() => {})
+      else clip.pause()
+    }
     function draw(now: number) {
       frame = 0
-      if (document.hidden || suspended.current || !gpu) return
+      if (document.hidden || suspended.current) return
       const held = pointer.current !== null
       const { point, fired } = shot.current
+      lastStrike = held && !reduced.matches ? now : Math.max(lastStrike, fired)
+      const age = now - lastStrike
+      const settling = !held && age <= 450
+      const animate = !reduced.matches && (!handheld.matches || held || settling)
+      playback(animate)
+      if (!gpu) {
+        if (settling) schedule()
+        return
+      }
       if (!held && !reduced.matches && fired === drawnStrike && now - previous < 32) {
         schedule()
         return
@@ -73,11 +90,7 @@ export function CrystalCreature({ active, powered, paused }: { active: boolean; 
       const elapsed = now - fired
       const dt = reduced.matches || !previous ? 0 : Math.min((now - previous) / 1000, 0.067)
       previous = now
-      if (held && !reduced.matches) {
-        interior.strike(point, dt * 1.6)
-        lastStrike = now
-      } else lastStrike = Math.max(lastStrike, fired)
-      const age = now - lastStrike
+      if (held && !reduced.matches) interior.strike(point, dt * 1.6)
       const strength = held ? 1 : reduced.matches ? Number(elapsed < 300) : Math.max(0, Math.min(1, (380 - age) / 290))
       interior.step(dt)
       gpu.draw(interior, clip, point, strength, reduced.matches)
@@ -85,7 +98,8 @@ export function CrystalCreature({ active, powered, paused }: { active: boolean; 
         interior.save()
         lastSave = now
       }
-      if (!reduced.matches || (!held && age <= 450)) schedule()
+      if (animate || settling) schedule()
+      else previous = 0
     }
     function schedule() {
       if (!frame && !document.hidden && !suspended.current) frame = requestAnimationFrame(draw)
@@ -93,10 +107,8 @@ export function CrystalCreature({ active, powered, paused }: { active: boolean; 
     redraw.current = schedule
     function sync() {
       previous = 0
-      const stopped = document.hidden || suspended.current
-      if (stopped || reduced.matches) clip.pause()
-      else void clip.play().catch(() => {})
-      if (stopped) {
+      if (document.hidden || suspended.current) {
+        playback(false)
         cancelAnimationFrame(frame)
         frame = 0
         release()
@@ -133,6 +145,7 @@ export function CrystalCreature({ active, powered, paused }: { active: boolean; 
     syncPlayback.current = sync
     sync()
     reduced.addEventListener('change', sync, { signal })
+    handheld.addEventListener('change', sync, { signal })
     document.addEventListener('visibilitychange', sync, { signal })
     window.addEventListener('blur', release, { signal })
     window.addEventListener('pagehide', () => interior.save(), { signal })

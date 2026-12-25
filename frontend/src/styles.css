@@ -1723,6 +1723,18 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   & [data-page=sections] .settings-list { max-height: 45cqw; grid-auto-rows: 4.5cqw; --pitch: .32cqw; }
   @variant handheld {
     & [data-page=sections] .settings-list { @apply auto-rows-auto max-h-full; }
+    @media (pointer: coarse) {
+      & .tube-center:has(.settings-list) {
+        @apply grid-cols-[34%_66%];
+        & > figure { @apply min-w-0 mr-[2cqw]; }
+        & .tube-menu { @apply min-h-0 self-stretch; }
+        & .tube-menu h2 { --pitch: .42cqw; }
+      }
+      & [data-page=sections] .settings-list {
+        @apply auto-rows-[44px] max-h-none ms-0 ps-0 overscroll-contain;
+        --pitch: .5cqw;
+      }
+    }
   }
   & footer button { @apply flex cursor-pointer items-center; gap: 1cqw; }
   & footer button > svg { @apply h-auto w-[4cqw]; }

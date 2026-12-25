@@ -11,7 +11,7 @@ import { ScreenMessage } from './screen-message'
 import { GlyphText } from '../../components/ui/glyph-text'
 import { AppearanceControls } from './appearance-preview'
 import { AccountControls, AccountPreview } from './account-preview'
-import { useSettingsKeys, useDialWheel } from './settings-keys'
+import { useSettingsKeys } from './settings-keys'
 import { MenuRow, SelectionLabel, ServiceKey, ServiceMenu } from './selection-label'
 import { SystemPanel } from './system-panel'
 import { About } from './about'
@@ -27,7 +27,6 @@ const appearance = navigation.tabs[initialTab]
 
 export function SettingsScreen({ state, inert }: { state: ReturnType<typeof useSettings>; inert: boolean }) {
   const { index, select, settings, account, page, navigate } = state
-  const onWheel = useDialWheel(index, select)
   const upload = useRef<HTMLInputElement>(null)
   const { picture, select: setPicture, pictures, image, name, fit, error, setError } = settings.wallpaper
   const tab = navigation.tabs[index]
@@ -53,7 +52,7 @@ export function SettingsScreen({ state, inert }: { state: ReturnType<typeof useS
       panel.current.querySelector<HTMLElement>('[data-current="true"]') ??
       panel.current.querySelector<HTMLElement>('button:enabled, input:not([hidden]), a[href]'))
     if (panel.current) panel.current.scrollTop = 0
-    if (view === 'sections' && target) target.scrollIntoView({ block: 'nearest' })
+    if ((view === 'sections' || (view === 'system' && !detail)) && target) target.scrollIntoView({ block: 'nearest' })
     const focusTarget = target ?? backButton.current
     if (focusTarget) focusTarget.focus({ preventScroll: true })
   }, [page, prompt, account.signedOut])
@@ -119,7 +118,7 @@ export function SettingsScreen({ state, inert }: { state: ReturnType<typeof useS
             select(navigation.tabs.findIndex((item) => item.id === id))
           }}
         >
-          <TabsList aria-label="Settings" data-variant="screen" onWheel={onWheel}>
+          <TabsList aria-label="Settings" data-variant="screen">
             {navigation.tabs.map((item) => (
               <TabsTab key={item.id} value={item.id} aria-label={item.label}>
                 <SelectionLabel selected={item.id === tab.id}>{item.label}</SelectionLabel>

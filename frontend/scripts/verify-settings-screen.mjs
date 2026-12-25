@@ -22,15 +22,29 @@ await verifyApplication(async page => {
   const box = await dial.boundingBox()
   const x = box.x + box.width / 2
   const y = box.y + box.height / 2
-  await page.mouse.move(x, y)
+  for (const target of [dial, screen.getByRole('tablist')]) {
+    await target.dispatchEvent('wheel', { deltaY: 100 })
+    assert.equal(await dial.locator('input').inputValue(), '1')
+  }
+  await page.mouse.move(x + box.width / 3, y)
   await page.mouse.down()
-  await page.mouse.move(x + box.width / 4, y, { steps: 6 })
+  await page.mouse.move(x + box.width / 3, y - box.height / 3, { steps: 6 })
+  await page.mouse.up()
+  assert.equal(await dial.locator('input').inputValue(), '1', 'A straight swipe must not turn the dial')
+
+  const rim = degrees => {
+    const radians = degrees * Math.PI / 180
+    return page.mouse.move(x + box.width * 0.42 * Math.sin(radians), y - box.height * 0.42 * Math.cos(radians))
+  }
+  await rim(0)
+  await page.mouse.down()
+  for (let degrees = 4; degrees <= 24; degrees += 4) await rim(degrees)
   await dial.locator('[data-dragging]').waitFor()
   const angle = await dial.locator('.knurl i').evaluate(node => {
     const matrix = new DOMMatrix(getComputedStyle(node).transform)
     return Math.atan2(matrix.b, matrix.a) * 180 / Math.PI
   })
-  assert.ok(Math.abs(angle + 24) < 1, 'Dial should follow the pointer between stops')
+  assert.ok(Math.abs(angle + 24) < 2, 'Dial should follow the pointer between stops')
   assert.equal(await dial.locator('input').inputValue(), '1')
   await page.mouse.up()
   assert.equal(await dial.locator('input').inputValue(), '2')
@@ -238,6 +252,8 @@ await verifyApplication(async page => {
   await dock.getByRole('button', { name: 'Settings' }).click()
   await wheel.waitFor({timeout: 12000})
   await wheel.click()
+  assert.equal(await page.getByLabel('Settings dial').inputValue(), '1', 'A tap must not cycle tabs')
+  await page.getByLabel('Settings dial').press('ArrowRight')
   assert.equal(await screen.getByRole('tab', { selected: true }).getAttribute('aria-label'), 'Account')
   await tab('System')
   assert.equal(await page.getByLabel('Settings dial').inputValue(), '4')

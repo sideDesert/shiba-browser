@@ -1,14 +1,5 @@
 import { useEffect, useEffectEvent, useRef } from 'react'
 
-export function useDialWheel(index: number, select: (next: number) => void) {
-  const lastWheel = useRef(-Infinity)
-  return ({ deltaY, timeStamp }: React.WheelEvent) => {
-    if (Math.abs(deltaY) < 1 || timeStamp - lastWheel.current < 150) return
-    lastWheel.current = timeStamp
-    select(index + Math.sign(deltaY))
-  }
-}
-
 const interactive = 'button:enabled, input:not([type=file]):enabled, a[href]'
 const fields = '[data-field] button[data-current], .picture-actions button'
 

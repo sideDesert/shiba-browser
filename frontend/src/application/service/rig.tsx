@@ -1,7 +1,7 @@
-import { useDialWheel } from './settings-keys'
+import { dialAngle, startDial } from './dial'
 import { metal, rig, tubeFrame } from './service-classes'
 import { ResonantStone } from './resonant-stone'
-import { type CSSProperties, type PointerEvent, useId, useRef, useState } from 'react'
+import { type CSSProperties, type PointerEvent, useId, useRef } from 'react'
 import { ServiceKey } from './selection-label'
 import { Input } from '../../components/ui/input'
 import { Backplane, nameplate } from './rig-parts'
@@ -19,29 +19,25 @@ export function preloadPanel() {
 }
 
 const sections = navigation.tabs.map(tab => tab.label)
-type DialDrag = { id: number; x: number; y: number; start: number; step: number; moved: boolean }
+type DialDrag = { id: number; gesture: ReturnType<typeof startDial> }
 
 function RotarySelector({ active, index, select }: { active: boolean; index: number; select: (position: number) => void }) {
   const knob = useRef<HTMLInputElement>(null)
   const drag = useRef<DialDrag | null>(null)
-  const [preview, setPreview] = useState<number | null>(null)
-  function position(event: PointerEvent, origin: DialDrag) {
-    const dx = event.clientX - origin.x
-    const dy = event.clientY - origin.y
-    if (Math.hypot(dx, dy) > 4) origin.moved = true
-    return Math.max(0, Math.min(sections.length - 1, origin.start + (dx - dy) / origin.step))
-  }
+  const knurl = useRef<HTMLDivElement>(null)
   function cancelDrag(event: PointerEvent) {
     if (!drag.current || drag.current.id !== event.pointerId) return
     drag.current = null
-    setPreview(null)
+    if (knurl.current) {
+      delete knurl.current.dataset.dragging
+      knurl.current.style.setProperty('--dial-angle', dialAngle(index) + 'deg')
+    }
   }
-  const onWheel = useDialWheel(index, select)
   return (
     <div className={`selector flex items-center justify-evenly rig-compact:[grid-area:1/2/3/3] rig-compact:flex-col ${metal}`}>
       <div className="rotary relative w-[min(15cqw,27cqh)] aspect-square rig-compact:w-[min(30cqw,20cqh)]">
         {sections.map((section, i) => (
-          <div key={section} className="detent absolute [inset:0_40%_38%] origin-bottom text-center" style={{ '--detent-angle': `${i * 32 - 48}deg` } as CSSProperties}>
+          <div key={section} className="detent absolute [inset:0_40%_38%] origin-bottom text-center" style={{ '--detent-angle': `${dialAngle(i)}deg` } as CSSProperties}>
             <ServiceKey inert={!active} aria-label={`Dial 0${i + 1} ${section}`} onClick={() => select(i)}>
               <span>0{i + 1}</span>
             </ServiceKey>
@@ -50,26 +46,30 @@ function RotarySelector({ active, index, select }: { active: boolean; index: num
         <div
           inert={!active}
           className="rig-wheel absolute [inset:26%_14%_2%] cursor-grab rounded-(--radius-circle) touch-none"
-          onWheel={onWheel}
           onPointerDown={(event) => {
             if (!event.isPrimary || event.button !== 0) return
             if (knob.current) knob.current.focus({ preventScroll: true })
             event.currentTarget.setPointerCapture(event.pointerId)
             drag.current = {
-              id: event.pointerId, x: event.clientX, y: event.clientY, start: index,
-              step: event.currentTarget.getBoundingClientRect().width / (sections.length - 1), moved: false,
+              id: event.pointerId,
+              gesture: startDial(event.currentTarget.getBoundingClientRect(), event, index),
             }
           }}
           onPointerMove={(event) => {
-            const origin = drag.current
-            if (origin && origin.id === event.pointerId) setPreview(position(event, origin))
+            const current = drag.current
+            const face = knurl.current
+            if (!face || !current || current.id !== event.pointerId) return
+            const angle = current.gesture.move(event)
+            if (angle === dialAngle(index) && !face.hasAttribute('data-dragging')) return
+            face.dataset.dragging = ''
+            face.style.setProperty('--dial-angle', angle + 'deg')
           }}
           onPointerUp={(event) => {
-            const origin = drag.current
-            if (!origin || origin.id !== event.pointerId) return
-            const next = position(event, origin)
+            const current = drag.current
+            if (!current || current.id !== event.pointerId) return
+            const next = current.gesture.finish(event)
             cancelDrag(event)
-            select(origin.moved ? Math.round(next) : (index + 1) % sections.length)
+            if (next !== index) select(next)
           }}
           onPointerCancel={cancelDrag}
           onLostPointerCapture={cancelDrag}
@@ -85,7 +85,7 @@ function RotarySelector({ active, index, select }: { active: boolean; index: num
             value={index + 1}
             onChange={(event) => select(event.target.valueAsNumber - 1)}
           />
-          <div className="knurl absolute inset-0 isolate" data-dragging={preview !== null || undefined} style={{ '--dial-angle': `${(preview ?? index) * 32 - 48}deg` } as CSSProperties}>
+          <div className="knurl absolute inset-0 isolate" ref={knurl} style={{ '--dial-angle': `${dialAngle(index)}deg` } as CSSProperties}>
             <i />
           </div>
         </div>
