@@ -350,3 +350,24 @@ test('mobile keyboard keeps the shared page stable and restores the stage on nat
   await page.setViewportSize({ width: 852, height: 393 })
   await page.waitForFunction(() => sizes.some(size => size.width > size.height))
 })
+
+test('camera dock reaches both edges and stays at the right edge on resize', async t => {
+  const page = await open(t, chromium, { viewport: { width: 1280, height: 900 } })
+  const dock = page.locator('.camera-dock > .dock-base')
+  const gap = side => dock.evaluate((el, side) => {
+    const surface = el.closest('[data-drag-surface]') ?? el.parentElement.parentElement
+    return Math.abs(surface.getBoundingClientRect()[side] - el.getBoundingClientRect()[side])
+  }, side)
+  for (const side of ['left', 'right']) {
+    const box = await dock.boundingBox()
+    await page.mouse.move(box.x + 5, box.y + 20)
+    await page.mouse.down()
+    await page.mouse.move(side === 'left' ? 0 : 1279, 450, { steps: 5 })
+    await page.mouse.up()
+    const distance = await gap(side)
+    assert.ok(distance < 1, `${side} edge gap was ${distance}px`)
+  }
+  await page.setViewportSize({ width: 1024, height: 900 })
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  assert.ok(await gap('right') < 1)
+})

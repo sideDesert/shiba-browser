@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom'
 import { Speaker } from './speaker'
 import { observeSize } from '../../lib/observe-size'
-import { dragSurface, usePanelDrag } from './panel-drag'
+import { cameraBounds, dragSurface, usePanelDrag } from './panel-drag'
 import { camera } from './camera-styles'
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 import { AltArrowDownIcon, AltArrowUpIcon, EndCallIcon, PinIcon, PinOffIcon, VideocameraIcon, VideocameraOffIcon } from '@solar-icons/react/linear'
@@ -103,7 +103,7 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
     if (!position.current) return
     const surface = dragSurface(panel)
     const area = surface.getBoundingClientRect()
-    const rect = panel.getBoundingClientRect()
+    const rect = cameraBounds(panel)
     const x = position.current.x * Math.max(0, area.width - rect.width)
     const y = position.current.y * Math.max(0, area.height - rect.height)
     const origin = panel.offsetParent ? panel.offsetParent.getBoundingClientRect() : area
