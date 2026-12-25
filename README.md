@@ -1,24 +1,18 @@
 # Shiba Browser
 
-Shiba gives a group of friends one Chromium browser to use together. The room owner drives, everyone sees the same page and hears its audio, and the group can talk on camera or type in room chat. Open a movie, pause it, or follow a link and everyone stays in the same place.
+Shiba is a watch party built around one shared Chromium browser. The room owner opens a page and everyone in the call sees it and hears its audio. When the owner pauses a video or follows a link, nobody else has to catch up.
 
-[Try the interface](#try-the-interface-locally) · [Run a real screening](#run-a-real-screening-locally) · [How it works](#how-a-screening-works)
-
-![Shiba desktop with the Rooms window open over an illustrated hillside. Friday Film Club, Sunday Matinee, The Reading Room and Late Night Arcade are visible.](docs/screenshots/desktop.webp)
-
-*The Rooms desktop, shown with sample rooms. Create a room here or join a friend’s with an invite code.*
-
-## Inside a room
-
-Open **Cinema** to see who’s watching and join a screening. Room owners and admins can start calls. The owner can launch and control the shared browser. Members can join the call, use their own microphone and camera, and chat while the screening runs.
-
-![The Cinema window shows a screening in progress and rooms available for a new screening.](docs/screenshots/cinema.webp)
-
-*Cinema with sample room activity.*
+- [Preview the interface](#try-the-interface-locally) with sample data and no sign-in.
+- [Host a screening locally](#run-a-real-screening-locally) with two accounts and a real browser.
+- [See how it works](#how-a-screening-works) from the owner's click to each viewer's screen.
 
 ![Screening-room preview with an illustrated hillside in the shared browser and the group’s conversation open on the right.](docs/screenshots/screening-preview.webp)
 
-*The interactive screening-room preview in the development playground uses a sample page and conversation.*
+## Inside a room
+
+Create a room in **Rooms** and share its invite code. Friends can open **Cinema** to see who's watching. Owners and admins can start a call. Only the owner can launch and control Chromium. Everyone in the call can use voice, video and room chat.
+
+> **Privacy** — Everyone in the screening can see the entire Chromium display, including sign-in prompts. Closing the browser keeps the owner's cookies and other site data for the next session.
 
 ## Try the interface locally
 
@@ -52,7 +46,13 @@ Create a Google OAuth **Web application** client. Register this exact redirect U
 http://localhost:5173/auth/google/callback
 ```
 
-Copy `.env.secrets.example` to `.env.secrets`. Fill in the values below, adding `POSTGRES_PASSWORD` and `GOOGLE_CLIENT_ID` to the file. Kubernetes loads this Secret after the ConfigMap, so your client ID takes precedence. The secrets file is gitignored.
+From the repository root, create the local secrets file if it doesn't already exist.
+
+```sh
+cp -n .env.secrets.example .env.secrets
+```
+
+Edit `.env.secrets` and add any missing keys from the table. Use a different random value for each secret.
 
 | Variable | Local value |
 | --- | --- |
@@ -61,8 +61,9 @@ Copy `.env.secrets.example` to `.env.secrets`. Fill in the values below, adding 
 | `DATABASE_URL` | `postgres://postgres:<password>@database:5432/shiba?sslmode=disable`, replacing `<password>` with the value above. |
 | `JWT_SECRET` | A random signing secret. Generate one with `openssl rand -hex 32`. |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Choose a local key such as `shiba-local` and generate a separate secret with `openssl rand -hex 32`. Shiba and the local LiveKit server read the same pair. |
+| `LIVEKIT_URL` | `ws://livekit.shiba-backend:7880` for connections inside the cluster. |
 
-The [local ConfigMap](k8s/configmap.yml) points the backend at `ws://livekit.shiba-backend:7880`. If you set `LIVEKIT_URL` in the secrets file, use that address for this setup.
+The example includes a blank `LIVEKIT_URL`. Set it explicitly so the Secret doesn't override the [ConfigMap](k8s/configmap.yml) with an empty value. The web client uses `ws://localhost:7880` through the port forward.
 
 ### 2. Start the cluster
 
@@ -85,9 +86,18 @@ Run each command in a separate terminal and leave it running. If you started the
 | `task livekit-forward` | Forwards LiveKit signaling and media on ports 7880 and 7881. |
 | `task frontend` | Starts the web app with the local LiveKit address. |
 
-Open [Shiba on localhost](http://localhost:5173) in two browser profiles and sign in with two different accounts. Create a room in one profile and join with its invite code in the other. Start the screening as the owner, then join as the second member. Once the shared browser appears, navigate to another page and watch it change in both profiles.
+1. Open [Shiba](http://localhost:5173) in two browser profiles and sign in with different Google accounts.
+2. Create a room in the first profile. Use its invite code to join from the second.
+3. In **Cinema**, open the screening and choose **Start call** as the owner. Choose **Join call** in the second profile.
+4. As the owner, select **Start browser** and follow a link. Both profiles should show the new page.
 
-To see the browser pod appear as you launch it, run `kubectl --context kind-shiba -n shiba-browser get pods -w`. When finished, `task down` deletes the local cluster and its stored room data.
+If the browser doesn't appear, check whether its pod starts.
+
+```sh
+kubectl --context kind-shiba -n shiba-browser get pods -w
+```
+
+Stop the foreground commands with Ctrl+C. Run `task down` only when you want to **delete the local cluster and its stored data**.
 
 ## Browser and messaging operations
 
