@@ -6,11 +6,15 @@ Shiba is a watch party built around one shared Chromium browser. The room owner 
 - [Host a screening locally](#run-a-real-screening-locally) with two accounts and a real browser.
 - [See how it works](#how-a-screening-works) from the owner's click to each viewer's screen.
 
-![Screening-room preview with an illustrated hillside in the shared browser and the group’s conversation open on the right.](docs/screenshots/screening-preview.webp)
+![Shiba II screening with a shared view of a hillside town and four video tiles.](docs/screenshots/screening.webp)
+
+*Both screenshots preview Shiba II with sample data. The setup below runs the version on this branch.*
 
 ## Inside a room
 
 Create a room in **Rooms** and share its invite code. Friends can open **Cinema** to see who's watching. Owners and admins can start a call. Only the owner can launch and control Chromium. Everyone in the call can use voice, video and room chat.
+
+![Film Club conversation, member list and screening controls in Shiba II’s Lounge.](docs/screenshots/lounge.webp)
 
 > **Privacy** — Everyone in the screening can see the entire Chromium display, including sign-in prompts. Closing the browser keeps the owner's cookies and other site data for the next session.
 
