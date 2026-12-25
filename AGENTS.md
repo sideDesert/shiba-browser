@@ -1,5 +1,7 @@
 Keep answers short and to the point. Be critical and express a clear opinion.
 
+For completed Shiba application changes, test the isolated patch, commit only this task's changes, push to `main`, and monitor the GitHub Actions release through production verification before finishing. Report the commit and release result or the specific blocker. Respect explicit requests to keep work local, use a PR, or defer deployment. Never publish unrelated edits or deploy for read-only tasks.
+
 Deploy Shiba application code to production only through the GitHub Actions release workflows for commits pushed to `main` that pass CI. Never publish a locally built production image or set a production application image with `kubectl`. Roll back through a revert on `main` and the same CI path.
 
 Before using ui-sdk, follow the ui-sdk skill if installed and read `node_modules/@ui-sdk/react/docs/llms.txt` from the frontend directory. When building a new component, also search `node_modules/@ui-sdk/react/docs/core.md` by heading and read `node_modules/@ui-sdk/react/docs/rendering.md`.

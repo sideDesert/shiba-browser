@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s\\n' 'Shiba release default: For completed application changes, test and commit only this task’s patch, push to main, monitor GitHub Actions through production verification, and report the commit and result or blocker. Follow AGENTS.md. Respect requests to defer, use a PR, or stay local. Never publish unrelated edits or release for read-only tasks.'"
+          }
+        ]
+      }
+    ]
+  }
+}
