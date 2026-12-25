@@ -33,7 +33,10 @@ export function animateCRT(panel: HTMLElement, open: boolean, closedAt: number) 
     const bounds = frames.map(({ offset, easing, scale }) => ({
       offset, easing, height: `calc(${scale * 100}% + 60px)`,
     }))
-    animations.push(panel.querySelector('.sv-bloom')!.animate(bounds, timing))
+    animations.push(
+      face.animate([{ visibility: 'hidden' }, { visibility: 'hidden' }], { duration: closedAt, fill: 'backwards' }),
+      panel.querySelector('.sv-bloom')!.animate(bounds, timing),
+    )
   }
   return animations
 }
