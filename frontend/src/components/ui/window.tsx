@@ -34,7 +34,8 @@ const deskWindowHeaderClasses = `desk-window-header flex-none min-w-0 py-(--spac
 
 const windowGripClasses = `window-grip absolute z-2 block size-[12px] min-h-0 min-w-0 m-0 p-0 border-0 [background:transparent]
   rounded-none touch-none [box-shadow:none] focus-visible:outline-none
-  pointer-coarse:[.aqua-window_&::after]:top-0 pointer-coarse:data-[resize-handle=se]:size-[26px] pointer-coarse:[&:not([data-resize-handle=se])]:hidden`
+  pointer-coarse:[.aqua-window_&::after]:top-0 pointer-coarse:data-[resize-handle=se]:size-(--window-titlebar-touch)
+  pointer-coarse:[clip-path:polygon(0_50%,66%_50%,66%_0,100%_0,100%_100%,0_100%)] pointer-coarse:[&:not([data-resize-handle=se])]:hidden`
 
 const sidedesertDisplayClasses = `sidedesert-display [--screen-phosphor:var(--sidedesert-ink)] [--screen-dormant:var(--sidedesert-dormant)]
   [--screen-glass:var(--sidedesert-glass)]`
@@ -75,6 +76,8 @@ export function Window(props: WindowProps) {
   const id = useId()
   const focus = () => { if (!active) props.onFocus() }
   const standard = props.variant === 'standard'
+  const touch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
+  const [minWidth, minHeight] = !standard ? [200, 132] : touch ? [300, 240] : [340, 300]
   const handle = <parts.Grip id={id + '-title'} side="move" render={<div />} tabIndex={maximized ? -1 : 0}
     className={windowMoveClasses} onDoubleClick={props.onMaximize} aria-label={title + ' window title bar'}
     aria-description={maximized ? 'Double-click to restore' : 'Double-click to maximize · Drag or use the arrow keys to move'}>
@@ -84,7 +87,7 @@ export function Window(props: WindowProps) {
   </parts.Grip>
 
   return <parts.Root onDragRestore={standard ? props.onDragRestore : undefined} data-window-variant={variant}
-    title={title} maximized={maximized} minWidth={standard ? 340 : 200} minHeight={standard ? 300 : 132}
+    title={title} maximized={maximized} minWidth={minWidth} minHeight={minHeight}
     className={deskWindowClasses + ' acrylic' + (standard ? ' ' + props.className : '')}
     data-window-size={standard ? undefined : 'wide'} data-app={title} data-focused={active} data-zoom={maximized}
     hidden={hidden} style={{ zIndex }} aria-label={title + ' window'} onFocusCapture={focus} onPointerDownCapture={focus}>
@@ -112,7 +115,14 @@ export function Window(props: WindowProps) {
     {!maximized && edges.map(([side, label, placement]) =>
       <parts.Grip key={side} id={id + '-' + side} side={side} type="button" className={windowGripClasses + ' ' + placement}
         tabIndex={side === 'se' ? 0 : -1} aria-label={'Resize ' + title + ' from ' + label}
-        aria-description="Arrow keys, Shift for larger steps" />)}
+        aria-description="Arrow keys, Shift for larger steps">
+        {side === 'se' && (
+          <svg aria-hidden viewBox="0 0 16 16" className="pointer-events-none absolute bottom-(--space-4) right-(--space-4) hidden size-(--space-16) pointer-coarse:block [.aqua-window_&]:text-(--lounge-brand-light)"
+            fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
+            <path d="M3 13 13 3M9 13l4-4" />
+          </svg>
+        )}
+      </parts.Grip>)}
   </parts.Root>
 }
 
