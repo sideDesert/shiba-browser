@@ -25,6 +25,7 @@ const fixture = `
   }
   window.inputs = []
   window.sizes = []
+  if (full) BrowserCall.prototype.isEditableBrowserPoint = ({ y }) => Math.abs(y - 0.5) < 0.05
   window.mediaVolume = null
   window.leaves = 0
   BrowserCall.prototype.watch = function () {
@@ -303,4 +304,45 @@ test('screening keeps controls and floating chat usable over bright video', asyn
     }
     await page.close()
   }
+})
+
+test('mobile keyboard keeps the shared page stable and restores the stage on native dismissal', async t => {
+  const load = await serveFixture(t, 'screening', fixture, '<main></main>', [
+    'src/application/lounge/aqua/live-chat.tsx', 'src/application/service/service.tsx',
+  ])
+  const page = await load(t, webkit, { ...devices['iPhone 15'], reducedMotion: 'reduce' }, 12000)
+  await page.waitForFunction(() => window.sizes && window.sizes.length)
+  const stage = page.locator('.aq-browser')
+  const initial = await stage.boundingBox()
+  const keyboard = page.getByLabel('Shared browser keyboard')
+  const viewport = height => page.evaluate(height => {
+    Object.defineProperty(visualViewport, 'height', { configurable: true, value: height || innerHeight })
+    visualViewport.dispatchEvent(new Event('resize'))
+  }, height)
+  await page.evaluate(() => {
+    const video = document.querySelector('.aq-browser video')
+    const { width, height } = sizes.at(-1)
+    Object.defineProperties(video, { videoWidth: { value: width }, videoHeight: { value: height } })
+    video.dispatchEvent(new Event('resize'))
+    sizes.length = 0
+  })
+  for (const blur of [false, true]) {
+    await stage.locator('video').tap()
+    await page.getByRole('button', { name: 'Hide keyboard' }).waitFor()
+    await viewport(480)
+    await page.waitForTimeout(400)
+    const smaller = await stage.boundingBox()
+    assert.ok(smaller.height < initial.height)
+    const video = await stage.locator('video').boundingBox()
+    assert.ok(video.y >= smaller.y - 1 && video.y + video.height <= smaller.y + smaller.height + 1)
+    assert.deepEqual(await page.evaluate(() => sizes), [])
+    if (blur) await keyboard.blur()
+    await viewport(0)
+    await page.getByRole('button', { name: 'Show keyboard' }).waitFor()
+    await page.waitForTimeout(350)
+    assert.deepEqual(await stage.boundingBox(), initial)
+    assert.deepEqual(await page.evaluate(() => sizes), [])
+  }
+  await page.setViewportSize({ width: 852, height: 393 })
+  await page.waitForFunction(() => sizes.some(size => size.width > size.height))
 })

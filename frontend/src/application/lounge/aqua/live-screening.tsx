@@ -54,11 +54,11 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
   const Mic = microphone ? MicrophoneIcon : MicrophoneOffIcon
   const Camera = state.camera ? VideocameraIcon : VideocameraOffIcon
   const send = connected && browserInputIdentity ? call.sendBrowserInput : undefined
+  const keyboardInput = useRef<HTMLTextAreaElement>(null)
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
-    if (stage && send && browserInputIdentity) return watchBrowserSize(stage, send)
+    if (stage && send && browserInputIdentity) return watchBrowserSize(stage, send, keyboardInput.current)
   }, [stage, send, browserInputIdentity])
-  const keyboardInput = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     if (send && browserInputIdentity && navigator.maxTouchPoints > 0) return call.watchEditableFields(browserInputIdentity)
   }, [call, send, browserInputIdentity])
