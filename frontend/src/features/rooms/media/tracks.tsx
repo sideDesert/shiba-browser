@@ -15,12 +15,11 @@ function useTrack<T extends HTMLMediaElement>(track: Track) {
   return ref
 }
 
-export function Video({ track, label, controlled = false, onInput, zoom }: {
+export function Video({ track, label, controlled = false, onInput }: {
   track: Track
   label: string
   controlled?: boolean
   onInput?: Send
-  zoom?: boolean
 }) {
   const [ratio, setRatio] = useState<number | null>(null)
   const ref = useTrack<HTMLVideoElement>(track)
@@ -30,7 +29,7 @@ export function Video({ track, label, controlled = false, onInput, zoom }: {
   }
   useEffect(measure, [track, controlled])
   const video = <video autoPlay playsInline muted ref={ref} onResize={controlled ? measure : undefined} aria-label={label} />
-  return controlled ? <ControlPad aspectRatio={ratio} onInput={onInput} zoom={zoom}>{video}</ControlPad> : video
+  return controlled ? <ControlPad aspectRatio={ratio} onInput={onInput}>{video}</ControlPad> : video
 }
 
 export function Audio({ track }: { track: RemoteAudioTrack }) {

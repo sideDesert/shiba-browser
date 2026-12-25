@@ -2,21 +2,21 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { bindControls, type Send } from './use-control-pad'
 import { bindZoom } from './view-zoom'
 
-export function ControlPad({ aspectRatio, children, onInput, zoom = false }: {
-  aspectRatio: number | null; children: ReactNode; onInput?: Send; zoom?: boolean
+export function ControlPad({ aspectRatio, children, onInput }: {
+  aspectRatio: number | null; children: ReactNode; onInput?: Send
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const send = aspectRatio && !zoom ? onInput : undefined
+  const send = aspectRatio ? onInput : undefined
   useEffect(() => {
     const pad = ref.current
     if (!pad || !aspectRatio) return
-    const stopZoom = bindZoom(pad, onInput, zoom)
+    const stopZoom = bindZoom(pad, send)
     const stopControls = send && bindControls(pad, send)
     return () => {
       if (stopZoom) stopZoom()
       if (stopControls) stopControls()
     }
-  }, [aspectRatio, onInput, send, zoom])
+  }, [aspectRatio, send])
   return <div ref={ref} tabIndex={send ? 0 : undefined} role={send ? 'group' : undefined}
     aria-label={send ? 'Shared browser controls. Escape goes to the shared browser. Shift+Escape releases keyboard focus.' : undefined}
     className="relative focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--text) [&>video]:absolute [&>video]:inset-0 [&>video]:size-full [&>video]:object-contain"

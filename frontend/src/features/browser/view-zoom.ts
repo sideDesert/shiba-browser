@@ -22,7 +22,7 @@ function bound(offset: number, fitted: number, available: number, scale: number)
   return Math.max(available - margin - enlarged, Math.min(-margin, offset))
 }
 
-export function bindZoom(pad: HTMLDivElement, send: Send | undefined, panWithOneFinger: boolean) {
+export function bindZoom(pad: HTMLDivElement, send?: Send) {
   const video = pad.querySelector('video')
   const stage = pad.parentElement
   if (!video || !stage) return
@@ -66,7 +66,7 @@ export function bindZoom(pad: HTMLDivElement, send: Send | undefined, panWithOne
       const spread = Math.abs(after.distance - before.distance)
       if (Math.max(travel, spread) < 8) return
       if (points.size === 2) mode = !send || spread > travel ? 'zoom' : 'scroll'
-      else mode = panWithOneFinger || view.scale > 1 || !send ? 'pan' : 'scroll'
+      else mode = view.scale > 1 || !send ? 'pan' : 'scroll'
     }
     if (mode === 'scroll' && send && (dx || dy)) {
       const clamp = (n: number) => Math.min(1, Math.max(0, n))

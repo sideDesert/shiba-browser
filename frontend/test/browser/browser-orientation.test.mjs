@@ -165,31 +165,31 @@ test('iPhone can enlarge and pinch the stream, and the console slider sets media
     assert.equal(await unit.evaluate(el => el.matches(':popover-open')), true)
     assert.deepEqual(await unit.boundingBox(), { x: 0, y: 0, width, height })
   }
-  await button('Pinch to zoom').tap()
+  assert.equal(await button('Pinch to zoom').count(), 0)
   const video = unit.locator('.aq-browser video')
   const original = await video.boundingBox()
-  await video.evaluate(video => {
+  const pinch = (from, to) => video.evaluate((video, [start, end]) => {
     window.inputs.length = 0
     const pad = video.parentElement
     const { x, y, width, height } = video.getBoundingClientRect()
     const center = x + width / 2
-    pad.setPointerCapture = () => {}
     const touch = (type, id, offset) => pad.dispatchEvent(new PointerEvent(type, {
       pointerType: 'touch', pointerId: id, clientX: center + offset, clientY: y + height / 2,
     }))
-    touch('pointerdown', 1, -20)
-    touch('pointerdown', 2, 20)
-    touch('pointermove', 1, -40)
-    touch('pointermove', 2, 40)
-    touch('pointerup', 1, -40)
-    touch('pointerup', 2, 40)
-  })
+    touch('pointerdown', 1, -start)
+    touch('pointerdown', 2, start)
+    touch('pointermove', 1, -end)
+    touch('pointermove', 2, end)
+    touch('pointerup', 1, -end)
+    touch('pointerup', 2, end)
+  }, [from, to])
+  await pinch(20, 40)
   assert.ok((await video.boundingBox()).width >= original.width * 1.99)
   assert.deepEqual(await page.evaluate(() => inputs), [])
   const stage = await unit.locator('.aq-browser').boundingBox()
   await page.touchscreen.tap(stage.x + stage.width / 2, stage.y + stage.height / 2)
   assert.equal(await page.evaluate(() => inputs[0] && inputs[0].type), 'click_normalized')
-  await button('Pinch to zoom').tap()
+  await pinch(40, 20)
   assert.ok(Math.abs((await video.boundingBox()).width - original.width) < 1)
   await button('Exit fullscreen').tap()
   assert.equal(await unit.evaluate(el => el.matches(':popover-open')), false)

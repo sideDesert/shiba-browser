@@ -1,7 +1,7 @@
 import { aqua } from './styles'
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { FullScreenIcon, MagnifierZoomInIcon, MicrophoneIcon, MicrophoneOffIcon, MinimizeIcon, MonitorIcon, VideocameraIcon, VideocameraOffIcon, VolumeLoudIcon } from '@solar-icons/react/linear'
+import { FullScreenIcon, MicrophoneIcon, MicrophoneOffIcon, MinimizeIcon, MonitorIcon, VideocameraIcon, VideocameraOffIcon, VolumeLoudIcon } from '@solar-icons/react/linear'
 import { toast } from '../../../components/ui/toast'
 import { MobileKeyboard } from '../../../features/browser/mobile-keyboard'
 import { roomStatus } from '../../../features/rooms/room-contracts'
@@ -32,8 +32,6 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
   const connected = phase === 'connected'
   const browser = browserControls(state)
   const watching = inCall && (browser.active || !!video || sharing)
-  const [zoomTrack, setZoomTrack] = useState<typeof video>()
-  const zoom = !!video && video === zoomTrack
   const previous = useRef({ call, inCall })
   useEffect(() => call.updatePermissions(admin, admin), [admin, call])
   useEffect(() => {
@@ -83,17 +81,12 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
       {state.audio.map(({ id, track }) => <Audio key={id} track={track} />)}
       <TheatreLayout playing={watching} title={room ? room.name : ''}
         stage={<div className={aqua.browser + ' grid place-items-center overflow-hidden [container-type:size]'}>
-          {video && <Video track={video} label="Shared browser video" controlled onInput={send} zoom={zoom} />}
+          {video && <Video track={video} label="Shared browser video" controlled onInput={send} />}
           {watching && (!video || browser.stopping || phase === 'reconnecting') &&
             <span className={aqua.keyFeedback} role="status">{phase === 'reconnecting' ? 'Reconnecting…' : connectedStageStatus(state)}</span>}
         </div>}
         controls={<>
           {send && <MobileKeyboard key={browserInputIdentity} send={send} />}
-          {video && <div className="pointer-fine:[&&]:hidden">
-            <RailButton label="Pinch to zoom" pressed={zoom} onClick={() => setZoomTrack(zoom ? undefined : video)}>
-              <MagnifierZoomInIcon size={18} />
-            </RailButton>
-          </div>}
           {watching && <Fullscreen />}
           {connected && admin && browser.canStop && !browser.busy && <BrowserStop stop={call.stopBrowser} />}
         </>}>
