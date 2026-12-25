@@ -1,3 +1,4 @@
+import { ChatEnabled } from '../../features/rooms/chat/room-chat'
 import { GlyphText } from '../../components/ui/glyph-text'
 import { Skylark } from '../../components/ui/hibari-logo'
 import { FactoryMark } from '../../features/desktop/factory-mark'
@@ -5,7 +6,7 @@ import { FactoryMark } from '../../features/desktop/factory-mark'
 import { observeSize } from '../../lib/observe-size'
 import { svRoom } from './service-classes'
 import { useCarriage } from './carriage'
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { startTransition, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { HardwareVolume, soundEnabled } from '../../shared/audio/use-sound'
 import chime from '../hibari.wav'
 import { ActionBar, type DisplayStatus, type Notifications } from '../../features/desktop/action-bar'
@@ -50,6 +51,20 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
   const [powerMode, setPowerMode] = useState<'off' | 'on' | 'startup'>(initiallyPowered ? 'on' : 'off')
   const power = powerMode !== 'off'
   const boot = powerMode === 'startup'
+  const [warm, setWarm] = useState(false)
+  const idle = power && !boot && !stack.windows.length
+  useEffect(() => {
+    const phone = matchMedia('(pointer: coarse) and (max-width: 535px)')
+    const update = () => startTransition(() => setWarm(phone.matches))
+    const timer = setTimeout(update, 350)
+    phone.addEventListener('change', update)
+    return () => {
+      clearTimeout(timer)
+      phone.removeEventListener('change', update)
+    }
+  }, [])
+  const preparing = idle && warm
+  const windows = preparing ? [{ id: 'Lounge' as const, minimized: false, maximized: false }] : stack.windows
   const root = useRef<HTMLElement>(null)
   const bay = useRef<HTMLDivElement>(null)
 
@@ -225,6 +240,7 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
             >
               {power && (
                 <>
+                  {preparing && <div className="absolute inset-0 -z-1 bg-ink" />}
                   <div
                     className="sv-paper absolute inset-0 [background:center/cover] -z-1"
                     style={{
@@ -234,11 +250,16 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
                       filter: `brightness(${value('brightness')}) saturate(${value('saturation')})`,
                     }}
                   />
-                  <div className="sv-workspace pointer-coarse:transform-gpu [@media(max-width:600px)_and_(orientation:portrait)]:has-[.camera-dock]:flex-col z-2 flex flex-1 min-w-0 min-h-0">
+                  <div inert={preparing} aria-hidden={preparing || undefined}
+                    className={`sv-workspace z-2 flex flex-1 min-w-0 min-h-0 pointer-coarse:transform-gpu
+                      [&[inert]]:-z-2 [&[inert]_.aq-display_*]:[animation-play-state:paused]
+                      [@media(max-width:600px)_and_(orientation:portrait)]:has-[.camera-dock]:flex-col`}>
                     <div className={previewStage}>
                       <HardwareVolume.Provider value={volume}>
-                        {stack.windows.map((entry, index) => entry.id !== 'Settings' &&
-                          <AppWindow lounge={lounge} key={entry.id} entry={entry} layer={index + 1} stack={stack} />)}
+                        <ChatEnabled.Provider value={!preparing}>
+                          {windows.map((entry, index) => entry.id !== 'Settings' &&
+                            <AppWindow lounge={lounge} key={entry.id} entry={entry} layer={index + 1} stack={stack} />)}
+                        </ChatEnabled.Provider>
                       </HardwareVolume.Provider>
                     </div>
                     {stack.windows.some(entry => entry.id === 'Lounge' && !entry.minimized) && loungeDock}

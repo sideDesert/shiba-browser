@@ -3,6 +3,33 @@ import { test } from 'node:test'
 import { code, roomId, friend, requestId } from './social-preview.mjs'
 
 export function multiplayerTests(session) {
+  test('Lounge prepares an inert phone window without opening chat until tapped', async t => {
+    const { page, button, input, origin } = await session(t, true)
+    const requests = []
+    page.on('request', request => {
+      const url = new URL(request.url())
+      const action = url.searchParams.get('action')
+      if (url.pathname === '/api/rooms' && (action === 'history' || action === 'events')) requests.push(action)
+    })
+    await page.goto(origin)
+    const stage = page.locator('.sv-workspace')
+    const window = stage.locator('.aqua-window')
+    await window.locator('.aq-compose').waitFor()
+    assert.ok(await stage.evaluate(node => node.inert))
+    assert.equal(await input.count(), 0)
+    assert.equal(await button('Lounge').getAttribute('aria-pressed'), 'false')
+    assert.deepEqual(requests, [])
+    const prepared = await window.elementHandle()
+    await button('Lounge').tap()
+    await page.getByText('Start a conversation').waitFor()
+    assert.ok(await prepared.evaluate(node => node.isConnected && !node.closest('[inert]')))
+    assert.ok(requests.includes('history'))
+    await input.fill('Keep this draft')
+    await button('Lounge').tap()
+    await button('Lounge').tap()
+    assert.equal(await input.inputValue(), 'Keep this draft')
+  })
+
   test('first screening keeps its pending admission during slow room navigation', async t => {
     const { page, open, button, fixture } = await session(t)
     const access = Promise.withResolvers()

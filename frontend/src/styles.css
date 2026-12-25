@@ -1735,6 +1735,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     & .aqua-window { --window-bounds: stage; }
     & .desktop-dock { @apply z-3; }
     & .desktop-dock .dock-base {
+      @variant handheld { backdrop-filter: none; }
       @apply rounded-(--radius-hardware-18);
       box-shadow: inset 0 2px 3px var(--lounge-case-highlight), inset 0 -3px 3px var(--lounge-window-shadow), 0 1px 0 var(--lounge-case-shadow), 0 4px 0 var(--lounge-case-edge), 0 6px 0 var(--lounge-video), 0 9px 10px var(--lounge-window-shadow);
       background: var(--lounge-case-grain), var(--lounge-case);
@@ -1793,6 +1794,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     --acrylic-tint: color-mix(in srgb, var(--hardware-ink), transparent var(--glass-amount));
   }
   & .desktop-dock { @apply z-1 flex-none; }
+  @variant handheld { & .desktop-dock { @apply transform-gpu; } }
   & .dock-base { width: min(100%, var(--dock-length)); }
   & .preview-stage { @apply min-h-0 min-w-0 flex-1 overflow-visible; }
   @variant motion-safe {
@@ -2011,6 +2013,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 
 @utility aqua-window {
   .preview-stage .desk-window& {
+    @variant handheld { backdrop-filter: none; }
     @apply grid-rows-1 rounded-(--radius-hardware-12);
     container-type: size;
     box-shadow: 0 6px 15px var(--lounge-window-shadow);

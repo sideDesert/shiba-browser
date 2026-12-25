@@ -2,7 +2,7 @@ import { Session } from '../../../lib/session'
 import { z } from 'zod'
 import { pictureError } from '../../../shared/picture'
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
+import { createContext, useContext, useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
 import { liveApi, type LiveMessage } from '../live-api'
 import type { Mention } from '../room-contracts'
 import { activeCall, directHistoryKey, moderation, roomList, roomMembers } from '../room-queries'
@@ -193,7 +193,10 @@ class ChatSession extends Session<ChatState> {
   }
 }
 
+export const ChatEnabled = createContext(true)
+
 export function useRoomChat(key: ChatKey, drafts: DraftSessions, onDeleted?: () => void) {
+  const enabled = useContext(ChatEnabled)
   const client = useQueryClient()
   const [session] = useState(() => openChat(key, client, drafts))
   const { subscribe, snapshot, history: options, connect, roomId, upload, send, pick, setReply, setDraft } = session
@@ -202,13 +205,13 @@ export function useRoomChat(key: ChatKey, drafts: DraftSessions, onDeleted?: () 
   const deleted = connection === 'deleted'
   const history = useQuery({
     ...options,
-    enabled: !deleted,
+    enabled: enabled && !deleted,
     refetchInterval: connection === 'polling' ? 5000 : false,
   })
   const reportDeletion = useEffectEvent(() => { if (onDeleted) onDeleted() })
   useEffect(() => {
-    if (!deleted) return connect(reportDeletion)
-  }, [connect, deleted])
+    if (enabled && !deleted) return connect(reportDeletion)
+  }, [connect, deleted, enabled])
   const { canSend, tooLong } = validateDraft(state)
   return {
     ...composer, canSend, tooLong, deleted, sending: delivery === 'sending',
