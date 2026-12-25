@@ -10,14 +10,18 @@ export function ControlPad({ aspectRatio, children, onInput, zoom = false }: {
   useEffect(() => {
     const pad = ref.current
     if (!pad || !aspectRatio) return
-    if (zoom) return bindZoom(pad, onInput)
-    if (send) return bindControls(pad, send)
+    const stopZoom = bindZoom(pad, onInput, zoom)
+    const stopControls = send && bindControls(pad, send)
+    return () => {
+      if (stopZoom) stopZoom()
+      if (stopControls) stopControls()
+    }
   }, [aspectRatio, onInput, send, zoom])
   return <div ref={ref} tabIndex={send ? 0 : undefined} role={send ? 'group' : undefined}
     aria-label={send ? 'Shared browser controls. Escape goes to the shared browser. Shift+Escape releases keyboard focus.' : undefined}
     className="relative focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--text) [&>video]:absolute [&>video]:inset-0 [&>video]:size-full [&>video]:object-contain"
     style={aspectRatio
-      ? { width: `min(100cqw, ${100 * aspectRatio}cqh)`, aspectRatio, touchAction: zoom ? 'none' : send ? 'pinch-zoom' : undefined }
+      ? { width: `min(100cqw, ${100 * aspectRatio}cqh)`, aspectRatio, touchAction: 'none' }
       : { width: '100%', height: '100%' }}>
     {children}
   </div>

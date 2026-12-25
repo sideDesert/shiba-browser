@@ -37,7 +37,7 @@ export function bindControls(element: HTMLDivElement, send: Send) {
   const listeners = new AbortController()
   const { signal } = listeners
   let drag: { id: number; btn: number; position: Point } | undefined
-  let touch: { phase: 'tap' | 'scroll'; point: PointerEvent } | undefined
+  const surface = element.querySelector('video') ?? element
   let frame: number | undefined
   let move: Point | undefined
   let scroll: Scroll | undefined
@@ -52,7 +52,7 @@ export function bindControls(element: HTMLDivElement, send: Send) {
   }
 
   function position({ clientX, clientY }: MouseEvent) {
-    const { left, top, width, height } = element.getBoundingClientRect()
+    const { left, top, width, height } = surface.getBoundingClientRect()
     if (!width || !height) return
     const clamp = (n: number) => Math.min(1, Math.max(0, n))
     return { x: clamp((clientX - left) / width), y: clamp((clientY - top) / height) }
@@ -80,10 +80,7 @@ export function bindControls(element: HTMLDivElement, send: Send) {
   }, { signal, passive: false })
 
   element.addEventListener('pointerdown', event => {
-    if (event.pointerType !== 'mouse') {
-      touch = event.isPrimary && !event.button ? { phase: 'tap', point: event } : undefined
-      return
-    }
+    if (event.pointerType !== 'mouse') return
     if (event.button > 2 || drag) return
     const point = position(event)
     if (!point) return
@@ -100,25 +97,11 @@ export function bindControls(element: HTMLDivElement, send: Send) {
       move = position(event)
       if (drag && move) drag.position = move
       if (move) schedule()
-    } else if (touch && touch.point.pointerId === event.pointerId && event.type !== 'pointerenter') {
-      const dx = touch.point.clientX - event.clientX
-      const dy = touch.point.clientY - event.clientY
-      const point = position(event)
-      if (touch.phase === 'scroll' || Math.hypot(dx, dy) >= 8) {
-        touch = { phase: 'scroll', point: event }
-        if (point) queueScroll(point, dx, dy)
-      } else if (point && event.type === 'pointerup') {
-        send({ type: 'click_normalized', data: { ...point, btn: 1 } })
-      }
     }
   }
 
   function release(event?: PointerEvent) {
     const up = event && event.type === 'pointerup'
-    if (touch && (!event || touch.point.pointerId === event.pointerId)) {
-      if (up) motion(event)
-      touch = undefined
-    }
     if (!drag || (event && drag.id !== event.pointerId)) return
     const { id, btn, position: last } = drag
     drag = move = undefined

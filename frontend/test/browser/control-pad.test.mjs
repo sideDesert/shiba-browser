@@ -25,7 +25,7 @@ test('shared browser forwards mobile gestures', async t => {
       aspectRatio: 16/9, onInput: call.sendBrowserInput
     }, createElement('video', { playsInline: true, muted: true })))
   `, '<div style="container-type:size;width:320px;height:180px"></div>')
-  for (const [engine, device] of [[webkit, 'iPhone 13'], [chromium, 'Pixel 5']]) {
+  for (const [engine, device] of [[webkit, 'iPhone 13'], [webkit, 'iPad Pro 11'], [chromium, 'Pixel 5']]) {
     await t.test(device, async t => {
       const page = await load(t, engine, devices[device], 5000)
       const pad = page.getByRole('group')
@@ -37,7 +37,7 @@ test('shared browser forwards mobile gestures', async t => {
       assert.deepEqual(await page.evaluate(() => destinations), [
         { reliable: true, destinationIdentities: ['input-browser-test'] },
       ])
-      assert.equal(await pad.evaluate(el => getComputedStyle(el).touchAction), 'pinch-zoom')
+      assert.equal(await pad.evaluate(el => getComputedStyle(el).touchAction), 'none')
       await pad.evaluate(element => {
         inputs.length = 0
         const send = (type, clientY) => element.dispatchEvent(new PointerEvent(type, {
@@ -58,6 +58,49 @@ test('shared browser forwards mobile gestures', async t => {
       await pad.click()
       assert.deepEqual(await page.evaluate(() => inputs.slice(1).map(input => input.type)
         .filter(type => type !== 'mouse_move_normalized')), ['mouse_down_normalized', 'mouse_up_normalized'])
+
+      const video = pad.locator('video')
+      const gesture = async (start, end) => {
+        await page.evaluate(() => { inputs.length = 0 })
+        if (engine === chromium) {
+          const session = await page.context().newCDPSession(page)
+          const touch = (type, points) => session.send('Input.dispatchTouchEvent', {
+            type, touchPoints: points.map(([x, y], id) => ({ x, y, id })),
+          })
+          await touch('touchStart', start)
+          await touch('touchMove', end)
+          await touch('touchEnd', [])
+          await session.detach()
+        } else {
+          await pad.evaluate((el, [start, end]) => {
+            const send = (type, points) => points.forEach(([clientX, clientY], pointerId) =>
+              el.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId, clientX, clientY })))
+            send('pointerdown', start)
+            send('pointermove', end)
+            send('pointerup', end)
+          }, [start, end])
+        }
+        return page.evaluate(() => inputs)
+      }
+      const center = [[120, 90], [200, 90]]
+      const wide = [[80, 90], [240, 90]]
+      assert.deepEqual(await gesture([[120, 130], [200, 130]], center), [
+        { type: 'scroll_normalized', data: { x: 0.5, y: 0.5, dx: 0, dy: 40 } },
+      ])
+      assert.equal((await video.boundingBox()).width, 320)
+      assert.deepEqual(await gesture(center, wide), [])
+      assert.equal((await video.boundingBox()).width, 640)
+      assert.deepEqual(await gesture([[100, 90], [180, 90]], center), [
+        { type: 'scroll_normalized', data: { x: 0.5, y: 0.5, dx: -10, dy: 0 } },
+      ])
+      await page.touchscreen.tap(80, 90)
+      assert.deepEqual(await page.evaluate(() => inputs.at(-1)), {
+        type: 'click_normalized', data: { x: 0.375, y: 0.5, btn: 1 },
+      })
+      assert.deepEqual(await gesture([[160, 90]], [[200, 90]]), [])
+      assert.equal((await video.boundingBox()).x, -120)
+      assert.deepEqual(await gesture(wide, center), [])
+      assert.equal((await video.boundingBox()).width, 320)
 
       await page.evaluate(() => { revoke(); inputs.length = 0 })
       await pad.tap()
