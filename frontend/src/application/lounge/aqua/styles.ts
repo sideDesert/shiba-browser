@@ -74,7 +74,7 @@ export const aqua = {
   empty: "grid min-h-full place-items-center p-(--space-em-75) text-center",
   content: `aq-content flex-1 min-h-0 overflow-auto rounded-(--radius-relative-60) aqua-scroll
     [&:has(>.aq-chat)]:overflow-clip`,
-  log: `aq-log aqua-scroll p-(--space-em-85) overflow-auto overscroll-contain
+  log: `aq-log aqua-scroll p-(--space-em-85) overflow-auto overscroll-contain pointer-coarse:will-change-transform
     text-[length:max(var(--type-control),1em)] [&_em]:text-[length:var(--type-label)] [&_em]:ml-[2.2em]
     [&_em]:text-(--lounge-muted) @max-[840px]/aqua:px-(--space-em-48)`,
   list: `aq-list aqua-scroll flex flex-col items-stretch p-[var(--space-em-45)_var(--space-em-75)] font-medium
