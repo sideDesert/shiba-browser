@@ -92,6 +92,9 @@ func TestPersonalBrowser(t *testing.T) {
 		t.Fatal("wrong pod identity or volume")
 	}
 	resources := pod.Spec.Containers[0].Resources
+	if resources.Limits.Cpu().MilliValue() != 3000 || resources.Requests.Cpu().MilliValue() != 250 {
+		t.Fatalf("expected a 250m browser request and 3 CPU limit, got %v", resources)
+	}
 	if resources.Limits.Memory().Value() != 1792<<20 || resources.Requests.Memory().Cmp(*resources.Limits.Memory()) != 0 {
 		t.Fatalf("expected a fully reserved 1792 MiB browser budget, got %v", resources)
 	}

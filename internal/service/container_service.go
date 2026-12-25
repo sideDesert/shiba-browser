@@ -185,11 +185,10 @@ func (s *ContainerService) launch(ctx context.Context, userID, callID uuid.UUID,
 						Capabilities:             &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
 					},
 					VolumeMounts: []corev1.VolumeMount{{Name: "profile", MountPath: "/data"}},
-					// Reserve the full playback budget so the scheduler cannot pack two
-					// browsers onto a worker with only 2.25 GiB of allocatable memory.
+					// Reserve playback memory, but allow CPU bursts when other browsers are idle.
 					Resources: corev1.ResourceRequirements{
 						Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("250m"), corev1.ResourceMemory: resource.MustParse("1792Mi")},
-						Limits:   corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1500m"), corev1.ResourceMemory: resource.MustParse("1792Mi")},
+						Limits:   corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("3"), corev1.ResourceMemory: resource.MustParse("1792Mi")},
 					},
 					Env: []corev1.EnvVar{
 						{Name: "LIVEKIT_URL", Value: s.livekit.GetURL()},

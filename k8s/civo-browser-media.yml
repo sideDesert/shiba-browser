@@ -8,7 +8,7 @@ spec:
   policyTypes: [Egress]
   egress:
     - to:
-        - ipBlock: {cidr: 192.168.1.3/32}
+        - ipBlock: {cidr: 192.168.1.6/32}
       ports:
         - {protocol: TCP, port: 7880}
         - {protocol: TCP, port: 7881}
