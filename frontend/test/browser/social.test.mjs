@@ -1,3 +1,4 @@
+import { chatKeyboardTests } from './chat-keyboard.mjs'
 import { checkTouchTarget } from './touch-target.mjs'
 import { multiplayerTests } from './multiplayer.mjs'
 import sharp from 'sharp'
@@ -395,44 +396,7 @@ test('Lounge keeps the composer visible through phone rotation', async t => {
   await page.locator('.sv-front[data-position=Bottom]').waitFor()
 })
 
-for (const standalone of [false, true]) {
-  test(`iPhone chat fits above the keyboard in ${standalone ? 'the PWA' : 'Safari'}`, async t => {
-    const { page, open, input } = await session(t, true)
-    if (standalone) await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
-    await open()
-    assert.ok(await input.evaluate(field => parseFloat(getComputedStyle(field).fontSize) >= 16))
-    const dock = page.locator('.desktop-dock')
-    const front = page.locator('.sv-front')
-    const room = page.locator('.hibari-console')
-    await input.tap()
-    for (const [height, offsetTop] of [[376, 0], [376, 95]]) {
-      await page.evaluate(({ height, offsetTop }) => {
-        const viewport = window.visualViewport
-        Object.defineProperties(viewport, { height: { value: height, configurable: true }, offsetTop: { value: offsetTop, configurable: true } })
-        viewport.dispatchEvent(new Event(offsetTop ? 'scroll' : 'resize'))
-      }, { height, offsetTop })
-      await dock.waitFor({ state: 'hidden' })
-      assert.equal(await front.evaluate(el => getComputedStyle(el).overflowY), 'clip')
-      const frame = await room.boundingBox()
-      assert.equal(frame.y, offsetTop)
-      assert.equal(frame.height, height)
-      const box = await input.boundingBox()
-      const gap = offsetTop + height - box.y - box.height
-      assert.ok(gap >= 0 && gap < 48, 'keyboard gap ' + gap)
-      assert.equal(await page.evaluate(() => {
-        window.scrollTo(0, innerHeight)
-        return scrollY
-      }), 0)
-    }
-    await page.evaluate(() => {
-      delete visualViewport.height
-      delete visualViewport.offsetTop
-      visualViewport.dispatchEvent(new Event('resize'))
-    })
-    await dock.waitFor()
-    assert.equal((await room.boundingBox()).y, 0)
-  })
-}
+chatKeyboardTests(session)
 
 test('iOS shows installation steps only in a browser tab', async t => {
   const { page, button } = await session(t, true)

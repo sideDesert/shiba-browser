@@ -1,3 +1,4 @@
+import { checkChatKeyboard } from './chat-keyboard.mjs'
 import { checkTouchTarget } from './touch-target.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -311,6 +312,7 @@ test('screening keeps controls and floating chat usable over bright video', asyn
         }
       }
       const field = page.getByRole('textbox', { name: 'Message' })
+      if (width === 320 || width === 568) await checkChatKeyboard(field, width === 320 ? 302 : 156)
       await field.fill('Keep this draft')
       await button('Close room chat').click()
       assert.equal(await chat.getAttribute('aria-pressed'), 'false')

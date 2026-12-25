@@ -1570,6 +1570,17 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   &[data-occluded]:has(.aq-compose input:focus) {
     & .desktop-dock { @apply hidden; }
     & .sv-workspace::after { @apply hidden; }
+    & .aqua-window:has(.aq-compose input:focus) > .window-move { @apply pointer-events-none; }
+    @container aqua (height < 240px) {
+      & .aq-lobby:has(.aq-compose input:focus) {
+        --aq-toolbar: 0px;
+        & .aq-bar { @apply hidden; }
+      }
+      & .aq-theatre:has(.aq-compose input:focus) {
+        --rail-bottom: var(--aq-bezel);
+        & .aq-rail { @apply invisible; }
+      }
+    }
   }
   &[data-occluded]:has(:is(.browser-rail-keys textarea, .aq-float input, .aq-compose input):focus) {
     @apply top-(--visible-top) h-(--visible-height) grid-rows-1;
