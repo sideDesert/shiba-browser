@@ -3,6 +3,30 @@ import { test } from 'node:test'
 import { code, roomId } from './social-preview.mjs'
 
 export function multiplayerTests(session) {
+  test('first screening keeps its pending admission during slow room navigation', async t => {
+    const { page, open, button, fixture } = await session(t)
+    const access = Promise.withResolvers()
+    const admission = Promise.withResolvers()
+    fixture.pendingRoom = access.promise
+    await page.route('**/api/rooms?action=start-call&*', async route => {
+      await admission.promise
+      await route.fulfill({ status: 503, json: {} })
+    })
+    await open()
+    try {
+      await button('Start Screening').click()
+      await page.getByText('Connecting…', { exact: true }).first().waitFor()
+      await page.getByText('Opening Lounge…').first().waitFor()
+      access.resolve()
+      await page.waitForURL('**/rooms/' + roomId)
+      await page.getByText('Opening Lounge…').first().waitFor({ state: 'hidden' })
+      assert.ok(await button('Leave call').isVisible())
+    } finally {
+      access.resolve()
+      admission.resolve()
+    }
+  })
+
   test('a member can start an idle screening without promotion', async t => {
     const { page, open, button, fixture } = await session(t, false, '/rooms/' + roomId)
     fixture.room.my_role = 'member'

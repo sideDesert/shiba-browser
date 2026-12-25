@@ -30,7 +30,7 @@ function DesktopSession({ userId }: { userId?: string }) {
   const [client] = useState(createQueryClient)
   const room = useMatch({ from: '/_desktop/rooms/$roomId', shouldThrow: false })
   return <QueryClientProvider client={client}>
-    {(!room || room.loaderData) && <LiveApplication userId={userId} routeRoom={room && room.loaderData} />}
+    {(!room || room.status === 'pending' || room.loaderData) && <LiveApplication userId={userId} routeRoom={room && room.loaderData} />}
     <Outlet />
   </QueryClientProvider>
 }
