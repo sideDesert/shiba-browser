@@ -25,9 +25,8 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
   const client = useQueryClient()
   const play = useSound()
   const id = room ? room.id : null
-  const admin = !!room && room.role === 'admin'
-  const [call, setCall] = useState(() => new BrowserCall(client, id, admin, admin, play))
-  if (call.roomId !== id) setCall(new BrowserCall(client, id, admin, admin, play))
+  const [call, setCall] = useState(() => new BrowserCall(client, id, play))
+  if (call.roomId !== id) setCall(new BrowserCall(client, id, play))
   const state = useSyncExternalStore(call.subscribe, call.getSnapshot, call.getSnapshot)
   const { phase, error, video, sharing, microphone, browserInputIdentity } = state
   const inCall = phase !== 'idle'
@@ -35,7 +34,6 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
   const browser = browserControls(state)
   const watching = inCall && (browser.active || !!video || sharing)
   const previous = useRef({ call, inCall })
-  useEffect(() => call.updatePermissions(admin, admin), [admin, call])
   useEffect(() => {
     if (error) toast.error(error, { id: 'screening-' + id })
   }, [id, error])
@@ -48,12 +46,12 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
   function start() {
     if (!room) return
     onStart()
-    void call.connect(admin && (connected || roomStatus(room) === 'idle') ? 'start' : 'join')
+    void call.connect(connected || roomStatus(room) === 'idle' ? 'start' : 'join')
   }
 
   const Mic = microphone ? MicrophoneIcon : MicrophoneOffIcon
   const Camera = state.camera ? VideocameraIcon : VideocameraOffIcon
-  const send = connected && admin && browserInputIdentity ? call.sendBrowserInput : undefined
+  const send = connected && browserInputIdentity ? call.sendBrowserInput : undefined
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
     if (stage && send && browserInputIdentity) return watchBrowserSize(stage, send)
@@ -103,7 +101,7 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
         controls={<>
           {send && <MobileKeyboard key={browserInputIdentity} send={send} inputRef={keyboardInput} />}
           {watching && <Fullscreen fullscreen={fullscreen} setFullscreen={setFullscreen} />}
-          {connected && admin && browser.canStop && !browser.busy && <BrowserStop stop={call.stopBrowser} />}
+          {connected && browser.canStop && !browser.busy && <BrowserStop stop={call.stopBrowser} />}
         </>}>
         {thread}
       </TheatreLayout>

@@ -47,13 +47,13 @@ const fixture = `
       this.update({ [device]: enabled, cameras: [...cameras] })
     }
     this.stopBrowser = () => this.update({ video: undefined, browserOnline: false, browserInputIdentity: undefined })
-    this.update({ phase: 'connected', video, browserOnline: true, controlsBrowser: true, browserInputIdentity: 'input-browser-test',
+    this.update({ phase: 'connected', video, browserOnline: true, controlsBrowser: location.search !== '?viewer', browserInputIdentity: location.search === '?viewer' ? undefined : 'input-browser-test',
       cameras, camera: true, microphone: true,
       audio: [{ id: 'test-audio', track: { attach() {}, detach() {}, setVolume: level => { window.mediaVolume = level } } }] })
   }
   function Session() {
     const { screen, watching, dock } = useLiveScreening({
-      room: { id: 'test', name: full ? 'Friday movie night with a very long room name' : 'Test', role: location.search === '?member' ? 'member' : 'admin' },
+      room: { id: 'test', name: full ? 'Friday movie night with a very long room name' : 'Test', role: 'member' },
       onStart() {}, onLeave() { window.leaves++ }
     })
     if (full) return h('div', { 'data-lounge-theme':'dark' }, h(Console, {
@@ -146,7 +146,7 @@ test('live camera controls, browser stop, call leave and spectator permissions',
   await page.getByText('Lobby').waitFor()
   await button('Leave call').click()
   await page.waitForFunction(() => window.leaves === 1)
-  await page.goto(page.url() + '?member')
+  await page.goto(page.url() + '?viewer')
   await page.locator('[data-screening=true] .aq-browser video').waitFor()
   await page.waitForLoadState('networkidle')
   assert.deepEqual(await page.evaluate(() => sizes), [])

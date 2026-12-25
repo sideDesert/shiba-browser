@@ -302,7 +302,7 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
       { label: count + ' members', open: () => show('Members') } } }}
     loungeDock={call.dock}
     lounge={<Frame watching={call.watching} screen={call.screen(call.watching ? thread : null)}>
-      <Toolbar showInvites={!room && invites.length > 0} count={pending.length + invites.length} status={status} canStart={!room || admin} open={show} current={title}
+      <Toolbar showInvites={!room && invites.length > 0} count={pending.length + invites.length} status={status} open={show} current={title}
         inCall={call.inCall} busy={call.busy || (!call.inCall && checking)} screen={() => {
           if (!room) show(invites.length ? 'Invites' : 'Rooms')
           else if (!call.inCall && status === 'unavailable') {

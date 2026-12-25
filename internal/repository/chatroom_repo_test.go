@@ -647,7 +647,7 @@ func TestAdminRace(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if m.Role.CanStartCall() {
+		if m.Role.CanManageMembers() {
 			admins++
 		}
 	}

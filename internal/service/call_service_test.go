@@ -51,14 +51,14 @@ func TestCallService_PermissionChecks(t *testing.T) {
 		}
 	})
 
-	t.Run("member cannot start calls (role permissions)", func(t *testing.T) {
+	t.Run("member can start calls (role permissions)", func(t *testing.T) {
 		memberRecord, err := chatroomRepo.GetMember(context.Background(), chatroom.ID, member.ID)
 		if err != nil {
 			t.Fatalf("failed to get member: %v", err)
 		}
 
-		if memberRecord.Role.CanStartCall() {
-			t.Error("expected member NOT to be able to start calls")
+		if !memberRecord.Role.CanStartCall() {
+			t.Error("expected member to be able to start calls")
 		}
 	})
 

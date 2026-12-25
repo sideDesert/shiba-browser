@@ -85,9 +85,12 @@ func TestScreeningPresenceAfterDisconnect(t *testing.T) {
 			if err := calls.RemoveParticipant(ctx, call.ID, user.ID); err != nil {
 				t.Fatal(err)
 			}
-			resumed, err := screens.StartCall(ctx, room.ID, user.ID)
+			resumed, err := screens.StartCall(ctx, room.ID, guest.ID)
 			if err != nil || resumed.Call.ID != call.ID || resumed.Token == "" {
-				t.Fatalf("host could not restart the empty screening: %v", err)
+				t.Fatalf("member could not restart the empty screening: %v", err)
+			}
+			if err := screens.EndCall(ctx, call.ID, guest.ID); !errors.Is(err, service.ErrCannotEndCall) {
+				t.Fatalf("member ending the call: %v", err)
 			}
 		}
 	}

@@ -182,16 +182,13 @@ func (r *ChatroomRepository) updateScreening(ctx context.Context, tx pgx.Tx, roo
 	if err != nil {
 		return err
 	}
-	if change != DemoteMember && disconnect == nil {
+	if disconnect == nil {
 		return errors.New("screening disconnect unavailable")
 	}
 	if role.CanControlBrowser() && r.BeforeOwnerChange != nil {
 		if err := r.BeforeOwnerChange(ctx, userID, callID, room, change); err != nil {
 			return err
 		}
-	}
-	if change == DemoteMember {
-		return nil
 	}
 	if _, err = tx.Exec(ctx, `UPDATE call_participants SET left_at = NOW()
 		WHERE call_id = $1 AND user_id = $2 AND left_at IS NULL`, callID, userID); err != nil {
@@ -402,13 +399,8 @@ func (r *ChatroomRepository) lockAdminChange(ctx context.Context, tx pgx.Tx, id,
 	if err != nil {
 		return "", err
 	}
-	if change == PromoteMember || !role.CanControlBrowser() {
+	if change == PromoteMember || !role.CanManageMembers() {
 		return role, nil
-	}
-	if change == DemoteMember {
-		if err = r.updateScreening(ctx, tx, id, target, role, DemoteMember, nil); err != nil {
-			return "", err
-		}
 	}
 	if anchor == target {
 		if _, err = tx.Exec(ctx, "UPDATE chatrooms SET master_id=$2 WHERE id=$1", id, actor); err != nil {

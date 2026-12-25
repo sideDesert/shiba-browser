@@ -109,19 +109,8 @@ export class BrowserCall extends Session<Snapshot> {
   constructor(
     client: QueryClient,
     readonly roomId: string | null,
-    private canStartCall: boolean,
-    private canStartBrowser: boolean,
     private readonly playSound: (event: 'join' | 'leave') => void,
   ) { super(client, initial) }
-
-  updatePermissions(canStartCall: boolean, canStartBrowser: boolean) {
-    this.canStartCall = canStartCall
-    this.canStartBrowser = canStartBrowser
-    if (!canStartBrowser) {
-      if (this.clipboardCopy) this.clipboardCopy.finish()
-      if (this.state.browserCommand !== 'idle') this.update({ browserCommand: 'idle' })
-    }
-  }
 
   protected transition(next: Snapshot) {
     const waiting = next.browserOnline ? 'awaiting-stream' : 'awaiting-departure'
@@ -199,9 +188,6 @@ export class BrowserCall extends Session<Snapshot> {
       ])
       if (generation !== this.generation) return
       if (!existing && action === 'join') return this.ended(id, generation, '')
-      if (!existing && !this.canStartCall) {
-        return this.update({ phase: 'idle', error: '' })
-      }
       const join = () => this.mutate(() => liveApi.joinCall(id))
       const request = existing ? join() : this.mutate(() => liveApi.startCall(id)).catch(error => {
         if (error instanceof LiveApiError && error.status === 409) return join()
@@ -278,7 +264,7 @@ export class BrowserCall extends Session<Snapshot> {
       .on(events.DataReceived, (payload, participant, _kind, topic) => {
         if (this.room !== room || !participant) return
         if (topic === editableFieldsTopic) {
-          if (this.canStartBrowser && this.state.phase === 'connected' &&
+          if (this.state.phase === 'connected' &&
             participant.identity === this.state.browserInputIdentity) this.receiveEditableFields(participant.identity, payload)
           return
         }
@@ -299,7 +285,7 @@ export class BrowserCall extends Session<Snapshot> {
 
   watchEditableFields = (sender: string) => {
     const request = () => {
-      if (!this.room || !this.canStartBrowser || document.hidden ||
+      if (!this.room || document.hidden ||
         this.state.phase !== 'connected' || this.state.browserInputIdentity !== sender) return
       void this.room.localParticipant.publishData(encoder.encode('{}'), {
         topic: editableFieldsTopic, reliable: false, destinationIdentities: [sender],
@@ -327,7 +313,7 @@ export class BrowserCall extends Session<Snapshot> {
 
   isEditableBrowserPoint({ x, y }: { x: number; y: number }) {
     const fields = this.editableFields
-    if (!fields || !this.canStartBrowser || this.state.phase !== 'connected' ||
+    if (!fields || this.state.phase !== 'connected' ||
       fields.sender !== this.state.browserInputIdentity || performance.now() >= fields.expires) return false
     const { width, height } = fields.snapshot
     const px = Math.round(x * (width - 1))
@@ -338,7 +324,7 @@ export class BrowserCall extends Session<Snapshot> {
   sendBrowserInput = async (input: ControlPadInput) => {
     const { room } = this
     const { phase, browserInputIdentity: sender } = this.state
-    if (!room || !this.canStartBrowser || phase !== 'connected' || !sender) return
+    if (!room || phase !== 'connected' || !sender) return
     if (input.type === 'scroll_normalized' || input.type === 'resize') this.editableFields = undefined
     const copy = input.type === 'clipboard_copy' ? this.beginCopy(room, sender) : undefined
     if (!copy && input.type === 'clipboard_copy') return
@@ -393,7 +379,7 @@ export class BrowserCall extends Session<Snapshot> {
 
   private async changeBrowser(action: 'start' | 'stop') {
     const { room, roomId, callId, state } = this
-    if (!room || !roomId || !callId || !this.canStartBrowser || state.phase !== 'connected') return
+    if (!room || !roomId || !callId || state.phase !== 'connected') return
     const { busy, active, canStop } = browserControls(state)
     const start = action === 'start'
     if (busy || (start ? active : !canStop)) return
@@ -403,12 +389,12 @@ export class BrowserCall extends Session<Snapshot> {
       await this.mutate(() => command(roomId, callId))
     } catch (cause) {
       const exists = start && cause instanceof LiveApiError && cause.code === 'browser_exists'
-      if (this.room === room && this.canStartBrowser && !exists) return this.update({
+      if (this.room === room && !exists) return this.update({
         browserCommand: this.state.browserOnline ? 'idle' : state.browserCommand,
         error: message(cause, 'Could not ' + action + ' the browser.'),
       })
     }
-    if (this.room === room && this.canStartBrowser) this.update({ browserCommand: start ? 'awaiting-stream' : 'awaiting-departure' })
+    if (this.room === room) this.update({ browserCommand: start ? 'awaiting-stream' : 'awaiting-departure' })
   }
 
   enableAudio = () => this.media('audio')

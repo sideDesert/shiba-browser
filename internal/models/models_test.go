@@ -145,7 +145,8 @@ func TestMemberRole_CanStartCall(t *testing.T) {
 	}{
 		{RoleMaster, true},
 		{RoleAdmin, true},
-		{RoleMember, false},
+		{RoleMember, true},
+		{"unknown", false},
 	}
 
 	for _, tt := range tests {
@@ -165,7 +166,8 @@ func TestMemberRole_CanControlBrowser(t *testing.T) {
 	}{
 		{RoleMaster, true},
 		{RoleAdmin, true},
-		{RoleMember, false},
+		{RoleMember, true},
+		{"unknown", false},
 	}
 
 	for _, tt := range tests {

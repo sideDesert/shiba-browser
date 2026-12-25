@@ -91,15 +91,14 @@ const tools = { 'New Chat': 'write', Friends: 'friends', Rooms: 'rooms', Invites
 export type Tool = keyof typeof tools
 type ToolbarProps = {
   count: number; current?: string; open: (name: Tool) => void
-  screen: () => void; showInvites?: boolean; inCall?: boolean; status?: RoomStatus; canStart?: boolean; busy?: boolean
+  screen: () => void; showInvites?: boolean; inCall?: boolean; status?: RoomStatus; busy?: boolean
 }
 
-export function Toolbar({ count, current, open, screen, showInvites, inCall, status = 'idle', canStart = true, busy }: ToolbarProps) {
-  const label = showInvites ? 'View Invites' : busy ? 'Please wait…' : inCall ? (canStart ? 'Start Browser' : 'In Call')
+export function Toolbar({ count, current, open, screen, showInvites, inCall, status = 'idle', busy }: ToolbarProps) {
+  const label = showInvites ? 'View Invites' : busy ? 'Please wait…' : inCall ? 'Start Browser'
     : status === 'unavailable' ? 'Retry Status'
     : status === 'call' ? 'Join Call'
-    : status === 'screening' ? 'Join Screening' : canStart ? 'Start Screening' : 'No active call'
-  const disabled = busy || (!canStart && (inCall || status === 'idle'))
+    : status === 'screening' ? 'Join Screening' : 'Start Screening'
   return <header className={aqua.bar + ' shiba-faceplate'}>
     <LoungeBadge />
     {(Object.keys(tools) as Tool[]).map(name => {
@@ -115,7 +114,7 @@ export function Toolbar({ count, current, open, screen, showInvites, inCall, sta
     })}
     <div className={aqua.start}>
       <Icon name="projector" />
-      <Key size="screening" primary disabled={disabled} onClick={screen}>{label}</Key>
+      <Key size="screening" primary disabled={busy} onClick={screen}>{label}</Key>
     </div>
   </header>
 }

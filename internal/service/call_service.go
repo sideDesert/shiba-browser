@@ -285,7 +285,7 @@ func (s *CallService) EndCall(ctx context.Context, callID, userID uuid.UUID) err
 		return err
 	}
 
-	canEnd := !member.IsBanned && member.Role.CanStartCall()
+	canEnd := !member.IsBanned && member.Role.CanEndCall()
 	if !canEnd {
 		return ErrCannotEndCall
 	}

@@ -66,11 +66,17 @@ func TestPersonalBrowser(t *testing.T) {
 	if err := rooms.ChangeRole(ctx, a.ChatroomID, bob.ID, alice.ID, models.RoleMember); err != nil {
 		t.Fatal(err)
 	}
-	if pod, err := svc.userPod(ctx, bob.ID); err != nil || pod != nil {
-		t.Fatal("demoted admin browser remained")
+	if pod, err := svc.userPod(ctx, bob.ID); err != nil || pod == nil {
+		t.Fatal("demotion interrupted the screening")
 	}
-	if _, err := svc.StartBrowser(ctx, a.ID, bob.ID); !errors.Is(err, ErrCannotControlBrowser) {
-		t.Fatal("member started browser")
+	if err := svc.StopBrowser(ctx, a.ID, bob.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.StartBrowser(ctx, a.ID, bob.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.StopBrowser(ctx, a.ID, bob.ID); err != nil {
+		t.Fatal(err)
 	}
 	if err := rooms.ChangeRole(ctx, a.ChatroomID, bob.ID, alice.ID, models.RoleAdmin); err != nil {
 		t.Fatal(err)
@@ -109,8 +115,8 @@ func TestPersonalBrowser(t *testing.T) {
 	if err := rooms.ChangeRole(ctx, a.ChatroomID, alice.ID, bob.ID, models.RoleMember); err != nil {
 		t.Fatal(err)
 	}
-	if pod, err := svc.userPod(ctx, alice.ID); err != nil || pod != nil {
-		t.Fatal("old browser survived demotion")
+	if err := svc.StopBrowser(ctx, a.ID, alice.ID); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := svc.StartBrowser(ctx, b.ID, alice.ID); err != nil {
 		t.Fatal(err)

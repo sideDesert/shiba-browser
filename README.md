@@ -1,10 +1,10 @@
 # Shiba Browser
 
-Shiba is a watch party built around one shared Chromium browser. The room owner opens a page and everyone in the call sees it and hears its audio. When the owner pauses a video or follows a link, nobody else has to catch up.
+Shiba is a watch party built around one shared Chromium browser. Any room member can start a screening and open a page and everyone in the call sees it and hears its audio. When the host pauses a video or follows a link, nobody else has to catch up.
 
 - [Preview the interface](#try-the-interface-locally) with sample data and no sign-in.
 - [Host a screening locally](#run-a-real-screening-locally) with two accounts and a real browser.
-- [See how it works](#how-a-screening-works) from the owner's click to each viewer's screen.
+- [See how it works](#how-a-screening-works) from the host's click to each viewer's screen.
 
 ![Shiba II screening with a shared view of a hillside town and four video tiles.](docs/screenshots/screening.webp)
 
@@ -14,7 +14,7 @@ Open **Lounge → Rooms** to create a room or join with an invite code. Select t
 
 ![Film Club conversation, member list and screening controls in Shiba II’s Lounge.](docs/screenshots/lounge.webp)
 
-> **Privacy** — Everyone in the screening can see the entire Chromium display, including sign-in prompts. Closing the browser keeps the owner's cookies and other site data for the next session.
+> **Privacy** — Everyone in the screening can see the entire Chromium display, including sign-in prompts. Closing the browser keeps the host's cookies and other site data for the next session.
 
 ## Try the interface locally
 
@@ -31,8 +31,8 @@ Open [Application in Storybook](http://127.0.0.1:6006/?path=/story/shiba-ii-appl
 ## How a screening works
 
 1. **Join the call.** The Go API checks room membership and issues a LiveKit token scoped to the call. Each participant connects directly to LiveKit for audio and video.
-2. **Start the browser.** When the room owner launches Chromium, the API asks Kubernetes to create a browser pod with the owner's persistent profile. Only one screening can use that profile at a time. Inside the pod, GStreamer captures Chromium’s virtual display and audio.
-3. **Watch and interact.** LiveKit forwards the pod’s stream to each viewer. The owner’s pointer and keyboard events travel back over a LiveKit data channel to an input handler in the pod. Clicking a link navigates the same Chromium instance everyone is watching.
+2. **Start the browser.** When a member launches Chromium, the API asks Kubernetes to create a browser pod with the host's persistent profile. Only one screening can use that profile at a time. Inside the pod, GStreamer captures Chromium’s virtual display and audio.
+3. **Watch and interact.** LiveKit forwards the pod’s stream to each viewer. The host’s pointer and keyboard events travel back over a LiveKit data channel to an input handler in the pod. Clicking a link navigates the same Chromium instance everyone is watching.
 
 PostgreSQL stores users, room membership and message history. NATS carries events between backend components. The frontend and Go API handle room operations separately from the media stream. [Browser pod creation](internal/service/container_service.go) · [Capture pipeline](etc/browser-container/entrypoint.sh) · [Frontend media client](frontend/src/features/rooms/media/browser-call.ts)
 
@@ -76,7 +76,7 @@ task deploy-browser  # Build Chromium's image and load it into the cluster
 task status          # Inspect the nodes and pods
 ```
 
-The browser image is available now. Its pod starts on demand when the owner launches a browser in a call.
+The browser image is available now. Its pod starts on demand when a member launches a browser in a call.
 
 ### 3. Connect two people
 
@@ -90,8 +90,8 @@ Run each command in a separate terminal and leave it running.
 
 1. Open [Shiba](http://localhost:5173) in two browser profiles and sign in with different Google accounts.
 2. Create a room in the first profile. Use its invite code to join from the second.
-3. Start the call as the owner, then join from the second profile.
-4. Launch the browser as the owner and follow a link. Both profiles should show the new page.
+3. Choose **Start Screening** as the invited member, then join from the other profile.
+4. Follow a link as the member who started the browser. Both profiles should show the new page.
 
 If the browser doesn't appear, check whether its pod starts.
 
@@ -117,7 +117,7 @@ The [LiveKit Deployment](k8s/civo-livekit.yml) runs one replica on the node labe
 
 ## Browser and messaging operations
 
-Each owner gets a 1 GiB claim on first use. Civo uses ReadWriteOncePod. Local KIND uses ReadWriteOnce and enforces one Pod per user by name. Closing the browser retains site data. The browser streams its whole display, including sign-in prompts, to the screening. Transfer stops the old browser before the new owner can launch theirs.
+Each browser user gets a 1 GiB claim on first use. Civo uses ReadWriteOncePod. Local KIND uses ReadWriteOnce and enforces one Pod per user by name. Closing the browser retains site data. The browser streams its whole display, including sign-in prompts, to the screening. Only the person who launched the browser can control it.
 
 | Signed-in frontend request | Backend request |
 | --- | --- |

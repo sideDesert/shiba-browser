@@ -537,10 +537,10 @@ for (const mobile of [false, true]) test('A stale watch invite joins the room wi
   fixture.invitations[0].streaming = true
   await button('Join & Watch').waitFor({ timeout: 9000 })
   await button('Join & Watch').click()
-  await button('No active call').waitFor()
+  await button('Start Screening').waitFor()
   assert.equal(fixture.joined, true)
   assert.equal(fixture.joinAttempts ?? 0, 0)
-  assert.equal(await button('No active call').isDisabled(), true)
+  assert.equal(await button('Start Screening').isEnabled(), true)
   assert.equal(await page.getByText('This screening has ended.', { exact: true }).count(), 0)
   await button('Invites').click()
   await page.getByText('No pending invitations').waitFor()

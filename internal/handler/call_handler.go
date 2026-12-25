@@ -72,7 +72,7 @@ func (h *CallHandler) StartCall(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrCannotStartCall):
-			Error(w, http.StatusForbidden, "forbidden", "only admins can start calls")
+			Error(w, http.StatusForbidden, "forbidden", "you cannot start a call in this room")
 		case errors.Is(err, service.ErrNotChatroomMember):
 			Error(w, http.StatusForbidden, "not_member", "you are not a member of this chatroom")
 		case errors.Is(err, repository.ErrCallAlreadyActive):
@@ -350,7 +350,7 @@ func (h *CallHandler) StartBrowser(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrCannotControlBrowser):
-			Error(w, http.StatusForbidden, "forbidden", "only an admin can control their own browser")
+			Error(w, http.StatusForbidden, "forbidden", "you can only control your own browser")
 		case errors.Is(err, service.ErrBrowserInUse):
 			Error(w, 409, "browser_in_use", "Your browser is already running in another room. Stop it there first.")
 		case errors.Is(err, service.ErrProfileUnavailable):
@@ -398,7 +398,7 @@ func (h *CallHandler) StopBrowser(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrCannotControlBrowser):
-			Error(w, http.StatusForbidden, "forbidden", "only an admin can control their own browser")
+			Error(w, http.StatusForbidden, "forbidden", "you can only control your own browser")
 		default:
 			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
 		}

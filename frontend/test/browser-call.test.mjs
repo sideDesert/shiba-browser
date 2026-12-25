@@ -38,8 +38,8 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
   const active = t.mock.method(liveApi, 'activeCall', async () => 'call')
   const join = t.mock.method(liveApi, 'joinCall', async () => ({ callId: 'call', browserPod: 'browser-alice' }))
   const stop = t.mock.method(liveApi, 'stopBrowser', async () => {})
-  const call = new BrowserCall(createQueryClient(), 'room', true, true, () => {})
-  const guest = new BrowserCall(createQueryClient(), 'room', false, false, () => {})
+  const call = new BrowserCall(createQueryClient(), 'room', () => {})
+  const guest = new BrowserCall(createQueryClient(), 'room', () => {})
   await guest.connect('join')
   assert.equal(guest.getSnapshot().phase, 'connected')
   assert.equal(active.mock.callCount(), 1)
@@ -61,7 +61,7 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
     assert.equal(guest.getSnapshot().phase, 'idle')
   })
   await t.test('late admission is cleaned up before another join can start', async t => {
-    const cancelled = new BrowserCall(createQueryClient(), 'room', false, false, () => {})
+    const cancelled = new BrowserCall(createQueryClient(), 'room', () => {})
     const sent = Promise.withResolvers()
     const admission = Promise.withResolvers()
     const departure = Promise.withResolvers()
@@ -187,16 +187,17 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
   assert.equal(call.getSnapshot().browserCommand, 'idle')
   assert.ok(call.getSnapshot().error.includes('did not connect'))
 
-  const pending = Promise.withResolvers()
-  start.mock.mockImplementationOnce(() => pending.promise)
-  const launching = call.startBrowser()
-  call.updatePermissions(false, false)
-  pending.resolve()
-  await launching
-  assert.equal(call.getSnapshot().browserCommand, 'idle')
-
   const recorder = { ...browser, identity: 'recorder' }
   room.remoteParticipants.set(recorder.identity, recorder)
   room.emit(RoomEvent.ParticipantConnected, recorder)
   assert.equal(call.getSnapshot().cameras.length, 1)
+
+  const pending = Promise.withResolvers()
+  start.mock.mockImplementationOnce(() => pending.promise)
+  const launching = call.startBrowser()
+  t.mock.method(liveApi, 'leaveCall', async () => {})
+  await call.leave()
+  pending.resolve()
+  await launching
+  assert.equal(call.getSnapshot().browserCommand, 'idle')
 })

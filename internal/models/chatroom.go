@@ -93,9 +93,13 @@ func (r MemberRole) CanDeleteChatroom() bool {
 }
 
 func (r MemberRole) CanStartCall() bool {
+	return r.IsValid()
+}
+
+func (r MemberRole) CanEndCall() bool {
 	return r == RoleMaster || r == RoleAdmin
 }
 
 func (r MemberRole) CanControlBrowser() bool {
-	return r == RoleMaster || r == RoleAdmin
+	return r.IsValid()
 }

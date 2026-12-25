@@ -12,7 +12,7 @@ test('shared browser forwards mobile gestures', async t => {
     import { BrowserCall } from '/src/features/rooms/media/browser-call.ts'
     window.inputs = []
     window.destinations = []
-    const call = new BrowserCall(null, 'room', true, true, () => {})
+    const call = new BrowserCall(null, 'room', () => {})
     call.room = { localParticipant: {
       async publishData(payload, options) {
         inputs.push(JSON.parse(new TextDecoder().decode(payload)))
@@ -20,7 +20,7 @@ test('shared browser forwards mobile gestures', async t => {
       },
     } }
     call.update({ phase: 'connected', browserInputIdentity: 'input-browser-test' })
-    window.revoke = () => call.updatePermissions(true, false)
+    window.revoke = () => call.update({ browserInputIdentity: undefined })
     createRoot(document.querySelector('div')).render(createElement(ControlPad, {
       aspectRatio: 16/9, onInput: call.sendBrowserInput
     }, createElement('video', { playsInline: true, muted: true })))
@@ -118,7 +118,7 @@ test('touching a remote editable field focuses the local keyboard', async t => {
     import { MobileKeyboard } from '/src/features/browser/mobile-keyboard.tsx'
     import { BrowserCall } from '/src/features/rooms/media/browser-call.ts'
     import { aqua } from '/src/application/lounge/aqua/styles.ts'
-    const call = new BrowserCall(null, 'room', true, true, () => {})
+    const call = new BrowserCall(null, 'room', () => {})
     const inputRef = createRef()
     window.inputs = []
     const send = input => inputs.push(input.type)

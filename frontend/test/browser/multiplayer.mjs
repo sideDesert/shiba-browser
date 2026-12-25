@@ -3,6 +3,17 @@ import { test } from 'node:test'
 import { code, roomId } from './social-preview.mjs'
 
 export function multiplayerTests(session) {
+  test('a member can start an idle screening without promotion', async t => {
+    const { page, open, button, fixture } = await session(t, false, '/rooms/' + roomId)
+    fixture.room.my_role = 'member'
+    const start = '**/api/rooms?action=start-call&*'
+    await page.route(start, route => route.fulfill({ status: 503, json: {} }))
+    await open()
+    const request = page.waitForRequest(start)
+    await button('Start Screening').click()
+    assert.equal((await request).method(), 'POST')
+  })
+
   test('a stale room list cannot advertise an ended call or screening', async t => {
     const { page, open, button, fixture } = await session(t, false, '/rooms/' + roomId)
     fixture.room.my_role = 'member'
@@ -19,12 +30,12 @@ export function multiplayerTests(session) {
     await requested.promise
     assert.equal(await button('Join Call').count(), 0)
     check.resolve()
-    await button('No active call').waitFor()
+    await button('Start Screening').waitFor()
     await page.getByText('No screening active', { exact: true }).waitFor()
     assert.equal(await page.locator('.aq-nav [data-state="call"]').count(), 0)
     fixture.room.screening_state = 'screening'
     await page.reload()
-    await button('No active call').waitFor()
+    await button('Start Screening').waitFor()
     assert.equal(await button('Join Screening').count(), 0)
     assert.equal(fixture.joinAttempts ?? 0, 0)
   })
@@ -41,7 +52,7 @@ export function multiplayerTests(session) {
     assert.equal(fixture.joinAttempts, 1)
   })
 
-  test('a second player gains and loses start permissions and exits a revoked deep link', async t => {
+  test('a member can start across role changes and exits a revoked deep link', async t => {
     const { page, open, button, origin } = await session(t)
     const guest = await page.context().browser().newPage()
     guest.setDefaultTimeout(5000)
@@ -58,7 +69,8 @@ export function multiplayerTests(session) {
     const notify = data => guest.evaluate(data => window.roomEvents.onmessage({ data }), data)
     await open()
     await guest.goto(origin + '/rooms/' + roomId)
-    await action('No active call').waitFor()
+    await action('Start Screening').waitFor()
+    assert.equal(await action('Start Screening').isEnabled(), true)
     await button('Mika').click()
     await button('Info…').click()
     await button('Make admin').click()
@@ -68,7 +80,7 @@ export function multiplayerTests(session) {
     await button('Dismiss as admin').click()
     await button('Make admin').waitFor()
     await notify('membership')
-    await action('No active call').waitFor()
+    await action('Start Screening').waitFor()
     await button('Remove member').click()
     await button('Remove member').click()
     await page.getByText('This member is no longer available.').waitFor()

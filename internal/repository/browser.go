@@ -20,7 +20,7 @@ func (r *ChatroomRepository) WithBrowserOwner(ctx context.Context, userID, callI
 			JOIN chatrooms r ON r.id=c.chatroom_id
 			JOIN users u ON u.id=$2
 			JOIN chatroom_members m ON m.chatroom_id=r.id AND m.user_id=u.id
-			WHERE c.id=$1 AND c.is_active AND m.role IN ('master','admin') AND NOT m.is_banned
+			WHERE c.id=$1 AND c.is_active AND m.role IN ('master','admin','member') AND NOT m.is_banned
 			FOR UPDATE OF r,u,c,m`, callID, userID).Scan(&room)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrInsufficientRole
