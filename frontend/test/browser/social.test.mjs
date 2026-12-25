@@ -332,6 +332,7 @@ test('Lounge keeps long names and message actions within their panels', async t 
 
 test('Lounge opens long phone chats at the newest message without mounting hidden panels', async t => {
   const { page, button } = await session(t, true)
+  const sprite = page.waitForResponse(response => response.url().includes('/assets/aqua-'))
   const now = Date.now()
   fixture.groupMessages = Array.from({ length: 40 }, (_, i) => ({
     id: crypto.randomUUID(), user_id: friend.id, user: friend, content: 'History message ' + (40 - i),
@@ -345,6 +346,8 @@ test('Lounge opens long phone chats at the newest message without mounting hidde
     return log.scrollTop > 0 && log.scrollHeight - log.clientHeight - log.scrollTop < 2
   })
   assert.equal(await page.locator('.aq-stack .aq-panel').count(), 0)
+  const sheet = await sprite
+  assert.ok((await sheet.body()).length < 200 * 1024, sheet.url())
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.locator('.aq-stack .aq-panel').first().waitFor()
 })

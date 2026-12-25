@@ -2188,6 +2188,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   background-size: 400% 400%;
   filter: drop-shadow(0 1px 1px var(--lounge-art-shadow));
   --sprite: var(--lounge-sprite);
+  @variant handheld { --sprite: url("./application/lounge/aqua/aqua-mobile.webp"); }
   &:is([data-art=friends], [data-art=folder])::before {
     @apply block h-full;
     background-color: var(--lounge-primary);
