@@ -64,6 +64,8 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
     }
   }, [])
   const preparing = idle && warm
+  const behindSettings = requested && stack.windows.filter(entry => entry.id !== 'Settings' && !entry.minimized).pop()
+  const preparedLounge = preparing || (behindSettings && behindSettings.id === 'Lounge') ? statuses.Lounge : undefined
   const windows = preparing ? [{ id: 'Lounge' as const, minimized: false, maximized: false }] : stack.windows
   const root = useRef<HTMLElement>(null)
   const bay = useRef<HTMLDivElement>(null)
@@ -196,7 +198,7 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
         <audio ref={ignition} src={chime} preload="auto" />
         <div className="sv-fixed service-toolbar relative z-1">
           <ActionBar {...notifications} title={active ?? 'SHIBA II'} status={active && statuses[active]}
-            preparedLounge={preparing ? statuses.Lounge : undefined}
+            preparedLounge={preparedLounge}
             value={value} volume={volume} onVolumeChange={setVolume} powered={power}
             onPowerChange={(next) => {
               if (!next && onCloseLounge) onCloseLounge()
