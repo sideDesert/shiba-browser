@@ -208,7 +208,7 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
           />
         </div>
         <div className="sv-stage relative overflow-clip isolate" hidden={!power}>
-          <div ref={bay} className="sv-back service-bay pointer-coarse:transform-gpu absolute inset-0 overflow-auto flex"
+          <div ref={bay} className={`sv-back service-bay pointer-coarse:transform-gpu absolute inset-0 overflow-auto flex ${requested || moving ? '' : 'opacity-0'}`}
             aria-hidden={!settledOpen}
             onFocusCapture={event => {
               if (settledOpen) return
@@ -273,7 +273,7 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
               `} onAnimationStart={playChime}><FactoryMark /></div>
             </div>}
             <div aria-hidden="true" className="sv-raster [background:repeating-linear-gradient(transparent_0_2px,var(--dark)_2px_3px)] absolute inset-0 m-auto pointer-events-none opacity-0" />
-            <div aria-hidden="true" className="sv-bloom [backdrop-filter:blur(9px)_contrast(2.5)_brightness(.78)] absolute inset-0 m-auto pointer-events-none opacity-0 mix-blend-screen" />
+            <div aria-hidden="true" className="sv-bloom max-h-full [backdrop-filter:blur(9px)_contrast(2.5)_brightness(.78)] absolute inset-0 m-auto pointer-events-none opacity-0 mix-blend-screen" />
           </div>
           <canvas aria-hidden="true" className="sv-phosphor absolute inset-0 m-auto pointer-events-none opacity-100 w-full h-[160px]" />
           <div className="sv-sparks [&>canvas]:size-full text-(--hardware-brass-highlight) absolute inset-0 pointer-events-none size-full" aria-hidden="true" />

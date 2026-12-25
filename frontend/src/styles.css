@@ -1560,8 +1560,8 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   &[data-moving] .action-display .shiba-screen::after, &[data-moving] .action-display .shiba-screen::before, &[data-moving] .action-display .shiba-screen > * {
     @apply invisible;
   }
-  &:is([data-moving], [data-open=true]) .sv-front { @apply opacity-0; }
-  @variant handheld { & .sv-bloom { @apply hidden; } }
+  &[data-open=true] .sv-front { @apply opacity-0; }
+  @variant handheld { &:not([data-closing]) .sv-bloom { @apply hidden; } }
   &[data-occluded]:has(.aq-compose input:focus) {
     & .desktop-dock { @apply hidden; }
     & .sv-workspace::after { @apply hidden; }

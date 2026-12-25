@@ -6,27 +6,38 @@ export function animateCRT(panel: HTMLElement, open: boolean, closedAt: number) 
     duration: crtMs,
     direction: open ? 'normal' : 'reverse',
     delay: open ? 0 : closedAt,
-    fill: open ? 'none' : 'forwards',
+    // Keep the desktop dark during the return slide, then release the filter.
+    fill: open ? 'none' : 'backwards',
   }
   const offset = (ms: number) => ms / crtMs
   const face = panel.querySelector('.sv-front')!
-  const touch = matchMedia('(pointer: coarse)').matches
+  const simplifyOpening = open && matchMedia('(pointer: coarse)').matches
   const pulse = (selector: string, ...points: [ms: number, opacity: number][]) =>
     panel.querySelector(selector)!.animate([
       { opacity: 0 }, ...points.map(([ms, opacity]) => ({ offset: offset(ms), opacity })), { opacity: 0 },
     ], timing)
   const frames = [
-    { offset: 0, opacity: 1, transform: 'scaleY(1)', filter: 'saturate(1) brightness(1)' },
-    { offset: offset(80), opacity: 1, transform: 'scaleY(1)', filter: 'saturate(.1) brightness(1.32)', easing: 'ease-in' },
-    { offset: offset(200), opacity: 1, transform: 'scaleY(.035)', filter: 'saturate(0) brightness(2)' },
-    { offset: offset(220), opacity: 0, transform: 'scaleY(.002)', filter: 'saturate(0) brightness(3)' },
-    { opacity: 0, transform: 'scaleY(.002)' },
+    { offset: 0, opacity: 1, scale: 1, filter: 'saturate(1) brightness(1)' },
+    { offset: offset(80), opacity: 1, scale: 1, filter: 'saturate(.1) brightness(1.32)', easing: 'ease-in' },
+    { offset: offset(200), opacity: 1, scale: .035, filter: 'saturate(0) brightness(2)' },
+    { offset: offset(220), opacity: 0, scale: .002, filter: 'saturate(0) brightness(3)' },
+    { opacity: 0, scale: .002 },
   ]
-  return [
-    face.animate(touch ? frames.map(({ filter, ...frame }) => frame) : frames, timing),
+  const animations = [
+    face.animate(frames.map(({ scale, filter, ...frame }) => ({
+      ...frame, transform: `scaleY(${scale})`, filter: simplifyOpening ? undefined : filter,
+    })), timing),
     pulse('.sv-raster', [36, .34], [98, .28], [188, 0]),
     pulse('.sv-bloom', [65, .08], [158, .68], [200, .92], [220, 0]),
   ]
+  if (!open) {
+    // Keep three blur radii of dark backdrop on each side of the expanding picture.
+    const bounds = frames.map(({ offset, easing, scale }) => ({
+      offset, easing, height: `calc(${scale * 100}% + 60px)`,
+    }))
+    animations.push(panel.querySelector('.sv-bloom')!.animate(bounds, timing))
+  }
+  return animations
 }
 
 export function glowSurface(canvas: HTMLCanvasElement) {
