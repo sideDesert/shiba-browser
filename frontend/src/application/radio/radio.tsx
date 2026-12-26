@@ -3,31 +3,16 @@ import { Dial, playCue, type Key } from './dial'
 import { Case, Reels, Speaker, TapeLabel } from './hardware'
 import { StationPrint } from './print'
 import { Screen } from './screen'
-import { distance, stations, wrap } from './stations'
-
-function withoutTrailingSlashes(url: string) {
-  let end = url.length
-  while (end > 0 && url[end - 1] === '/') end--
-  return url.slice(0, end)
-}
-
-const radioBase = import.meta.env.VITE_RADIO_BASE_URL
-const audioBase = radioBase && withoutTrailingSlashes(radioBase)
+import { distance, wrap } from './stations'
+import { useRadioPlayback } from './use-radio-playback'
 
 export function useReceiver(initial = 0) {
   const [position, setPosition] = useState(initial)
-  const [tuned, setTuned] = useState(initial)
   const [menu, setMenu] = useState(false)
   const [menuPosition, setMenuPosition] = useState(initial)
   const selected = wrap(Math.round(menuPosition))
-  const [playing, setPlaying] = useState(!audioBase)
-  const [duration, setDuration] = useState(180)
-  const player = useRef<HTMLAudioElement | null>(null)
-  const [volume, setVolume] = useState(60)
   const [notice, setNotice] = useState('')
   const [fast, setFast] = useState(false)
-  const [elapsed, setElapsed] = useState(audioBase ? 0 : 42)
-  const tracks = useRef(stations.map(() => 0))
   const location = useRef(initial)
   const target = useRef(initial)
   const frame = useRef(0)
@@ -41,82 +26,13 @@ export function useReceiver(initial = 0) {
     },
     [],
   )
-  useEffect(() => {
-    if (audioBase || !playing) return
-    const timer = setInterval(() => setElapsed((t) => t + 1), 1000)
-    return () => clearInterval(timer)
-  }, [playing])
-  useEffect(() => {
-    if (audioBase || elapsed < 180) return
-    tracks.current[tuned] = (tracks.current[tuned] + 1) % stations[tuned].songs.length
-    setElapsed(0)
-  }, [elapsed, tuned])
   function flash(message: string) {
     clearTimeout(messageTimer.current)
     setNotice(message)
     messageTimer.current = window.setTimeout(() => setNotice(''), 1500)
   }
-  useEffect(() => {
-    if (player.current) player.current.volume = volume / 100
-  }, [volume])
-  useEffect(
-    () => () => {
-      const audio = player.current
-      if (!audio) return
-      player.current = null
-      audio.ontimeupdate = audio.ondurationchange = null
-      audio.pause()
-      audio.removeAttribute('src')
-      audio.load()
-    },
-    [],
-  )
+  const { tuned, playing, duration, elapsed, volume, setVolume, play, pause, skip } = useRadioPlayback(initial, flash)
 
-  function playTrack(index: number) {
-    const song = stations[index].songs[tracks.current[index]]
-    flash(song.title + ' · ' + song.artist)
-    if (!audioBase) {
-      setPlaying(true)
-      return
-    }
-    const audio = (player.current ??= new Audio())
-    const url = audioBase + '/' + song.file
-    if (audio.getAttribute('src') !== url || audio.error) {
-      setElapsed(0)
-      setDuration(0)
-      audio.src = url
-    }
-    audio.volume = volume / 100
-    audio.ontimeupdate = () => setElapsed(audio.currentTime)
-    audio.ondurationchange = () => {
-      if (Number.isFinite(audio.duration)) setDuration(audio.duration)
-    }
-    setPlaying(true)
-    void audio.play().catch((error) => {
-      if (player.current !== audio || audio.getAttribute('src') !== url || error.name === 'AbortError') return
-      setPlaying(false)
-      flash(error.name === 'NotAllowedError' ? 'Press play' : 'Track unavailable')
-    })
-  }
-  function skip(delta: number) {
-    const length = stations[tuned].songs.length
-    tracks.current[tuned] = (tracks.current[tuned] + delta + length) % length
-    setElapsed(0)
-    playTrack(tuned)
-  }
-  useEffect(() => {
-    const audio = player.current
-    if (!audio || !playing) return
-    audio.onended = () => skip(1)
-    audio.onerror = () => {
-      setPlaying(false)
-      flash('Track unavailable')
-    }
-    return () => {
-      audio.onended = null
-      audio.onerror = null
-    }
-  })
   function moveTo(value: number) {
     location.current = value
     setPosition(value)
@@ -154,13 +70,11 @@ export function useReceiver(initial = 0) {
   function choose(index: number) {
     if (index !== tuned) {
       playCue('tune', volume)
-      setElapsed(0)
     }
     if (menu) moveTo(menuPosition)
-    setTuned(index)
     setMenu(false)
     settle(index)
-    playTrack(index)
+    play(index)
     spinReels()
   }
   function spinReels() {
@@ -180,10 +94,8 @@ export function useReceiver(initial = 0) {
       }
     } else if (key === 'center') choose(menu ? selected : target.current)
     else if (key === 'play') {
-      if (!playing) return playTrack(tuned)
-      if (player.current) player.current.pause()
-      setPlaying(false)
-      flash('Paused')
+      if (playing) pause()
+      else play()
     } else {
       const delta = key === 'next' ? 1 : -1
       if (menu) return turn(delta)
