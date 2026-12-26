@@ -5,6 +5,7 @@ import { MessageLog } from '../../../components/ui/message-log'
 import type { Reading } from '../../../features/desktop/use-notifications'
 import { useMessageActions, useRoomChat, type ChatKey, type DraftSessions, type RoomChat } from '../../../features/rooms/chat/room-chat'
 import { MessageText, useMentionPicker } from '../../../features/rooms/chat/mention-picker'
+import { readCallInvite, type CallInvite } from '../../../features/rooms/call-invite'
 import { isInvitePath } from '../../../lib/identifiers'
 import { PictureFile } from '../../../components/ui/photo-input'
 import { ReplyIcon, CloseIcon, MenuDotsIcon, PaperclipIcon } from '@solar-icons/react/linear'
@@ -27,14 +28,15 @@ function quote(message: NonNullable<LiveMessage['reply']>, userId?: string) {
   return <>{author(message, userId)} · {message.deleted ? 'Message deleted' : message.content}</>
 }
 
-type ThreadProps = { roomId?: string; userId?: string; setReply: RoomChat['setReply']; input: RefObject<HTMLInputElement | null> }
+type ThreadProps = { acceptCall?: (invite: CallInvite) => void; roomId?: string; userId?: string; setReply: RoomChat['setReply']; input: RefObject<HTMLInputElement | null> }
 
-const Message = memo(function Message({ message, icon, input, userId, setReply, roomId }: ThreadProps & {
+const Message = memo(function Message({ message, icon, acceptCall, input, userId, setReply, roomId }: ThreadProps & {
   message: LiveMessage; icon: IconName
 }) {
   const [expanded, setExpanded] = useState(false)
   const from = author(message, userId)
   const invite = URL.parse(message.content)
+  const call = !roomId && typeof window !== 'undefined' && invite && invite.origin === window.location.origin && readCallInvite(invite)
   const invitation = typeof window !== 'undefined' && invite && invite.origin === window.location.origin &&
     isInvitePath(invite.pathname) && invite.href === invite.origin + invite.pathname
   return <>
@@ -42,7 +44,9 @@ const Message = memo(function Message({ message, icon, input, userId, setReply, 
       <Icon name={icon} />
       <div className={aqua.bubble} data-own={message.userId === userId}>
         {message.reply && <blockquote>{quote(message.reply, userId)}</blockquote>}
-        <b>{from}:</b> {invitation ? <a href={invite.pathname}>Open room invitation</a> : <MessageText message={message} />}
+        <b>{from}:</b> {call && acceptCall ? message.userId === userId ? 'Call invitation sent' :
+          <Key size="compact" onClick={() => acceptCall(call)}>{'code' in call ? 'Join room and call' : 'Join call'}</Key>
+          : invitation ? <a href={invite.pathname}>Open room invitation</a> : <MessageText message={message} />}
       </div>
       <Key size="icon" aria-label={'Reply to ' + from} onClick={() => {
         setReply(message)
@@ -71,7 +75,8 @@ const History = memo(function History({ messages, ...thread }: ThreadProps & { m
   })
 })
 
-export function LiveChat({ source, userId, drafts, onDeleted, finding, closeSearch, report }: {
+export function LiveChat({ source, userId, drafts, onDeleted, finding, closeSearch, report, acceptCall }: {
+  acceptCall?: ThreadProps['acceptCall']
   report?: (reading?: Reading) => void
   finding: boolean
   closeSearch: () => void
@@ -135,7 +140,7 @@ export function LiveChat({ source, userId, drafts, onDeleted, finding, closeSear
   const error = chat.tooLong ? 'Shorten your message to 4,000 UTF-8 bytes.' : chat.sendError
   return <div className={aqua.chat} ref={container}>
     <MessageLog label="Messages" className={aqua.log} ref={chat.messages.length ? connect : undefined} tabIndex={0}>
-      <History roomId={chat.roomId} messages={chat.messages} setReply={chat.setReply} userId={userId} input={input} />
+      <History acceptCall={acceptCall} roomId={chat.roomId} messages={chat.messages} setReply={chat.setReply} userId={userId} input={input} />
       {!chat.messages.length && !chat.loadError && <div className={aqua.date}>{chat.loaded ? 'Start a conversation' : 'Loading messages…'}</div>}
     </MessageLog>
     {chat.deleted ? <div role="status">This room was deleted.</div> :

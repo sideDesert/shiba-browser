@@ -7,12 +7,12 @@ import { checkSession } from '../features/auth/require-session'
 export const Route = createFileRoute('/login')({
   validateSearch: readLoginSearch,
   loaderDeps: ({ search }) => search,
-  loader: async ({ deps, context }): Promise<LoginSearch> => {
+  loader: async ({ deps, context }): Promise<LoginSearch & { sessionUnavailable?: boolean }> => {
     let session
     try {
       session = await checkSession(context.queryClient)
     } catch {
-      return { ...deps, error: 'unavailable' }
+      return { ...deps, sessionUnavailable: true }
     }
     if (session) throw redirect({ href: deps.next ?? '/' })
     return deps
@@ -25,5 +25,7 @@ export const Route = createFileRoute('/login')({
 })
 
 function LoginRoute() {
-  return <LoginPage {...Route.useLoaderData()} />
+  const { sessionUnavailable, ...login } = Route.useLoaderData()
+  if (sessionUnavailable) return <RoutePending label="Couldn’t check your session. Please try again." retryHref={login.next ?? '/'} />
+  return <LoginPage {...login} />
 }

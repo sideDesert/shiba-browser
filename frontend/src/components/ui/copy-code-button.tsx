@@ -7,7 +7,7 @@ const shibaCopyCodeClasses = `shiba-copy-code
 
 type CopyResult = { value: string; status: 'copying' | 'copied' | 'failed' }
 
-export function CopyCodeButton({ value }: { value: string }) {
+export function CopyCodeButton({ value, friendId = false }: { value: string; friendId?: boolean }) {
   const [result, setResult] = useState<CopyResult>()
   const status = result && result.value === value ? result.status : undefined
 
@@ -31,11 +31,17 @@ export function CopyCodeButton({ value }: { value: string }) {
   const Icon = status === 'copied' ? CheckIcon : CopyIcon
   const label = status === 'copied' ? 'Copied' : status === 'failed' ? 'Try again' : 'Copy code'
   return <>
-    <Key className={shibaCopyCodeClasses} data-copied={status === 'copied' || undefined} type="button" onClick={copy}>
-      <Icon size={15} aria-hidden="true" /><span>{label}</span>
+    <Key size={friendId ? 'compact' : 'regular'}
+      aria-label={friendId ? `Copy ID ${value}` : undefined}
+      className={shibaCopyCodeClasses} data-copied={status === 'copied' || undefined} type="button" onClick={copy}>
+      {friendId && value}
+      <Icon size={15} aria-hidden="true" />
+      {!friendId && <span>{label}</span>}
     </Key>
-    <span className="sr-only" role="status">
+    {friendId ? <span role="status" className={status === 'failed' ? 'select-text' : 'sr-only'}>
+      {status === 'copied' ? 'ID copied.' : status === 'failed' && `Couldn’t copy. Select ${value} manually.`}
+    </span> : <span className="sr-only" role="status">
       {status === 'copied' ? 'Invite code copied.' : status === 'failed' && 'Couldn’t copy. Select the invite code to copy it manually.'}
-    </span>
+    </span>}
   </>
 }

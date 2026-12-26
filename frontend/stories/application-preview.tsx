@@ -25,7 +25,7 @@ const usePreviewScreening: ComponentProps<typeof ConnectedLounge>['useScreening'
     return () => window.removeEventListener('keydown', leave)
   }, [inCall])
   return {
-    watching, streaming: watching, inCall, busy: false, callSize: inCall ? participants.length : undefined,
+    invitation: null, watching, streaming: watching, inCall, busy: false, callSize: inCall ? participants.length : undefined,
     start: () => setPhase(!inCall && room && room.screeningState === 'call' ? 'call' : 'screening'),
     dock: <CameraDock participants={participants} open={inCall} leave={() => setPhase('lobby')} />,
     screen: thread => <Theatre playing={watching} title={room ? room.name : ''} stop={() => setPhase('call')}>{thread}</Theatre>,

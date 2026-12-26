@@ -7,9 +7,10 @@ import { ChatRoundLineIcon, CloseIcon, MenuDotsIcon } from '@solar-icons/react/l
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { RailButton } from './parts'
 
-export function Frame({ watching = false, children, screen }: {
+export function Frame({ watching = false, children, screen, overlay }: {
   watching?: boolean
   children: ReactNode
+  overlay?: ReactNode
   screen?: ReactNode
 }) {
   const sound = useLoungeSound()
@@ -29,6 +30,7 @@ export function Frame({ watching = false, children, screen }: {
             {screen ?? children}
           </div>
         )}
+        {overlay}
       </div>
     </div>
   )

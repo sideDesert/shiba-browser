@@ -14,6 +14,16 @@ export { Console }
 const accountSchema = profileSchema.extend({ email: z.string().optional() })
 const profileKey = ['profile']
 
+async function clearAlertsBeforeExit() {
+  let timer: number | undefined
+  const timeout = new Promise<void>(resolve => { timer = window.setTimeout(resolve, 1500) })
+  try {
+    await Promise.race([clearBrowserAlerts(), timeout]).catch(() => undefined)
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
 export function ApplicationShell(props: Omit<LoungeProps, 'noticeActions'>) {
   const push = usePush()
   const client = useQueryClient()
@@ -36,13 +46,13 @@ export function ApplicationShell(props: Omit<LoungeProps, 'noticeActions'>) {
         : { phase: 'loading' },
       async logout() {
         if (props.onCloseLounge) props.onCloseLounge()
-        await clearBrowserAlerts().catch(() => undefined)
+        await clearAlertsBeforeExit()
       },
       browserStatus: signal => api.get('/api/profile?target=browser', z.object({ is_active: z.boolean() }), { signal }),
       async deleteData(target) {
         await api.delete('/api/profile?target=' + target, z.void())
         if (target === 'account') {
-          await clearBrowserAlerts().catch(() => undefined)
+          await clearAlertsBeforeExit()
           window.location.replace('/login')
         }
       },

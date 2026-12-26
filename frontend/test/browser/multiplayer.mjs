@@ -3,6 +3,48 @@ import { test } from 'node:test'
 import { code, roomId, friend, requestId } from './social-preview.mjs'
 
 export function multiplayerTests(session) {
+  for (const mobile of [false, true]) test('Friends keeps long names and IDs clear of Unfriend on ' + (mobile ? 'phone' : 'desktop'), async t => {
+    const { page, open, button } = await session(t, mobile)
+    const name = 'Alexandria Montgomery'
+    const original = friend.display_name
+    t.after(() => { friend.display_name = original })
+    friend.display_name = name
+    await open()
+    await button('Friends').click()
+    const label = page.getByRole('dialog').getByText(name, { exact: true })
+    await label.waitFor()
+    const [person, action] = await Promise.all([label.locator('xpath=ancestor::button').boundingBox(), button('Unfriend').boundingBox()])
+    assert.ok(person.x + person.width <= action.x)
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async value => { window.lastCopy = value } } }))
+    for (const id of ['#100001', '#100006']) {
+      const copy = button('Copy ID ' + id)
+      const bounds = await copy.boundingBox()
+      assert.ok(bounds.x + bounds.width <= action.x)
+      await copy.click()
+      await copy.and(page.locator('[data-copied]')).waitFor()
+      assert.equal(await page.evaluate(() => window.lastCopy), id)
+      assert.equal(await button('Unfriend').isVisible(), true)
+    }
+    await page.locator('[data-copied]').first().waitFor({ state: 'hidden' })
+    await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error('Denied') } })
+    await button('Copy ID #100006').click()
+    await page.getByText('Couldn’t copy. Select #100006 manually.').waitFor()
+    assert.ok(await label.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight))
+  })
+
+  test('Power menu cancels safely and logs out with a POST', async t => {
+    const { page, button, origin } = await session(t, true)
+    await page.goto(origin)
+    await button('Power').tap()
+    await button('Cancel').tap()
+    await button('Lounge').waitFor()
+    await button('Power').tap()
+    await page.route('**/auth/logout', route => route.fulfill({ status: 204 }))
+    const request = page.waitForRequest(origin + '/auth/logout', { timeout: 8000 })
+    await button('Log out').tap()
+    assert.equal((await request).method(), 'POST')
+  })
+
   test('Lounge prepares an inert phone window without opening chat until tapped', async t => {
     const { page, button, input, origin } = await session(t, true)
     const requests = []
@@ -183,6 +225,10 @@ export function multiplayerTests(session) {
     await admission
     await button('Leave call').waitFor()
     assert.equal(invitation.accepted, false)
+    await button('Film club').first().click()
+    await button('Return to Call').click()
+    await button('Leave call').waitFor()
+    assert.equal(await button('Invite to call').count(), 0)
     if (mode === 'screening') {
       await button('Invites (1)').waitFor()
       invitation.solo = true

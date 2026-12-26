@@ -1,3 +1,4 @@
+import { submitLogout } from './logout'
 import { ActionToast, useActionToast } from './action-toast'
 import { CountBadge } from '../../components/ui/count-badge'
 import { memo, useEffect, useId, useReducer, useState } from 'react'
@@ -26,7 +27,7 @@ export type Notifications = {
   noticeActions?: NoticeActions
   openLounge?: string
 }
-type Panel = 'wifi' | 'notifications'
+type Panel = 'wifi' | 'notifications' | 'power'
 
 const Readout = memo(function Readout({ title, text, format, condition }: {
   title: string
@@ -47,7 +48,7 @@ const Readout = memo(function Readout({ title, text, format, condition }: {
   )
 })
 
-export function ActionBar({ title, status, preparedLounge, value, volume, onVolumeChange, powered: on, onPowerChange,
+export function ActionBar({ title, status, preparedLounge, value, volume, onVolumeChange, powered: on, onPowerChange, onLogout,
   notices = [], notificationCount, noticeActions, openLounge }: Notifications & {
   title: string
   status?: DisplayStatus
@@ -55,9 +56,14 @@ export function ActionBar({ title, status, preparedLounge, value, volume, onVolu
   value: (field: string) => string
   volume: number
   onVolumeChange: (volume: number) => void
+  onLogout?: () => void | Promise<void>
   powered: boolean
   onPowerChange: (on: boolean) => void
 }) {
+  function changePower(next: boolean) {
+    close()
+    onPowerChange(next)
+  }
   const indicators = value('visible indicators')
   const [drawer, setDrawer] = useState<{ phase: 'open' | 'closed'; panel: Panel }>({
     phase: 'closed', panel: 'notifications',
@@ -129,20 +135,29 @@ export function ActionBar({ title, status, preparedLounge, value, volume, onVolu
             <WifiButton {...trigger('wifi')} />
           </OsTooltip>}
         </div>
-        <OsTooltip label="Power" disabled={!on}>
-          <AnalogButton label="Power" light="amber" pressed={on} onPressedChange={next => {
-            if (!next) toggle('notifications', false)
-            onPowerChange(next)
-          }}><PowerIcon size={21} /></AnalogButton>
+        <OsTooltip label={on && onLogout ? 'Power and log out' : 'Power'} disabled={!on || active === 'power'}>
+          <AnalogButton label="Power" light="amber" pressed={on}
+            aria-expanded={on && onLogout ? active === 'power' : undefined}
+            aria-controls={on && onLogout ? id : undefined}
+            onPressedChange={next => on && onLogout ? toggle('power', active !== 'power') : changePower(next)}>
+            <PowerIcon size={21} />
+          </AnalogButton>
         </OsTooltip>
       </ActionBarFrame>
       {fullscreen && message}
-      {on && <ExtendedGlyphScreen id={id} open={open} compact={panel === 'toast'} light={panel === 'wifi' ? 'blue' : 'amber'}
+      {on && <ExtendedGlyphScreen id={id} open={open} compact={panel === 'toast' || panel === 'power'} light={panel === 'wifi' ? 'blue' : 'amber'}
         onPullStart={() => {
           if (panel !== 'notifications') toggle('notifications', false)
         }}
         onOpenChange={next => next ? toggle('notifications', true) : closePanel()}
-        label={panel === 'wifi' ? 'Signal receiver' : panel === 'toast' ? 'Toast' : 'Notifications'}>
+        label={panel === 'power' ? 'Power options' : panel === 'wifi' ? 'Signal receiver' : panel === 'toast' ? 'Toast' : 'Notifications'}>
+        {panel === 'power' && onLogout && <div className="flex flex-wrap justify-evenly">
+          <form method="post" action="/auth/logout" onSubmit={event => submitLogout(event, onLogout)}>
+            <Button type="submit" size="display" aria-label="Log out"><GlyphText>LOG OUT</GlyphText></Button>
+          </form>
+          <Button size="display" aria-label="Power off" onClick={() => changePower(false)}><GlyphText>POWER OFF</GlyphText></Button>
+          <Button size="display" aria-label="Cancel" onClick={close}><GlyphText>CANCEL</GlyphText></Button>
+        </div>}
         {panel === 'toast' && message}
         {panel === 'wifi' && <SignalReceiver active={open} selected={selected ?? 0} unlocked={unlocked} onTune={tune} />}
         <div hidden={panel !== 'notifications'} className="h-full">

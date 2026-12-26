@@ -1,3 +1,4 @@
+import { submitLogout } from '../../features/desktop/logout'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { initialAccount, updateAccount, type Draft } from './account-state'
 import { accountActions, accountRow } from './service-classes'
@@ -121,11 +122,7 @@ export function AccountControls({ account, onExit }: { account: Account; onExit:
   useEffect(() => { load() }, [])
   const logout = <div className={accountActions + ' justify-between flex-wrap'}>
       {source && <Action disabled={busy || dirty} run={() => setDataOpen(true)}>Manage data</Action>}
-      {source ? <form method="post" action="/auth/logout" onSubmit={async event => {
-        event.preventDefault()
-        const form = event.currentTarget
-        try { if (source.logout) await source.logout() } finally { form.submit() }
-      }}>
+      {source ? <form method="post" action="/auth/logout" onSubmit={event => submitLogout(event, source.logout)}>
         <Button type="submit" size="settings" disabled={busy || dirty} aria-label={logoutLabel}>
           <GlyphText emphasis="peak">{logoutLabel.toUpperCase()}</GlyphText>
         </Button>

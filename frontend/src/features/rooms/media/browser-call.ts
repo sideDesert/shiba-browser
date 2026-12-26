@@ -175,7 +175,11 @@ export class BrowserCall extends Session<Snapshot> {
     if (!immediate && generation === this.generation) this.update({ ...initial, error })
   }
 
-  connect = async (action?: 'start' | 'join') => {
+  get connectedCallId() {
+    return this.state.phase === 'connected' ? this.callId : undefined
+  }
+
+  connect = async (action?: 'start' | 'join', expectedCallId?: string) => {
     const { phase } = this.state
     const id = this.roomId
     if (action === 'start' && phase === 'connected') return this.startBrowser()
@@ -187,6 +191,10 @@ export class BrowserCall extends Session<Snapshot> {
         import('livekit-client'), action === 'start' ? null : liveApi.activeCall(id),
       ])
       if (generation !== this.generation) return
+      if (expectedCallId && existing !== expectedCallId) {
+        this.update({ phase: 'idle', error: 'This call invitation has expired.' })
+        return
+      }
       if (!existing && action === 'join') return this.ended(id, generation, '')
       const join = () => this.mutate(() => liveApi.joinCall(id))
       const request = existing ? join() : this.mutate(() => liveApi.startCall(id)).catch(error => {
@@ -196,6 +204,11 @@ export class BrowserCall extends Session<Snapshot> {
       const admission = request.then(async credentials => {
         if (generation !== this.generation) {
           await this.depart(id, credentials.callId)
+          return
+        }
+        if (expectedCallId && credentials.callId !== expectedCallId) {
+          await this.depart(id, credentials.callId)
+          if (generation === this.generation) this.update({ phase: 'idle', error: 'This call invitation has expired.' })
           return
         }
         this.callId = credentials.callId
@@ -238,18 +251,22 @@ export class BrowserCall extends Session<Snapshot> {
     const refresh = (phase = this.state.phase) => {
       if (this.room === room) this.update({ phase, ...readMedia(room, Track.Source, browserPod) })
     }
-    const sync = () => refresh()
+    const sync = () => {
+      if (this.state.phase !== 'reconnecting') refresh()
+    }
     const connected = () => refresh('connected')
     const presence = (event: 'join' | 'leave') => (person: Participant) => {
       if (this.room !== room) return
+      const replayed = event === 'join' && this.state.cameras.some(camera => camera.id === person.identity)
       sync()
-      if (this.state.phase === 'connected' && isViewer(person)) this.playSound(event)
+      if (this.state.phase === 'connected' && isViewer(person) && !replayed) this.playSound(event)
     }
+    const departed = presence('leave')
     for (const event of [events.TrackSubscribed, events.LocalTrackPublished, events.LocalTrackUnpublished,
       events.TrackMuted, events.TrackUnmuted, events.AudioPlaybackStatusChanged] as const) room.on(event, sync)
     room.on(events.TrackUnsubscribed, () => queueMicrotask(sync))
       .on(events.ParticipantConnected, presence('join'))
-      .on(events.ParticipantDisconnected, presence('leave'))
+      .on(events.ParticipantDisconnected, person => queueMicrotask(() => departed(person)))
       .on(events.Reconnecting, () => this.room === room && this.update({ phase: 'reconnecting' }))
       .on(events.Reconnected, connected)
       .on(events.Disconnected, reason => {

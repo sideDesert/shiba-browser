@@ -5,7 +5,7 @@ import { pingOnce } from '../../shared/audio/use-sound'
 import { liveApi, type LiveRoom } from '../rooms/live-api'
 import { activeCall } from '../rooms/room-queries'
 
-export function useDirectSession(userId: string | undefined, peer: string | undefined, review: () => void, select: (id: string) => void) {
+export function useDirectSession(userId: string | undefined, review: () => void, select: (id: string) => void) {
   const client = useQueryClient()
   const key = ['direct-session', userId]
   const [owned, setOwned] = useState<string>()
@@ -42,7 +42,7 @@ export function useDirectSession(userId: string | undefined, peer: string | unde
   }, [incoming])
 
   const mine = session && session.id === owned ? session : undefined
-  const active = mine && mine.peer === peer && (mine.accepted || (mine.outgoing && mine.roomReady)) ? mine : undefined
+  const active = mine && (mine.accepted || (mine.outgoing && mine.roomReady)) ? mine : undefined
   const room: LiveRoom | undefined = active && {
     id: active.id, name: active.name, role: active.outgoing ? 'admin' : 'member', memberCount: active.accepted ? 2 : 1,
   }
@@ -56,10 +56,6 @@ export function useDirectSession(userId: string | undefined, peer: string | unde
   const end = () => {
     if (session && !change.isPending) change.mutate({ action: 'end', id: session.id })
   }
-  const finish = useEffectEvent(end)
-  useEffect(() => {
-    if (mine && peer !== mine.peer) finish()
-  }, [mine, peer])
   useEffect(() => {
     if (!owned) return
     if (session !== undefined && (!session || owned !== session.id)) {

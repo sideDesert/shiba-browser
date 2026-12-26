@@ -12,6 +12,7 @@ import { useLiveScreening } from '../../application/lounge/aqua/live-screening'
 import { useNotifications } from '../desktop/use-notifications'
 import { useFriends } from '../friends/use-friends'
 import { friendsApi } from '../friends/friends-api'
+import type { CallInvite } from '../rooms/call-invite'
 import { roomStatus } from '../rooms/room-contracts'
 import { liveApi, type LiveRoom } from '../rooms/live-api'
 import { activeCall, roomList, roomMembers } from '../rooms/room-queries'
@@ -82,6 +83,8 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
   const peers = contacts ? contacts.friends : []
   const nextId = routeRoom && routeRoom.id
   if (routeId !== nextId) dispatch({ type: 'route', id: nextId })
+  const [callRoomId, setCallRoomId] = useState<string>()
+  const callRoom = groups.find(r => r.id === callRoomId)
   const current = selected ?? routeRoom
   const direct = selected && selected.kind === 'direct' && peers.find(p => p.id === selected.id)
   const listed = current && groups.find(r => r.id === current.id)
@@ -115,7 +118,7 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
   })
   const members = room ? roster.data ?? [] : peer ? [peer] : []
   const received = contacts ? contacts.received : []
-  const privateCall = useDirectSession(userId, peer && peer.id, () => {
+  const privateCall = useDirectSession(userId, () => {
     setLaunch(n => n + 1)
     show('Direct call')
   }, id => choose('direct:' + id))
@@ -153,7 +156,7 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
   }
   function choose(value: string) {
     const [kind, id] = value.split(':')
-    if (routeRoom && routeRoom.id !== id) exitRoom()
+    if (!callRoom && routeRoom && routeRoom.id !== id) exitRoom()
     dispatch({ type: 'choose', selected: { kind: kind === 'group' ? 'group' : 'direct', id } })
   }
   function removed(id: string) {
@@ -161,17 +164,30 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
     if (draft) draft.discard()
     client.setQueryData(roomList.queryKey, old => old && old.filter(r => r.id !== id))
     client.removeQueries({ queryKey: ['room', id] })
-    if (room && room.id === id) { exitRoom(); dispatch({ type: 'choose' }) }
+    if (room && room.id === id) {
+      if (!callRoom || callRoom.id === id) exitRoom()
+      dispatch({ type: 'choose' })
+    }
     void rooms.refetch()
   }
 
+  const away = callRoom && (!room || callRoom.id !== room.id)
+  const awayFromDirect = !!privateCall.room && !!session && (!peer || peer.id !== session.peer)
   const call = useScreening({
-    room: privateCall.room ?? room, onLeave: privateCall.room ? privateCall.end : exitRoom,
+    background: away || awayFromDirect,
+    privateRoom: !!privateCall.room,
+    room: privateCall.room ?? callRoom ?? room,
+    onLeave: privateCall.room ? privateCall.end : () => { setCallRoomId(undefined); exitRoom() },
     onStart: () => {
-      if (room && !routeRoom && enter) enter(room.id)
+      if (privateCall.room || !room || callRoom) return
+      setCallRoomId(room.id)
+      if (!routeRoom && enter) enter(room.id)
     },
   })
   useConnectDirect(privateCall.room && privateCall.room.id, privateCall.mode, call.start)
+  useEffect(() => {
+    if (callRoomId && !callRoom && rooms.isSuccess) setCallRoomId(undefined)
+  }, [callRoomId, callRoom, rooms.isSuccess])
   const [watchRoom, setWatchRoom] = useState<string>()
   const invites = (invitations.data ?? []).filter(i => !groups.some(group => group.id === i.id))
   const showInvites = !room && !direct && !session && invites.length > 0
@@ -196,7 +212,34 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
     setWatchRoom(undefined)
     if (visible && room && room.id === watchRoom && !call.inCall && roomStatus(room) === 'screening') call.start()
   }, [visible, watchRoom, rooms.isFetching, checking, room, call])
-  const thread = key ? <LiveChat key={key} report={visible && !page ? notifications.setReading : undefined}
+  const [acceptedCall, setAcceptedCall] = useState<{ roomId: string; callId: string }>()
+  const acceptCall = useMutation({
+    mutationFn: async (invite: CallInvite) => {
+      if (call.inCall) throw new Error('Leave your current call before joining another.')
+      const joined = 'code' in invite ? await liveApi.joinRoom(invite.code) : groups.find(group => group.id === invite.roomId)
+      if (!joined) throw new Error('You no longer have access to this room.')
+      if (await liveApi.activeCall(joined.id) !== invite.callId) throw new Error('This call invitation has expired.')
+      return joined
+    },
+    onSuccess: async (joined, invite, source) => {
+      if (call.inCall || key !== source || !visible) return
+      await client.cancelQueries({ queryKey: roomList.queryKey })
+      client.setQueryData(roomList.queryKey, old => [joined, ...(old ?? []).filter(r => r.id !== joined.id)])
+      choose('group:' + joined.id)
+      setAcceptedCall({ roomId: joined.id, callId: invite.callId })
+    },
+    onSettled: () => { void client.invalidateQueries({ queryKey: roomList.queryKey }) },
+    onMutate: () => key,
+    onError: error => toast.error(error.message),
+  })
+  useEffect(() => {
+    if (!acceptedCall) return
+    setAcceptedCall(undefined)
+    if (visible && room && room.id === acceptedCall.roomId && !call.inCall) call.start('join', acceptedCall.callId)
+  }, [acceptedCall, call, room, visible])
+
+  const thread = key ? <LiveChat key={key} acceptCall={invite => { if (!acceptCall.isPending) acceptCall.mutate(invite) }}
+      report={visible && !page ? notifications.setReading : undefined}
       finding={finding === key} closeSearch={() => dispatch({ type: 'search' })} drafts={drafts} userId={userId} source={key}
       onDeleted={() => { if (room) removed(room.id) }} />
     : <div className={aqua.empty}>
@@ -210,7 +253,8 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
     const count = notifications.unread.get(id)
     return count ? name + ' (' + count + ')' : name
   }
-  const status = call.callSize ? (call.streaming ? 'screening' : 'call')
+  const callSize = away || awayFromDirect ? undefined : call.callSize
+  const status = callSize ? (call.streaming ? 'screening' : 'call')
     : room && roomStatus(room)
   const listedRooms = navigation || page === 'Rooms' || page === 'New Chat' ? groups : []
   const roomRows = listedRooms.map(r => ({ status: room && r.id === room.id ? status : rooms.isError ? 'unavailable' : roomStatus(r), id: 'group:' + r.id, name: label('group:' + r.id, r.name), icon: 'film' as const }))
@@ -331,6 +375,10 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
             ? roomsOnly ? 'No matching rooms.' : 'No matching conversations.'
             : roomsOnly ? 'No rooms yet' : 'No conversations yet'}</SheetEmpty>}
         {roomsOnly ? <>
+          {away && !searching && <SheetLink icon="film" open={() => {
+            choose('group:' + callRoom.id)
+            show('Room settings')
+          }}>{callRoom.name + ' · Settings'}</SheetLink>}
           {room && !searching && <SheetLink icon="film" open={() => show('Room settings')}>{room.name + ' · Settings'}</SheetLink>}
           <SheetActions>
             <Key onClick={() => show('Create room')}>Create room</Key>
@@ -352,11 +400,13 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
     appStatus={{ Lounge: { text: room ? count + ' members' : peer ? 'Direct chat' : 'Lounge', action: call.watching ? undefined :
       { label: count + ' members', open: () => show('Members') } } }}
     loungeDock={call.dock}
-    lounge={<Frame watching={call.watching} screen={call.screen(call.watching ? thread : null)}>
-      <Toolbar directLabel={peer && !call.inCall && !showInvites ? privateCall.label : undefined}
+    lounge={<Frame overlay={call.invitation} watching={call.watching} screen={call.screen(call.watching ? thread : null)}>
+      <Toolbar directLabel={away || awayFromDirect ? 'Return to Call' : peer && !call.inCall && !showInvites ? privateCall.label : undefined}
         showInvites={showInvites} count={received.length + invites.length + (session && !session.solo && !session.accepted ? 1 : 0)} status={status} open={show} current={title}
-        inCall={call.inCall} busy={call.busy || (!call.inCall && checking)} screen={() => {
-          if (showInvites) show('Invites')
+        inCall={call.inCall} busy={!away && !awayFromDirect && (call.busy || (!call.inCall && checking))} screen={() => {
+          if (away) choose('group:' + callRoom.id)
+          else if (awayFromDirect && session) choose('direct:' + session.peer)
+          else if (showInvites) show('Invites')
           else if (peer && !call.inCall) show(session ? 'Direct call' : 'Call or screen')
           else if (privateCall.room) call.start()
           else if (!room) show(invites.length ? 'Invites' : 'Rooms')
@@ -381,7 +431,7 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
             <Panel title={'Members (' + count + ')'}>{roster.isError && room
               ? <div className={aqua.empty}><Key onClick={() => void roster.refetch()}>Retry</Key></div>
               : <Members key={key} members={participants} invite={admin} show={show} message={choose} />}</Panel>
-            <Panel title="Screening"><Screening status={status} viewers={call.callSize ?? (room && room.screeningViewers)} /></Panel>
+            <Panel title="Screening"><Screening status={status} viewers={callSize ?? (room && room.screeningViewers)} /></Panel>
           </>}
         </aside>
       </div>

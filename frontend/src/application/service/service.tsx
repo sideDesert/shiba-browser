@@ -88,9 +88,15 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
     const room = root.current
     const viewport = window.visualViewport
     if (!room || !viewport) return
+    let width = window.innerWidth
+    let restingHeight = window.innerHeight
     const fit = () => {
+      if (width !== window.innerWidth || !room.querySelector(':is(.browser-rail-keys textarea, .aq-float input, .aq-compose input):focus')) {
+        width = window.innerWidth
+        restingHeight = window.innerHeight
+      }
       const height = Math.min(document.documentElement.clientHeight, viewport.height)
-      room.toggleAttribute('data-occluded', viewport.scale === 1 && window.innerHeight - height > 120)
+      room.toggleAttribute('data-occluded', Math.abs(viewport.scale - 1) < 0.01 && Math.max(restingHeight, window.innerHeight) - height > 120)
       room.style.setProperty('--visible-height', height + 'px')
       room.style.setProperty('--visible-top', viewport.offsetTop + 'px')
     }
@@ -197,7 +203,7 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
       >
         <audio ref={ignition} src={chime} preload="auto" />
         <div className="sv-fixed service-toolbar relative z-1">
-          <ActionBar {...notifications} title={active ?? 'SHIBA II'} status={active && statuses[active]}
+          <ActionBar {...notifications} onLogout={account && account.logout} title={active ?? 'SHIBA II'} status={active && statuses[active]}
             preparedLounge={preparedLounge}
             value={value} volume={volume} onVolumeChange={setVolume} powered={power}
             onPowerChange={(next) => {

@@ -1,11 +1,12 @@
 import { aqua } from './styles'
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { FullScreenIcon, MicrophoneIcon, MicrophoneOffIcon, MinimizeIcon, MonitorIcon, VideocameraIcon, VideocameraOffIcon, VolumeLoudIcon } from '@solar-icons/react/linear'
+import { UserPlusIcon, FullScreenIcon, MicrophoneIcon, MicrophoneOffIcon, MinimizeIcon, MonitorIcon, VideocameraIcon, VideocameraOffIcon, VolumeLoudIcon } from '@solar-icons/react/linear'
 import { toast } from '../../../components/ui/toast'
 import { watchBrowserSize } from '../../../features/browser/resize'
 import { MobileKeyboard } from '../../../features/browser/mobile-keyboard'
 import type { TouchTap } from '../../../features/browser/use-control-pad'
+import { InviteToCall } from '../../../features/rooms/call-invite'
 import { roomStatus } from '../../../features/rooms/room-contracts'
 import type { LiveRoom } from '../../../features/rooms/live-api'
 import { BrowserCall, browserControls, connectedStageStatus } from '../../../features/rooms/media/browser-call'
@@ -17,11 +18,13 @@ import { BrowserStop, RailButton } from './parts'
 
 type Options = {
   room?: LiveRoom
+  privateRoom?: boolean
+  background?: boolean
   onLeave: () => void
   onStart: () => void
 }
 
-export function useLiveScreening({ room, onLeave, onStart }: Options) {
+export function useLiveScreening({ room, privateRoom, background, onLeave, onStart }: Options) {
   const client = useQueryClient()
   const play = useSound()
   const id = room ? room.id : null
@@ -32,7 +35,7 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
   const inCall = phase !== 'idle'
   const connected = phase === 'connected'
   const browser = browserControls(state)
-  const watching = inCall && (browser.active || !!video || sharing)
+  const watching = !background && inCall && (browser.active || !!video || sharing)
   const previous = useRef({ call, inCall })
   useEffect(() => {
     if (error) toast.error(error, { id: 'screening-' + id })
@@ -43,17 +46,23 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
     if (last.call === call && last.inCall && !inCall) onLeave()
   }, [call, inCall, onLeave])
 
-  function start(mode?: 'call' | 'screening' | 'join') {
+  const [inviteId, setInviteId] = useState<string>()
+  const callId = privateRoom ? undefined : call.connectedCallId
+  if (!inCall && inviteId) setInviteId(undefined)
+  const invitation = room && callId && callId === inviteId ? <InviteToCall key={callId} room={room}
+    participants={state.cameras} callId={callId} close={() => setInviteId(undefined)} /> : null
+
+  function start(mode?: 'call' | 'screening' | 'join', expectedCallId?: string) {
     if (!room) return
     onStart()
     if (mode === 'call') void call.connect()
-    else if (mode === 'join') void call.connect('join')
+    else if (mode === 'join') void call.connect('join', expectedCallId)
     else void call.connect(connected || roomStatus(room) === 'idle' ? 'start' : 'join')
   }
 
   const Mic = microphone ? MicrophoneIcon : MicrophoneOffIcon
   const Camera = state.camera ? VideocameraIcon : VideocameraOffIcon
-  const send = connected && browserInputIdentity ? call.sendBrowserInput : undefined
+  const send = !background && connected && browserInputIdentity ? call.sendBrowserInput : undefined
   const keyboardInput = useRef<HTMLTextAreaElement>(null)
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
@@ -86,6 +95,9 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
       {(sharing || (!browser.active && typeof navigator !== 'undefined' && navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function')) &&
         <CallButton disabled={!connected} label={sharing ? 'Stop sharing' : 'Share tab'}
           pressed={sharing} onClick={() => call.toggleDevice('screen')}><MonitorIcon size={16} /></CallButton>}
+      {callId && room && <CallButton label="Invite to call" onClick={() => setInviteId(callId)}>
+        <UserPlusIcon size={16} />
+      </CallButton>}
       {state.audioBlocked && !!state.audio.length &&
         <CallButton label="Enable audio" onClick={call.enableAudio}><VolumeLoudIcon size={16} /></CallButton>}
     </>}
@@ -110,7 +122,7 @@ export function useLiveScreening({ room, onLeave, onStart }: Options) {
     </Session>
   }
 
-  return { watching, streaming: !!video, inCall, dock, screen, start, busy: inCall && !connected, callSize: connected ? state.cameras.length : undefined }
+  return { invitation, watching, streaming: !!video, inCall, dock, screen, start, busy: inCall && !connected, callSize: connected ? state.cameras.length : undefined }
 }
 
 function Session({ call, children }: { call: BrowserCall; children: ReactNode }) {

@@ -4,7 +4,12 @@ import { getAuthSession } from './server/session'
 import { roomDestination } from './login-state'
 
 export function checkSession(client: QueryClient) {
-  return client.fetchQuery({ queryKey: ['session'], queryFn: () => getAuthSession(), gcTime: 0 })
+  const started = Date.now()
+  return client.fetchQuery({
+    queryKey: ['session'], queryFn: () => getAuthSession(), gcTime: 0,
+    retry: failures => failures === 0 && Date.now() - started < 2000,
+    retryDelay: 300,
+  })
 }
 
 export async function requireDesktopSession(client: QueryClient, next?: string) {

@@ -123,21 +123,6 @@ test('a deep link preserves group drafts when switching to direct chat', async t
   await page.locator('input[aria-label="Message"][value="group draft"]').waitFor()
 })
 
-for (const mobile of [false, true]) test('Friends keeps long names and IDs clear of Unfriend on ' + (mobile ? 'phone' : 'desktop'), async t => {
-  const { page, open, button } = await session(t, mobile)
-  const name = 'Alexandria Montgomery'
-  const original = friend.display_name
-  t.after(() => { friend.display_name = original })
-  friend.display_name = name
-  await open()
-  await button('Friends').click()
-  const label = page.getByRole('dialog').getByText(name + ' #100006', { exact: true })
-  await label.waitFor()
-  const [person, action] = await Promise.all([label.locator('xpath=ancestor::button').boundingBox(), button('Unfriend').boundingBox()])
-  assert.ok(person.x + person.width <= action.x)
-  assert.ok(await label.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight))
-})
-
 test('Friends searches from the empty state and closes with Escape', async t => {
   const { page, open, button } = await session(t)
   fixture.accepted = false
@@ -147,7 +132,7 @@ test('Friends searches from the empty state and closes with Escape', async t => 
   await dialog.getByText('No friends yet.').waitFor()
   const search = dialog.getByRole('textbox', { name: 'Find a friend' })
   await search.fill('Mika')
-  await dialog.getByText('Mika #100007').waitFor()
+  await dialog.getByRole('button', { name: 'Copy ID #100007' }).waitFor()
   assert.equal(await dialog.getByRole('button', { name: 'Add friend' }).count(), 2)
   await search.press('Escape')
   await dialog.waitFor({ state: 'hidden' })

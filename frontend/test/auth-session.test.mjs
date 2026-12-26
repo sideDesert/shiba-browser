@@ -119,13 +119,44 @@ test('an expired access token can renew a session; a temporary outage preserves 
   assert.equal(renewed.headers.getSetCookie().length, 2)
   refreshStatus = 503
   const outage = await browser('/login', { headers })
-  assert.equal((await outage.text()).includes('Please try again'), true)
+  const unavailable = await outage.text()
+  assert.ok(unavailable.includes('Retry session'))
+  assert.ok(!unavailable.includes('Continue with Google'))
   assert.equal(outage.headers.getSetCookie().length, 0)
   refreshStatus = 401
   const expired = await browser('/login', { headers })
   assert.equal((await expired.text()).includes('Continue with Google'), true)
   assert.ok(expired.headers.getSetCookie().every((cookie) => cookie.includes('Max-Age=0')))
   assert.equal(expired.headers.getSetCookie().length, 2)
+})
+
+test('a brief identity outage recovers on the protected route without a login redirect', async t => {
+  let failures = 1
+  const requests = mockBackend(t, request => {
+    assert.equal(new URL(request.url).pathname, '/api/users/me')
+    if (failures-- > 0) return new Response(null, { status: 503 })
+    return Response.json({ display_name: 'Mina' })
+  })
+  const headers = { cookie: 'shiba_access=active' }
+  const page = await browser('/', { headers })
+  assert.equal(page.status, 200)
+  assert.ok((await page.text()).includes('Mina'))
+  assert.equal(requests.length, 2)
+  assert.equal(page.headers.getSetCookie().length, 0)
+})
+
+test('a sustained outage offers a safe return to the invitation without starting OAuth', async t => {
+  mockBackend(t, () => new Response(null, { status: 503 }))
+  const headers = { cookie: 'shiba_access=active' }
+  const invite = await browser('/join/test123', { headers })
+  const location = new URL(invite.headers.get('location'), appOrigin)
+  assert.equal(location.searchParams.get('next'), '/join/test123')
+  const recovery = await browser(location.pathname + location.search, { headers })
+  const html = await recovery.text()
+  assert.ok(html.includes('Retry session'))
+  assert.ok(html.includes('href="/join/test123"'))
+  assert.ok(!html.includes('Continue with Google'))
+  assert.equal(recovery.headers.getSetCookie().length, 0)
 })
 
 test('only a same-origin POST may clear the session', async () => {

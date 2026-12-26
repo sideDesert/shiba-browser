@@ -6,6 +6,7 @@ import { Icon } from '../../application/lounge/aqua/icons'
 import { Key, Row, searchField } from '../../application/lounge/aqua/parts'
 import { aqua } from '../../application/lounge/aqua/styles'
 import { DangerAction, SheetActions, SheetConfirm, SheetEmpty, SheetSearch, SheetSection } from '../../application/lounge/aqua/sheets'
+import { CopyCodeButton } from '../../components/ui/copy-code-button'
 import { Field } from '../../components/ui/field'
 import { Input } from '../../components/ui/input'
 import { PhotoInput } from '../../components/ui/photo-input'
@@ -82,25 +83,32 @@ export function FriendDirectory({ contacts, refresh, choose }: Pick<ReturnType<t
   const busy = change.isPending
   return <>
     <SheetSearch label="Find a friend" placeholder="Search by name, email or #ID" value={input} change={setInput} />
-    {contacts && contacts.myFriendNumber && <p className={aqua.caption + ' select-text'}>Your ID <strong>#{contacts.myFriendNumber}</strong></p>}
+    {contacts && contacts.myFriendNumber && <div className="flex flex-wrap items-center gap-2">
+      <span className={aqua.caption}>Your ID</span>
+      <CopyCodeButton friendId value={'#' + contacts.myFriendNumber} />
+    </div>}
     {(!contacts || (searching && !people && !results.isError)) && <p role="status">Loading…</p>}
     {contacts && people && people.map(person => {
       const relationship = contacts.relationships.get(person.id)
-      const name = person.name + (person.friendNumber ? ' #' + person.friendNumber : '')
+      const isFriend = relationship && relationship.kind === 'friend'
       if (removing === person.id) return <SheetConfirm key={person.id} busy={busy} label="Confirm unfriend"
         cancel={() => setRemoving('')} confirm={() => change.mutate(['remove', person.id])}>
         Remove {person.name} from your friends?
       </SheetConfirm>
       return <div key={person.id} className="flex min-w-0 flex-wrap items-center justify-between gap-1">
-        {relationship && relationship.kind === 'friend' ? <>
-          <div className="grid min-w-0 flex-1 grid-cols-1 [&_.aq-label]:whitespace-normal [&_.aq-label]:wrap-anywhere"><Row name={name} icon={icon(person.id)} click={() => choose('direct:' + person.id)} /></div>
-          <Key tone="danger" disabled={busy} onClick={() => setRemoving(person.id)}>Unfriend</Key>
-        </> : <>
-          <span className="flex min-w-0 items-center gap-1 wrap-anywhere"><Icon name={icon(person.id)} />{name}</span>
-          {!relationship ? <Key disabled={busy} onClick={() => change.mutate(['invite', person.id])}>Add friend</Key>
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+          {isFriend
+            ? <div className="grid w-full min-w-0 grid-cols-1 [&_.aq-label]:whitespace-normal [&_.aq-label]:wrap-anywhere">
+                <Row name={person.name} icon={icon(person.id)} click={() => choose('direct:' + person.id)} />
+              </div>
+            : <span className="flex min-w-0 items-center gap-1 wrap-anywhere"><Icon name={icon(person.id)} />{person.name}</span>}
+          {person.friendNumber && <CopyCodeButton friendId value={'#' + person.friendNumber} />}
+        </div>
+        {isFriend
+          ? <Key tone="danger" disabled={busy} onClick={() => setRemoving(person.id)}>Unfriend</Key>
+          : !relationship ? <Key disabled={busy} onClick={() => change.mutate(['invite', person.id])}>Add friend</Key>
             : relationship.kind === 'received' ? <Key disabled={busy} onClick={() => change.mutate(['accept', relationship.requestId])}>Accept</Key>
             : 'Request sent'}
-        </>}
       </div>
     })}
     {people && !people.length && <SheetEmpty icon="friends" hint={searching ? 'Try another name or ID.' : 'Search above to send a friend request.'}>
