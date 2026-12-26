@@ -22,6 +22,7 @@ export function useRadioPlayback(initial = 0, notify?: (message: string) => void
   const [now, setNow] = useState(() => stationAt(initial, Date.now()))
   const [status, setStatus] = useState<Status>(audioBase ? 'paused' : 'playing')
   const player = useRef<HTMLAudioElement | null>(null)
+  const [muted, setMuted] = useState(false)
   const [volume, setVolume] = useState(60)
 
   useEffect(() => {
@@ -56,6 +57,9 @@ export function useRadioPlayback(initial = 0, notify?: (message: string) => void
   }
 
   function play(station = now.station) {
+    const previous = player.current
+    const silent = previous ? previous.muted : muted
+    const level = previous ? previous.volume : volume / 100
     stop()
     const read = () => stationAt(station, Date.now())
     const start = read()
@@ -67,7 +71,8 @@ export function useRadioPlayback(initial = 0, notify?: (message: string) => void
     setStatus('loading')
     const audio = new Audio()
     player.current = audio
-    audio.volume = volume / 100
+    audio.muted = silent
+    audio.volume = level
     audio.src = source(start.song.file)
     function sync() {
       const live = read()
@@ -103,10 +108,10 @@ export function useRadioPlayback(initial = 0, notify?: (message: string) => void
     void audio.play().catch((error) => fail(error.name === 'NotAllowedError' ? 'Press play' : 'Track unavailable'))
   }
 
-  function pause() {
-    stop()
-    setStatus('paused')
-    if (notify) notify('Paused')
+  function toggleSound() {
+    if (status === 'paused' || status === 'error') return play()
+    if (player.current) player.current.muted = !muted
+    setMuted(!muted)
   }
 
   return {
@@ -118,6 +123,7 @@ export function useRadioPlayback(initial = 0, notify?: (message: string) => void
     volume,
     setVolume,
     play,
-    pause,
+    muted,
+    toggleSound,
   }
 }

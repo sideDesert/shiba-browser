@@ -209,12 +209,13 @@ const keys = {
   menu: ['Station menu', 'top-[3%] left-[35%]'],
   prev: ['Previous station', 'top-[35%] left-[3%]'],
   next: ['Next station', 'top-[35%] right-[3%]'],
-  play: ['Play or pause', 'bottom-[3%] left-[35%]'],
+  play: ['Pause radio', 'bottom-[3%] left-[35%]'],
   center: ['Tune station, hold to adjust volume', 'top-[31%] left-[31%]'],
 }
 export type Key = keyof typeof keys
 type DialProps = {
   position: number
+  silent: boolean
   volume: number
   onKey: (key: Key) => void
   onTurn: (delta: number) => void
@@ -235,7 +236,7 @@ type Drag = {
   level?: number
 }
 
-export function Dial({ position, volume, onKey, onTurn, onRelease, onVolume }: DialProps) {
+export function Dial({ position, silent, volume, onKey, onTurn, onRelease, onVolume }: DialProps) {
   const [volumeAngle, setVolumeAngle] = useState(0)
   const angle = position * degreesPerStation + volumeAngle
   const held = useRef<Drag | null>(null)
@@ -352,7 +353,7 @@ export function Dial({ position, volume, onKey, onTurn, onRelease, onVolume }: D
             size="row"
             data-key={key}
             className={`border-0 bg-transparent rounded-circle cursor-pointer ${dragging ? '' : 'active:bg-(--window-shade)'} focus-visible:outline-2`}
-            aria-label={keys[key][0]}
+            aria-label={key === 'play' && silent ? 'Resume radio' : keys[key][0]}
             onClick={(e) => {
               if (!e.detail) onKey(key)
             }}

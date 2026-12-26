@@ -31,7 +31,7 @@ export function useReceiver(initial = 0) {
     setNotice(message)
     messageTimer.current = window.setTimeout(() => setNotice(''), 1500)
   }
-  const { tuned, song, status, duration, elapsed, volume, setVolume, play, pause } = useRadioPlayback(initial, flash)
+  const { tuned, song, status, duration, elapsed, volume, setVolume, play, muted, toggleSound } = useRadioPlayback(initial, flash)
 
   const playing = status === 'playing'
   function moveTo(value: number) {
@@ -99,8 +99,7 @@ export function useReceiver(initial = 0) {
     } else if (key === 'center') choose(menu ? selected : target.current)
     else if (key === 'play') {
       setNotice('')
-      if (playing || status === 'loading') pause()
-      else play()
+      toggleSound()
     } else step(key === 'next' ? 1 : -1)
   }
   function step(delta: number) {
@@ -117,6 +116,7 @@ export function useReceiver(initial = 0) {
     dial: {
       position: menu ? menuPosition : position,
       volume,
+      silent: muted || status === 'paused' || status === 'error',
       onKey: press,
       onTurn: turn,
       onRelease: release,

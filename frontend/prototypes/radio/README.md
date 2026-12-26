@@ -12,4 +12,4 @@ For hosted playback set `VITE_RADIO_BASE_URL` in frontend/.env.local to an HTTPS
 
 Each station loops from the Unix epoch in catalog order. Call `stationAt(stationIndex, Date.now())` for the song and timestamp in seconds. Play and tune join live. CH− and CH+ tune to adjacent stations and wrap at either end.
 
-Press play or tune to start. Release the wheel or artwork to tune to the nearest station. In the menu, press center to confirm. If a track is unavailable, retry or change stations.
+Press play or tune to start. Play/pause and the space bar silence or resume the live broadcast without stopping the station clock. Release the wheel or artwork to tune to the nearest station. In the menu, press center to confirm. If a track is unavailable, retry or change stations.
