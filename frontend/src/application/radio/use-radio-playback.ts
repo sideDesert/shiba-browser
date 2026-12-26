@@ -49,7 +49,7 @@ export function useRadioPlayback(initial = 0, notify?: (message: string) => void
     setTuned(index)
     if (track !== tracks[index]) setTracks(tracks.map((n, i) => (i === index ? track : n)))
     const song = stations[index].songs[track]
-    notify?.(song.title + ' · ' + song.artist)
+    if (notify) notify(song.title + ' · ' + song.artist)
     if (!audioBase) {
       setPlaying(true)
       return
@@ -70,7 +70,7 @@ export function useRadioPlayback(initial = 0, notify?: (message: string) => void
     void audio.play().catch((error) => {
       if (player.current !== audio || audio.getAttribute('src') !== url || error.name === 'AbortError') return
       setPlaying(false)
-      notify?.(error.name === 'NotAllowedError' ? 'Press play' : 'Track unavailable')
+      if (notify) notify(error.name === 'NotAllowedError' ? 'Press play' : 'Track unavailable')
     })
   }
   function skip(delta: number) {
@@ -83,7 +83,7 @@ export function useRadioPlayback(initial = 0, notify?: (message: string) => void
     audio.onended = () => skip(1)
     audio.onerror = () => {
       setPlaying(false)
-      notify?.('Track unavailable')
+      if (notify) notify('Track unavailable')
     }
     return () => {
       audio.onended = null
@@ -92,9 +92,9 @@ export function useRadioPlayback(initial = 0, notify?: (message: string) => void
   })
 
   function pause() {
-    player.current?.pause()
+    if (player.current) player.current.pause()
     setPlaying(false)
-    notify?.('Paused')
+    if (notify) notify('Paused')
   }
 
   return {
