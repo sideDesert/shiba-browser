@@ -1,3 +1,4 @@
+import { photoTests } from './chat-images.mjs'
 import { loungeSoundTests } from './lounge-sound.mjs'
 import { chatKeyboardTests } from './chat-keyboard.mjs'
 import { checkTouchTarget } from './touch-target.mjs'
@@ -228,33 +229,7 @@ test('room settings and invite links are reachable through Rooms', async t => {
   assert.ok(fixture.joined)
 })
 
-test('chat images use authenticated WebP storage without a public photo URL', async t => {
-  const { page, open, button, input } = await session(t)
-  await open()
-  await input.fill('Look')
-  const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: 'red' } }).png().toBuffer()
-  await page.locator('.aq-compose input[type=file]').setInputFiles({
-    name: 'picture.png', mimeType: 'image/png', buffer: png,
-  })
-  await page.getByText('Private to this chat').waitFor()
-  assert.equal(fixture.attachment, undefined)
-  await button('Upload').click()
-  await page.locator('.aq-compose input[value="Look [image:' + requestId + ']"]').waitFor()
-  assert.equal(fixture.attachment.target, roomId)
-  assert.equal(fixture.attachment.kind, 'group')
-  assert.equal((await sharp(fixture.attachment.bytes).metadata()).format, 'webp')
-  await button('Send').click()
-  const link = page.getByRole('link', { name: 'View private image' })
-  await link.waitFor()
-  const path = await link.getAttribute('href')
-  assert.equal(path, '/api/attachments?id=' + requestId)
-  const image = await page.request.get(origin + path)
-  assert.equal(image.status(), 200)
-  assert.equal(image.headers()['cache-control'], 'private, no-store')
-  assert.deepEqual(await image.body(), fixture.attachment.bytes)
-  await page.context().clearCookies()
-  assert.equal((await page.request.get(origin + path)).status(), 401)
-})
+photoTests(session)
 
 test('call moderators can mute and remove a connected participant', async t => {
   const { open, button } = await session(t)

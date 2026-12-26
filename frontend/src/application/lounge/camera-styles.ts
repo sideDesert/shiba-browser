@@ -11,5 +11,4 @@ export const camera = {
   cameraGrip: "hidden any-pointer-coarse:grid shrink-0 -mt-(--space-10) h-(--space-32) touch-none place-items-center",
   cameraRoster: "flex min-h-0 min-w-0 items-stretch gap-(--space-6) [&>ul]:min-w-0 [&>ul]:flex-1",
   cameraToggle: "hidden handheld:any-pointer-coarse:flex shrink-0 self-center",
-  cameraStatus: "text-(--lounge-video-ink) text-[length:var(--type-label)] text-center",
 }

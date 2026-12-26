@@ -16,7 +16,7 @@ type ChatState = Composer & {
   attachment:
     | { phase: 'empty' }
     | { phase: 'invalid'; issue: string }
-    | { phase: 'selected'; file: File }
+    | { phase: 'selected'; file: File; uploadedId?: string }
     | { phase: 'uploading'; file: File; controller: AbortController }
     | { phase: 'failed'; file: File; issue: string }
 }
@@ -94,11 +94,7 @@ class ChatSession extends Session<ChatState> {
   connect = (onDeleted?: () => void) => {
     if (this.deleted) return
     this.update({ connection: 'polling' })
-    const detach = () => {
-      const { attachment } = this.state
-      const pending = attachment.phase === 'uploading' || attachment.phase === 'failed'
-      this.update({ connection: 'detached', attachment: pending ? attachment : initial.attachment })
-    }
+    const detach = () => { this.update({ connection: 'detached' }) }
     const { client, target, history: { queryKey } } = this
     if (!this.roomId) return detach
     let refreshState: 'idle' | 'queued' | 'closed' = 'idle'
@@ -136,16 +132,23 @@ class ChatSession extends Session<ChatState> {
   }
 
   send = async () => {
-    if (this.deleted || 'file' in this.state.attachment) return false
-    const outgoing = prepareMessage(this.state)
+    const { attachment } = this.state
+    if (this.deleted || attachment.phase === 'uploading' || attachment.phase === 'invalid') return false
+    const outgoing = prepareMessage(this.state, 'file' in attachment)
     if (!outgoing) return false
     const { content, context, acknowledge } = outgoing
     this.update({ delivery: 'sending' })
+    let payload = content
+    if ('file' in attachment) {
+      const id = await this.uploadImage()
+      if (!id || this.deleted) return false
+      payload = (content ? content + ' ' : '') + '[image:' + id + ']'
+    }
     try {
-      const message = await this.mutate(() => this.post(this.target, content, context))
+      const message = await this.mutate(() => this.post(this.target, payload, context))
       if (this.deleted) return false
       this.client.setQueryData<LiveMessage[]>(this.history.queryKey, old => mergeMessages(old ?? [], [message]))
-      this.update(acknowledge(this.state))
+      this.update({ ...acknowledge(this.state), attachment: initial.attachment })
       return true
     } catch (error) {
       this.update({ delivery: { error: error instanceof Error ? error.message : 'Message couldn’t be sent.' } })
@@ -157,9 +160,10 @@ class ChatSession extends Session<ChatState> {
     this.update({ ...changes, delivery: this.state.delivery === 'sending' ? 'sending' : 'idle' })
   }
 
-  upload = async () => {
+  private async uploadImage() {
     const { attachment } = this.state
     if (this.deleted || (attachment.phase !== 'selected' && attachment.phase !== 'failed')) return
+    if (attachment.phase === 'selected' && attachment.uploadedId) return attachment.uploadedId
     const { file } = attachment
     const controller = new AbortController()
     this.update({ attachment: { phase: 'uploading', file, controller } })
@@ -170,20 +174,23 @@ class ChatSession extends Session<ChatState> {
       const body = await response.json()
       if (!response.ok) throw new Error(body.message || 'Image upload failed.')
       const { id } = z.object({ id: z.uuid() }).parse(body)
-      const draft = [this.state.draft, '[image:' + id + ']'].filter(Boolean).join(' ')
-      this.update({ draft, delivery: 'idle', attachment: initial.attachment })
+      if (controller.signal.aborted) return
+      this.update({ attachment: { phase: 'selected', file, uploadedId: id } })
+      return id
     } catch (error) {
+      if (controller.signal.aborted) return
       const issue = error instanceof Error ? error.message : 'Upload failed.'
-      this.update({ attachment: { phase: 'failed', file, issue } })
+      this.update({ delivery: 'idle', attachment: { phase: 'failed', file, issue } })
     }
   }
 
   pick = (file?: File) => {
     const { delivery, attachment } = this.state
-    if (delivery === 'sending' || attachment.phase === 'uploading') return
-    if (!file) return this.update({ attachment: initial.attachment })
+    if (attachment.phase === 'uploading' && !file) attachment.controller.abort()
+    else if (delivery === 'sending' || attachment.phase === 'uploading') return
+    if (!file) return this.update({ delivery: 'idle', attachment: initial.attachment })
     const issue = pictureError(file)
-    this.update({ attachment: issue ? { phase: 'invalid', issue } : { phase: 'selected', file } })
+    this.update({ delivery: 'idle', attachment: issue ? { phase: 'invalid', issue } : { phase: 'selected', file } })
   }
 
   setReply = (reply?: LiveMessage) => this.edit({ reply })
@@ -199,7 +206,7 @@ export function useRoomChat(key: ChatKey, drafts: DraftSessions, onDeleted?: () 
   const enabled = useContext(ChatEnabled)
   const client = useQueryClient()
   const [session] = useState(() => openChat(key, client, drafts))
-  const { subscribe, snapshot, history: options, connect, roomId, upload, send, pick, setReply, setDraft } = session
+  const { subscribe, snapshot, history: options, connect, roomId, send, pick, setReply, setDraft } = session
   const state = useSyncExternalStore(subscribe, snapshot, snapshot)
   const { delivery, connection, ...composer } = state
   const deleted = connection === 'deleted'
@@ -212,11 +219,13 @@ export function useRoomChat(key: ChatKey, drafts: DraftSessions, onDeleted?: () 
   useEffect(() => {
     if (enabled && !deleted) return connect(reportDeletion)
   }, [connect, deleted, enabled])
-  const { canSend, tooLong } = validateDraft(state)
+  const { attachment } = state
+  const { canSend, tooLong } = validateDraft(state, 'file' in attachment)
   return {
-    ...composer, canSend, tooLong, deleted, sending: delivery === 'sending',
+    ...composer, canSend: canSend && !deleted && attachment.phase !== 'invalid' && attachment.phase !== 'uploading',
+    tooLong, deleted, sending: delivery === 'sending',
     sendError: typeof delivery === 'object' ? delivery.error : undefined,
-    roomId, upload, send, pick, setReply, setDraft,
+    roomId, send, pick, setReply, setDraft,
     messages: history.data ?? emptyHistory, loaded: history.data !== undefined,
     loadError: history.error ? history.error.message : '', retry: () => void history.refetch(),
   }

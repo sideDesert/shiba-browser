@@ -101,7 +101,7 @@ export const aqua = {
     justify-center min-h-[3.4cqh]`,
   line: `aq-line [&_time]:text-[length:var(--type-label)] [&_time]:text-(--lounge-muted) [&_time]:ml-auto
     [&_time]:whitespace-nowrap flex items-center gap-(--space-em-68) min-h-[clamp(1.6em,3.2cqh,2em)]
-    my-(--space-4) [&_.aq-icon]:w-[1.6em] [&_button]:opacity-0 [&_button[aria-expanded=true]]:opacity-100
+    my-(--space-4) [&_.aq-icon]:w-[1.6em] [&>button]:opacity-0 [&_button[aria-expanded=true]]:opacity-100
     [&:is(:hover,:focus-within)_button]:opacity-100 @max-[840px]/aqua:gap-(--space-em-38)
     [&_button_svg]:block [&_button:is(:hover,:focus-visible)]:text-(--field-focus)
     [@media_(hover:none)]:[&_button]:opacity-100 @max-[535px]/aqua:[&_time]:hidden

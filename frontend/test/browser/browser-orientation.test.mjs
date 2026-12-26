@@ -31,6 +31,7 @@ const fixture = `
   window.mediaVolume = null
   window.leaves = 0
   BrowserCall.prototype.watch = function () {
+    window.changeCall = changes => this.update(changes)
     const video = {
       attach(el) {
         Object.defineProperties(el, { videoWidth: { configurable: true, value: 1920 }, videoHeight: { configurable: true, value: 1080 } })
@@ -390,4 +391,39 @@ test('camera dock reaches both edges and stays at the right edge on resize', asy
   await page.setViewportSize({ width: 1024, height: 900 })
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   assert.ok(await gap('right') < 1)
+})
+
+test('call transitions retain camera tiles and distinguish active sharing from hover', async t => {
+  const page = await open(t, chromium)
+  const dock = page.locator('.camera-dock > .dock-base')
+  const update = changes => page.evaluate(value => window.changeCall(value), changes)
+  const height = () => dock.evaluate(node => node.offsetHeight)
+  const connected = await height()
+  await update({ phase: 'leaving', cameras: [], video: null, browserOnline: false })
+  await dock.getByText('Leaving…').waitFor()
+  assert.equal(await dock.locator('video').count(), 0)
+  assert.equal(await height(), connected)
+  await update({ phase: 'idle' })
+  await dock.waitFor({ state: 'hidden' })
+  await update({ phase: 'connecting' })
+  await dock.getByText('Connecting…').waitFor()
+  const joining = await height()
+  await update({ phase: 'connected', cameras: [{ id: 'local', name: 'You' }], camera: false })
+  await dock.getByText('You').waitFor()
+  assert.equal(await height(), joining)
+  const mic = dock.getByRole('button', { name: 'Mute mic' })
+  const camera = dock.getByRole('button', { name: 'Turn camera on' })
+  const fill = button => button.evaluate(el => getComputedStyle(el).background)
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(value => { document.body.dataset.loungeTheme = value }, theme)
+    assert.notEqual(await fill(mic), await fill(camera))
+    await update({ sharing: true })
+    const share = dock.getByRole('button', { name: 'Stop sharing', pressed: true })
+    await dock.getByText('Sharing your screen').waitFor()
+    assert.notEqual(await fill(share), await fill(mic))
+    await share.hover()
+    assert.notEqual(await share.evaluate(el => getComputedStyle(el).filter), 'none')
+    await page.mouse.move(0, 0)
+    await update({ sharing: false })
+  }
 })

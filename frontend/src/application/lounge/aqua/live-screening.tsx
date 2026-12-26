@@ -77,7 +77,7 @@ export function useLiveScreening({ room, privateRoom, background, onLeave, onSta
   }
   const status = phase === 'connecting' ? 'Connecting…' : phase === 'reconnecting' ? 'Reconnecting…' : phase === 'leaving' ? 'Leaving…' : undefined
   const [fullscreen, setFullscreen] = useState(false)
-  const dock = <CameraDock key={id} fullscreenStage={fullscreen && watching ? stage : null} open={inCall} leave={() => void call.leave()} leaving={phase === 'leaving'} status={status}
+  const dock = <CameraDock key={id} fullscreenStage={fullscreen && watching ? stage : null} open={inCall} leave={() => void call.leave()} leaving={phase === 'leaving'} status={status || (sharing ? 'Sharing your screen' : undefined)}
     participants={state.cameras.map((tile, index) => ({
       id: tile.id, name: tile.name,
       media: tile.video && <Video track={tile.video} label={tile.name + ' camera'} />,
@@ -94,7 +94,7 @@ export function useLiveScreening({ room, privateRoom, background, onLeave, onSta
       </CallButton>
       {(sharing || (!browser.active && typeof navigator !== 'undefined' && navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function')) &&
         <CallButton disabled={!connected} label={sharing ? 'Stop sharing' : 'Share tab'}
-          pressed={sharing} onClick={() => call.toggleDevice('screen')}><MonitorIcon size={16} /></CallButton>}
+          data-sharing={sharing} pressed={sharing} onClick={() => call.toggleDevice('screen')}><MonitorIcon size={16} /></CallButton>}
       {callId && room && <CallButton label="Invite to call" onClick={() => setInviteId(callId)}>
         <UserPlusIcon size={16} />
       </CallButton>}

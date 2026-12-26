@@ -10,16 +10,19 @@ export type Composer = {
 const encoder = new TextEncoder()
 const byteLimit = 4000
 
-export function validateDraft({ draft, delivery }: Composer) {
+const imageBytes = '[image:]'.length + 36
+
+export function validateDraft({ draft, delivery }: Composer, hasImage = false) {
   const content = draft.trim()
+  const limit = hasImage ? byteLimit - imageBytes - 1 : byteLimit
   const maxUtf8Bytes = content.length * 3
-  const tooLong = content.length > byteLimit ||
-    (maxUtf8Bytes > byteLimit && encoder.encode(content).byteLength > byteLimit)
-  return { content, tooLong, canSend: !!content && !tooLong && delivery !== 'sending' }
+  const tooLong = content.length > limit ||
+    (maxUtf8Bytes > limit && encoder.encode(content).byteLength > limit)
+  return { content, tooLong, canSend: (!!content || hasImage) && !tooLong && delivery !== 'sending' }
 }
 
-export function prepareMessage(state: Composer) {
-  const { content, canSend } = validateDraft(state)
+export function prepareMessage(state: Composer, hasImage = false) {
+  const { content, canSend } = validateDraft(state, hasImage)
   if (!canSend) return
   const { draft, reply, mentions } = state
   const trim = draft.length - draft.trimStart().length

@@ -21,12 +21,14 @@ export function CallButton({ label, children, tile, disabled, pressed, onClick, 
   label: string; children: ReactNode; tile?: boolean; disabled?: boolean; pressed?: boolean; onClick: () => void
   'aria-expanded'?: boolean
   'aria-controls'?: string
+  'data-sharing'?: boolean
 }) {
   return <Button type="button" size={tile ? 'video-tile' : 'video'} title={label}
     aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick} {...disclosure}>{children}</Button>
 }
 
-function Camera({ person, pinned, pin, visible, toggle }: {
+function Camera({ person, pinned, pin, visible, toggle, status, pending }: {
+  status?: string; pending: boolean
   person: Participant; pinned: boolean; pin: () => void; visible: boolean; toggle: () => void
 }) {
   const { name, local, media } = person
@@ -35,9 +37,9 @@ function Camera({ person, pinned, pin, visible, toggle }: {
   const label = (visible ? 'Hide ' : 'Show ') + name + ' video'
   return <li className={camera.cameraTile} aria-label={name} data-pinned={pinned || undefined}>
     {(visible && media) || <VideocameraOffIcon size={24} />}
-    <span title={name}>{pinned && <PinIcon size={14} aria-hidden />}<span className="truncate">{name}</span></span>
-    <div className={camera.cameraActions}>
-      <CallButton tile label={(pinned ? 'Unpin ' : 'Pin ') + name} onClick={pin}>
+    <span title={name}>{pinned && <PinIcon size={14} aria-hidden />}<span className="truncate" role={status ? 'status' : undefined}>{status || name}</span></span>
+    <div className={camera.cameraActions} hidden={pending}>
+      <CallButton tile pressed={pinned} label={(pinned ? 'Unpin ' : 'Pin ') + name} onClick={pin}>
         <Pin size={14} />
       </CallButton>
       {!local && <CallButton tile label={label} onClick={toggle}>
@@ -155,7 +157,16 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
   const speaker = videos.find(person => person.id === pinned) ?? videos.find(person => !person.local) ?? videos[0]
   const controlsId = useId()
   const list = useRef<HTMLUListElement>(null)
+  const lastTiles = useRef<Participant[]>([])
+  useLayoutEffect(() => {
+    if (!present) lastTiles.current = []
+    else if (participants.length) {
+      lastTiles.current = participants.map(({ id, name, local }) => ({ id, name, local, media: null }))
+    }
+  }, [present, participants])
   if (!present) return null
+  const placeholders = lastTiles.current.length ? lastTiles.current : [{ id: 'local', name: 'You', local: true, media: null }]
+  const tiles = participants.length ? participants : placeholders
   return <>
     {fullscreenStage && speaker && createPortal(
       <Speaker>
@@ -172,7 +183,8 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
         </div>
         <div className={camera.cameraRoster}>
           <ul ref={list} tabIndex={0} aria-label="Participant videos">
-            {participants.map(person => <Camera key={person.id} person={person}
+            {tiles.map(person => <Camera key={person.id} person={person}
+              pending={!participants.length} status={person.local ? status : undefined}
               visible={visible(person) && speaker !== person}
               toggle={() => setHidden(ids => ids.includes(person.id) ? ids.filter(id => id !== person.id) : [...ids, person.id])}
               pinned={pinned === person.id}
@@ -188,7 +200,6 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
             </CallButton>
           </div>
         </div>
-        {status && <div className={camera.cameraStatus} role="status">{status}</div>}
         <div id={controlsId} className={camera.cameraControls + (expanded ? '' : ' handheld:any-pointer-coarse:hidden')}>
           {controls}
           <div className="camera-leave" data-window-variant="tomoshibi">

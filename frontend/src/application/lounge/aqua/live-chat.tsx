@@ -1,3 +1,4 @@
+import { DraftImage, imageSummary } from '../../../features/rooms/chat/chat-image'
 import { aqua } from './styles'
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { createStickToBottom } from '@ui-sdk/core'
@@ -25,7 +26,7 @@ const author = (message: Sender, userId?: string) =>
   message.userId === userId ? 'You' : message.author.trim() || 'Room member'
 
 function quote(message: NonNullable<LiveMessage['reply']>, userId?: string) {
-  return <>{author(message, userId)} · {message.deleted ? 'Message deleted' : message.content}</>
+  return <>{author(message, userId)} · {message.deleted ? 'Message deleted' : imageSummary(message.content)}</>
 }
 
 type ThreadProps = { acceptCall?: (invite: CallInvite) => void; roomId?: string; userId?: string; setReply: RoomChat['setReply']; input: RefObject<HTMLInputElement | null> }
@@ -137,7 +138,7 @@ export function LiveChat({ source, userId, drafts, onDeleted, finding, closeSear
     if (input.current) input.current.focus({ preventScroll: true })
     if (await chat.send()) follow.scrollToBottom()
   }
-  const error = chat.tooLong ? 'Shorten your message to 4,000 UTF-8 bytes.' : chat.sendError
+  const error = chat.tooLong ? file ? 'Shorten your caption to send this photo.' : 'Shorten your message to 4,000 UTF-8 bytes.' : chat.sendError
   return <div className={aqua.chat} ref={container}>
     <MessageLog label="Messages" className={aqua.log} ref={chat.messages.length ? connect : undefined} tabIndex={0}>
       <History acceptCall={acceptCall} roomId={chat.roomId} messages={chat.messages} setReply={chat.setReply} userId={userId} input={input} />
@@ -146,7 +147,7 @@ export function LiveChat({ source, userId, drafts, onDeleted, finding, closeSear
     {chat.deleted ? <div role="status">This room was deleted.</div> :
       <form className={aqua.compose + ' relative'} onSubmit={event => {
         event.preventDefault()
-        if (!file && chat.canSend) void submit()
+        if (chat.canSend) void submit()
       }}>
         {finding && <div className="col-span-full" onKeyDown={event => {
           if (event.key === 'Escape') { event.stopPropagation(); closeSearch() }
@@ -165,14 +166,11 @@ export function LiveChat({ source, userId, drafts, onDeleted, finding, closeSear
             <Key size="compact" onClick={closeSearch}>Done</Key>
           </div>
         </div>}
-        {file && <div className="col-span-full break-all">
-          {file.name} · Private to this chat. Send your message to share the image.
-          <div className={aqua.actions}>
-            <Key size="compact" disabled={uploading} onClick={() => chat.pick()}>Cancel</Key>
-            <Key size="compact" primary disabled={uploading} onClick={() => void chat.upload()}>{uploading ? 'Uploading…' : 'Upload'}</Key>
-          </div>
+        {file && <DraftImage file={file} uploading={uploading} sending={chat.sending} remove={() => chat.pick()} />}
+        {issue && <div className="col-span-full flex items-center justify-between gap-1" role="alert">
+          {issue}
+          {!file && <Key size="icon" aria-label="Dismiss image error" onClick={() => chat.pick()}><CloseIcon size={14} aria-hidden /></Key>}
         </div>}
-        {issue && <div className="col-span-full" role="alert">{issue}</div>}
         {scroll.unseen && <div className="col-span-full"><Key onClick={() => follow.scrollToBottom()}>Latest messages</Key></div>}
         {chat.loadError && <div className="col-span-full flex flex-wrap items-center justify-center gap-(--space-em-50) text-center" role="alert">{chat.loadError} <Key onClick={chat.retry}>Retry</Key></div>}
         {error && <div className="col-span-full" role="alert">{error}</div>}
@@ -186,8 +184,14 @@ export function LiveChat({ source, userId, drafts, onDeleted, finding, closeSear
           </div>}
         </Reveal>
         {picker.popup}
-        <Input ref={input} aria-label="Message" placeholder="Write a message…" {...compactField} data-field-size="message"
-          value={chat.draft} onValueChange={value => { if (!uploading) { chat.setDraft(value); picker.update() } }}
+        <Input ref={input} aria-label="Message" placeholder={file ? 'Add a caption…' : 'Write a message…'} {...compactField} data-field-size="message"
+          value={chat.draft} onValueChange={value => { chat.setDraft(value); picker.update() }}
+          onPaste={(event: React.ClipboardEvent<HTMLInputElement>) => {
+            const image = Array.from(event.clipboardData.files).find(file => file.type.startsWith('image/'))
+            if (!image || chat.sending) return
+            event.preventDefault()
+            chat.pick(image)
+          }}
           onClick={picker.update} onBlur={picker.dismiss} aria-controls={picker.controls}
           aria-activedescendant={picker.selected} aria-invalid={chat.tooLong || undefined}
           onKeyDown={(event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -203,7 +207,7 @@ export function LiveChat({ source, userId, drafts, onDeleted, finding, closeSear
           onClick={() => { if (pickerFile.current) pickerFile.current.click() }}>
           <PaperclipIcon size={18} aria-hidden />
         </Key>
-        <Key primary type="submit" disabled={!!file || !chat.canSend}>Send</Key>
+        <Key primary type="submit" disabled={!chat.canSend}>Send</Key>
       </form>}
   </div>
 }
@@ -225,7 +229,7 @@ function MessageOptions({ roomId, message, own, close }: {
         {mode === 'edit' ? <Key disabled={busy || !content.trim()} onClick={() => change.mutate('edit')}>Save message</Key>
           : own ? <>
             {receipts.isError && <Key onClick={() => void receipts.refetch()}>Retry receipts</Key>}
-            {!message.content.includes('[image:') && <Key onClick={() => setMode('edit')}>Edit message</Key>}
+            {!message.content.toLowerCase().includes('[image:') && <Key onClick={() => setMode('edit')}>Edit message</Key>}
             <DangerAction onClick={() => setMode('delete')}>Delete message</DangerAction>
           </> : <Key disabled={busy} onClick={() => change.mutate('read')}>Mark as read</Key>}
         <Key disabled={busy} onClick={close}>Cancel</Key>

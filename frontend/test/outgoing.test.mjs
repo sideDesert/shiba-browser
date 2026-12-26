@@ -36,3 +36,15 @@ test('acknowledgement clears only the submitted draft and reply', () => {
   assert.deepEqual(acknowledge({ ...pending, draft: 'next', reply: { id: 'next' } }), { delivery: 'idle' })
   assert.deepEqual(acknowledge({ ...pending, mentions: [] }), { delivery: 'idle', reply: undefined })
 })
+
+test('image-only drafts are sendable and the wire marker counts toward the UTF-8 limit', () => {
+  const empty = { draft: '  ', mentions: [], delivery: 'idle' }
+  assert.equal(validateDraft(empty, true).canSend, true)
+  assert.equal(prepareMessage(empty, true).content, '')
+  const full = { ...empty, draft: '  ' + '🙂'.repeat(988) + 'abc  ' }
+  assert.equal(validateDraft(full, true).canSend, true)
+  const over = { ...full, draft: full.draft.trim() + 'd' }
+  assert.equal(validateDraft(over, true).tooLong, true)
+  assert.equal(prepareMessage(over, true), undefined)
+  assert.equal(validateDraft(over).canSend, true)
+})

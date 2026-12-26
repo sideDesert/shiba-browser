@@ -1,3 +1,4 @@
+import { ChatImage, imageAt } from './chat-image'
 import { mentionOptions, mentionTerm } from './mentions'
 import { useQuery } from '@tanstack/react-query'
 import { roomMembers } from '../room-queries'
@@ -76,11 +77,9 @@ export function MessageText({ message }: { message: LiveMessage }) {
   function text(value: string, base: number) {
     let cursor = 0
     for (let i = 0; i < value.length; i++) {
-      if (value[i] === '[' && value.slice(i, i + 7).toLowerCase() === '[image:' && value[i + 43] === ']') {
-        const id = value.slice(i + 7, i + 43)
-        if (![...id].every(c => '0123456789abcdefABCDEF-'.includes(c))) continue
-        parts.push(value.slice(cursor, i),
-          <a key={base + i} href={'/api/attachments?id=' + id} target="_blank" rel="noopener noreferrer">View private image</a>)
+      const id = imageAt(value, i)
+      if (id) {
+        parts.push(value.slice(cursor, i), <ChatImage key={id + ':' + (base + i)} id={id} />)
         cursor = i + 44
         i = cursor - 1
         continue

@@ -10,9 +10,20 @@ type ButtonProps = Omit<ComponentProps<typeof SDKButton>, 'className' | 'size'> 
 
 const videoButton = `shiba-icon-button inline-flex flex-none items-center justify-center rounded-(--radius-full)
   border border-solid border-(--button-overlay-default-border) text-(--button-overlay-default-text) p-0 cursor-pointer
-  [background:var(--button-overlay-default-background)] [box-shadow:none]
-  enabled:hover:bg-(--button-overlay-hover-background) disabled:opacity-55 disabled:cursor-default
-  focus-visible:[outline:2px_solid_var(--focus-ring)] focus-visible:-outline-offset-2`
+  [background:var(--button-overlay-default-background)]
+  shadow-[inset_0_1px_1px_var(--window-glint)] disabled:opacity-55 disabled:cursor-default
+  motion-safe:transition-[background-color,border-color,box-shadow,filter] duration-150
+  enabled:hover:[&:not([aria-pressed=true],[aria-expanded=true])]:bg-(--button-overlay-hover-background)
+  enabled:hover:border-(--button-overlay-default-text) enabled:hover:brightness-125
+  enabled:hover:[box-shadow:inset_0_1px_2px_var(--window-glint),0_0_0_2px_var(--button-overlay-default-border)]
+  enabled:active:[box-shadow:inset_0_2px_4px_var(--tomoshibi-bezel)]
+  [&:is([aria-pressed=true],[aria-expanded=true])]:[background:linear-gradient(var(--window-glint),transparent_55%),var(--signal-blue)]
+  [&:is([aria-pressed=true],[aria-expanded=true])]:text-(--tomoshibi-bezel)
+  [&:is([aria-pressed=true],[aria-expanded=true])]:border-(--signal-blue)
+  [&[data-sharing=true][aria-pressed=true]]:[background:linear-gradient(var(--lounge-gold-light),var(--lounge-gold))]
+  [&[data-sharing=true][aria-pressed=true]]:border-(--lounge-gold-light)
+  [&[data-sharing=true][aria-pressed=true]]:[box-shadow:0_0_8px_var(--lounge-gold-edge)]
+  focus-visible:[outline:2px_solid_var(--button-overlay-default-text)] focus-visible:outline-offset-2`
 
 const display = `flex items-center justify-start gap-(--space-10) min-w-0 min-h-(--space-32) py-(--space-4) px-(--space-8)
   [background:transparent] border-0 text-inherit cursor-pointer text-left [box-shadow:none] rounded-xs
