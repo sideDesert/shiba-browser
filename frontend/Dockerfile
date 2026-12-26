@@ -8,6 +8,7 @@ COPY vite.config.ts tsconfig.json tsconfig.build.json ./
 COPY scripts/pcm.ts scripts/route-styles.ts ./scripts/
 COPY public/ ./public/
 COPY src/ ./src/
+ARG VITE_RADIO_BASE_URL
 RUN npm run build:civo
 
 FROM node:24-bookworm-slim

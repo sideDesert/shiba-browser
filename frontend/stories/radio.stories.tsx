@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import type { Meta } from '@storybook/react-vite'
+import { Console } from '../src/application/service/service'
+import { networks } from '../src/application/radio/schedule'
 import { Radio, useReceiver } from '../src/application/radio/radio'
 import { Dial } from '../src/application/radio/dial'
 import { StationPrint } from '../src/application/radio/print'
@@ -11,15 +13,16 @@ import { Screw } from '../src/features/desktop/screw'
 export default {
   title: 'SHIBA II/Radio',
   id: 'shiba-ii-radio',
-  args: { station: 0 },
+  args: { station: 0, region: 0 },
   argTypes: {
+    region: { options: networks.map((_, i) => i), control: { type: 'select', labels: networks } },
     station: {
       options: stations.map((_, i) => i),
       control: { type: 'select', labels: stations.map((s) => s.name) },
     },
   },
   decorators: [
-    (Story) => (
+    (Story, context) => context.name === 'Desktop' ? <Story /> : (
       <div className="grid place-items-center min-h-dvh py-4 bg-radial from-(--hardware-brass-recess) to-(--screen-bezel)">
         <div className="w-[clamp(286px,min(92vw,49svh),444px)] [container-type:inline-size]">
           <Story />
@@ -27,10 +30,11 @@ export default {
       </div>
     ),
   ],
-} satisfies Meta<{ station: number }>
+} satisfies Meta<Props>
 
-type Props = { station: number }
-export const Player = ({ station }: Props) => <Radio key={station} initial={station} />
+type Props = { station: number; region: number }
+export const Desktop = () => <Console initiallyPowered initialApp="Radio" lounge={null} />
+export const Player = ({ station, region }: Props) => <Radio key={station + '-' + region} initial={station} region={region} />
 export const TheGroove = () => <Radio initial={4} />
 export const OrangeCase = () => <Case />
 export const PrintedArtwork = {
@@ -56,13 +60,13 @@ export const ClickWheel = () => {
       </div>
       <output>
         {receiver.screen.notice ||
-          stations[receiver.screen.menu ? receiver.screen.selected : wrap(Math.round(receiver.position))].name}
+          stations[receiver.band[receiver.screen.menu ? receiver.screen.selected : wrap(Math.round(receiver.position), receiver.band.length)]].name}
       </output>
     </div>
   )
 }
 export const Display = ({ station }: Props) => <DisplayDemo key={station} station={station} />
-function DisplayDemo({ station }: Props) {
+function DisplayDemo({ station }: Pick<Props, "station">) {
   const receiver = useReceiver(station)
   return (
     <div className="w-[84.7%] mx-auto">
@@ -76,7 +80,7 @@ export const Cover = ({ station }: Props) => (
   </div>
 )
 export const StationMenu = ({ station }: Props) => <MenuDemo key={station} station={station} />
-function MenuDemo({ station }: Props) {
+function MenuDemo({ station }: Pick<Props, "station">) {
   const [selected, select] = useState(station)
   return (
     <div className="w-[76%] mx-auto">

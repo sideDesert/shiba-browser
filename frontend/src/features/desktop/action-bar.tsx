@@ -49,7 +49,7 @@ const Readout = memo(function Readout({ title, text, format, condition }: {
 })
 
 export function ActionBar({ title, status, preparedLounge, value, volume, onVolumeChange, powered: on, onPowerChange, onLogout,
-  notices = [], notificationCount, noticeActions, openLounge }: Notifications & {
+  onRegionChange, notices = [], notificationCount, noticeActions, openLounge }: Notifications & {
   title: string
   status?: DisplayStatus
   preparedLounge?: DisplayStatus
@@ -57,6 +57,7 @@ export function ActionBar({ title, status, preparedLounge, value, volume, onVolu
   volume: number
   onVolumeChange: (volume: number) => void
   onLogout?: () => void | Promise<void>
+  onRegionChange?: (region: number) => void
   powered: boolean
   onPowerChange: (on: boolean) => void
 }) {
@@ -159,7 +160,10 @@ export function ActionBar({ title, status, preparedLounge, value, volume, onVolu
           <Button size="display" aria-label="Cancel" onClick={close}><GlyphText>CANCEL</GlyphText></Button>
         </div>}
         {panel === 'toast' && message}
-        {panel === 'wifi' && <SignalReceiver active={open} selected={selected ?? 0} unlocked={unlocked} onTune={tune} />}
+        {panel === 'wifi' && <SignalReceiver active={open} selected={selected ?? 0} unlocked={unlocked} onTune={index => {
+          tune(index)
+          if (onRegionChange && (stations[index].name !== 'Unknown' || unlocked)) onRegionChange(index)
+        }} />}
         <div hidden={panel !== 'notifications'} className="h-full">
           <NotificationDrawer items={notices} actions={noticeActions} />
         </div>

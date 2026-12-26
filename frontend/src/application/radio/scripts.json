@@ -1,0 +1,685 @@
+{
+  "stations": {
+    "pacific": {
+      "host": "Miki Arai",
+      "voice": "Bright, quick, conspiratorial. Grew up waving to her father aboard the silver local. Plays Japanese favorites, trades waterfront gossip and keeps track of who's saving whom a seat.",
+      "regions": [
+        [
+          {
+            "product": "Continental Botanical Family Calling Plan",
+            "ad": "“Mum, how brown?” “Hold the phone over the pan.” A pause in Bellweather. “Oh, sweetheart. Turn it down.” Continental Botanical’s family calling plan.",
+            "link": "This morning the factory dog sang harmony with the Hibari whistle."
+          },
+          {
+            "product": "Kumo Laundry Quilt Service",
+            "ad": "Kumo Laundry collects your quilts at East Crossing and brings them back smelling of sunshine. Even in February.",
+            "link": "Dad’s seat on the silver local is available this evening. Third window back. He’s getting a lift with me."
+          },
+          {
+            "product": "Nami Radio Repair Loan Service",
+            "ad": "Tell Nami which station you were listening to. Your loan receiver comes tuned. Just across from the Hibari gates.",
+            "link": "A romantic one from Tokyo for the Bellweather bowling team tonight. Ladies, what happened at practice?"
+          },
+          {
+            "product": "Tidewell Commuter Flask",
+            "ad": "The Tidewell commuter flask fits the little shelf beneath the window on Bellweather’s silver local. Somebody finally measured it.",
+            "link": "The last train’s gone and the stationmaster’s finally told me who sends the roses. His wife!"
+          },
+          {
+            "product": "April Records Listening Booth",
+            "ad": "The new April Records booth at Bellweather Station takes two people. The curtain closes. The stationmaster will knock before your train.",
+            "link": "That crooked brass star suits the Hibari dog. Please stop trying to straighten it."
+          }
+        ],
+        [
+          {
+            "product": "Bellweather Electric Harborbell",
+            "ad": "When the last ferry’s late, Mrs Ito goes to bed. Her Harborbell rice cooker stays up for you. From Bellweather Electric.",
+            "link": "Morning, Port Clementine! The gulls already know who kissed whom on the promenade."
+          },
+          {
+            "product": "Gullwing Balcony Laundry Rack",
+            "ad": "Give those waterfront sheets a little sea air. The Gullwing folds flat against your balcony when company comes.",
+            "link": "Two tickets for the sail loft show in the fishmonger’s lunch bag. And he’s had a shave."
+          },
+          {
+            "product": "Meridian Acoustics MR 071",
+            "ad": "Looking for the orange radio you saw in the ferry ticket office? Meridian Acoustics. Ask for the MR oh seven one. They won’t sell you theirs.",
+            "link": "From the ferry tonight you could pick out my sister’s chair. Only striped lantern on the quay."
+          },
+          {
+            "product": "Sumi’s Ferry Rice Balls",
+            "ad": "Sumi wraps each ferry rice ball in two sheets of paper at Pier Three. The second one’s for your lap.",
+            "link": "The sail loft’s locked up. Somebody’s left two chairs on the roof. I shall have names by breakfast."
+          },
+          {
+            "product": "Tomoshibi Lounge",
+            "ad": "Missed the ferry? There’s still time for the picture. Open Lounge on your Shiba. We’ve saved you a seat. Tomoshibi, Port Clementine.",
+            "link": "My sister swears her favourite Osaka record sounds better around the second sunset."
+          }
+        ],
+        [
+          {
+            "product": "Dawn Bell Mechanical Alarm",
+            "ad": "Mount April gets its light a little early. Let a Dawn Bell clock decide when you actually get up.",
+            "link": "Morning, Mount April. First light’s an hour early again. The observatory says that’s fine."
+          },
+          {
+            "product": "Kogane Optical Twin View",
+            "ad": "Two shadows in the wedding pictures? Kogane Twin View keeps the one you like. Demonstrations outside the Mount April registry office.",
+            "link": "At lunch the summit photographer showed me both wedding portraits. Same bride, same minute. Different best man."
+          },
+          {
+            "product": "Harbor Hen Summit Socks",
+            "ad": "Cold feet on the climb to Mount April? Try Harbor Hen’s thick wool socks. Ask for the cherry red ones.",
+            "link": "The observatory cook’s sent another dedication to the telescope mechanic tonight. Do fix that oven."
+          },
+          {
+            "product": "Moonpool Chart Torch",
+            "ad": "Moonpool’s red filter lets you read the observatory star chart without losing sight of the little ones overhead.",
+            "link": "Long after the last boat and there’s that ferry whistle again. Above Mount April, of all places."
+          },
+          {
+            "product": "Morrow Observatory Icebox",
+            "ad": "The telescope picks up a cart on the gravel half a mile away. Beside it, a Morrow refrigerator dreams of snow.",
+            "link": "Mount April’s entire weather desk knows the hand movements to their favourite Osaka number."
+          }
+        ],
+        [
+          {
+            "product": "Sunfin Survey Rice Tin",
+            "ad": "Pack a Sunfin for the Western Array run. Its little removable tray keeps the pickles out of your rice.",
+            "link": "Morning aboard the Array shuttle. Somebody’s practicing Japanese with my record sleeves again."
+          },
+          {
+            "product": "Oriole Motor Company Survey Shade",
+            "ad": "An Oriole parked at the Array comes with a folding windscreen shade. Turn it over. That’s the route back to the canteen.",
+            "link": "Tea break at the Western Array. The surveyors are practising their turns. The dishes are leading."
+          },
+          {
+            "product": "Kogane Contact Prints",
+            "ad": "Everybody on the survey crew gets a print. The person behind the camera gets the whole roll. Kogane, Western Array counter.",
+            "link": "Who ordered a three-tier wedding cake for the Western Array gatehouse tonight? More importantly, how many forks?"
+          },
+          {
+            "product": "Dune Star Canvas Water Bag",
+            "ad": "Hang a Dune Star water bag outside your survey truck. That dry Western Array breeze does the cooling for you.",
+            "link": "The Array canteen’s taking bets on which dish turns first. Night staff, I’m in for a shilling."
+          },
+          {
+            "product": "Pearl Street Canteen Apron",
+            "ad": "Pearl Street makes the Array canteen aprons with a pocket big enough for three pencils and everybody’s special orders.",
+            "link": "My uncle surveyed the Western Array. Hundreds of dishes. Who does the dusting?"
+          }
+        ]
+      ]
+    },
+    "continental": {
+      "host": "Nell Mercer",
+      "voice": "Low, close and unhurried. Used to punch tickets on the night bus and collect homemade tapes from passengers. Plays hip-hop and R&B, remembers every stop and gives local musicians their first spin.",
+      "regions": [
+        [
+          {
+            "product": "Last Turn Coffee Thermos Refill",
+            "ad": "Thirty-five cents fills your thermos at Last Turn by the Bellweather depot. They brew a fresh pot every hour.",
+            "link": "Morning, Bellweather. Found my old punch in the depot. Still cuts a perfect crescent."
+          },
+          {
+            "product": "Mercy Street Tape Deck Rescue",
+            "ad": "“Can you save the tape?” We hear that more than “Can you save the machine?” Mercy Street Radio Repair, Bellweather. Yes to both.",
+            "link": "The bass player at the Bellweather afternoon session rode my bus for years. Always paid in pennies."
+          },
+          {
+            "product": "Hibari Motorworks Shiba",
+            "ad": "During the cup final, eleven garages stopped answering the phone. See what brought Bellweather together. Shiba, the home computer from Hibari Motorworks.",
+            "link": "A slow jam came in from the old Hibari service bay tonight. Recorded between oil changes."
+          },
+          {
+            "product": "Dove Laundry Stage Press",
+            "ad": "Bring your stage shirt to Dove Laundry opposite the Bellweather Pavilion. They’ll press it while you finish your sandwich.",
+            "link": "On the late shift, the Bellweather bus still knows my name. Listen when the doors open."
+          },
+          {
+            "product": "Clover Cab Band Fare",
+            "ad": "One fare for the whole band inside Bellweather. Tell Clover Cab if it’s an upright bass. We send the car with the roof straps.",
+            "link": "The band asked me to cut the laugh from their Bellweather demo. I put it on the other side."
+          }
+        ],
+        [
+          {
+            "product": "Lowbell Deck Boots",
+            "ad": "Lowbell sea boots have a little ledge at the heel. Kick them off with both hands full of Clementine groceries.",
+            "link": "Morning, Port Clementine. Somebody made a beat out of the ferry kitchen."
+          },
+          {
+            "product": "Tomoshibi Pocket Projector",
+            "ad": "Point it at the sail on the way home. Your holiday pictures, twelve feet tall. Tomoshibi Pocket Projectors at the harbour chandlery.",
+            "link": "A tape came in on the afternoon ferry, wrapped in one of my old bus tickets."
+          },
+          {
+            "product": "Aunt Ludo’s Pepper Bun",
+            "ad": "Taking the Clementine ferry? Aunt Ludo splits a warm pepper bun and slips a little butter right down the middle.",
+            "link": "Pier Six tonight. No drum kit. Just a pair of brushes and somebody’s good suitcase."
+          },
+          {
+            "product": "Minnow Dynamo Bicycle Lamp",
+            "ad": "Clip a Minnow lamp to your handlebars. It stays lit while you wait for the Clementine drawbridge to come down.",
+            "link": "The sail loft crowd’s still humming that closing number. All along the waterfront, windows are going up."
+          },
+          {
+            "product": "Meridian Soft Wharf Headphones",
+            "ad": "Your downstairs neighbour takes the first ferry out. You’re still working out that bass part. Meridian Soft Wharf headphones. Two satisfied customers.",
+            "link": "Three voices on the tape from the waterfront studio. The singer swears she came alone."
+          }
+        ],
+        [
+          {
+            "product": "April Glass Chart Magnifier",
+            "ad": "April Glass makes a little folding magnifier for those tiny figures in the observatory circular. Fits behind your bus pass.",
+            "link": "Morning, Mount April. The dome went gold before the first bus switched its lights off."
+          },
+          {
+            "product": "Vela Airlines Summit Six",
+            "ad": "Five trips up Mount April on Vela and the sixth is ours. Keep the little maps. Each one shows a different season.",
+            "link": "Mo at April Junction just slipped me a tape marked Side B first. There’s a supper invitation on side A."
+          },
+          {
+            "product": "Crater Cut Fingerless Gloves",
+            "ad": "Crater Cut wool gloves keep your hands warm and your fingertips free for those little silver observatory dials.",
+            "link": "Evening run up Mount April. Mrs Bell at Dome Gate still sets her watch by the driver."
+          },
+          {
+            "product": "Continental Botanical Window Seat",
+            "ad": "Have the telephone moved to the sunny side of April House. Continental Botanical will train a branch right up to your window.",
+            "link": "On the late shift, the Mount April depot bell rings. I’ve got the clapper here."
+          },
+          {
+            "product": "Dome Bakery Scallion Pair",
+            "ad": "Dome Bakery wraps two warm scallion buns together in wax paper. Pick yours up at the observatory’s east gate.",
+            "link": "Missed your stop on the April loop? Stay aboard. We come round again."
+          }
+        ],
+        [
+          {
+            "product": "Mesa Spring Bench Cushion",
+            "ad": "The survey bus has forty seats and forty-one Mesa Spring cushions. Ask the driver what he’s sitting on.",
+            "link": "Morning at the Array depot. The driver slipped me a demo with my change."
+          },
+          {
+            "product": "Morrow Pocket Frost",
+            "ad": "Leave a glass of water in the Array sun. Drop in one blue cube from Morrow Pocket Frost. Wait for the crack.",
+            "link": "An Array MC borrowed my ticket punch for the afternoon session. She’s doing triplets with it."
+          },
+          {
+            "product": "Pennybeam Key Light",
+            "ad": "Clip a Pennybeam to your key ring and find the right bunkhouse door out beyond the last Array dish.",
+            "link": "Last bus out to the Array tonight. I used to keep the back row free for the horn section."
+          },
+          {
+            "product": "April Records Dust Jackets",
+            "ad": "Your new pressing comes in two sleeves. Leave the sandy one at the Western Array exchange. April Records will use it again.",
+            "link": "Can’t sleep. Three dishes in this old Array photograph are listening straight down."
+          },
+          {
+            "product": "Red Jack Roadside Tire Pump",
+            "ad": "Stand on the folding feet of a Red Jack pump for a steadier stroke on the loose gravel along Array Road.",
+            "link": "Bring your demos to the Western Array canteen. Ask for Nell’s biscuit tin."
+          }
+        ]
+      ]
+    },
+    "velvet": {
+      "host": "Vincent Bell",
+      "voice": "Warm baritone, immaculate manners and leisurely goodbyes. Once checked coats at the Meridian before taking the rooftop microphone. Plays favorites from the thirties through the fifties and remembers the regulars’ usual tables.",
+      "regions": [
+        [
+          {
+            "product": "Fenwick Black Shoe Cream",
+            "ad": "Bellweather’s own Fenwick Shoe Cream brings black calfskin back to life. Ask your cobbler for the little blue tin.",
+            "link": "Good morning, Bellweather. The gentleman at the factory gate prefers his breakfast in a saucer."
+          },
+          {
+            "product": "Goodnight Industries Shift Mattress",
+            "ad": "The early shift gets up. The late shift sleeps through it. Try the Goodnight split mattress at Mercer’s in Bellweather. Bring both shifts.",
+            "link": "At tea today the Bellweather Pavilion waiter set out Miss Vale’s usual cup. He’s kept the chip facing away."
+          },
+          {
+            "product": "Plover Velvet Coat Brush",
+            "ad": "Hibari’s little gentleman has been on the best chair again. Plover lifts the hair from black velvet. Bellweather Drapery, second floor.",
+            "link": "The Bellweather Pavilion pianist has returned tonight. He hasn’t aged a day. Neither, he tells me, have I."
+          },
+          {
+            "product": "Ash Street Brass Key Finder",
+            "ad": "Find the right key by touch with a raised brass collar from Ash Street Hardware in Bellweather. A small domestic kindness.",
+            "link": "To the last couple on the floor in Bellweather. Miss Vale, I’ve saved your usual waltz."
+          },
+          {
+            "product": "Dove Lane Bakery Second Batch",
+            "ad": "The first loaves go uphill on the barge. Bellweather gets the second batch. Follow the smell down Dove Lane. Bring butter.",
+            "link": "Vincent Bell here. We still have the Bellweather Pavilion house band’s first pressing. The sleeve is warm."
+          }
+        ],
+        [
+          {
+            "product": "Meridian Hotel Supper for Two",
+            "ad": "Sole for two, boned at the table. Tomorrow on the Meridian roof. Give the lift attendant your name. He’ll remember the occasion.",
+            "link": "Good morning, Port Clementine. We’ve saved your usual seat on the Meridian roof."
+          },
+          {
+            "product": "Pinwharf Pocket Mending Kit",
+            "ad": "Pinwharf’s pocket mending kit holds six needles already threaded. Available beneath the striped awning opposite the Clementine sail loft.",
+            "link": "At tea the Meridian kitchen sent up tomorrow’s supper menu. The sole looks splendid."
+          },
+          {
+            "product": "Baywick Folding Comb",
+            "ad": "Baywick’s folding comb keeps its teeth safely tucked away. You’ll find one at the Meridian Hotel barber shop.",
+            "link": "The ferry passengers brought their lanterns up to the Meridian tonight. I recognised one from my first season."
+          },
+          {
+            "product": "Sunroom Pictures Quiet Seats",
+            "ad": "At Sunroom’s Quay cinema we’ve oiled every seat in the back row. Come late, leave early. Nobody need know you were together.",
+            "link": "After the orchestra packs up, the Meridian lift occasionally stops one floor above the roof."
+          },
+          {
+            "product": "Tomoshibi Loftlight",
+            "ad": "The lamp by your bed at the Meridian is made two streets away. Ask for the Tomoshibi Loftlight. Please leave ours here.",
+            "link": "Vincent Bell on the Meridian rooftop, with a tune the waiters whistle in their sleep."
+          }
+        ],
+        [
+          {
+            "product": "First Arc Venetian Blinds",
+            "ad": "First Arc blinds turn with one finger. Let that rather punctual Mount April sunshine into your bedroom by degrees.",
+            "link": "Good morning, Mount April. The observatory dome is blushing again."
+          },
+          {
+            "product": "Hilltop Belle Pie Carrier",
+            "ad": "The Hilltop Belle pie carrier locks at three points. Even around Mount April’s hairpins, your lattice stays beautifully arranged.",
+            "link": "At teatime the Mount April sundial had two shadows. Both agreed."
+          },
+          {
+            "product": "Bellweather Electric Duet",
+            "ad": "At the Mount April nursery, the poppy opens when the doorbell rings. Ask for the Duet with the extra chime. Bellweather Electric.",
+            "link": "Miss Rose, your chair still has the finest view of Mount April tonight. I’ve turned it for you."
+          },
+          {
+            "product": "Orbit Electric Boot Warmer",
+            "ad": "Slip damp boots onto an Orbit warmer after your observatory shift. They’ll be dry by Mount April’s first light.",
+            "link": "In the small hours the observatory dome turns slowly, like a record between songs."
+          },
+          {
+            "product": "Mount April Circular Home Edition",
+            "ad": "Read tomorrow’s sunrise report in bed tonight. The Mount April Circular, delivered to your doorstep while the news is still ahead of us.",
+            "link": "Both ends of Observatory Road lead past the same little Mount April florist."
+          }
+        ],
+        [
+          {
+            "product": "Sandwick Evening Garment Bag",
+            "ad": "Sandwick garment bags zip tight against desert dust. The Western Array trading post carries a particularly handsome midnight blue.",
+            "link": "Good morning, Western Array. Hundreds of dishes, and the coffee’s still brewing."
+          },
+          {
+            "product": "Mesa Shade Striped Awning",
+            "ad": "Mesa Shade fits striped canvas awnings along Array Road and sends a gentleman round to oil the crank each spring.",
+            "link": "At lunch the Array surveyors found their initials already carved into the new stakes."
+          },
+          {
+            "product": "Vela Western Array Night Service",
+            "ad": "Dinner at the Array. Breakfast on the coast. The Vela night service will press your trousers somewhere over the intervening uncertainty.",
+            "link": "The Western Array crew’s usual table is waiting on the Meridian roof tonight. Shall we set the extra place?"
+          },
+          {
+            "product": "Kogane Optical Evening Stock",
+            "ad": "Black silk against pale sand. Every stitch comes out on Kogane Evening Stock. Ask the survey photographer who took his wedding pictures.",
+            "link": "At this hour the Western Array survey line looks rather like the hem of a curtain."
+          },
+          {
+            "product": "Cloverleaf Sapphire Phonograph Needle",
+            "ad": "Cloverleaf sapphire needles from Array Road Music bring a sweet, clear treble back to your favorite old seventy-eights.",
+            "link": "The Western Array photographs make excellent company. Someone’s always looking the other way."
+          }
+        ]
+      ]
+    },
+    "groove": {
+      "host": "Frankie Bloom",
+      "voice": "A former Needle Street hi-fi demonstrator with an outrageous laugh, impeccable disco, soul and funk records, and a very personal relationship with celebrity gossip. Still checks on the demonstration poppy.",
+      "regions": [
+        [
+          {
+            "product": "Velvet Jack Lapel Roller",
+            "ad": "One pass with a Velvet Jack gets the Hibari dog’s hair off your dinner jacket. The lipstick’s your affair.",
+            "link": "Morning, Bellweather! The works gate’s taking photographs. Turn slightly to the left. Trust me."
+          },
+          {
+            "product": "Peach Pit Stretch Jeans",
+            "ad": "Peach Pit makes stretch jeans right here in Bellweather. You can sit down in them without writing ahead.",
+            "link": "By lunchtime June Holiday had bought every copy of her wedding album in Bellweather. Both copies."
+          },
+          {
+            "product": "Big Lou’s Speaker Stands",
+            "ad": "Big Lou’s stands lift your woofers off the floor in Bellweather flats. Now the downstairs neighbors can hear each other breaking up.",
+            "link": "Bellweather, somebody whistled outside the Needle Street shop tonight. The poppy nearly took the grille off."
+          },
+          {
+            "product": "Goodnight Industries Honey Hush",
+            "ad": "When the Bellweather whistle goes, pull down your Honey Hush sleep mask. You’ve still got half a dream left. Goodnight Industries.",
+            "link": "The Hibari night shift wants something they can assemble a Shiba to. How many screws a minute, darling?"
+          },
+          {
+            "product": "Platterpuss Record Brush",
+            "ad": "The Platterpuss brush at Bellweather Sound lifts the dust right out of your grooves. That filthy bass line stays put.",
+            "link": "Bellweather’s factory dog wears one crooked brass star and suddenly everybody wants an agent."
+          }
+        ],
+        [
+          {
+            "product": "Tomoshibi Spare Lanterns",
+            "ad": "Two dates for the picture show? Tomoshibi sells spare lanterns at the workshop. What you tell them when they sit together is your business.",
+            "link": "Morning, Port Clementine. Last night two lanterns saved seats for one enormous hat."
+          },
+          {
+            "product": "Mabel’s Spinnaker Bell-Bottoms",
+            "ad": "Mabel’s on Clementine Quay makes bell-bottoms from your old spinnaker. Bring a friend along to help you tack.",
+            "link": "The afternoon ferry’s running late. The harbour band played an encore for a very persistent tugboat."
+          },
+          {
+            "product": "Dock Dolly Heel Caps",
+            "ad": "Slip Dock Dolly caps over narrow heels and dance straight across those wicked little gaps in Clementine Pier.",
+            "link": "June Holiday’s arrived at the Meridian tonight. Her fur coat took a separate cab."
+          },
+          {
+            "product": "Moonwake Ferry Ticket Wallet",
+            "ad": "Keep your Clementine ferry stub dry in Moonwake’s waxed cotton wallet. That magnificent brass snap works even in mittens.",
+            "link": "The last ferry’s come back for a hat. The captain’s wearing it. It suits him better."
+          },
+          {
+            "product": "Kogane Optical Double Exposure",
+            "ad": "One frame, two sunsets, one very patient spouse. Ask the waterfront chemist for the Kogane Double Exposure. Flowers from next door.",
+            "link": "June Holiday’s waterfront apartment has a revolving door. Her publicist calls it ventilation."
+          }
+        ],
+        [
+          {
+            "product": "Cloudstep Platform Insoles",
+            "ad": "Cloudstep insoles cushion the climb to Mount April Observatory. An extra inch never hurt anybody’s view of the heavens.",
+            "link": "This morning Mount April Observatory caught first light twice. Somebody loves an entrance."
+          },
+          {
+            "product": "Velvet Rope Static Spray",
+            "ad": "Pick up Velvet Rope spray at Summit Sundries. Get that Mount April skirt off your stockings and back into circulation.",
+            "link": "Lunch at Mount April with June Holiday and her new single. Two spectacular A sides. Of course."
+          },
+          {
+            "product": "Sunroom Pictures Summit Matinee",
+            "ad": "Saturday at the Summit. The Sunroom musical with the eleven-minute staircase number. Your ticket includes the lift back down.",
+            "link": "Mount April’s telescope queue is doing the Hustle tonight. That’s one way to keep the line moving."
+          },
+          {
+            "product": "Alibi Disguise Record Sleeves",
+            "ad": "Summit Sounds sells Alibi sleeves for hiding your outrageous imports from the Mount April book club. June’s says Elementary French.",
+            "link": "Mount April called to say the early light can wait. Darling, I’ve only just got into bed."
+          },
+          {
+            "product": "Bellweather Electric Halo",
+            "ad": "A mirror ball over the sink? Certainly. The Halo fits a standard Mount April kitchen socket. Bellweather Electric. Make a spectacle of the washing up.",
+            "link": "That ring around Mount April’s dome would look sensational on June Holiday."
+          }
+        ],
+        [
+          {
+            "product": "Mesa Maid Rubber Lip Dustpan",
+            "ad": "Mesa Maid’s rubber lip gets that last stripe of Western Array dust off your kitchen floor. You know the stripe.",
+            "link": "This morning June Holiday sent the Western Array a dozen roses. Collect."
+          },
+          {
+            "product": "Stiffwick Extra Long Collar Stays",
+            "ad": "Keep those glorious points out of your soup at the Array canteen. Stiffwick collar stays slip into the pockets underneath.",
+            "link": "I spent my lunch hour counting dishes at the Western Array. Then one winked. I’ve lost my place."
+          },
+          {
+            "product": "Little Yolk Mechanical Kitchen Timer",
+            "ad": "Three minutes for an egg. Seven for a speech from the Array supervisor. Set your Little Yolk accordingly. He does take the hint.",
+            "link": "High wind at the Array tonight. My good wig’s just crossed the survey line."
+          },
+          {
+            "product": "Bristle Belle Doorstep Boot Scraper",
+            "ad": "The Western Array sends you home with half the desert. Leave it on the step with Bristle Belle. The other half’s in your socks.",
+            "link": "Special delivery for the Array night crew. June Holiday’s reply arrived on vinyl. Both sides say no."
+          },
+          {
+            "product": "Sundown Gummed Photo Corners",
+            "ad": "Sundown corners hold your Western Array snapshots snug and leave the backs free for scandalous little notes about the surveyors.",
+            "link": "In the old Array photographs a few dishes face the ground. Honey, that’s where the good gossip travels."
+          }
+        ]
+      ]
+    },
+    "desert": {
+      "host": "Ellis Vale",
+      "voice": "Quiet, dry and generous with silence. Once sorted undeliverable letters along the coast. Plays Indian psychedelic records, reads the post and occasionally thanks whoever leaves flowers on the transmission steps.",
+      "regions": [
+        [
+          {
+            "product": "Copper Ant Twin Canteen",
+            "ad": "One bottle for the distance on the sign. One for the distance after that. Copper Ant canteens come in pairs.",
+            "link": "This morning somebody swept the sand off both sides of the cattle grid."
+          },
+          {
+            "product": "Larkspur Retaining Tire Gauge",
+            "ad": "On the sandstone road, a Larkspur gauge holds your tire reading until you press the little brass button.",
+            "link": "The afternoon post says the Bellweather hills have acquired a coast road. They’d like the old bend back."
+          },
+          {
+            "product": "Mallow Cotton Bag Soap",
+            "ad": "Mallow soap comes in a cotton bag. Hang it from the desert washstand and wash your hands right through it.",
+            "link": "One violet strip of sky caught in the aerials tonight. Still there when I look away."
+          },
+          {
+            "product": "Kitewick Flat Sided Torch",
+            "ad": "A flat side keeps the Kitewick torch from rolling off your bonnet while you look for trouble beside the dunes.",
+            "link": "Fresh flowers in the water glass on the transmission steps. The sand’s smooth. Good night, whoever you are."
+          },
+          {
+            "product": "Oriole Motor Company Household Atlas",
+            "ad": "Oriole has left a page blank in the household atlas. There’s a pencil in the binding. Please use it lightly.",
+            "link": "Reception here is excellent. Getting back is a matter of some disagreement."
+          },
+          {
+            "product": "Bramble Windscreen Sunshade",
+            "ad": "Pull the Bramble shade across your windscreen beside the old desert pumps. Tuck the two cloth ears inside the doors.",
+            "link": "Morning sun on red sandstone. The dunes behind it are higher again."
+          },
+          {
+            "product": "Tin Sparrow Assam Tea",
+            "ad": "Tin Sparrow packs its Assam tea in a wide tin with a close lid. Keeps the fine desert sand out.",
+            "link": "The afternoon mail contains a pressed marigold and three requests for the same record."
+          },
+          {
+            "product": "Bellweather Electric Dovetail",
+            "ad": "The fan clipped to the empty bunk has been running for nine summers. We’ve come to change the clip. Bellweather Electric field service.",
+            "link": "One lamp on in the research building tonight. Somebody keeps taking it from room to room."
+          },
+          {
+            "product": "Rill Narrow Spout Enamel Jug",
+            "ad": "The Rill enamel jug has a narrow spout. Fill your spare bottles for the dunes without losing a mouthful.",
+            "link": "The driver parked beside the aerials requests a sitar record for the long wait until dawn."
+          },
+          {
+            "product": "Cloverleaf Roadside Puncture Kit",
+            "ad": "Cloverleaf puts chalk in every puncture kit. Mark the leak before the hot sandstone dries the water off your tube.",
+            "link": "One driver came through the Bellweather hills. One took the coast road. They’ve sent me the same pump number."
+          },
+          {
+            "product": "Hearthbird Storm Matches",
+            "ad": "The wind here waits for the strike. Hearthbird puts a little windbreak inside every box. Fold along the dotted line.",
+            "link": "This morning the abandoned petrol stations all had their flags out."
+          },
+          {
+            "product": "Minnow Roadside Repair Line",
+            "ad": "What’s fishing line doing beside the petrol pumps? Mending flyscreens, mostly. Minnow, on the wooden spool. The hooks are sold separately.",
+            "link": "Warm afternoon here. A postcard asks if the sea still comes up this far."
+          },
+          {
+            "product": "Plover Felt Curtain Rings",
+            "ad": "There are two noises in a room at the pumps. One is the curtain moving on its rail. Plover felt rings take care of that one.",
+            "link": "Tonight the long row of aerials casts a single shadow across the road."
+          },
+          {
+            "product": "Fallow Sandproof Pocket Comb",
+            "ad": "The Fallow comb folds into its own handle. Keeps the red grit out of its teeth on the desert road.",
+            "link": "The night air’s cold enough to close the window. I can still smell jasmine through it."
+          },
+          {
+            "product": "Meridian Acoustics Road Receiver",
+            "ad": "When the stone sings with the transmitter, the lamp comes on. Meridian road receivers, fitted at the last garage.",
+            "link": "My household atlas gives this stretch half a page of beautiful blank paper."
+          },
+          {
+            "product": "Saltbox Biscuit Tin",
+            "ad": "There’s a biscuit tin at the pumps with a letter inside. No sand. We made the tin. Saltbox, since 1941.",
+            "link": "Good morning to the couple who’ve passed the desert aerials twice with a canoe."
+          },
+          {
+            "product": "Juniper Stitch Cleaning Boot Brush",
+            "ad": "The Juniper brush has stiff bristles along one edge for getting red sandstone grit out of your boot stitching.",
+            "link": "In the afternoon heat the road bends left where the survey men left their lunch."
+          },
+          {
+            "product": "Wren Canvas Repair Wallet",
+            "ad": "The old petrol station has lost its roof again. A Wren canvas wallet carries enough waxed thread to put it back.",
+            "link": "Violet sky down to the pumps tonight. There’s a very straight piece missing."
+          },
+          {
+            "product": "Orchard Hill Traveler’s Alarm Clock",
+            "ad": "The Orchard Hill alarm clock runs for eight days on one winding. Useful when the desert takes a little longer.",
+            "link": "The glass on the transmission steps is full again. I’ve been sitting here since the last post."
+          },
+          {
+            "product": "Blue Acre Double Groove Pegs",
+            "ad": "Hang a wet towel outside the research building. Bring it in dry. With Blue Acre pegs it’ll be the same towel.",
+            "link": "Ellis Vale here. A letter from Bombay requests a record small enough to fit through the slot."
+          }
+        ]
+      ]
+    }
+  },
+  "publicWire": [
+    [
+      "Tonight’s six-ten gets the silver car. Cyclists, use the rear carriage. The railway is photographing the front.",
+      "The works gate is open for the family tour. If you have a photograph of the old crossing, the library would like to see the edges.",
+      "Tonight’s cup final will be shown at all eleven garages. The service department asks that somebody keep an eye on the forecourt.",
+      "The last local has left East Crossing. Anyone still waiting on the platform is invited to help fold the chairs."
+    ],
+    [
+      "Port Clementine. The promenade is closed to cars until the orange stalls have been wheeled into place. Pedestrians may sample freely.",
+      "The sail loft needs six more folding chairs for this evening. The six lent last year are available for collection.",
+      "Port Clementine. Clear skies through the second sunset. The lower quay is a poor place to park facing west.",
+      "The porter found one lantern on the quay after the show. He’s left it lit in the ticket office."
+    ],
+    [
+      "Mount April. The first car up takes milk, mail and six passengers. Today the milk will be travelling inside.",
+      "The observatory has brought tomorrow’s open house forward to this evening. Visitors who have already attended may come again.",
+      "Cloud above Mount April. The public telescope is facing downhill for a very good view of the dance at the school.",
+      "Mount April will test the dawn lamps shortly. Poultry keepers may wish to draw the curtains."
+    ],
+    [
+      "Western Array. The survey bus leaves from dish twelve this morning. Yesterday’s stop is visible from the new one.",
+      "Wind at the Array has postponed the aerial photograph. The staff are free to leave the shape of the letters.",
+      "The dishes will turn together after supper. Residents recording the school concert should allow for a low note in the second half.",
+      "The canteen at the Western Array is open overnight. Knock twice. The first knock is difficult to distinguish from the equipment."
+    ],
+    [
+      "Road report. This morning the eastbound bus pulled in from the east. The conductor is checking the tickets in reverse order.",
+      "A length of coast road has arrived beside the pumps. The ice cream van will be staying until the shade goes.",
+      "The lamps along the return road are lit. Please count the lamps, not their reflections. There is no water there.",
+      "The overnight post has arrived without the van. Envelopes are under the stone at the usual pump."
+    ]
+  ],
+  "sharedEvents": [
+    [
+      "Dad’s lent the library his old timetable. If they offer you a biscuit, check underneath. That grease mark’s historic.",
+      "Somebody sampled the crossing bell for the library show. First time I’ve heard the six-ten come in exactly on the beat.",
+      "The library has sent us the whole photograph. Our waiter recognised the dog. The dog, he says, would remember him too.",
+      "Mika Seno’s show at the library, darlings. I am in the East Crossing photograph. Very small. Somewhere behind the train."
+    ],
+    [
+      "Tomoshibi’s asked me to name the faces on this year’s slide. Please come down. I’m dreadful with profiles.",
+      "We recorded the folding chairs going up outside the sail loft. Forty people, one take. Wait till you hear the snare.",
+      "From the roof I can see the painter at the sail loft. She’s just put our windows in. We’ll wave.",
+      "They’ve painted me into the street scene twice. Once arriving, once leaving in a much better hat."
+    ],
+    [
+      "The observatory wants your holiday slides for the cloud show. Dad’s sent twelve of his thumb above Mount April.",
+      "Mount April asked us for a sound to go with the cloud slides. We went with the projector. Listen to that pocket.",
+      "The cloud show closes with a view from our terrace. I should dearly like to know who took it from above.",
+      "I’m judging clouds at Mount April. Call it favouritism, but the one shaped like June Holiday has my vote."
+    ],
+    [
+      "The Array canteen’s collecting recipes. My entry serves four. Someone’s written ‘dishes or people?’ in the margin.",
+      "Western Array kitchen tapes, side two. That little metallic sound is a cook signing the recipe book with a spoon.",
+      "The Array cookbook includes our consommé. I recognise the error on line three. We used to do that deliberately.",
+      "The Array wants my secret for a perfect soufflé. Easy. Leave before they turn the dishes."
+    ],
+    [
+      "A parcel for the owner of the white car. You’ll know it by the passenger door. It’s inside the parcel.",
+      "A postcard shows the pumps from the other side. There’s a bench there. I’ve taken my lunch out to look.",
+      "The handwriting on the parcel has faded. The shadow of the handwriting is still quite legible.",
+      "An envelope for the person who brings the flowers. No return address. I put it in the empty vase."
+    ]
+  ],
+  "hostContinuity": {
+    "pacific": [
+      "Morning. I’m Miki Arai. I’ve got my father’s car today, so do ring if you see me on the bus.",
+      "Miki on Pacific Leisure. I promised you a name by supper. I can now give you both their initials.",
+      "You’re on Pacific Leisure. I know who went home together tonight. I also know who gave me a lift.",
+      "Miki here. If you’ve just come off shift, good morning. Everyone else, we agreed we’d be asleep by now."
+    ],
+    "continental": [
+      "First bus. Back seat. Headphones on. If you made the beat I heard through the upholstery, call Continental.",
+      "The kid at the afternoon session asked for another take. We’re keeping the first one. You can hear his sister cheer.",
+      "Tonight’s little room is sold out. A seat on the stairs still gets you the best bass in the building.",
+      "Continental. The drummer just made the last bus. I got his kit. Anybody got a car?"
+    ],
+    "velvet": [
+      "Vincent Bell at the Meridian. The breakfast pianist is taking requests, provided you can describe the tune with a teaspoon.",
+      "They’ve laid the terrace for tea. A small correction to this afternoon’s menu. The pears have decided they’re ready.",
+      "Good evening from the roof. The gentleman at table six has asked for the pleasure of the next three minutes.",
+      "Vincent Bell. The lift has made its last trip up. If you’re in no hurry, neither is the man with the key."
+    ],
+    "groove": [
+      "Frankie Bloom. Breakfast with the stars. One star, actually. The others heard I was cooking.",
+      "June Holiday’s afternoon press conference has ended. We’re engaged. In separate projects, her manager insists I add.",
+      "The Groove, with Frankie Bloom. Tonight’s best dressed couple arrived separately, which rather spoiled the effect of the trousers.",
+      "To the woman who took my coat at closing time. Darling, keep it. I’m calling about the sandwich."
+    ],
+    "desert": [
+      "Ellis Vale. Morning post. Three letters for the previous occupant, all in my hand.",
+      "The afternoon mailbag is warm on one side. I’ll read that half first.",
+      "Desert Service. Someone has watered the flowers. The dust on the sill is quite undisturbed.",
+      "Ellis here. There’s a light in the other studio tonight. We use that room for chairs."
+    ]
+  },
+  "regions": [
+    "Bellweather",
+    "Port Clementine",
+    "Mount April",
+    "Western Array",
+    "Unknown"
+  ],
+  "dayparts": [
+    "Morning",
+    "Evening",
+    "Night",
+    "Late night"
+  ],
+  "stationOrder": [
+    "pacific",
+    "continental",
+    "velvet",
+    "groove",
+    "desert"
+  ],
+  "instructions": "Stations use ordered regions 0–3 except desert, which uses only Unknown. Each group of five pairs has four timed links followed by one untimed link. Ads rotate independently. Public wire and event rows follow region order. Events use station order in the four named regions and rotation number modulo four on Unknown. The public wire is read by Arthur Finch, except on Unknown where Ellis reads it."
+}

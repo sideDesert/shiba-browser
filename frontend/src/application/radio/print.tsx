@@ -1,5 +1,5 @@
 import { pacific, desert, velvet } from './motifs'
-import { distance } from './stations'
+import { allStations, distance } from './stations'
 
 const gold = 'var(--hardware-brass-glint)'
 const cream = 'var(--meridian-key-light)'
@@ -150,7 +150,11 @@ function GroovePrint({ offset }: { offset: number }) {
   )
 }
 
-export function StationPrint({ position }: { position: number }) {
+export function StationPrint({ position, band = allStations }: { position: number; band?: number[] }) {
+  function offsetFor(station: number) {
+    const index = band.indexOf(station)
+    return index < 0 ? Infinity : distance(index - position, band.length)
+  }
   return (
     <svg
       viewBox="0 0 444 800"
@@ -162,9 +166,9 @@ export function StationPrint({ position }: { position: number }) {
       strokeLinejoin="round"
       strokeLinecap="round"
     >
-      {Math.abs(distance(4 - position)) < 1 && <GroovePrint offset={distance(4 - position)} />}
+      {Math.abs(offsetFor(4)) < 1 && <GroovePrint offset={offsetFor(4)} />}
       {prints.map((motifs, station) => {
-        const offset = distance(station - position)
+        const offset = offsetFor(station)
         if (Math.abs(offset) >= 1) return null
         return (
           <g key={station}>

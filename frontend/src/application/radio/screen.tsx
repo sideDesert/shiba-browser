@@ -4,7 +4,7 @@ import { Button } from '../../components/ui/button'
 import { DirectoryTitle } from './directory-title'
 import { PaperFibers, SurfaceGrain } from './hardware'
 import { Screw } from '../../features/desktop/screw'
-import { distance, stations, wrap } from './stations'
+import { allStations, distance, stations, wrap } from './stations'
 import { playCue, prepareTicks } from './dial'
 import covers from './stations.png'
 import groove from './groove.png'
@@ -48,12 +48,14 @@ export function Artwork({ index }: { index: number }) {
 }
 
 export function Directory({
+  band = allStations,
   selected,
   onSelect,
   position = selected,
   active = true,
   volume = 60,
 }: {
+  band?: number[]
   selected: number
   onSelect: (index: number) => void
   position?: number
@@ -81,9 +83,10 @@ export function Directory({
       <div className="relative grid h-[10cqw] place-items-center border-b border-(--hardware-tape-lettering)/30">
         <DirectoryTitle active={active} volume={volume} />
       </div>
-      {stations.map(({ name, genre }, i) => {
+      {band.map((station, i) => {
+        const { name, genre } = stations[station]
         const current = selected === i
-        const travel = Math.max(0, 1 - Math.abs(distance(i - position)) * 1.8)
+        const travel = Math.max(0, 1 - Math.abs(distance(i - position, band.length)) * 1.8)
         const circle = Math.min(1, travel * 1.65)
         const marker = Math.max(0, (travel - 0.35) / 0.65)
         return (
@@ -96,7 +99,7 @@ export function Directory({
             >
               <span className="flex h-full items-center gap-[2cqw]">
                 <span className="relative grid place-items-center w-[10cqw] h-full border-r border-(--hardware-red-shadow)/45">
-                  <span className="-rotate-6 text-[4.4cqw]">0{i + 1}</span>
+                  <span className="-rotate-6 text-[4.4cqw]">0{station + 1}</span>
                   <svg
                     aria-hidden="true"
                     className="absolute w-[9.4cqw] -rotate-12 text-(--hardware-red-shadow)"
@@ -125,7 +128,7 @@ export function Directory({
                   className="relative size-[9.6cqw] border-[.5cqw] border-(--meridian-key-light) shadow-[.15cqw_.35cqw_.55cqw_var(--hardware-shade-102)]"
                   style={{ transform: `rotate(${[-4, 3, -2, 4, -3][i]}deg)` }}
                 >
-                  <Artwork index={i} />
+                  <Artwork index={station} />
                   <span
                     aria-hidden="true"
                     className="absolute -top-[1cqw] left-[21%] h-[2cqw] w-[60%] -rotate-6 bg-(--lounge-case-light-stop-4)/65"
@@ -215,6 +218,7 @@ function SongTitle({ title, artist }: { title: string; artist: string }) {
 
 type ScreenProps = {
   position: number
+  band?: number[]
   selected: number
   menuPosition: number
   volume: number
@@ -228,6 +232,7 @@ type ScreenProps = {
   onRelease: () => void
 }
 export function Screen({
+  band = allStations,
   position,
   selected,
   menuPosition,
@@ -241,6 +246,7 @@ export function Screen({
   onTurn,
   onRelease,
 }: ScreenProps) {
+  const spoken = song.file.startsWith('studio/')
   const drag = useRef<{ id: number; x: number; width: number } | null>(null)
   function end(e: PointerEvent) {
     if (drag.current && drag.current.id === e.pointerId) {
@@ -290,8 +296,9 @@ export function Screen({
           onPointerCancel={end}
           onLostPointerCapture={end}
         >
-          {stations.map(({ name }, i) => {
-            const offset = distance(i - position)
+          {band.map((station, i) => {
+            const { name } = stations[station]
+            const offset = distance(i - position, band.length)
             return (
               <div
                 key={name}
@@ -302,17 +309,22 @@ export function Screen({
                   transform: `translateX(${offset * 100}%) rotateY(${-offset * 22}deg)`,
                 }}
               >
-                <StationWindow index={i} />
+                <StationWindow index={station} />
                 <div
-                  aria-hidden={i !== wrap(Math.round(position))}
+                  aria-hidden={i !== wrap(Math.round(position), band.length)}
                   className="pointer-events-none absolute top-[6%] left-[6%] flex items-center gap-[1.5cqw] rounded-sm bg-(--screen-bezel) px-[2cqw] py-[1cqw] text-[2.8cqw] font-bold uppercase tracking-wider"
                 >
-                  <span className="text-(--hardware-brass-light)">0{i + 1}</span>
+                  <span className="text-(--hardware-brass-light)">0{station + 1}</span>
                   {name}
                 </div>
               </div>
             )
           })}
+          {spoken && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-(--screen-bezel) px-[5cqw] py-[3cqw] text-[4cqw] leading-snug">
+              {song.title}
+            </div>
+          )}
         </div>
         <div
           className="flex h-[10%] items-center gap-[1.5cqw] px-[5cqw] shadow-[inset_0_.7cqw_1cqw_var(--hardware-shade-153)] text-[4cqw] leading-none font-bold"
@@ -323,7 +335,12 @@ export function Screen({
               <span className="size-[2.1cqw] rounded-circle bg-(--hardware-red-stripe)" />
             ) : status === 'loading' ? '…' : status === 'error' ? '!' : '▶'}
           </span>
-          <SongTitle key={song.file} title={song.title} artist={song.artist} />
+          {spoken ? (
+            <span className="min-w-0 flex-1 truncate" title={song.artist}>
+              {song.artist}
+              <span className="sr-only"> {song.title}</span>
+            </span>
+          ) : <SongTitle key={song.file} title={song.title} artist={song.artist} />}
           <span className="w-[32%] shrink-0 rounded-full h-[1.8cqw] bg-(--hardware-steel-face) overflow-hidden">
             <span className="block h-full bg-(--hardware-ivory)" style={{ width: progress * 100 + '%' }} />
           </span>
@@ -340,7 +357,7 @@ export function Screen({
           inert={!menu}
           className={`absolute inset-0 motion-safe:transition-transform duration-200 ease-out ${menu ? '' : '-translate-y-full'}`}
         >
-          <Directory selected={selected} onSelect={onSelect} position={menuPosition} active={menu} volume={volume} />
+          <Directory band={band} selected={selected} onSelect={onSelect} position={menuPosition} active={menu} volume={volume} />
         </div>
         <div
           aria-hidden="true"

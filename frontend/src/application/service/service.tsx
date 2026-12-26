@@ -40,8 +40,9 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
   const [mounted, setMounted] = useState(false)
   const requested = stack.active === 'Settings'
   const active = stack.active
+  const [region, setRegion] = useState(0)
   const statuses = {
-    Radio: { text: radio.caption + '  ' + radio.title },
+    Radio: { text: import.meta.env.VITE_RADIO_BASE_URL ? radio.maker : radio.caption + '  ' + radio.title },
     Settings: { text: state.tabLabel },
     Sidedesert: { text: 'Terminal' },
     Lounge: undefined,
@@ -204,7 +205,7 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
         <audio ref={ignition} src={chime} preload="auto" />
         <div className="sv-fixed service-toolbar relative z-1">
           <ActionBar {...notifications} onLogout={account && account.logout} title={active ?? 'SHIBA II'} status={active && statuses[active]}
-            preparedLounge={preparedLounge}
+            preparedLounge={preparedLounge} onRegionChange={setRegion}
             value={value} volume={volume} onVolumeChange={setVolume} powered={power}
             onPowerChange={(next) => {
               if (!next && onCloseLounge) onCloseLounge()
@@ -267,7 +268,7 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
                       <div className={previewStage}>
                         <ChatEnabled.Provider value={!preparing}>
                           {windows.map((entry, index) => entry.id !== 'Settings' &&
-                            <AppWindow lounge={lounge} key={entry.id} entry={entry} layer={index + 1} stack={stack} />)}
+                            <AppWindow region={region} powered={power} lounge={lounge} key={entry.id} entry={entry} layer={index + 1} stack={stack} />)}
                         </ChatEnabled.Provider>
                       </div>
                       {stack.windows.some(entry => entry.id === 'Lounge' && !entry.minimized) && loungeDock}

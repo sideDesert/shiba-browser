@@ -1,6 +1,6 @@
 import { aqua } from './lounge/aqua/styles'
 import { flushSync } from 'react-dom'
-import { useState, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { InfoCircleIcon } from '@solar-icons/react/linear'
 import { Window, WindowAction, WindowDetails } from '../components/ui/window'
 import type { useWindowStack, AppWindow as WindowEntry } from '../features/desktop/windows'
@@ -10,6 +10,10 @@ import { Sidedesert } from './sidedesert'
 export const previewStage = 'preview-stage relative isolate overflow-hidden'
 
 export const radio = { maker: 'Meridian Acoustics', title: 'Mount April', caption: 'Station 03' }
+
+const Receiver = import.meta.env.VITE_RADIO_BASE_URL
+  ? lazy(() => import('./radio/radio').then(({ Radio }) => ({ default: Radio })))
+  : null
 
 type Stack = ReturnType<typeof useWindowStack<DockApp>>
 
@@ -39,7 +43,7 @@ function toggleLoungeZoom(handle: HTMLElement, toggle: () => void) {
   zoom.onfinish = zoom.oncancel = done
 }
 
-export function AppWindow({ entry, stack, layer, lounge }: { lounge: ReactNode; entry: WindowEntry<DockApp>; stack: Stack; layer: number }) {
+export function AppWindow({ entry, stack, layer, lounge, powered, region }: { powered: boolean; region: number; lounge: ReactNode; entry: WindowEntry<DockApp>; stack: Stack; layer: number }) {
   const { id, minimized, maximized } = entry
   const [info, setInfo] = useState(false)
   const shared = {
@@ -51,12 +55,21 @@ export function AppWindow({ entry, stack, layer, lounge }: { lounge: ReactNode; 
     {lounge}
   </Window>
   const isRadio = id === 'Radio'
-  return <Window {...shared} variant={isRadio ? 'hibari' : 'sidedesert'} onMaximize={maximize}
+  return <Window {...shared} variant={isRadio ? 'hibari' : 'sidedesert'} size={isRadio && Receiver ? 'receiver' : undefined} onMaximize={maximize}
     onClose={() => stack.close(id)} onMinimize={() => stack.minimize(id)}
     actions={isRadio && <WindowAction label={'About ' + id} pressed={info} onClick={() => setInfo(!info)}>
       <InfoCircleIcon size={16} />
     </WindowAction>}>
-    {isRadio ? <WindowDetails heading={info ? radio.maker : radio.title} caption={info ? id : radio.caption} />
+    {isRadio && Receiver && powered && (
+      <div hidden={info} className="min-h-0 flex-1 overflow-auto [container-type:size]">
+        <div className="grid min-h-full place-items-center">
+          <Suspense fallback={null}>
+            <Receiver key={region} region={region} active={shared.active && !minimized && !info} />
+          </Suspense>
+        </div>
+      </div>
+    )}
+    {isRadio ? (!Receiver || info) && <WindowDetails heading={info ? radio.maker : radio.title} caption={info ? id : radio.caption} />
       : <Sidedesert active={shared.active} />}
   </Window>
 }

@@ -1,4 +1,3 @@
-import { degreesPerStation } from './stations'
 import { memo, useEffect, useId, useRef, useState, type PointerEvent } from 'react'
 import { Button } from '../../components/ui/button'
 import { Gradient } from '../../shared/gradient'
@@ -214,6 +213,7 @@ const keys = {
 }
 export type Key = keyof typeof keys
 type DialProps = {
+  stationCount: number
   position: number
   silent: boolean
   volume: number
@@ -236,7 +236,8 @@ type Drag = {
   level?: number
 }
 
-export function Dial({ position, silent, volume, onKey, onTurn, onRelease, onVolume }: DialProps) {
+export function Dial({ stationCount, position, silent, volume, onKey, onTurn, onRelease, onVolume }: DialProps) {
+  const degreesPerStation = 360 / stationCount
   const [volumeAngle, setVolumeAngle] = useState(0)
   const angle = position * degreesPerStation + volumeAngle
   const held = useRef<Drag | null>(null)
