@@ -12,8 +12,10 @@ export function startDial(bounds: DOMRect, down: Point, index: number) {
   let last: number | undefined
   let originX = 0, originY = 0, firstX = 0, firstY = 0
   let turning = false
+  let tap = true
 
   function move(point: Point) {
+    if (Math.hypot(point.clientX - down.clientX, point.clientY - down.clientY) >= 4) tap = false
     const x = point.clientX - cx
     const y = point.clientY - cy
     if (Math.hypot(x, y) < deadZone) {
@@ -54,7 +56,8 @@ export function startDial(bounds: DOMRect, down: Point, index: number) {
   return {
     move,
     finish(up: Point) {
-      return Math.round((move(up) + limit) / step)
+      const final = move(up)
+      return tap ? (index + 1) % 4 : Math.round((final + limit) / step)
     },
   }
 }

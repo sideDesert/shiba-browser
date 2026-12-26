@@ -35,7 +35,7 @@ export function useDirectSession(userId: string | undefined, review: () => void,
     if (!incoming) return
     const id = 'direct-' + incoming.id
     void pingOnce([incoming.id], 'invite')
-    toast.info(incoming.mode === 'call' ? incoming.name + ' is calling' : incoming.name + ' invited you to watch', {
+    toast.info(incoming.guest ? incoming.name + ' invited you to join an ongoing call' : incoming.mode === 'call' ? incoming.name + ' is calling' : incoming.name + ' invited you to watch', {
       id, duration: 45000, action: { label: 'View', onAction: () => open() },
     })
     return () => toast.dismiss(id)

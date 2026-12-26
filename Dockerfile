@@ -6,6 +6,7 @@ RUN go mod download
 
 COPY cmd/server/ ./cmd/server
 COPY internal/ ./internal
+COPY migrations/ ./migrations
 RUN CGO_ENABLED=0 go build -o /out/shiba-server ./cmd/server
 
 FROM scratch

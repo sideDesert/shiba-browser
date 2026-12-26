@@ -51,6 +51,9 @@ export type LiveMessage = z.infer<typeof messageSchema>
 
 export const directSession = z.object({
   id: z.uuid(), peer: z.uuid(), name: z.string(), mode: z.enum(['call', 'screening']),
-  outgoing: z.boolean(), accepted: z.boolean(), roomReady: z.boolean().optional(), solo: z.boolean().optional(), declined: z.boolean().optional(),
+  guest: z.boolean().optional(), outgoing: z.boolean(), accepted: z.boolean(), roomReady: z.boolean().optional(), solo: z.boolean().optional(), declined: z.boolean().optional(),
 }).nullable()
-export const directCommand = z.object({ action: z.enum(['call', 'screening', 'accept', 'end']), id: z.uuid() })
+export const directCommand = z.union([
+  z.object({ action: z.enum(['call', 'screening', 'accept', 'end']), id: z.uuid() }),
+  z.object({ action: z.literal('invite'), id: z.uuid(), callId: z.uuid(), guest: z.uuid() }),
+])

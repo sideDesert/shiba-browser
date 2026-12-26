@@ -14,9 +14,11 @@ const videoButton = `shiba-icon-button inline-flex flex-none items-center justif
   shadow-[inset_0_1px_1px_var(--window-glint)] disabled:opacity-55 disabled:cursor-default
   motion-safe:transition-[background-color,border-color,box-shadow,filter] duration-150
   enabled:hover:[&:not([aria-pressed=true],[aria-expanded=true])]:bg-(--button-overlay-hover-background)
-  enabled:hover:border-(--button-overlay-default-text) enabled:hover:brightness-125
+  enabled:hover:border-(--button-overlay-default-text) enabled:hover:[&:not([data-tone=danger])]:brightness-125
   enabled:hover:[box-shadow:inset_0_1px_2px_var(--window-glint),0_0_0_2px_var(--button-overlay-default-border)]
   enabled:active:[box-shadow:inset_0_2px_4px_var(--tomoshibi-bezel)]
+  data-[tone=danger]:border-(--hardware-red-edge)
+  data-[tone=danger]:[background:linear-gradient(var(--hardware-red-edge),var(--hardware-red-stripe)_28%,var(--hardware-red-shade))]
   [&:is([aria-pressed=true],[aria-expanded=true])]:[background:linear-gradient(var(--window-glint),transparent_55%),var(--signal-blue)]
   [&:is([aria-pressed=true],[aria-expanded=true])]:text-(--tomoshibi-bezel)
   [&:is([aria-pressed=true],[aria-expanded=true])]:border-(--signal-blue)

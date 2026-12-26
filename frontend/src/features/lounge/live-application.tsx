@@ -175,7 +175,7 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
   const awayFromDirect = !!privateCall.room && !!session && (!peer || peer.id !== session.peer)
   const call = useScreening({
     background: away || awayFromDirect,
-    privateRoom: !!privateCall.room,
+    inviteDirect: !!privateCall.room && !!session && session.accepted && !session.guest,
     room: privateCall.room ?? callRoom ?? room,
     onLeave: privateCall.room ? privateCall.end : () => { setCallRoomId(undefined); exitRoom() },
     onStart: () => {
@@ -273,12 +273,12 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
       if (session) {
         const type = session.mode === 'call' ? 'call' : 'screening'
         const hint = session.solo ? 'Screening alone' : session.accepted ? privateCall.owned ? 'Connecting…' : 'Active in another tab'
-          : session.outgoing ? 'Waiting for an answer…' : 'Incoming ' + type
+          : session.outgoing ? 'Waiting for an answer…' : session.guest ? 'Join an ongoing ' + type : 'Incoming ' + type
         return <>
           <SheetEmpty icon={icon(session.peer)} hint={hint}>{session.name}</SheetEmpty>
           <SheetActions>
             <Key disabled={privateCall.busy} onClick={() => { privateCall.end(); show() }}>
-              {session.solo ? 'End screening' : session.accepted ? 'End call' : session.outgoing ? 'Cancel' : 'Decline'}
+              {session.solo ? 'End screening' : session.accepted ? session.guest ? 'Leave call' : 'End call' : session.outgoing ? 'Cancel' : 'Decline'}
             </Key>
             {!session.accepted && !session.outgoing && <Key primary disabled={privateCall.busy || call.inCall}
               onClick={() => privateCall.act({ action: 'accept', id: session.id })}>Accept</Key>}

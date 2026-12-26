@@ -37,7 +37,7 @@ function RotarySelector({ active, index, select }: { active: boolean; index: num
     <div className={`selector flex items-center justify-evenly rig-compact:[grid-area:1/2/3/3] rig-compact:flex-col ${metal}`}>
       <div className="rotary relative w-[min(15cqw,27cqh)] aspect-square rig-compact:w-[min(30cqw,20cqh)]">
         {sections.map((section, i) => (
-          <div key={section} className="detent absolute [inset:0_40%_38%] origin-bottom text-center" style={{ '--detent-angle': `${dialAngle(i)}deg` } as CSSProperties}>
+          <div key={section} className="detent absolute [inset:0_40%_38%] origin-bottom text-center z-1 pointer-events-none [&>button]:pointer-events-auto flex justify-center items-start" style={{ '--detent-angle': `${dialAngle(i)}deg` } as CSSProperties}>
             <ServiceKey inert={!active} aria-label={`Dial 0${i + 1} ${section}`} onClick={() => select(i)}>
               <span>0{i + 1}</span>
             </ServiceKey>

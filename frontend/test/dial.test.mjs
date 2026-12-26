@@ -32,8 +32,17 @@ test('release snaps to the nearest stop and clamps at both ends', () => {
   }
 })
 
-test('taps and straight swipes leave the dial still even along the edge', () => {
-  assert.equal(startDial(box, rim(0), 3).finish(rim(0)), 3)
+test('clicks and taps advance one stop with wraparound and tolerate small pointer drift', () => {
+  for (const index of [0, 1, 2, 3]) {
+    assert.equal(startDial(box, rim(0), index).finish(rim(0)), (index + 1) % 4)
+    assert.equal(startDial(box, point(0, 0), index).finish(point(2, 2)), (index + 1) % 4)
+  }
+  const swipe = startDial(box, point(0, 0), 2)
+  swipe.move(point(20, 0))
+  assert.equal(swipe.finish(point(0, 0)), 2)
+})
+
+test('straight swipes leave the dial still even along the edge', () => {
   for (let offset = -45; offset <= 45; offset += 5) {
     for (const [dx, dy] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
       const drag = startDial(box, point(offset, 0), 1)

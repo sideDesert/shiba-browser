@@ -235,3 +235,87 @@ func TestDirectScreeningWithoutGuest(t *testing.T) {
 		})
 	}
 }
+
+func TestDirectGuests(t *testing.T) {
+	ctx := context.Background()
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	testutil.CleanupDB(t, pool)
+	rooms := repository.NewChatroomRepository(pool)
+	a := testutil.CreateTestUser(t, pool, "Caller").ID
+	b := testutil.CreateTestUser(t, pool, "Recipient").ID
+	c := testutil.CreateTestUser(t, pool, "Guest").ID
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	denied := func(err error) {
+		t.Helper()
+		if !errors.Is(err, repository.ErrDirectUnavailable) {
+			t.Fatal("expected unavailable", err)
+		}
+	}
+	exec := func(q string, args ...any) { t.Helper(); _, err := pool.Exec(ctx, q, args...); must(err) }
+	exec("INSERT INTO friendships(user_id,friend_id) VALUES($1,$2),($2,$1),($2,$3),($3,$2)", a, b, c)
+	id, err := rooms.InviteDirect(ctx, a, b, "call")
+	must(err)
+	call := uuid.New()
+	exec("INSERT INTO calls(id,chatroom_id,started_by,livekit_room) VALUES ($1,$2,$3,'guest-test')", call, id, a)
+	invite := func() error { return rooms.InviteGuest(ctx, b, id, call, c) }
+	denied(invite())
+	must(rooms.AcceptDirect(ctx, b, id))
+	denied(rooms.InviteGuest(ctx, a, id, call, c))
+	denied(rooms.InviteGuest(ctx, b, id, uuid.New(), c))
+	denied(rooms.InviteGuest(ctx, c, id, call, b))
+	must(invite())
+	if _, err = rooms.GetMember(ctx, id, c); !errors.Is(err, repository.ErrMemberNotFound) {
+		t.Fatal("admitted while ringing", err)
+	}
+	if !errors.Is(invite(), repository.ErrDirectBusy) {
+		t.Fatal("duplicate invitation")
+	}
+	s, err := rooms.DirectSession(ctx, c, uuid.Nil)
+	must(err)
+	if s == nil || s.ID != id || s.Peer != b || !s.Guest || s.Accepted || s.Outgoing {
+		t.Fatal(s)
+	}
+	must(rooms.EndDirect(ctx, c, id))
+	denied(rooms.AcceptDirect(ctx, c, id))
+	must(invite())
+	exec("UPDATE direct_guests SET expires_at=now() WHERE guest=$1", c)
+	denied(rooms.AcceptDirect(ctx, c, id))
+	must(invite())
+	must(rooms.AcceptDirect(ctx, c, id))
+	denied(rooms.AcceptDirect(ctx, c, id))
+	s, err = rooms.DirectSession(ctx, c, id)
+	must(err)
+	if s == nil || !s.Accepted || !s.Guest {
+		t.Fatal(s)
+	}
+	_, err = rooms.GetMember(ctx, id, c)
+	must(err)
+	list, err := rooms.GetUserChatrooms(ctx, c)
+	must(err)
+	if len(list) != 0 {
+		t.Fatal("guest gained a permanent room")
+	}
+	must(rooms.EndDirect(ctx, c, id))
+	if _, err = rooms.GetMember(ctx, id, c); !errors.Is(err, repository.ErrMemberNotFound) {
+		t.Fatal("access retained", err)
+	}
+	for _, user := range []uuid.UUID{a, b} {
+		s, err := rooms.DirectSession(ctx, user, id)
+		must(err)
+		if s == nil || !s.Accepted || s.Guest {
+			t.Fatal("original call interrupted", s)
+		}
+	}
+	must(invite())
+	must(rooms.EndDirect(ctx, a, id))
+	denied(rooms.AcceptDirect(ctx, c, id))
+	if s, err := rooms.DirectSession(ctx, c, id); err != nil || s != nil {
+		t.Fatal("stale invitation", s, err)
+	}
+}

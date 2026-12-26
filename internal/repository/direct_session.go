@@ -21,6 +21,7 @@ type DirectSession struct {
 	RoomReady bool      `json:"roomReady"`
 	Accepted  bool      `json:"accepted"`
 	Solo      bool      `json:"solo,omitempty"`
+	Guest     bool      `json:"guest,omitempty"`
 	Declined  bool      `json:"declined,omitempty"`
 }
 
@@ -38,7 +39,7 @@ func (r *ChatroomRepository) DirectSession(ctx context.Context, user, watching u
 		ORDER BY declined DESC LIMIT 1`, user, watching).
 		Scan(&s.ID, &s.Peer, &s.Name, &s.Mode, &s.Outgoing, &s.RoomReady, &s.Accepted, &s.Solo, &s.Declined)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
+		return r.guestSession(ctx, user)
 	}
 	return &s, err
 }
@@ -58,7 +59,7 @@ func (r *ChatroomRepository) InviteDirect(ctx context.Context, caller, peer uuid
 		SELECT EXISTS (SELECT 1 FROM friendships WHERE user_id=$1 AND friend_id=$2),
 		EXISTS (SELECT 1 FROM direct_sessions WHERE
 			((caller IN ($1,$2) OR recipient IN ($1,$2)) AND (expires_at IS NULL OR expires_at>now()))
-			OR (caller IN ($1,$2) AND mode='screening' AND next_check IS NOT NULL))`, caller, peer).Scan(&eligible, &busy)
+			OR (caller IN ($1,$2) AND mode='screening' AND next_check IS NOT NULL)) OR EXISTS (`+busyGuest+`g.guest IN ($1,$2))`, caller, peer).Scan(&eligible, &busy)
 		if err != nil {
 			return err
 		}
@@ -90,7 +91,7 @@ func (r *ChatroomRepository) AcceptDirect(ctx context.Context, user, id uuid.UUI
 		WHERE d.id=$1 AND d.recipient=$2 AND d.room_id IS NOT NULL AND d.expires_at>now()
 		FOR UPDATE OF d,f`, id, user).Scan(&room)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrDirectUnavailable
+			return acceptGuest(ctx, tx, user, id)
 		}
 		if err != nil {
 			return err
@@ -106,7 +107,12 @@ func (r *ChatroomRepository) AcceptDirect(ctx context.Context, user, id uuid.UUI
 // For screenings, expires_at limits the invitation. Keep checking the host's
 // presence after a decline or timeout until the host leaves.
 func (r *ChatroomRepository) EndDirect(ctx context.Context, user, id uuid.UUID) error {
-	_, err := r.pool.Exec(ctx, `UPDATE direct_sessions SET expires_at=now(),
+	_, err := r.pool.Exec(ctx, `WITH departing AS (
+    DELETE FROM direct_guests WHERE session_id=$1 AND guest=$2 RETURNING session_id,guest,expires_at
+  ), revoked AS (
+    DELETE FROM chatroom_members m USING departing g
+    WHERE m.chatroom_id=g.session_id AND m.user_id=g.guest AND g.expires_at IS NULL
+  ) UPDATE direct_sessions SET expires_at=now(),
 		next_check=CASE
 			WHEN recipient=$2 AND expires_at IS NOT NULL AND mode='screening' THEN next_check
 			WHEN recipient=$2 AND expires_at IS NOT NULL AND mode='call' THEN now()+interval '1 minute'

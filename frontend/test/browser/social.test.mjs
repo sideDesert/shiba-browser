@@ -545,7 +545,17 @@ for (const mobile of [false, true]) test('Settings mounts without another script
   assert.equal(await panel.count(), 0)
   await page.route('**/*.js', route => route.abort())
   await button('Settings')[press]()
-  await page.getByRole('tab', { name: 'Account' })[press]()
+  const wheel = page.locator('.sv-back:not([inert]) .rig-wheel')
+  const dial = page.getByLabel('Settings dial')
+  await wheel[press]()
+  assert.equal(await dial.inputValue(), '2')
+  for (const label of ['03 About', '04 System', '02 Account', '01 Appearance']) {
+    await button('Dial ' + label)[press]()
+    assert.equal(await dial.inputValue(), label[1])
+  }
+  assert.equal(await dial.inputValue(), '1')
+  await dial.press('ArrowRight')
+  assert.equal(await dial.inputValue(), '2')
   const name = page.getByRole('textbox', { name: 'Display name' })
   await name.fill('Kei')
   await button('Return to desktop')[press]()
@@ -566,7 +576,16 @@ test('Settings cancels preparation without moving and opens on retry', async t =
     window.transitions = []
     Element.prototype.animate = function (...args) {
       if (this.matches('.sv-front, .sv-shutter')) window.transitions.push(this.classList[0])
-      return animate.apply(this, args)
+      const animation = animate.apply(this, args)
+      if (this.matches('.sv-shutter')) {
+        animation.pause()
+        animation.currentTime = 300
+        const panel = this.getBoundingClientRect()
+        const beam = document.querySelector('.sv-phosphor').getBoundingClientRect()
+        window.beam = { left: beam.left, panel: panel.left, width: panel.width, clip: getComputedStyle(this).overflowX }
+        animation.play()
+      }
+      return animation
     }
   })
   await button('Settings').evaluate(button => {
@@ -579,6 +598,10 @@ test('Settings cancels preparation without moving and opens on retry', async t =
   await button('Settings').click()
   await button('Return to desktop').waitFor()
   assert.deepEqual(await page.evaluate(() => window.transitions), ['sv-shutter', 'sv-front'])
+  const beam = await page.evaluate(() => window.beam)
+  assert.ok(beam.panel > 0 && beam.panel < beam.width)
+  assert.equal(beam.clip, 'clip')
+  assert.ok(Math.abs(beam.left - beam.panel) < 1)
 })
 
 for (const mobile of [false, true]) test('wallpaper survives closing the tab on ' + (mobile ? 'phone' : 'desktop'), async t => {

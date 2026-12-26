@@ -26,6 +26,7 @@ import (
 	"shiba/internal/repository"
 	"shiba/internal/service"
 	"shiba/internal/ws"
+	"shiba/migrations"
 )
 
 func main() {
@@ -45,6 +46,9 @@ func main() {
 	}
 	defer db.Close()
 	logger.Println("connected to database")
+	if err := migrations.EnsureDirectGuests(ctx, db.Pool); err != nil {
+		logger.Fatalf("direct guest migration failed: %v", err)
+	}
 	sender, err := push.New(db.Pool, os.Getenv("VAPID_PRIVATE_KEY"), os.Getenv("VAPID_CONTACT"))
 	if err != nil {
 		logger.Fatal(err)

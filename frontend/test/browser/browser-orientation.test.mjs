@@ -294,7 +294,7 @@ test('screening keeps controls and floating chat usable over bright video', asyn
           railOverflow: document.querySelector('.aq-rail').scrollWidth - document.querySelector('.aq-rail').clientWidth,
           controlsOverlap: rect('.camera-actions').bottom > rect('.camera-tile > span').top,
           clipped: input.bottom > panel.bottom || input.right > panel.right || panel.bottom > rail.top,
-          hidden: rect('.camera-leave').bottom > innerHeight || rail.bottom > innerHeight,
+          hidden: rect('.camera-controls [aria-label="Leave call"]').bottom > innerHeight || rail.bottom > innerHeight,
           logHeight: rect('.aq-log').height,
         }
       })
@@ -304,7 +304,7 @@ test('screening keeps controls and floating chat usable over bright video', asyn
         for (const theme of ['dark', 'light']) {
           await page.locator('[data-lounge-theme]').evaluate((node, value) => { node.dataset.loungeTheme = value }, theme)
           for (const [name, target] of [
-            ['name', tile.locator(':scope > span')], ['leave', button('Leave call').locator('.analog-keycap')],
+            ['name', tile.locator(':scope > span')], ['leave', button('Leave call')],
             ['stop', button('Stop Browser').locator('.analog-keycap')], ['title', page.locator('.aq-float .aq-heading')],
           ]) {
             const contrast = ratio(await foreground(target), background(await pixels(target)))
@@ -398,9 +398,11 @@ test('call transitions retain camera tiles and distinguish active sharing from h
   const dock = page.locator('.camera-dock > .dock-base')
   const update = changes => page.evaluate(value => window.changeCall(value), changes)
   const height = () => dock.evaluate(node => node.offsetHeight)
+  const leave = dock.getByRole('button', { name: 'Leave call' })
   const connected = await height()
   await update({ phase: 'leaving', cameras: [], video: null, browserOnline: false })
   await dock.getByText('Leaving…').waitFor()
+  assert.ok(await leave.isDisabled())
   assert.equal(await dock.locator('video').count(), 0)
   assert.equal(await height(), connected)
   await update({ phase: 'idle' })
@@ -421,6 +423,15 @@ test('call transitions retain camera tiles and distinguish active sharing from h
     const share = dock.getByRole('button', { name: 'Stop sharing', pressed: true })
     await dock.getByText('Sharing your screen').waitFor()
     assert.notEqual(await fill(share), await fill(mic))
+    const size = target => target.evaluate(el => [el.offsetWidth, el.offsetHeight, getComputedStyle(el).borderRadius])
+    assert.deepEqual(await size(leave), await size(mic))
+    assert.equal(await leave.getAttribute('data-tone'), 'danger')
+    assert.ok(ratio(await foreground(leave), background(await pixels(leave))) >= 4.5)
+    const shadow = () => leave.evaluate(el => getComputedStyle(el).boxShadow)
+    const resting = await shadow()
+    if (process.env.SHIBA_CAPTURE_DIR) await dock.screenshot({ path: process.env.SHIBA_CAPTURE_DIR + '/call-' + theme + '.png' })
+    await leave.hover()
+    assert.notEqual(await shadow(), resting)
     await share.hover()
     assert.notEqual(await share.evaluate(el => getComputedStyle(el).filter), 'none')
     await page.mouse.move(0, 0)

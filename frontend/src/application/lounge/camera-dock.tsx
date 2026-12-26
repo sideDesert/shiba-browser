@@ -8,7 +8,6 @@ import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 import { AltArrowDownIcon, AltArrowUpIcon, EndCallIcon, PinIcon, PinOffIcon, VideocameraIcon, VideocameraOffIcon } from '@solar-icons/react/linear'
 import { DockBase } from '../../features/desktop/dock-base'
 import { Button } from '../../components/ui/button'
-import { AnalogButton } from '../../components/ui/analog-button'
 
 type Participant = {
   id: string
@@ -21,6 +20,7 @@ export function CallButton({ label, children, tile, disabled, pressed, onClick, 
   label: string; children: ReactNode; tile?: boolean; disabled?: boolean; pressed?: boolean; onClick: () => void
   'aria-expanded'?: boolean
   'aria-controls'?: string
+  tone?: 'danger'
   'data-sharing'?: boolean
 }) {
   return <Button type="button" size={tile ? 'video-tile' : 'video'} title={label}
@@ -202,11 +202,9 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
         </div>
         <div id={controlsId} className={camera.cameraControls + (expanded ? '' : ' handheld:any-pointer-coarse:hidden')}>
           {controls}
-          <div className="camera-leave" data-window-variant="tomoshibi">
-            <AnalogButton label="Leave call" light="amber" size="rail" tone="danger" disabled={leaving} onClick={leave}>
-              <EndCallIcon size={18} aria-hidden />
-            </AnalogButton>
-          </div>
+          <CallButton label="Leave call" tone="danger" disabled={leaving} onClick={leave}>
+            <EndCallIcon size={16} aria-hidden />
+          </CallButton>
         </div>
       </DockBase>
     </aside>

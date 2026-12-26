@@ -23,11 +23,17 @@ const fixture = `
   const outsider = { id: 'eve', name: 'Eve' }
   const present = { id: 'mike', name: 'Mike' }
   const events = window.events = []
-  window.run = (recipient, admin = true) => {
-    room.role = admin ? 'admin' : 'member'
-    let joined = !recipient
+  window.run = (recipient, direct = false) => {
+    let active = null
+    liveApi.directSession = async () => active
+    liveApi.changeDirect = async command => {
+      events.push(command)
+      active = { id: room.id, peer: present.id, name: present.name, outgoing: true, mode: 'call', accepted: true, roomReady: true }
+      return active
+    }
+    let joined = !recipient && !direct
     const me = recipient ? friend : caller
-    const friends = recipient ? [caller] : [friend, outsider, present]
+    const friends = recipient ? [caller] : [present, friend, outsider]
     friendsApi.list = async () => ({ friends, sent: [], received: [] })
     liveApi.invitations = async () => []
     liveApi.listRooms = async () => joined ? [room] : []
@@ -57,7 +63,7 @@ const fixture = `
   }
 `
 
-test('call invitations protect room access and preserve connected participants', async t => {
+test('only direct calls offer guest invitations and existing room links still open', async t => {
   const open = await serveFixture(t, 'call-invite', fixture, '<main></main>', ['src/features/lounge/live-application.tsx'])
   const page = await open(t, chromium, { ...devices['iPhone 15'], reducedMotion: 'reduce' }, 90000)
   page.setDefaultTimeout(8000)
@@ -67,37 +73,27 @@ test('call invitations protect room access and preserve connected participants',
   const show = button('Show call controls')
   await page.locator('.camera-dock').waitFor()
   if (await show.isVisible()) await show.click()
-  await button('Invite to call').click()
-  const dialog = page.getByRole('dialog', { name: 'Invite to Movie night' })
-  await dialog.waitFor()
-  if (process.env.SHIBA_INVITE_SCREENSHOT) await page.screenshot({ path: process.env.SHIBA_INVITE_SCREENSHOT })
-  await button('Invite Bob').click()
-  await button('Sent to Bob').waitFor()
-  assert.equal(await button('Invite Mike').count(), 0)
-  await button('Invite Eve').click()
-  await dialog.getByText("read its history").waitFor()
-  await button('Cancel').click()
-  const origin = new URL(page.url()).origin
-  const member = origin + '/rooms/' + roomId + '?call=' + callId
-  assert.deepEqual(await page.evaluate(() => events), [['bob', member]])
-  await button('Invite Eve').click()
-  await button('Send invite').click()
-  await button('Sent to Eve').waitFor()
-  await button('Done').click()
-  const outsider = origin + '/join/invite_code?call=' + callId
-  assert.deepEqual(await page.evaluate(() => events), [['bob', member], 'code', ['eve', outsider]])
-  assert.equal(await button('Mute mic').getAttribute('aria-pressed'), 'true')
+  assert.equal(await button('Invite to call').count(), 0)
   await page.reload({ timeout: 90000 })
-  await run(null, false)
+  await run(null, true)
+  await button('Call / Screen').click()
+  await button('Call').click()
   await page.locator('.camera-dock').waitFor()
   if (await show.isVisible()) await show.click()
   await button('Invite to call').click()
-  await dialog.getByText('Admin invite required').waitFor()
-  assert.equal(await button('Invite Eve').count(), 0)
-  await page.evaluate(() => { window.ended = true })
+  const dialog = page.getByRole('dialog', { name: 'Invite to call' })
+  await dialog.waitFor()
+  await button('Invite Bob').waitFor()
+  if (process.env.SHIBA_INVITE_SCREENSHOT) await page.screenshot({ path: process.env.SHIBA_INVITE_SCREENSHOT, scale: 'css' })
+  assert.equal(await button('Invite Mike').count(), 0)
   await button('Invite Bob').click()
-  await dialog.getByText('This call has ended.').waitFor()
-  assert.deepEqual(await page.evaluate(() => events), [])
+  await button('Sent to Bob').waitFor()
+  await button('Done').click()
+  assert.equal(await button('Mute mic').getAttribute('aria-pressed'), 'true')
+  const actions = await page.evaluate(() => events)
+  assert.deepEqual(actions.at(-1), { action: 'invite', id: roomId, callId, guest: 'bob' })
+  assert.ok(!actions.includes('left') && !actions.includes('code'))
+  const outsider = new URL(page.url()).origin + '/join/invite_code?call=' + callId
   await page.reload({ timeout: 90000 })
   await run(outsider)
   await button('Join room and call').click()

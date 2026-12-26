@@ -235,7 +235,7 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
             </HardwareVolume.Provider>
           </div>
           <div aria-hidden="true" className="sv-shade pointer-events-none absolute inset-0 bg-(--dark) opacity-0 will-change-[opacity]" />
-          <div className="sv-shutter absolute inset-0 bg-(--dark) [transform:translateX(0)]" ref={shutter} inert={open || moving}>
+          <div className="sv-shutter absolute inset-0 overflow-clip bg-(--dark) [transform:translateX(0)]" ref={shutter} inert={open || moving}>
             <div
               className={`sv-front service-desktop absolute inset-0 isolate flex flex-col justify-end bg-ink overflow-auto ${boot ? 'hibari-desktop motion-safe:animate-[hibari-reception_calc(2_*_var(--beat))_var(--ease-control)_var(--desktop-start)_both]' : ''}`}
               data-drag-surface=""
@@ -290,8 +290,8 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
             </div>}
             <div aria-hidden="true" className="sv-raster [background:repeating-linear-gradient(transparent_0_2px,var(--dark)_2px_3px)] absolute inset-0 m-auto pointer-events-none opacity-0" />
             <div aria-hidden="true" className="sv-bloom max-h-full [backdrop-filter:blur(9px)_contrast(2.5)_brightness(.78)] absolute inset-0 m-auto pointer-events-none opacity-0 mix-blend-screen" />
+            <canvas ref={phosphorCanvas} aria-hidden="true" className="sv-phosphor absolute inset-0 m-auto pointer-events-none opacity-100 w-full h-[160px]" />
           </div>
-          <canvas ref={phosphorCanvas} aria-hidden="true" className="sv-phosphor absolute inset-0 m-auto pointer-events-none opacity-100 w-full h-[160px]" />
           <div className="sv-sparks [&>canvas]:size-full text-(--hardware-brass-highlight) absolute inset-0 pointer-events-none size-full" aria-hidden="true" />
         </div>
       </main>

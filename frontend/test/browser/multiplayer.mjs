@@ -267,9 +267,9 @@ export function multiplayerTests(session) {
     await button('Call / Screen').waitFor()
   })
 
-  for (const accept of [true, false]) test('incoming direct call ' + (accept ? 'accepts and joins' : 'declines'), async t => {
+  for (const [accept, guest] of [[true, false], [false, false], [true, true]]) test('incoming direct call ' + (guest ? 'joins as a guest' : accept ? 'accepts and joins' : 'declines'), async t => {
     const { page, open, button, fixture } = await session(t, !accept)
-    let invitation = { id: requestId, name: 'Aya', peer: friend.id, mode: 'call', outgoing: false, accepted: false }
+    let invitation = { id: requestId, name: 'Aya', peer: friend.id, mode: 'call', outgoing: false, accepted: false, guest }
     const actions = []
     fixture.onDirect = (method, body, json) => {
       if (method === 'POST') {
@@ -284,6 +284,7 @@ export function multiplayerTests(session) {
     await page.route(join, route => route.fulfill({ status: 503, json: {} }))
     await open()
     await button('View').click()
+    if (guest) await page.getByText('Join an ongoing call').waitFor()
     await button(accept ? 'Accept' : 'Decline').click()
     if (accept) {
       await button('Connecting…').waitFor()

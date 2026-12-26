@@ -23,6 +23,8 @@ func DirectSessions(rooms *repository.ChatroomRepository) http.HandlerFunc {
 			var body struct {
 				Action string    `json:"action"`
 				ID     uuid.UUID `json:"id"`
+				CallID uuid.UUID `json:"callId"`
+				Guest  uuid.UUID `json:"guest"`
 			}
 			if !decodeJSON(w, r, &body) {
 				return
@@ -30,6 +32,9 @@ func DirectSessions(rooms *repository.ChatroomRepository) http.HandlerFunc {
 			switch body.Action {
 			case "call", "screening":
 				expected, err = rooms.InviteDirect(ctx, user, body.ID, body.Action)
+			case "invite":
+				expected = body.ID
+				err = rooms.InviteGuest(ctx, user, body.ID, body.CallID, body.Guest)
 			case "accept":
 				expected = body.ID
 				err = rooms.AcceptDirect(ctx, user, body.ID)

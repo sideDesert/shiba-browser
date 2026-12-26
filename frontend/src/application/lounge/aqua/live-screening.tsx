@@ -18,13 +18,13 @@ import { BrowserStop, RailButton } from './parts'
 
 type Options = {
   room?: LiveRoom
-  privateRoom?: boolean
+  inviteDirect?: boolean
   background?: boolean
   onLeave: () => void
   onStart: () => void
 }
 
-export function useLiveScreening({ room, privateRoom, background, onLeave, onStart }: Options) {
+export function useLiveScreening({ room, inviteDirect, background, onLeave, onStart }: Options) {
   const client = useQueryClient()
   const play = useSound()
   const id = room ? room.id : null
@@ -47,9 +47,9 @@ export function useLiveScreening({ room, privateRoom, background, onLeave, onSta
   }, [call, inCall, onLeave])
 
   const [inviteId, setInviteId] = useState<string>()
-  const callId = privateRoom ? undefined : call.connectedCallId
+  const callId = inviteDirect ? call.connectedCallId : undefined
   if (!inCall && inviteId) setInviteId(undefined)
-  const invitation = room && callId && callId === inviteId ? <InviteToCall key={callId} room={room}
+  const invitation = room && callId && callId === inviteId ? <InviteToCall key={callId} sessionId={room.id}
     participants={state.cameras} callId={callId} close={() => setInviteId(undefined)} /> : null
 
   function start(mode?: 'call' | 'screening' | 'join', expectedCallId?: string) {
