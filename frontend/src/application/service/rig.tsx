@@ -1,7 +1,7 @@
 import { dialAngle, startDial } from './dial'
 import { metal, rig, tubeFrame } from './service-classes'
 import { ResonantStone } from './resonant-stone'
-import { type CSSProperties, type PointerEvent, useId, useRef } from 'react'
+import { type CSSProperties, type PointerEvent, useRef } from 'react'
 import { ServiceKey } from './selection-label'
 import { Input } from '../../components/ui/input'
 import { Backplane, nameplate } from './rig-parts'
@@ -9,13 +9,19 @@ import navigation from './settings-navigation.json'
 import { SettingsScreen } from './settings-screen'
 import type { useSettings } from './use-settings'
 import still from './living-quartz.webp'
+import { warmMotor } from './shutter-motor'
 import { Meter } from './instruments'
 import { Capacitors, CoolingFan, Fastener, ReturnSwitch, WireBank } from './hardware'
 
+let prefetched = false
 export function preloadPanel() {
+  warmMotor()
+  if (prefetched) return
+  prefetched = true
   const image = new Image()
+  image.fetchPriority = 'low'
   image.src = still
-  void image.decode().catch(() => {})
+  void image.decode().catch(() => { prefetched = false })
 }
 
 const sections = navigation.tabs.map(tab => tab.label)
@@ -123,7 +129,6 @@ export function Rig({ active, powered, moving, onReturn, state }: {
   onReturn: () => void
   state: ReturnType<typeof useSettings>
 }) {
-  const grain = useId()
   const { index, select, settings } = state
   return (
     <div className={rig}>
@@ -143,12 +148,7 @@ export function Rig({ active, powered, moving, onReturn, state }: {
       </aside>
       {wiring}
       <ReturnSwitch active={active} onReturn={onReturn} />
-      <svg className="patina [content:''] absolute inset-0 pointer-events-none opacity-30 mix-blend-overlay" aria-hidden="true" width="100%" height="100%">
-        <filter id={grain}>
-          <feTurbulence baseFrequency=".71" numOctaves="3" stitchTiles="stitch" />
-        </filter>
-        <rect width="100%" height="100%" filter={`url(#${grain})`} />
-      </svg>
+      <div className="patina absolute inset-0 pointer-events-none opacity-30 mix-blend-overlay" aria-hidden="true" />
     </div>
   )
 }

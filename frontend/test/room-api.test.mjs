@@ -330,3 +330,48 @@ test('late departure targets the admitted call, even when the room has changed c
   assert.equal((await browser('leave-call', { body: { callId } })).status, 204)
   assert.deepEqual(requests, [[roomPath + '/call/leave?call_id=' + callId, 'POST']])
 })
+
+test('history validators require live authorization and isolate sessions, peers, filters and changes', async t => {
+  let status = 200
+  let message = rawMessage
+  let calls = 0
+  backend(t, path => {
+    calls++
+    if (status !== 200) return Response.json({}, { status })
+    if (path.startsWith('/api/friends/')) return Response.json([])
+    return Response.json({ messages: [message] })
+  })
+  const group = 'action=history&room=' + room
+  const direct = 'action=direct-history&peer=' + room
+  const get = (query, tag, user = access) => {
+    const headers = new Headers({ cookie: 'shiba_access=' + user })
+    if (tag) headers.set('If-None-Match', tag)
+    return server.fetch(new Request(origin + '/api/rooms?' + query, { headers }))
+  }
+  const first = await get(group)
+  const tag = first.headers.get('etag')
+  assert.equal(first.status, 200)
+  assert.ok(tag)
+  const unchanged = await get(group, tag)
+  assert.equal(unchanged.status, 304)
+  assert.equal(unchanged.headers.get('etag'), tag)
+  assert.equal(unchanged.headers.get('cache-control'), 'private, no-store')
+  assert.equal(await unchanged.text(), '')
+  assert.equal(calls, 2)
+  assert.equal((await get(group, tag, 'another-session')).status, 200)
+  assert.equal((await get(group + '&deleted=1', tag)).status, 200)
+  message = { ...rawMessage, content: 'Edited.' }
+  const edited = await get(group, tag)
+  assert.equal((await edited.json())[0].content, 'Edited.')
+  assert.notEqual(edited.headers.get('etag'), tag)
+  const directTag = (await get(direct)).headers.get('etag')
+  assert.ok(directTag)
+  assert.equal((await get(direct, directTag)).status, 304)
+  assert.equal((await get(direct.replace(room, '019cab19-338a-4bb5-9ce8-55d08e6656a2'), directTag)).status, 200)
+  status = 403
+  assert.equal((await get(direct, directTag)).status, 403)
+  status = 503
+  assert.equal((await get(group, tag)).status, 502)
+  status = 401
+  assert.equal((await get(direct, directTag)).status, 401)
+})

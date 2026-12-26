@@ -15,6 +15,7 @@ import { useSettingsKeys } from './settings-keys'
 import { MenuRow, SelectionLabel, ServiceKey, ServiceMenu } from './selection-label'
 import { SystemPanel } from './system-panel'
 import { About } from './about'
+import { wallpaperThumbnails } from '../wallpapers'
 const accountControls = `account-controls grid grid-cols-1 gap-[2.4cqw] [--pitch:.26cqw] overflow-y-auto [scrollbar-width:thin]
   [scrollbar-color:var(--amber)_transparent] [&_button]:[--pitch:.31cqw] [&_button:disabled]:opacity-50
   [&>.account-actions]:pt-[2cqw] [&>.account-actions]:[border-top:.23cqw_dotted]`
@@ -42,7 +43,7 @@ export function SettingsScreen({ state, inert }: { state: ReturnType<typeof useS
   const { prompt } = account
   const back = () => prompt ? account.clear() : navigate('sections')
 
-  const screen = useSettingsKeys(settings.change, back, detail || prompt)
+  const screen = useSettingsKeys(settings.change, back, detail || prompt, inert)
   const previousPage = useRef(page)
   useLayoutEffect(() => {
     const changed = previousPage.current !== page
@@ -91,11 +92,11 @@ export function SettingsScreen({ state, inert }: { state: ReturnType<typeof useS
 
     function controls() {
       switch (view) {
-        case 'account': return <AccountControls account={account} onExit={() => navigate('sections', account.destination)} />
+        case 'account': return <AccountControls account={account} active={!inert} onExit={() => navigate('sections', account.destination)} />
         case 'controls': return <AppearanceControls section={section} settings={settings} />
         case 'gallery': return pictures.map(([label, src], i) =>
           <ServiceKey key={label} aria-pressed={picture === i} data-current={picture === i} onClick={() => setPicture(i)}>
-            <GlyphImage src={src} alt={label} resolution="thumbnail" />
+            <GlyphImage src={wallpaperThumbnails.get(src) ?? src} alt={label} resolution="thumbnail" />
           </ServiceKey>)
         default: return rows.map(({ id, number, label }, i) =>
           <MenuRow key={id} number={number} label={label} selected={sectionIndex === i}

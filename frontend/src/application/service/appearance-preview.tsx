@@ -62,7 +62,7 @@ export function useAppearance(prefix: string) {
       const restored = Object.fromEntries(Object.entries(choices)
         .filter(([field, options]) => options.includes(saved[field]))
         .map(([field]) => [field, saved[field]]))
-      setValues(current => ({ ...restored, ...current }))
+      if (Object.keys(restored).length) setValues(current => ({ ...restored, ...current }))
     }
     void restore()
     return () => { active = false }

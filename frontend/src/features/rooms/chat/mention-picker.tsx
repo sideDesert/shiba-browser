@@ -6,23 +6,25 @@ import { useId, useState, type KeyboardEvent, type ReactNode, type RefObject } f
 import { Row } from '../../../application/lounge/aqua/parts'
 import { useIdentity } from '../../lounge/identity'
 import type { GroupMember, LiveMessage } from '../room-contracts'
-import type { RoomChat } from './room-chat'
+import type { useComposer } from './room-chat'
 
-export function useMentionPicker(chat: RoomChat, composer: RefObject<HTMLTextAreaElement | HTMLInputElement | null>, ownId?: string) {
+export function useMentionPicker(chat: ReturnType<typeof useComposer>, composer: RefObject<HTMLTextAreaElement | HTMLInputElement | null>, ownId?: string) {
   const id = useId()
   const [picker, setPicker] = useState<{ caret: number; index: number }>()
   const dismiss = () => setPicker(undefined)
   const term = picker && chat.roomId ? mentionTerm(chat.draft, picker.caret) : undefined
   const active = term !== undefined && chat.mentions.length < 32
   const { data: members, isError: failed } = useQuery({
-    ...roomMembers(chat.roomId ?? ''), enabled: active && !!chat.roomId,
+    ...roomMembers(chat.roomId ?? ''), enabled: active && !!chat.roomId, subscribed: active,
   })
   const options = active && members ? mentionOptions(members, term, ownId) : []
-  const { icon } = useIdentity(options.map(p => p.id))
   const current = picker && picker.index < options.length ? picker.index : 0
-  function update() {
+  function update(value: string) {
+    if (!chat.roomId) return
+    if (!value.includes('@')) return picker && dismiss()
     const input = composer.current
-    if (!input || input.selectionStart === null || input.selectionStart !== input.selectionEnd) return dismiss()
+    if (!input || input.selectionStart === null || input.selectionStart !== input.selectionEnd ||
+      mentionTerm(value, input.selectionStart) === undefined) return picker && dismiss()
     setPicker({ caret: input.selectionStart, index: 0 })
   }
   function choose(person: GroupMember) {
@@ -61,11 +63,18 @@ export function useMentionPicker(chat: RoomChat, composer: RefObject<HTMLTextAre
     grid overflow-auto overscroll-contain border border-(--lounge-rim) rounded-lg bg-(--lounge-surface) z-1000
     p-(--space-em-45)
   `} role="listbox" aria-label="Mention a member">
-    {options.map((person, i) => <Row key={person.id} name={person.name} icon={icon(person.id)}
-      optionId={id + i} active={i === current} click={() => choose(person)} />)}
+    <MentionRows id={id} options={options} current={current} choose={choose} />
   </div> : active && failed ? <span role="status">Couldn’t load members.</span> : null
   return { popup, update, keyDown, dismiss,
     controls: options.length ? id : undefined, selected: options.length ? id + current : undefined }
+}
+
+function MentionRows({ options, id, current, choose }: {
+  options: GroupMember[]; id: string; current: number; choose: (person: GroupMember) => void
+}) {
+  const { icon } = useIdentity(options.map(p => p.id))
+  return options.map((person, i) => <Row key={person.id} name={person.name} icon={icon(person.id)}
+    optionId={id + i} active={i === current} click={() => choose(person)} />)
 }
 
 function isWord(c: string | undefined) {

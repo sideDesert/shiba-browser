@@ -33,7 +33,7 @@ export default defineConfig(({ command, mode }) => {
       tailwindcss(),
       routeStyles,
       tanstackStart(),
-      building && mode === 'civo' && nitro(),
+      building && mode === 'civo' && nitro({ compressPublicAssets: { gzip: true, brotli: true } }),
       react(),
     ],
   }

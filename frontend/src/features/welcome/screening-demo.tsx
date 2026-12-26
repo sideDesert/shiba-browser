@@ -7,6 +7,7 @@ import wallpaper from '../../application/pacific-highway.webp'
 import movie from './watch-party.mp4'
 import poster from './screening.jpg'
 
+const playbackThreshold = 0.35
 const chapters = [
   [0, 'HOST', 'Choose Start Screening in Lounge.'],
   [3, 'HOST', 'Open YouTube in the cloud browser.'],
@@ -43,10 +44,10 @@ export function ScreeningDemo() {
     }
     function userPlay() { paused = false }
     const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting
+      visible = entry.isIntersecting && entry.intersectionRatio >= playbackThreshold
       sync()
-    })
-    observer.observe(video)
+    }, { threshold: [0, playbackThreshold] })
+    observer.observe(video.parentElement!)
     video.addEventListener('pause', userPause)
     video.addEventListener('play', userPlay)
     document.addEventListener('visibilitychange', sync)
@@ -68,9 +69,9 @@ export function ScreeningDemo() {
 
   return <figure aria-label="Screening demo" className="welcome-screen demo-deck shiba-faceplate mx-auto max-w-4xl overflow-hidden text-(--text-on-artwork)">
     <div className="demo-stage relative overflow-hidden bg-cover bg-center" data-tablet={role === 'IPAD' && !failed}
-      style={{ backgroundImage: 'url(' + wallpaper + ')' }}>
+      style={{ backgroundImage: playing || role === 'IPAD' ? 'url(' + wallpaper + ')' : undefined }}>
     {failed ? <img src={poster} alt="Four friends watching the northern lights together in Shiba" /> :
-      <video ref={ref} src={movie} poster={poster} loop muted={muted} playsInline preload="metadata"
+      <video ref={ref} src={movie} poster={poster} loop muted={muted} playsInline preload="none"
         className="block aspect-[1260/800] w-full" aria-label="Demo of a host starting a screening and a friend joining on iPad"
         onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => setFailed(true)}
         onTimeUpdate={({ currentTarget }) => {

@@ -3,9 +3,9 @@ import { observeSize } from '../../lib/observe-size'
 import { type PointerEvent, useEffect, useLayoutEffect, useRef } from 'react'
 import { Button } from '../../components/ui/button'
 import { CrystalInterior, eye, type Point } from './crystal-interior'
-import { crystalMaterial } from './crystal-material'
+import { crystalResources } from './crystal-material'
 import motion from './crystal-creature.webm'
-import shell from './smoky-quartz.png'
+import shell from './smoky-quartz.webp'
 import still from './living-quartz.webp'
 
 function aim(event: PointerEvent<HTMLElement>): Point {
@@ -38,7 +38,8 @@ export function CrystalCreature({ active, powered, paused }: { active: boolean; 
   function fire(point: Point, first = true) {
     const now = performance.now()
     shot.current = { point, fired: now }
-    if (world.current) world.current.strike(point, first ? 1 : 0.12)
+    world.current ??= new CrystalInterior()
+    world.current.strike(point, first ? 1 : 0.12)
     redraw.current()
   }
 
@@ -51,10 +52,12 @@ export function CrystalCreature({ active, powered, paused }: { active: boolean; 
     const surface = canvas.current!
     const clip = video.current!
     if (!powered) return
-    const interior = (world.current ??= new CrystalInterior())
+    const events = new AbortController()
+    const { signal } = events
+    const resources = crystalResources(surface, still, shell, schedule, signal)
     const reduced = matchMedia('(prefers-reduced-motion: reduce)')
     const handheld = matchMedia('(pointer: coarse) and (max-width: 660px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px)')
-    let gpu: ReturnType<typeof crystalMaterial> = null
+    let hiddenPage = false
     let playing = false
     let frame = 0
     let previous = 0
@@ -70,7 +73,7 @@ export function CrystalCreature({ active, powered, paused }: { active: boolean; 
     }
     function draw(now: number) {
       frame = 0
-      if (document.hidden || suspended.current) return
+      if (hiddenPage || document.hidden || suspended.current) return
       const held = pointer.current !== null
       const { point, fired } = shot.current
       lastStrike = held && !reduced.matches ? now : Math.max(lastStrike, fired)
@@ -78,10 +81,12 @@ export function CrystalCreature({ active, powered, paused }: { active: boolean; 
       const settling = !held && age <= 450
       const animate = !reduced.matches && (!handheld.matches || held || settling)
       playback(animate)
-      if (!gpu) {
+      const renderer = resources.renderer()
+      if (!renderer) {
         if (settling) schedule()
         return
       }
+      const interior = (world.current ??= new CrystalInterior())
       if (!held && !reduced.matches && fired === drawnStrike && now - previous < 32) {
         schedule()
         return
@@ -93,7 +98,7 @@ export function CrystalCreature({ active, powered, paused }: { active: boolean; 
       if (held && !reduced.matches) interior.strike(point, dt * 1.6)
       const strength = held ? 1 : reduced.matches ? Number(elapsed < 300) : Math.max(0, Math.min(1, (380 - age) / 290))
       interior.step(dt)
-      gpu.draw(interior, clip, point, strength, reduced.matches)
+      renderer.draw(interior, clip, point, strength, reduced.matches)
       if (lastStrike > lastSave && !held && age > 450) {
         interior.save()
         lastSave = now
@@ -102,64 +107,55 @@ export function CrystalCreature({ active, powered, paused }: { active: boolean; 
       else previous = 0
     }
     function schedule() {
-      if (!frame && !document.hidden && !suspended.current) frame = requestAnimationFrame(draw)
+      if (!frame && !hiddenPage && !document.hidden && !suspended.current) frame = requestAnimationFrame(draw)
     }
     redraw.current = schedule
     function sync() {
       previous = 0
-      if (document.hidden || suspended.current) {
+      const paused = hiddenPage || document.hidden || suspended.current
+      resources.pause(paused)
+      if (paused) {
         playback(false)
         cancelAnimationFrame(frame)
         frame = 0
         release()
-        if (document.hidden) interior.save()
+        if ((hiddenPage || document.hidden) && world.current) world.current.save()
         return
       }
-      init()
       schedule()
     }
-    const image = new Image()
-    const empty = new Image()
-    function init() {
-      try {
-        if (gpu || document.hidden || !empty.complete || !image.complete || !empty.naturalWidth || !image.naturalWidth) return
-        gpu = crystalMaterial(surface, image, empty)
-        schedule()
-      } catch (error) {
-        console.warn('Quartz shader unavailable', error)
-      }
-    }
-    function lost(event: Event) {
-      event.preventDefault()
-      gpu = null
-    }
     const stopObserving = observeSize(schedule, surface)
-    const events = new AbortController()
-    const { signal } = events
-    surface.addEventListener('webglcontextlost', lost, { signal })
-    surface.addEventListener('webglcontextrestored', init, { signal })
-    empty.addEventListener('load', init, { signal })
-    empty.src = shell
-    image.addEventListener('load', init, { signal })
-    image.src = still
+    surface.addEventListener('webglcontextlost', event => {
+      event.preventDefault()
+      resources.lost()
+    }, { signal })
+    surface.addEventListener('webglcontextrestored', resources.restored, { signal })
     syncPlayback.current = sync
     sync()
     reduced.addEventListener('change', sync, { signal })
     handheld.addEventListener('change', sync, { signal })
     document.addEventListener('visibilitychange', sync, { signal })
     window.addEventListener('blur', release, { signal })
-    window.addEventListener('pagehide', () => interior.save(), { signal })
+    window.addEventListener('pagehide', () => {
+      hiddenPage = true
+      sync()
+      resources.release()
+    }, { signal })
+    window.addEventListener('pageshow', () => {
+      hiddenPage = false
+      sync()
+    }, { signal })
     return () => {
       redraw.current = () => {}
       syncPlayback.current = () => {}
       release()
       shot.current.fired = -Infinity
       clip.pause()
-      interior.save()
+      if (world.current) world.current.save()
       stopObserving()
       cancelAnimationFrame(frame)
       events.abort()
-      if (gpu) gpu.dispose()
+      resources.release()
     }
   }, [powered])
 

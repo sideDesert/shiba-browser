@@ -120,7 +120,7 @@ export function backendClient(failure: (response: Response, path: string) => Req
     if (response.body) await response.body.cancel()
     return access
   }
-  return { read, discard }
+  return { read, discard, open: fetch }
 }
 
 export async function readSession() {

@@ -1,10 +1,10 @@
 import { DraftImage, imageSummary } from '../../../features/rooms/chat/chat-image'
 import { aqua } from './styles'
-import { memo, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
-import { createStickToBottom } from '@ui-sdk/core'
+import { memo, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { createChatScroll } from './chat-scroll'
 import { MessageLog } from '../../../components/ui/message-log'
 import type { Reading } from '../../../features/desktop/use-notifications'
-import { useMessageActions, useRoomChat, type ChatKey, type DraftSessions, type RoomChat } from '../../../features/rooms/chat/room-chat'
+import { useComposer, useMessageActions, useRoomChat, type ChatKey, type DraftSessions, type RoomChat } from '../../../features/rooms/chat/room-chat'
 import { MessageText, useMentionPicker } from '../../../features/rooms/chat/mention-picker'
 import { readCallInvite, type CallInvite } from '../../../features/rooms/call-invite'
 import { isInvitePath } from '../../../lib/identifiers'
@@ -31,16 +31,26 @@ function quote(message: NonNullable<LiveMessage['reply']>, userId?: string) {
 
 type ThreadProps = { acceptCall?: (invite: CallInvite) => void; roomId?: string; userId?: string; setReply: RoomChat['setReply']; input: RefObject<HTMLInputElement | null> }
 
-const Message = memo(function Message({ message, icon, acceptCall, input, userId, setReply, roomId }: ThreadProps & {
-  message: LiveMessage; icon: IconName
+function keepDraftFocus(input: ThreadProps['input']) {
+  function keep(event: React.MouseEvent) {
+    if (event.button === 0 && input.current && document.activeElement === input.current) event.preventDefault()
+  }
+  return { onPointerDown: keep, onMouseDown: keep }
+}
+
+const Message = memo(function Message({ message, previous, icon, acceptCall, input, userId, setReply, roomId }: ThreadProps & {
+  message: LiveMessage; previous?: string; icon: IconName
 }) {
   const [expanded, setExpanded] = useState(false)
+  const time = new Date(message.createdAt)
+  const divider = !previous || new Date(previous).toDateString() !== time.toDateString()
   const from = author(message, userId)
   const invite = URL.parse(message.content)
   const call = !roomId && typeof window !== 'undefined' && invite && invite.origin === window.location.origin && readCallInvite(invite)
   const invitation = typeof window !== 'undefined' && invite && invite.origin === window.location.origin &&
     isInvitePath(invite.pathname) && invite.href === invite.origin + invite.pathname
-  return <>
+  return <div data-message-id={message.id}>
+    {divider && <div className={aqua.date}>{date.format(time)}</div>}
     <div className={aqua.line}>
       <Icon name={icon} />
       <div className={aqua.bubble} data-own={message.userId === userId}>
@@ -49,34 +59,26 @@ const Message = memo(function Message({ message, icon, acceptCall, input, userId
           <Key size="compact" onClick={() => acceptCall(call)}>{'code' in call ? 'Join room and call' : 'Join call'}</Key>
           : invitation ? <a href={invite.pathname}>Open room invitation</a> : <MessageText message={message} />}
       </div>
-      <Key size="icon" aria-label={'Reply to ' + from} onClick={() => {
+      <Key size="icon" aria-label={'Reply to ' + from} {...keepDraftFocus(input)} onClick={() => {
         setReply(message)
         if (input.current) input.current.focus({ preventScroll: true })
       }}><ReplyIcon size={16} aria-hidden /></Key>
       {roomId && <Key size="icon" aria-label="Message options" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         <MenuDotsIcon size={16} aria-hidden />
       </Key>}
-      <time>{clock.format(new Date(message.createdAt))}</time>
+      <time>{clock.format(time)}</time>
     </div>
     {roomId && expanded && <MessageOptions roomId={roomId} message={message} own={userId === message.userId} close={() => setExpanded(false)} />}
-  </>
+  </div>
 })
 
 const History = memo(function History({ messages, ...thread }: ThreadProps & { messages: LiveMessage[] }) {
   const { icon } = useIdentity(messages.map(m => m.userId))
-  let previous: string | undefined
-  return messages.map(message => {
-    const day = date.format(new Date(message.createdAt))
-    const divider = previous !== day
-    previous = day
-    return <div key={message.id} data-message-id={message.id}>
-      {divider && <div className={aqua.date}>{day}</div>}
-      <Message {...thread} message={message} icon={icon(message.userId)} />
-    </div>
-  })
+  return messages.map((message, index) => <Message key={message.id} {...thread}
+    message={message} previous={index ? messages[index - 1].createdAt : undefined} icon={icon(message.userId)} />)
 })
 
-export function LiveChat({ source, userId, drafts, onDeleted, finding, closeSearch, report, acceptCall }: {
+export const LiveChat = memo(function LiveChat({ source, userId, drafts, onDeleted, finding, closeSearch, report, acceptCall }: {
   acceptCall?: ThreadProps['acceptCall']
   report?: (reading?: Reading) => void
   finding: boolean
@@ -84,14 +86,9 @@ export function LiveChat({ source, userId, drafts, onDeleted, finding, closeSear
   source: ChatKey
   userId?: string
   drafts: DraftSessions
-  onDeleted?: () => void
+  onDeleted?: (id: string) => void
 }) {
   const chat = useRoomChat(source, drafts, onDeleted)
-  const pickerFile = useRef<HTMLInputElement>(null)
-  const { attachment } = chat
-  const file = 'file' in attachment ? attachment.file : undefined
-  const issue = 'issue' in attachment ? attachment.issue : undefined
-  const uploading = attachment.phase === 'uploading'
   const [{ query, index }, search] = useState({ query: '', index: 0 })
   const setIndex = (index: number) => search({ query, index })
   const term = finding && query.trim().toLowerCase()
@@ -99,8 +96,7 @@ export function LiveChat({ source, userId, drafts, onDeleted, finding, closeSear
   const hit = hits[hits.length - 1 - index]
   const hitId = hit && hit.id
   const input = useRef<HTMLInputElement>(null)
-  const picker = useMentionPicker(chat, input, userId)
-  const [follow] = useState(() => createStickToBottom())
+  const [follow] = useState(createChatScroll)
   const [connect] = useState(() => (node: HTMLDivElement | null) => {
     if (node) return follow.connect(node)
   })
@@ -114,41 +110,39 @@ export function LiveChat({ source, userId, drafts, onDeleted, finding, closeSear
     target.animate([{ opacity: 0.4 }, { opacity: 1 }], 350)
   }, [hitId])
   const reading = scroll.atBottom && !chat.deleted && chat.loaded
+  const latest = chat.messages.at(-1)
+  const latestId = latest && latest.id
+  const [seen, setSeen] = useState(latestId)
+  useEffect(() => {
+    if (reading) setSeen(latestId)
+  }, [reading, latestId])
+  const reportVisibility = useEffectEvent(() => {
+    const node = container.current
+    if (!report || !reading || !node) return
+    report(document.hidden || node.closest('[inert], [hidden]') ? undefined : { key: source, messages: chat.messages })
+  })
   useEffect(() => {
     const node = container.current
     if (!report || !reading || !node) return
-    const thread = { key: source, messages: chat.messages }
-    const update = () => report(document.hidden || node.closest('[inert], [hidden]') ? undefined : thread)
+    const update = () => reportVisibility()
     const observer = new MutationObserver(update)
     for (let parent = node.parentElement; parent; parent = parent.parentElement)
       observer.observe(parent, { attributeFilter: ['inert', 'hidden'] })
     document.addEventListener('visibilitychange', update)
-    update()
     return () => {
       document.removeEventListener('visibilitychange', update)
       observer.disconnect()
       report(undefined)
     }
-  }, [report, reading, source, chat.messages])
-  function cancel() {
-    chat.setReply()
-    if (input.current) input.current.focus({ preventScroll: true })
-  }
-  async function submit() {
-    if (input.current) input.current.focus({ preventScroll: true })
-    if (await chat.send()) follow.scrollToBottom()
-  }
-  const error = chat.tooLong ? file ? 'Shorten your caption to send this photo.' : 'Shorten your message to 4,000 UTF-8 bytes.' : chat.sendError
+  }, [report, reading])
+  useEffect(() => { reportVisibility() }, [report, reading, source, chat.messages])
   return <div className={aqua.chat} ref={container}>
-    <MessageLog label="Messages" className={aqua.log} ref={chat.messages.length ? connect : undefined} tabIndex={0}>
+    <MessageLog label="Messages" className={aqua.log + ' relative'} ref={chat.messages.length ? connect : undefined} tabIndex={0}>
       <History acceptCall={acceptCall} roomId={chat.roomId} messages={chat.messages} setReply={chat.setReply} userId={userId} input={input} />
       {!chat.messages.length && !chat.loadError && <div className={aqua.date}>{chat.loaded ? 'Start a conversation' : 'Loading messages…'}</div>}
     </MessageLog>
     {chat.deleted ? <div role="status">This room was deleted.</div> :
-      <form className={aqua.compose + ' relative'} onSubmit={event => {
-        event.preventDefault()
-        if (chat.canSend) void submit()
-      }}>
+      <Composer session={chat.session} input={input} userId={userId} follow={follow}>
         {finding && <div className="col-span-full" onKeyDown={event => {
           if (event.key === 'Escape') { event.stopPropagation(); closeSearch() }
           if (event.key === 'Enter') {
@@ -166,50 +160,95 @@ export function LiveChat({ source, userId, drafts, onDeleted, finding, closeSear
             <Key size="compact" onClick={closeSearch}>Done</Key>
           </div>
         </div>}
-        {file && <DraftImage file={file} uploading={uploading} sending={chat.sending} remove={() => chat.pick()} />}
-        {issue && <div className="col-span-full flex items-center justify-between gap-1" role="alert">
-          {issue}
-          {!file && <Key size="icon" aria-label="Dismiss image error" onClick={() => chat.pick()}><CloseIcon size={14} aria-hidden /></Key>}
-        </div>}
-        {scroll.unseen && <div className="col-span-full"><Key onClick={() => follow.scrollToBottom()}>Latest messages</Key></div>}
+        {scroll.unseen && latestId && latestId !== seen && <div className="col-span-full"><Key onClick={() => follow.scrollToBottom()}>Latest messages</Key></div>}
         {chat.loadError && <div className="col-span-full flex flex-wrap items-center justify-center gap-(--space-em-50) text-center" role="alert">{chat.loadError} <Key onClick={chat.retry}>Retry</Key></div>}
-        {error && <div className="col-span-full" role="alert">{error}</div>}
-        {chat.sending && <span role="status" className="sr-only">Sending message…</span>}
-        <Reveal className={aqua.replyMount}>
-          {chat.reply && <div className={aqua.quote}>
-            <span>{quote(chat.reply, userId)}</span>
-            <Key size="icon" aria-label="Cancel reply" onClick={cancel}>
-              <CloseIcon size={14} aria-hidden />
-            </Key>
-          </div>}
-        </Reveal>
-        {picker.popup}
-        <Input ref={input} aria-label="Message" placeholder={file ? 'Add a caption…' : 'Write a message…'} {...compactField} data-field-size="message"
-          value={chat.draft} onValueChange={value => { chat.setDraft(value); picker.update() }}
-          onPaste={(event: React.ClipboardEvent<HTMLInputElement>) => {
-            const image = Array.from(event.clipboardData.files).find(file => file.type.startsWith('image/'))
-            if (!image || chat.sending) return
-            event.preventDefault()
-            chat.pick(image)
-          }}
-          onClick={picker.update} onBlur={picker.dismiss} aria-controls={picker.controls}
-          aria-activedescendant={picker.selected} aria-invalid={chat.tooLong || undefined}
-          onKeyDown={(event: React.KeyboardEvent<HTMLInputElement>) => {
-            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || picker.keyDown(event)) return
-            if (event.key === 'Escape' && chat.reply) {
-              event.preventDefault()
-              event.stopPropagation()
-              cancel()
-            }
-          }} />
-        <PictureFile ref={pickerFile} onFile={chat.pick} />
-        <Key size="icon" aria-label="Attach image" disabled={uploading || chat.sending}
-          onClick={() => { if (pickerFile.current) pickerFile.current.click() }}>
-          <PaperclipIcon size={18} aria-hidden />
-        </Key>
-        <Key primary type="submit" disabled={!chat.canSend}>Send</Key>
-      </form>}
+      </Composer>}
   </div>
+})
+
+function Composer({ session, input, userId, follow, children }: {
+  session: RoomChat['session']
+  input: ThreadProps['input']
+  userId?: string
+  follow: ReturnType<typeof createChatScroll>
+  children: ReactNode
+}) {
+  const chat = useComposer(session)
+  const retainFocus = keepDraftFocus(input)
+  const picker = useMentionPicker(chat, input, userId)
+  const pickerFile = useRef<HTMLInputElement>(null)
+  const { attachment } = chat
+  const file = 'file' in attachment ? attachment.file : undefined
+  const issue = 'issue' in attachment ? attachment.issue : undefined
+  const uploading = attachment.phase === 'uploading'
+  function cancel() {
+    chat.setReply()
+    if (input.current) input.current.focus({ preventScroll: true })
+  }
+  async function submit(send = chat.send) {
+    if (input.current) input.current.focus({ preventScroll: true })
+    const following = follow.get().following
+    if (await send() && (!following || follow.get().following)) follow.scrollToBottom()
+  }
+  const error = chat.tooLong ? file ? 'Shorten your caption to send this photo.' : 'Shorten your message to 4,000 UTF-8 bytes.' : chat.sendError
+  return <form className={aqua.compose + ' relative'} onSubmit={event => {
+    event.preventDefault()
+    if (chat.canSend) void submit()
+  }}>
+    {children}
+    {file && <DraftImage file={file} uploading={uploading} sending={chat.sending} remove={() => chat.pick()} />}
+    {issue && <div className="col-span-full flex items-center justify-between gap-1" role="alert">
+      {issue}
+      {!file && <Key size="icon" aria-label="Dismiss image error" onClick={() => chat.pick()}><CloseIcon size={14} aria-hidden /></Key>}
+    </div>}
+    {error && <div className="col-span-full" role="alert">{error}</div>}
+    {chat.failedText && !chat.sending && <div className="col-span-full flex flex-wrap items-center gap-1 min-w-0">
+      <div role="alert" className="min-w-0 flex-1 max-h-[3lh] overflow-auto whitespace-pre-wrap wrap-anywhere">
+        {chat.failedText.error} “{chat.failedText.draft}”
+      </div>
+      <Key size="compact" aria-label="Retry message" {...retainFocus} onClick={() => void submit(chat.retryText)}>Retry</Key>
+      <Key size="compact" aria-label="Discard message" {...retainFocus} onClick={() => {
+        chat.discardText()
+        if (input.current) input.current.focus({ preventScroll: true })
+      }}>Discard</Key>
+    </div>}
+    {chat.sending && <span role="status" className="sr-only">Sending message…</span>}
+    <Reveal className={aqua.replyMount}>
+      {chat.reply && <div className={aqua.quote}>
+        <span>{quote(chat.reply, userId)}</span>
+        <Key size="icon" aria-label="Cancel reply" {...retainFocus} onClick={cancel}>
+          <CloseIcon size={14} aria-hidden />
+        </Key>
+      </div>}
+    </Reveal>
+    {picker.popup}
+    <Input ref={input} aria-label="Message" placeholder={file ? 'Add a caption…' : chat.sending ? 'Sending message…' : 'Write a message…'} {...compactField} data-field-size="message"
+      value={chat.draft} onValueChange={value => { chat.setDraft(value); picker.update(value) }}
+      onPaste={(event: React.ClipboardEvent<HTMLInputElement>) => {
+        const image = Array.from(event.clipboardData.files).find(file => file.type.startsWith('image/'))
+        if (!image || chat.sending || chat.failedText) return
+        event.preventDefault()
+        chat.pick(image)
+      }}
+      onClick={() => picker.update(chat.draft)} onBlur={picker.dismiss} aria-controls={picker.controls}
+      aria-activedescendant={picker.selected} aria-invalid={chat.tooLong || undefined}
+      onKeyDown={(event: React.KeyboardEvent<HTMLInputElement>) => {
+        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || picker.keyDown(event)) return
+        if (event.key === 'Escape' && chat.reply) {
+          event.preventDefault()
+          event.stopPropagation()
+          cancel()
+        }
+      }} />
+    <PictureFile ref={pickerFile} onFile={chat.pick} />
+    <Key size="icon" aria-label="Attach image" disabled={uploading || chat.sending || !!chat.failedText}
+      onClick={() => { if (pickerFile.current) pickerFile.current.click() }}>
+      <PaperclipIcon size={18} aria-hidden />
+    </Key>
+    <Key primary type="submit" aria-label="Send" {...retainFocus} aria-busy={chat.sending || undefined} disabled={!chat.canSend}>
+      {chat.sending ? <span className="relative"><span className="invisible">Send</span><span className="absolute inset-0">…</span></span> : 'Send'}
+    </Key>
+  </form>
 }
 
 function MessageOptions({ roomId, message, own, close }: {

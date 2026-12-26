@@ -1,4 +1,4 @@
-import { clearBrowserAlerts, usePush } from '../features/desktop/use-push'
+import { clearBrowserAlerts } from '../features/desktop/use-push'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouteContext } from '@tanstack/react-router'
@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { api } from '../lib/api'
 import { uploadPicture } from '../features/images/upload-picture'
 import { profileSchema } from '../features/desktop/profile'
-import { endpoint } from '../features/desktop/notice-feed'
+import { endpoint, refreshNotices } from '../features/desktop/notice-feed'
 import { toast } from '../components/ui/toast'
 import { Console, type LoungeProps } from './service/service'
 
@@ -25,21 +25,17 @@ async function clearAlertsBeforeExit() {
 }
 
 export function ApplicationShell(props: Omit<LoungeProps, 'noticeActions'>) {
-  const push = usePush()
   const client = useQueryClient()
-  const canUpload = useRouteContext({ from: '/_desktop', select: context => context.session.canUploadPictures })
+  const { userId, canUploadPictures: canUpload } = useRouteContext({ from: '/_desktop', select: context => context.session })
   const [requested, request] = useState(false)
   const profile = useQuery({
     queryKey: profileKey,
     queryFn: ({ signal }) => api.get('/api/profile', accountSchema, { signal }),
-    enabled: requested,
+    enabled: requested, refetchOnReconnect: true,
   })
-  async function refreshNotices() {
-    await Promise.all(['notification-panel', 'notifications'].map(key => client.invalidateQueries({ queryKey: [key] })))
-  }
   return <div data-lounge-theme="dark" style={{ display: 'contents' }}>
     <Console {...props} initiallyPowered account={{
-      load: () => request(true),
+      setActive: request,
       canUpload,
       profile: profile.data ? { phase: 'ready', ...profile.data }
         : profile.isError ? { phase: 'failed', retry: () => { void profile.refetch() } }
@@ -61,20 +57,19 @@ export function ApplicationShell(props: Omit<LoungeProps, 'noticeActions'>) {
         if (!displayName.success) throw new Error('Invalid display name')
         const avatarUrl = portrait instanceof File ? await uploadPicture(portrait) : portrait ?? ''
         const saved = await api.patch('/api/profile', { displayName: displayName.data, avatarUrl }, accountSchema)
-        await client.cancelQueries({ queryKey: profileKey })
+        await client.cancelQueries({ queryKey: profileKey, exact: true })
         client.setQueryData(profileKey, saved)
       },
     }} noticeActions={{
-      push,
       async dismiss({ id, kind }) {
         const { batch } = await api.post(endpoint, { action: 'dismiss', scope: 'item', kind, id }, z.object({ batch: z.uuid() }))
         toast.dismiss('notice-' + id)
-        await refreshNotices()
+        void refreshNotices(client, userId)
         return batch
       },
       async undo(id) {
         await api.post(endpoint, { action: 'undo', id }, z.void())
-        await refreshNotices()
+        void refreshNotices(client, userId)
       },
     }} />
   </div>

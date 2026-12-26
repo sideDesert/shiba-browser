@@ -1,3 +1,4 @@
+import { observeShutter } from './shutter-observer.mjs'
 import { photoTests } from './chat-images.mjs'
 import { loungeSoundTests } from './lounge-sound.mjs'
 import { chatKeyboardTests } from './chat-keyboard.mjs'
@@ -571,29 +572,17 @@ for (const mobile of [false, true]) test('Settings mounts without another script
 test('Settings cancels preparation without moving and opens on retry', async t => {
   const { page, button } = await session(t)
   await page.goto(origin)
-  await page.evaluate(() => {
-    const animate = Element.prototype.animate
-    window.transitions = []
-    Element.prototype.animate = function (...args) {
-      if (this.matches('.sv-front, .sv-shutter')) window.transitions.push(this.classList[0])
-      const animation = animate.apply(this, args)
-      if (this.matches('.sv-shutter')) {
-        animation.pause()
-        animation.currentTime = 300
-        const panel = this.getBoundingClientRect()
-        const beam = document.querySelector('.sv-phosphor').getBoundingClientRect()
-        window.beam = { left: beam.left, panel: panel.left, width: panel.width, clip: getComputedStyle(this).overflowX }
-        animation.play()
-      }
-      return animation
-    }
-  })
+  await page.evaluate(observeShutter)
   await button('Settings').evaluate(button => {
     button.click()
     queueMicrotask(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
   })
   await page.locator('.desktop-dock [aria-label="Settings"][aria-pressed="false"]').waitFor()
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  assert.equal(await page.locator('.sv-back .rig').count(), 0)
   assert.deepEqual(await page.evaluate(() => window.transitions), [])
+  const dormant = () => page.locator('.sv-bloom').evaluate(el => getComputedStyle(el).display === 'none')
+  assert.ok(await dormant())
   assert.equal(await page.locator('.sv-sparks canvas').count(), 0)
   await button('Settings').click()
   await button('Return to desktop').waitFor()
@@ -602,6 +591,11 @@ test('Settings cancels preparation without moving and opens on retry', async t =
   assert.ok(beam.panel > 0 && beam.panel < beam.width)
   assert.equal(beam.clip, 'clip')
   assert.ok(Math.abs(beam.left - beam.panel) < 1)
+  assert.ok(await dormant())
+  await button('Return to desktop').click()
+  await page.locator('.hibari-console[data-open=false]:not([data-moving]) .sv-shutter:not([inert])').waitFor()
+  assert.ok(await dormant())
+  assert.deepEqual(await page.evaluate(() => window.bloom), [true, true])
 })
 
 for (const mobile of [false, true]) test('wallpaper survives closing the tab on ' + (mobile ? 'phone' : 'desktop'), async t => {

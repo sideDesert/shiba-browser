@@ -15,7 +15,7 @@ export const contactsQuery = queryOptions({
 
 export function useFriends(requestIds: string | undefined, active: boolean) {
   const client = useQueryClient()
-  const { data: contacts, isError } = useQuery({ ...contactsQuery, select: directory, enabled: active || requestIds === undefined })
+  const { data: contacts, isError } = useQuery({ ...contactsQuery, select: directory, enabled: active })
   const ids = requestIds ?? ''
   const previous = useRef(ids)
   useEffect(() => {

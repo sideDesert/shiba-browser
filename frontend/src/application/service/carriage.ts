@@ -37,13 +37,14 @@ export function useCarriage(requested: boolean, loaded: boolean, power: boolean,
   const paintPhosphor = useRef<ReturnType<typeof phosphor>>(undefined)
   const sparkSurface = useRef<ReturnType<typeof measureSparks>>(undefined)
   const play = useHardwareSound()
-  const [prepared, setPrepared] = useState(false)
-  const open = requested && prepared
+  const open = requested && loaded
+  const [motion, setMotion] = useState<'open' | 'closed' | 'opening' | 'closing'>(open ? 'open' : 'closed')
+  const measure = requested || motion !== 'closed'
 
   useLayoutEffect(() => {
     const canvas = phosphorCanvas.current
     const panel = shutter.current
-    if (!canvas || !panel || !loaded || !power) return
+    if (!canvas || !panel || !measure || !power) return
     const disconnect = observeSize(() => {
       paintPhosphor.current = phosphor(canvas)
       sparkSurface.current = measureSparks(panel)
@@ -54,39 +55,15 @@ export function useCarriage(requested: boolean, loaded: boolean, power: boolean,
       paintPhosphor.current = undefined
       sparkSurface.current = undefined
     }
-  }, [loaded, power])
-
-  useLayoutEffect(() => {
-    if (!loaded || prepared) return
-    if (!power || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setPrepared(true)
-      return
-    }
-    let previous = performance.now()
-    let frames = 0
-    let stable = 0
-    const ready = () => {
-      const now = performance.now()
-      frames++
-      stable = now - previous < 50 ? stable + 1 : 0
-      if (frames >= 6 || (frames >= 3 && stable >= 2)) {
-        setPrepared(true)
-        return
-      }
-      previous = now
-      frame = requestAnimationFrame(ready)
-    }
-    let frame = requestAnimationFrame(ready)
-    return () => cancelAnimationFrame(frame)
-  }, [loaded, power, prepared])
+  }, [measure, power])
 
   const motor = useRef<ReturnType<typeof play>>(undefined)
-  const [motion, setMotion] = useState<'open' | 'closed' | 'opening' | 'closing'>(open ? 'open' : 'closed')
+  const playMotor = useEffectEvent((clip: typeof raise.sound, offset: number) => play(clip, volume, offset))
   const moving = motion !== (open ? 'open' : 'closed')
   const interrupted = useRef<number | undefined>(undefined)
-  const lock = useEffectEvent(() => {
+  const lock = useEffectEvent((lateMs = 0) => {
     play('latch', volume)
-    if (!open) motor.current = play(crtOn, volume)
+    if (!open) motor.current = play(crtOn, volume, lateMs / 1000)
   })
 
   useLayoutEffect(() => {
@@ -114,17 +91,50 @@ export function useCarriage(requested: boolean, loaded: boolean, power: boolean,
     const beam = (elapsed: number) => {
       if (paintPhosphor.current) paintPhosphor.current(open ? elapsed : stop + crtMs - elapsed)
     }
-    const cue = open ? play(raise.sound, volume) : undefined
-    if (cue) cue.source.stop(cue.gain.context.currentTime + crtMs / 1000)
-    motor.current = play(drive.sound, volume, open ? crtMs / 1000 : 0)
-    if (motor.current && progress < 1) {
-      motor.current.source.stop(motor.current.gain.context.currentTime + stop / 1000)
+    let cue: ReturnType<typeof play>
+    let driveSource: ReturnType<typeof play>
+    let latch: number | undefined
+    let quiet = document.hidden
+    const silence = () => {
+      quiet = true
+      clearTimeout(latch)
+      if (cue) cue.source.stop()
+      if (driveSource) driveSource.source.stop()
+      if (motor.current && motor.current !== driveSource) motor.current.source.stop()
+      motor.current = undefined
     }
-    const latch = open ? undefined : window.setTimeout(lock, stop)
-    if (sparks) sparks.start(slide)
+    const visibility = () => {
+      if (document.hidden) {
+        silence()
+        if (sparks) sparks.stop()
+      }
+    }
+    document.addEventListener('visibilitychange', visibility)
+    void slide.ready.then(() => {
+      if (quiet || slide.startTime === null) return
+      const elapsed = Number(slide.currentTime)
+      if (open && elapsed < crtMs) {
+        cue = playMotor(raise.sound, elapsed / 1000)
+        if (cue) cue.source.stop(cue.gain.context.currentTime + (crtMs - elapsed) / 1000)
+      }
+      if (elapsed < stop) {
+        driveSource = playMotor(drive.sound, (elapsed + (open ? crtMs : 0)) / 1000)
+        motor.current = driveSource
+        if (driveSource && progress < 1) driveSource.source.stop(driveSource.gain.context.currentTime + (stop - elapsed) / 1000)
+      }
+      if (!open && elapsed < drive.duration) latch = window.setTimeout(() => {
+        const lateMs = Math.max(0, Number(slide.currentTime) - stop)
+        if (!quiet && lateMs < crtMs) lock(lateMs)
+      }, Math.max(0, stop - elapsed))
+    }, silence)
+    if (sparks) {
+      if (document.hidden) sparks.stop()
+      else sparks.start(slide)
+    }
     let fade: Animation | undefined
     const update = () => {
       const elapsed = Number(slide.currentTime)
+      if (open && elapsed >= crtMs) return beam(crtMs)
       if (open && elapsed >= phosphorPeakMs) {
         beam(phosphorPeakMs)
         fade = canvas.animate([{ opacity: 1 }, { opacity: 0 }], {
@@ -138,15 +148,15 @@ export function useCarriage(requested: boolean, loaded: boolean, power: boolean,
     let frame = requestAnimationFrame(update)
     slide.onfinish = () => {
       setMotion(destination)
-      if (open) lock()
-      motor.current = undefined
+      if (open && !quiet) lock()
     }
     return () => {
       if (open && slide.playState === 'running' && panel.offsetWidth) {
         const x = new DOMMatrix(getComputedStyle(panel).transform).m41
         interrupted.current = Math.max(.1, Math.min(1, x / panel.offsetWidth))
       }
-      clearTimeout(latch)
+      document.removeEventListener('visibilitychange', visibility)
+      silence()
       slide.onfinish = null
       slide.cancel()
       crt.forEach(animation => animation.cancel())
@@ -154,9 +164,6 @@ export function useCarriage(requested: boolean, loaded: boolean, power: boolean,
       if (fade) fade.cancel()
       beam(stop + crtMs)
       if (sparks) sparks.stop()
-      if (cue) cue.source.stop()
-      if (motor.current) motor.current.source.stop()
-      motor.current = undefined
     }
   }, [open, power])
   const rackPowered = motion === 'open' || motion === 'closing'

@@ -1,7 +1,7 @@
 import { Session } from '../../../lib/session'
 import { z } from 'zod'
 import { pictureError } from '../../../shared/picture'
-import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, replaceEqualDeep, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext, useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
 import { liveApi, type LiveMessage } from '../live-api'
 import type { Mention } from '../room-contracts'
@@ -11,7 +11,9 @@ import { moveMentions } from './mentions'
 
 export type ChatKey = `${'group' | 'direct'}:${string}`
 
+type TextDraft = Pick<Composer, 'draft' | 'mentions' | 'reply'>
 type ChatState = Composer & {
+  failedText?: TextDraft & { error: string }
   connection: 'detached' | 'polling' | 'connected' | 'deleted'
   attachment:
     | { phase: 'empty' }
@@ -24,10 +26,33 @@ type ChatState = Composer & {
 const emptyHistory: LiveMessage[] = []
 const groupHistoryKey = (id: string) => ['room', id, 'history'] as const
 
-function mergeMessages(existing: LiveMessage[], received: (LiveMessage | { id: string; is_deleted: true })[]) {
+function shareHistory(previous: unknown, next: unknown) {
+  if (previous === next || !Array.isArray(previous) || !Array.isArray(next)) return next
+  const existing: LiveMessage[] = previous
+  const received: LiveMessage[] = next
+  let byId: Map<string, LiveMessage> | undefined
+  let unchanged = existing.length === received.length
+  const rows = received.map((message, index) => {
+    const current = existing[index]
+    if (message === current) return current
+    if (current && current.id !== message.id) byId ??= new Map(existing.map(row => [row.id, row]))
+    const prior = byId ? byId.get(message.id) : current
+    const row = prior ? replaceEqualDeep(prior, message) : message
+    if (row !== current) unchanged = false
+    return row
+  })
+  return unchanged ? existing : rows
+}
+
+type HistoryEntry = LiveMessage | { id: string; is_deleted: true }
+
+function mergeMessages(existing: LiveMessage[], received: HistoryEntry[]) {
   if (!received.length) return existing
-  if (received.length === existing.length && received.every((entry, i): entry is LiveMessage =>
-    !('is_deleted' in entry) && entry.id === existing[i].id && entry.createdAt === existing[i].createdAt)) return received
+  const offset = existing.length - received.length
+  if (offset >= 0 && received.every((entry, i): entry is LiveMessage =>
+    !('is_deleted' in entry) && entry.id === existing[offset + i].id && entry.createdAt === existing[offset + i].createdAt)) {
+    return offset ? [...existing.slice(0, offset), ...received] : received
+  }
   const [first] = received
   const last = existing.at(-1)
   if (received.length === 1 && !('is_deleted' in first) && (!last || Date.parse(first.createdAt) > Date.parse(last.createdAt))
@@ -42,6 +67,38 @@ function mergeMessages(existing: LiveMessage[], received: (LiveMessage | { id: s
     .sort((a, b) => a.time - b.time || a.message.id.localeCompare(b.message.id))
     .map(entry => entry.message)
 }
+
+function historyQuery<T extends HistoryEntry>(key: (id: string) => readonly string[]) {
+  const pages = new WeakMap<LiveMessage[], T[]>()
+  return (client: QueryClient, id: string, read: (id: string, signal: AbortSignal, previous?: T[]) => Promise<T[]>) => {
+    const queryKey = key(id)
+    return {
+      queryKey,
+      async queryFn({ signal }: { signal: AbortSignal }) {
+        const cached = client.getQueryData<LiveMessage[]>(queryKey)
+        const previous = cached && pages.get(cached)
+        const received = await read(id, signal, previous)
+        signal.throwIfAborted()
+        const current = client.getQueryData<LiveMessage[]>(queryKey) ?? []
+        if (received === previous) return current
+        const merged = mergeMessages(current, received)
+        pages.set(merged, received)
+        return merged
+      },
+      structuralSharing(previous: unknown, next: unknown) {
+        const shared = shareHistory(previous, next)
+        if (Array.isArray(next) && Array.isArray(shared) && shared !== next) {
+          const page = pages.get(next)
+          if (page) pages.set(shared, page)
+        }
+        return shared
+      },
+    }
+  }
+}
+
+const groupHistory = historyQuery<HistoryEntry>(groupHistoryKey)
+const directHistory = historyQuery<LiveMessage>(directHistoryKey)
 
 const initial: ChatState = {
   draft: '', mentions: [], delivery: 'idle', connection: 'detached', attachment: { phase: 'empty' },
@@ -60,27 +117,21 @@ class ChatSession extends Session<ChatState> {
     super(client, initial)
     const [kind, target] = key.split(':')
     const group = kind === 'group'
-    const queryKey = group ? groupHistoryKey(target) : directHistoryKey(target)
-    const read = group ? liveApi.history : liveApi.directHistory
     this.target = target
     this.roomId = group ? target : undefined
     this.post = group ? liveApi.send : liveApi.directSend
-    this.history = {
-      queryKey,
-      async queryFn({ signal }: { signal: AbortSignal }) {
-        const received = await read(target, signal)
-        return mergeMessages(client.getQueryData<LiveMessage[]>(queryKey) ?? emptyHistory, received)
-      },
-    }
+    this.history = group ? groupHistory(client, target, liveApi.history) : directHistory(client, target, liveApi.directHistory)
   }
 
+  private editVersion = 0
   snapshot = this.getSnapshot
+  connection = () => this.state.connection
   get deleted() { return this.state.connection === 'deleted' }
 
   protected transition(next: ChatState) {
     if (this.deleted) return false
     const { connection, draft, reply, delivery, attachment } = next
-    const empty = !draft && !reply && delivery !== 'sending' && !('file' in attachment)
+    const empty = !draft && !reply && !next.failedText && delivery !== 'sending' && !('file' in attachment)
     if (connection !== 'deleted' && (connection !== 'detached' || !empty)) this.drafts.set(this.key, this)
     else if (this.drafts.get(this.key) === this) this.drafts.delete(this.key)
   }
@@ -88,7 +139,7 @@ class ChatSession extends Session<ChatState> {
   discard() {
     const { attachment } = this.state
     if (attachment.phase === 'uploading') attachment.controller.abort()
-    this.update({ ...initial, connection: 'deleted', reply: undefined })
+    this.update({ ...initial, connection: 'deleted', reply: undefined, failedText: undefined })
   }
 
   connect = (onDeleted?: () => void) => {
@@ -131,15 +182,25 @@ class ChatSession extends Session<ChatState> {
     }
   }
 
-  send = async () => {
-    const { attachment } = this.state
-    if (this.deleted || attachment.phase === 'uploading' || attachment.phase === 'invalid') return false
-    const outgoing = prepareMessage(this.state, 'file' in attachment)
+  send = () => this.deliver(false)
+  retryText = () => this.deliver(true)
+  discardText = () => {
+    if (this.state.failedText && this.state.delivery !== 'sending') this.update({ failedText: undefined })
+  }
+
+  private async deliver(retry: boolean) {
+    const { attachment, failedText, delivery } = this.state
+    if (this.deleted || retry !== !!failedText || attachment.phase === 'uploading' || attachment.phase === 'invalid') return false
+    const { draft, mentions, reply } = failedText ?? this.state
+    const text = { draft, mentions, reply }
+    const outgoing = prepareMessage({ ...text, delivery }, 'file' in attachment)
     if (!outgoing) return false
     const { content, context, acknowledge } = outgoing
-    this.update({ delivery: 'sending' })
+    const version = this.editVersion
+    const image = 'file' in attachment
+    this.update(image || retry ? { delivery: 'sending' } : { delivery: 'sending', draft: '', mentions: [], reply: undefined })
     let payload = content
-    if ('file' in attachment) {
+    if (image) {
       const id = await this.uploadImage()
       if (!id || this.deleted) return false
       payload = (content ? content + ' ' : '') + '[image:' + id + ']'
@@ -148,15 +209,21 @@ class ChatSession extends Session<ChatState> {
       const message = await this.mutate(() => this.post(this.target, payload, context))
       if (this.deleted) return false
       this.client.setQueryData<LiveMessage[]>(this.history.queryKey, old => mergeMessages(old ?? [], [message]))
-      this.update({ ...acknowledge(this.state), attachment: initial.attachment })
+      this.update(image ? { ...acknowledge(this.state), attachment: initial.attachment }
+        : { delivery: 'idle', failedText: undefined })
       return true
-    } catch (error) {
-      this.update({ delivery: { error: error instanceof Error ? error.message : 'Message couldn’t be sent.' } })
+    } catch (cause) {
+      if (this.deleted) return false
+      const error = cause instanceof Error ? cause.message : 'Message couldn’t be sent.'
+      if (image) this.update({ delivery: { error } })
+      else if (!retry && this.editVersion === version) this.update({ ...text, delivery: { error } })
+      else this.update({ failedText: { ...text, error }, delivery: 'idle' })
       return false
     }
   }
 
-  private edit(changes: Partial<Pick<Composer, 'draft' | 'mentions' | 'reply'>>) {
+  private edit(changes: Partial<TextDraft>) {
+    this.editVersion++
     this.update({ ...changes, delivery: this.state.delivery === 'sending' ? 'sending' : 'idle' })
   }
 
@@ -186,6 +253,7 @@ class ChatSession extends Session<ChatState> {
 
   pick = (file?: File) => {
     const { delivery, attachment } = this.state
+    if (this.state.failedText) return
     if (attachment.phase === 'uploading' && !file) attachment.controller.abort()
     else if (delivery === 'sending' || attachment.phase === 'uploading') return
     if (!file) return this.update({ delivery: 'idle', attachment: initial.attachment })
@@ -200,38 +268,47 @@ class ChatSession extends Session<ChatState> {
   }
 }
 
-export const ChatEnabled = createContext(true)
+export const ChatActivity = createContext<'live' | 'background' | 'preparing'>('live')
 
-export function useRoomChat(key: ChatKey, drafts: DraftSessions, onDeleted?: () => void) {
-  const enabled = useContext(ChatEnabled)
+export function useRoomChat(key: ChatKey, drafts: DraftSessions, onDeleted?: (id: string) => void) {
+  const activity = useContext(ChatActivity)
+  const enabled = activity !== 'preparing'
   const client = useQueryClient()
   const [session] = useState(() => openChat(key, client, drafts))
-  const { subscribe, snapshot, history: options, connect, roomId, send, pick, setReply, setDraft } = session
-  const state = useSyncExternalStore(subscribe, snapshot, snapshot)
-  const { delivery, connection, ...composer } = state
-  const deleted = connection === 'deleted'
+  const { subscribe, connection, history: options, connect, roomId, setReply } = session
+  const status = useSyncExternalStore(subscribe, connection, connection)
+  const deleted = status === 'deleted'
   const history = useQuery({
     ...options,
-    enabled: enabled && !deleted,
-    refetchInterval: connection === 'polling' ? 5000 : false,
+    enabled: activity === 'live' && !deleted,
+    refetchInterval: status === 'polling' ? 5000 : false,
   })
-  const reportDeletion = useEffectEvent(() => { if (onDeleted) onDeleted() })
+  const reportDeletion = useEffectEvent(() => { if (onDeleted && roomId) onDeleted(roomId) })
   useEffect(() => {
     if (enabled && !deleted) return connect(reportDeletion)
   }, [connect, deleted, enabled])
-  const { attachment } = state
-  const { canSend, tooLong } = validateDraft(state, 'file' in attachment)
   return {
-    ...composer, canSend: canSend && !deleted && attachment.phase !== 'invalid' && attachment.phase !== 'uploading',
-    tooLong, deleted, sending: delivery === 'sending',
-    sendError: typeof delivery === 'object' ? delivery.error : undefined,
-    roomId, send, pick, setReply, setDraft,
-    messages: history.data ?? emptyHistory, loaded: history.data !== undefined,
+    session, deleted, roomId, setReply,
+    messages: enabled && history.data || emptyHistory, loaded: enabled && history.data !== undefined,
     loadError: history.error ? history.error.message : '', retry: () => void history.refetch(),
   }
 }
 
 export type RoomChat = ReturnType<typeof useRoomChat>
+
+export function useComposer(session: RoomChat['session']) {
+  const { subscribe, snapshot, roomId, send, retryText, discardText, pick, setReply, setDraft } = session
+  const state = useSyncExternalStore(subscribe, snapshot, snapshot)
+  const { delivery, connection, ...composer } = state
+  const { attachment, failedText } = composer
+  const { canSend, tooLong } = validateDraft(state, 'file' in attachment)
+  return {
+    ...composer, canSend: canSend && connection !== 'deleted' && !failedText && attachment.phase !== 'invalid' && attachment.phase !== 'uploading',
+    tooLong, sending: delivery === 'sending',
+    sendError: typeof delivery === 'object' ? delivery.error : undefined,
+    roomId, send, retryText, discardText, pick, setReply, setDraft,
+  }
+}
 
 export function useMessageActions(roomId: string, id: string, own: boolean, content: string, close: () => void) {
   const client = useQueryClient()

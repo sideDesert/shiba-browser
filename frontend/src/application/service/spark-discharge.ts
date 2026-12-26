@@ -19,7 +19,11 @@ export function renderSparks(canvas: HTMLCanvasElement | OffscreenCanvas, option
     [secondContact, .76, 178, 52, -.39],
   ]
   const sparksEnd = secondContact + 1200
-  const ctx = canvas.getContext('2d', { willReadFrequently: typeof document === 'undefined' })
+  if (performance.timeOrigin + performance.now() - startedAt >= sparksEnd) {
+    done()
+    return () => {}
+  }
+  const ctx = canvas.getContext('2d')
   if (!ctx) {
     if (typeof document === 'undefined') throw new Error('Spark canvas unavailable')
     done()

@@ -7,6 +7,7 @@
     "build": "vite build && tsc --project tsconfig.build.json",
     "build:civo": "vite build --mode civo && tsc --project tsconfig.build.json",
     "preview": "vite preview",
+    "perf": "node scripts/perf/run.mjs",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test test/*.test.mjs",
     "lint:primitives": "node scripts/lint.mjs --primitives",
@@ -21,7 +22,7 @@
     "verify:components": "npm run --silent lint:primitives >&2 && npm run --silent build >&2 && node scripts/verify-alignment.mjs --components",
     "verify:alignment": "npm run --silent build >&2 && node scripts/verify-alignment.mjs",
     "verify:mobile": "npm run build && node scripts/verify-mobile.mjs",
-    "test:mobile": "npm run build && node --test test/browser/social.test.mjs test/browser/mobile-keyboard.test.mjs test/browser/browser-orientation.test.mjs",
+    "test:mobile": "npm run build && node --test --test-concurrency=1 test/browser/social.test.mjs test/browser/mobile-send.test.mjs test/browser/mobile-keyboard.test.mjs test/browser/browser-orientation.test.mjs",
     "verify:flows": "npm run --silent build >&2 && node scripts/verify-flows.mjs",
     "storybook:radio": "SHIBA_PRIVATE_RADIO=1 npm run storybook",
     "storybook": "storybook dev -h 127.0.0.1 -p 6006 --disable-telemetry --no-version-updates"

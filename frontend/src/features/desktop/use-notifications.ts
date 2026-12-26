@@ -7,7 +7,7 @@ import { pingOnce, soundEnabled, useSound } from '../../shared/audio/use-sound'
 import type { usePush } from './use-push'
 import type { RoomChat } from '../rooms/chat/room-chat'
 import { friendsApi } from '../friends/friends-api'
-import { endpoint, page, snapshot, summarize, type Destination, type Notice } from './notice-feed'
+import { endpoint, snapshot, summarize, type Destination, type Notice, type PanelItem } from './notice-feed'
 
 function noticeSymbol(kind: Notice['kind']) {
   return kind === 'request' ? [96, 16, 22, 25, 22, 16, 104, 28, 8] : [127, 67, 69, 73, 81, 73, 69, 67, 127]
@@ -18,7 +18,8 @@ function badge(count: number) {
 }
 
 export type NoticeAction = { id: string; label: string; run: () => void | Promise<void>; resolvedLabel?: string }
-export type DisplayNotice = ReturnType<typeof useNotifications>['notices'][number]
+export type NoticePanel = ReturnType<typeof useNotifications>['notices']
+export type DisplayNotice = ReturnType<NoticePanel['display']>
 export type NoticeActions = {
   push?: ReturnType<typeof usePush>
   dismiss: (item: DisplayNotice) => Promise<string>
@@ -26,18 +27,27 @@ export type NoticeActions = {
 }
 
 const emptyFeed = summarize(undefined)
+const clock = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit' })
 export type Reading = { key: string; messages: RoomChat['messages'] }
 export function useNotifications(userId: string | undefined, path: string, open: (item: Pick<Destination, 'kind' | 'target'> & { invite?: boolean }) => void) {
   const client = useQueryClient()
   const [reading, setReading] = useState<Reading>()
-  const { data, dataUpdatedAt, refetch } = useQuery({
-    queryKey: ['notifications', userId],
+  const feedKey = ['notifications', userId]
+  const { data, dataUpdatedAt, refetch, isError } = useQuery({
+    queryKey: feedKey,
     queryFn: ({ signal }) => api.get(endpoint, snapshot, { signal }),
     select: summarize,
+    notifyOnChangeProps: () => {
+      if (!client.getQueryData(feedKey)) return ['data', 'isError']
+      const unread = reading && client.getQueryData<Notice[]>(feedKey)
+      const retryReceipt = reading && unread && unread.some(item => item.kind + ':' + item.target === reading.key &&
+        reading.messages.some(message => message.id === item.id))
+      return retryReceipt ? ['data', 'dataUpdatedAt'] : ['data']
+    },
     enabled: typeof window !== 'undefined',
-    refetchInterval: 5000, refetchIntervalInBackground: false, refetchOnWindowFocus: true, retry: false,
+    refetchInterval: 5000, refetchIntervalInBackground: false, refetchOnWindowFocus: true, refetchOnReconnect: true, retry: false,
   })
-  const { latest, unread, chatCount, total, requestIds, requestCount } = data ?? emptyFeed
+  const { latest, unread, chatCount, requestIds, requestCount } = data ?? emptyFeed
   const notificationCount = chatCount + (requestCount ?? 0)
   useEffect(() => {
     if (!notificationCount) return
@@ -121,32 +131,36 @@ export function useNotifications(userId: string | undefined, path: string, open:
   })
   useEffect(() => { if (data) notify(latest) }, [data, latest])
 
-  const receipts = useRef(new Set<string>())
+  const receipts = useRef(new Map<string, number | 'pending'>())
   const { mutate: markRead } = useMutation({
     mutationFn: ({ kind, id }: Notice) => api.post(endpoint, { kind, id }, z.void()),
-    onSuccess: async () => { await refetch() },
-    onSettled: (_, __, item) => { receipts.current.delete(item.id) },
+    onSuccess: async (_, item) => {
+      const feed = await refetch()
+      const latestItem = feed.data && feed.data.latest.get(item.kind + ':' + item.target)
+      if (latestItem && latestItem.id === item.id) {
+        receipts.current.set(item.id, feed.dataUpdatedAt)
+      } else receipts.current.delete(item.id)
+    },
+    onError: (_, item) => { receipts.current.delete(item.id) },
   })
   useEffect(() => {
+    for (const [id, confirmed] of receipts.current) {
+      if (confirmed !== 'pending' && confirmed !== dataUpdatedAt) receipts.current.delete(id)
+    }
     if (!reading || document.hidden) return
     const item = latest.get(reading.key)
     if (!item || receipts.current.has(item.id) || !reading.messages.some(message => message.id === item.id)) return
-    receipts.current.add(item.id)
+    receipts.current.set(item.id, 'pending')
     markRead(item)
   }, [latest, dataUpdatedAt, reading, markRead])
 
-  const panel = useQuery({
-    queryKey: ['notification-panel', userId, data && [...latest.values()].map(item => [item.id, item.visible])],
-    queryFn: ({ signal }) => api.get(endpoint + '?panel=1', page, { signal }),
-    enabled: total > 0, gcTime: 0,
-  })
   async function respond(id: string, action: 'accept' | 'reject') {
     await friendsApi.act(action, id)
     await Promise.all([client.invalidateQueries({ queryKey: ['friends'] }), refetch()])
   }
-  const notices = (total && panel.data || []).map(item => ({
+  const display = (item: PanelItem) => ({
     ...item, sender: item.author || item.name,
-    time: new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    time: clock.format(new Date(item.createdAt)),
     subject: item.kind === 'request' ? 'Friend request' : item.invite ? 'Room invitation' : item.name,
     body: item.preview,
     symbol: noticeSymbol(item.kind),
@@ -154,6 +168,7 @@ export function useNotifications(userId: string | undefined, path: string, open:
       { id: 'accept', label: 'ACCEPT', run: () => respond(item.id, 'accept'), resolvedLabel: 'ACCEPTED' },
       { id: 'decline', label: 'DECLINE', run: () => respond(item.id, 'reject'), resolvedLabel: 'DECLINED' },
     ] : [{ id: 'open', label: item.invite ? 'VIEW INVITE' : 'OPEN CHAT', run: () => open(item) }],
-  }))
+  })
+  const notices = { userId, feed: data ?? emptyFeed, loading: !data, retry: !data && isError ? refetch : undefined, display }
   return { notices, notificationCount, requestIds, unread, setReading, refetch }
 }

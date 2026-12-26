@@ -148,7 +148,6 @@ export const Cable = memo(function Cable({ slot, active }: { slot: number; activ
       const diameter = socket.clientWidth
       if (diameter) setWidth(Math.max(1000, (wire.clientWidth * 34) / diameter))
     }
-    resize()
     return observeSize(resize, wire, socket)
   }, [])
 

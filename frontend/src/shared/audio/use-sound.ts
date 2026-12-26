@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useSyncExternalStore } from 'react'
 import { isMotor, renderSound, type HardwareSound, type Sound } from './rain-garden'
+import { playRecording, type Recording } from './recording'
 
 type SoundEvent = 'message' | 'invite' | 'request' | 'remote' | 'join' | 'leave'
 type Preference = SoundEvent | 'all' | 'startup' | 'dial'
@@ -52,6 +53,17 @@ function resumeHardware(audio: AudioContext) {
   resuming = audio
   const clear = () => { if (resuming === audio) resuming = undefined }
   void audio.resume().then(clear, clear)
+}
+
+let warmup: number | undefined
+
+function prepareAudio() {
+  warmup = undefined
+  if (context || document.hidden || !soundEnabled('all') || typeof AudioContext !== 'function') return
+  try {
+    const audio = getContext()
+    void audio.suspend().catch(() => {})
+  } catch {}
 }
 
 function activate(event: Event) {
@@ -136,11 +148,15 @@ export function useSound(): typeof playSound
 export function useSound(mode?: 'preview') {
   useEffect(() => {
     if (++users === 1) {
+      if (typeof requestIdleCallback === 'function')
+        warmup = requestIdleCallback(prepareAudio)
       window.addEventListener('pointerup', activate, true)
       window.addEventListener('keydown', activate, true)
     }
     return () => {
       if (--users) return
+      if (warmup !== undefined) cancelIdleCallback(warmup)
+      warmup = undefined
       window.removeEventListener('pointerup', activate, true)
       window.removeEventListener('keydown', activate, true)
       if (context) void context.close().catch(() => {})
@@ -156,8 +172,8 @@ export const HardwareVolume = createContext(65)
 export function useHardwareSound() {
   useSound()
   const level = useContext(HardwareVolume)
-  return (sound: HardwareSound, volume = level, offset = 0) => {
-    if (isMotor(sound) && (!context || context.state !== 'running')) return
+  return (sound: HardwareSound | Recording, volume = level, offset = 0) => {
+    if (typeof sound === 'string' && isMotor(sound) && (!context || context.state !== 'running')) return
     if (!volume || !soundEnabled('all') || document.hidden || typeof AudioContext !== 'function') return
     try {
       const audio = getContext()
@@ -165,7 +181,10 @@ export function useHardwareSound() {
       const gain = audio.createGain()
       gain.gain.value = volume / 100
       gain.connect(audio.destination)
-      return { source: playBuffer(audio, sound, gain, offset), gain }
+      const source = typeof sound === 'object' && 'url' in sound
+        ? playRecording(audio, sound, gain, offset, () => !document.hidden && soundEnabled('all'))
+        : playBuffer(audio, sound, gain, offset)
+      return { source, gain }
     } catch {}
   }
 }

@@ -1,4 +1,5 @@
-import { endpoint, json, noContent, RequestFailure } from '../../lib/private-response.server'
+import { createHmac } from 'node:crypto'
+import { endpoint, json, noContent, privateHeaders, RequestFailure } from '../../lib/private-response.server'
 import { httpsPicture } from '../../shared/picture'
 import { isRoomId, isInvitePath } from '../../lib/identifiers'
 import { backendClient, jsonInput, posted } from '../auth/server/identity.server'
@@ -60,7 +61,7 @@ function readRoom(room: z.infer<typeof backendRoom>, role = room.my_role): LiveR
     screeningState: room.screening_state, screeningViewers: room.screening_viewers || undefined }
 }
 
-const { read: backend, discard } = backendClient(async (response, path) => {
+const { read: backend, discard, open } = backendClient(async (response, path) => {
   const { status } = response
   if (status === 401) return new RequestFailure(401, 'Sign in to use a live room.', 'sign_in_required')
   const { error, message } = issueBody.safeParse(await response.json().catch(() => null)).data ?? {}
@@ -69,6 +70,17 @@ const { read: backend, discard } = backendClient(async (response, path) => {
     return new RequestFailure(503, 'The backend could not reach LiveKit. Check the SFU and retry.', 'sfu_unavailable')
   return unavailable()
 })
+
+async function readHistory<T>(request: Request, path: string, schema: z.ZodType<T>) {
+  const { response, access } = await open(path)
+  const bytes = new Uint8Array(await response.arrayBuffer())
+  const url = new URL(request.url)
+  const version = createHmac('sha256', access).update('history-v1:').update(url.search).update('\0').update(bytes).digest('base64url')
+  const headers = { ...privateHeaders, ETag: 'W/"' + version + '"' }
+  if (request.headers.get('If-None-Match') === headers.ETag) return new Response(null, { status: 304, headers })
+  const page = schema.parse(JSON.parse(new TextDecoder().decode(bytes)))
+  return Response.json(page, { headers })
+}
 
 async function change(path: string, options = posted()) {
   await discard(path, options)
@@ -120,7 +132,7 @@ async function dispatch(request: Request) {
     const peer = params.get('peer')
     if (!peer || !isRoomId(peer)) throw invalid('Select a valid friend.')
     const path = '/api/friends/' + peer + '/messages'
-    if (action === 'direct-history' && !values) return backend(path, z.array(messageSchema))
+    if (action === 'direct-history' && !values) return readHistory(request, path, z.array(messageSchema))
     if (action === 'direct-send' && values) return json(await backend(path, messageSchema, messageInput(values, true)), 201)
     throw invalid('Unknown chat operation.')
   }
@@ -149,8 +161,9 @@ async function dispatch(request: Request) {
     if (action === 'invite' && request.method === 'GET') return backend(room + '/invite', invite)
     if (action === 'members') return backend(room + '/members', roster)
     if (action === 'history') {
-      const entries = await backend(room + '/messages', history)
-      return params.get('deleted') === '1' ? entries : entries.filter(message => !('is_deleted' in message))
+      const page = params.get('deleted') === '1' ? history : history.transform(entries =>
+        entries.filter(message => !('is_deleted' in message)))
+      return readHistory(request, room + '/messages', page)
     }
     if (action === 'events') return roomEventStream(id, await discard(room), request.signal)
     if (action === 'moderation') {

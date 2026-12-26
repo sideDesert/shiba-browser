@@ -31,6 +31,10 @@ async function request<T>(method: string, path: Path, schema: z.ZodType<T>, opti
   if (!headers.has('Accept')) headers.set('Accept', 'application/json')
   if (body !== undefined) headers.set('Content-Type', 'application/json')
   const response = await fetchResponse(path, { ...options, method, headers, body: JSON.stringify(body) })
+  return parse(response, schema)
+}
+
+async function parse<T>(response: Response, schema: z.ZodType<T>) {
   const text = await response.text()
   let value: unknown
   if (text) {
@@ -50,12 +54,31 @@ async function request<T>(method: string, path: Path, schema: z.ZodType<T>, opti
   return result.data
 }
 
+const validators = new WeakMap<object, { url: string; schema: z.ZodType; tag: string }>()
+
+async function getValidated<T extends object>(path: Path, schema: z.ZodType<T>, previous?: T, options: Options = {}) {
+  const url = String(path)
+  const headers = new Headers(options.headers)
+  headers.set('Accept', 'application/json')
+  headers.delete('If-None-Match')
+  const saved = previous && validators.get(previous)
+  const tag = saved && saved.url === url && saved.schema === schema && saved.tag
+  if (tag) headers.set('If-None-Match', tag)
+  const response = await fetchResponse(path, { ...options, cache: 'no-store', method: 'GET', headers })
+  const current = response.headers.get('ETag')
+  if (response.status === 304 && previous && tag && tag === current) return previous
+  const data = await parse(response, schema)
+  if (current) validators.set(data, { url, schema, tag: current })
+  return data
+}
+
 function write(method: 'POST' | 'PUT' | 'PATCH') {
   return <T>(path: Path, body: Json | undefined, schema: z.ZodType<T>, options?: Options) =>
     request(method, path, schema, options, body)
 }
 
 export const api = {
+  getValidated,
   get: <T>(path: Path, schema: z.ZodType<T>, options?: Options) => request('GET', path, schema, options),
   delete: <T>(path: Path, schema: z.ZodType<T>, options?: Options) => request('DELETE', path, schema, options),
   post: write('POST'),

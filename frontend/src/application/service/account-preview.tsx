@@ -2,7 +2,7 @@ import { submitLogout } from '../../features/desktop/logout'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { initialAccount, updateAccount, type Draft } from './account-state'
 import { accountActions, accountRow } from './service-classes'
-import { useEffect, useEffectEvent, useReducer, useRef, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import navigation from './settings-navigation.json'
 import { Button } from '../../components/ui/button'
 import { GlyphPortrait } from '../../components/ui/glyph-portrait'
@@ -18,7 +18,7 @@ export type AccountSource = {
     | { phase: 'loading' }
     | { phase: 'failed'; retry: () => void }
     | { phase: 'ready'; displayName: string; avatarUrl: string; email?: string }
-  load: () => void
+  setActive: (active: boolean) => void
   canUpload: boolean
   save: (draft: Draft) => Promise<void>
   browserStatus: (signal: AbortSignal) => Promise<{ is_active: boolean }>
@@ -78,12 +78,12 @@ function Action({ children, run, disabled }: { children: string; run: () => void
   </Button>
 }
 
-function AccountData({ source, back }: { source: AccountSource; back: () => void }) {
+function AccountData({ source, active, back }: { source: AccountSource; active: boolean; back: () => void }) {
   const [target, select] = useState<'browser' | 'account'>()
   const status = useQuery({
     queryKey: ['profile', 'browser'],
     queryFn: ({ signal }) => source.browserStatus(signal),
-    retry: false,
+    retry: false, enabled: active, refetchOnReconnect: true,
   })
   const deletion = useMutation({
     mutationFn: source.deleteData,
@@ -114,12 +114,16 @@ function AccountData({ source, back }: { source: AccountSource; back: () => void
   </>
 }
 
-export function AccountControls({ account, onExit }: { account: Account; onExit: () => void }) {
+export function AccountControls({ account, active, onExit }: { account: Account; active: boolean; onExit: () => void }) {
   const { draft, edit, source, prompt, notice, notify, signedOut, dirty, busy, dispatch } = account
   const [dataOpen, setDataOpen] = useState(false)
   const file = useRef<HTMLInputElement>(null)
-  const load = useEffectEvent(() => { if (source) source.load() })
-  useEffect(() => { load() }, [])
+  const setActive = source && source.setActive
+  useEffect(() => {
+    if (!active || !setActive) return
+    setActive(true)
+    return () => setActive(false)
+  }, [active, setActive])
   const logout = <div className={accountActions + ' justify-between flex-wrap'}>
       {source && <Action disabled={busy || dirty} run={() => setDataOpen(true)}>Manage data</Action>}
       {source ? <form method="post" action="/auth/logout" onSubmit={event => submitLogout(event, source.logout)}>
@@ -132,7 +136,7 @@ export function AccountControls({ account, onExit }: { account: Account; onExit:
     {source.profile.phase === 'failed' ? <Action run={source.profile.retry}>Retry profile</Action> : <GlyphText>LOADING PROFILE</GlyphText>}
     {logout}
   </>
-  if (source && dataOpen) return <AccountData source={source} back={() => setDataOpen(false)} />
+  if (source && dataOpen) return <AccountData source={source} active={active} back={() => setDataOpen(false)} />
   if (signedOut) return <Action run={() => dispatch({ type: 'sign-in' })}>Sign in with Google</Action>
   if (prompt) return <>
     <GlyphText>UNSAVED CHANGES</GlyphText>

@@ -24,14 +24,14 @@ export function animateCRT(panel: HTMLElement, open: boolean, closedAt: number) 
   ]
   const animations = [
     face.animate(frames.map(({ scale, filter, ...frame }) => ({
-      ...frame, transform: `scaleY(${scale})`, filter: simplifyOpening ? undefined : filter,
+      ...frame, transform: `scaleY(${scale})`, ...(!simplifyOpening && filter && { filter }),
     })), timing),
     pulse('.sv-raster', [36, .34], [98, .28], [188, 0]),
     pulse('.sv-bloom', [65, .08], [158, .68], [200, .92], [220, 0]),
   ]
   if (!open) {
     const bounds = frames.map(({ offset, easing, scale }) => ({
-      offset, easing, height: `calc(${scale * 100}% + 60px)`,
+      offset, easing, clipPath: `inset(max(0px, calc(${50 - scale * 50}% - 30px)) 0)`,
     }))
     animations.push(
       face.animate([{ visibility: 'hidden' }, { visibility: 'hidden' }], { duration: closedAt, fill: 'backwards' }),

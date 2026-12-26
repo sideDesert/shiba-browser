@@ -1,11 +1,12 @@
-import { ChatEnabled } from '../../features/rooms/chat/room-chat'
+import { ChatActivity } from '../../features/rooms/chat/room-chat'
 import { GlyphText } from '../../components/ui/glyph-text'
 import { Skylark } from '../../components/ui/hibari-logo'
 import { FactoryMark } from '../../features/desktop/factory-mark'
 
-import { observeSize } from '../../lib/observe-size'
+import { watchConsoleViewport, watchLoungeDock } from './console-size'
 import { svRoom } from './service-classes'
 import { useCarriage } from './carriage'
+import { warmReturn } from './shutter-motor'
 import { startTransition, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { HardwareVolume, soundEnabled } from '../../shared/audio/use-sound'
 import chime from '../hibari.wav'
@@ -36,6 +37,8 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
   const stack = useWindowStack<DockApp>(initialApp ? [initialApp] : openLounge ? ['Lounge'] : [])
   const state = useSettings(account)
   const { value, wallpaper } = state.settings
+  const brightness = value('brightness')
+  const saturation = value('saturation')
   const factory = value('icon style') === 'Factory'
   const [mounted, setMounted] = useState(false)
   const requested = stack.active === 'Settings'
@@ -52,19 +55,38 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
   const [powerMode, setPowerMode] = useState<'off' | 'on' | 'startup'>(initiallyPowered ? 'on' : 'off')
   const power = powerMode !== 'off'
   const boot = powerMode === 'startup'
-  const [warm, setWarm] = useState(false)
-  const idle = power && !boot && !stack.windows.length
+  const [volume, setVolume] = useState(65)
+  const { shutter, phosphorCanvas, open, moving, settledOpen, closing, rackPowered } = useCarriage(requested, mounted, power, volume)
+  const [warm, setWarm] = useState<typeof stack.windows>()
+  const idle = power && !boot && !moving && !stack.windows.length
   useEffect(() => {
+    if (!idle) return
     const phone = matchMedia('(pointer: coarse) and (max-width: 535px)')
-    const update = () => startTransition(() => setWarm(phone.matches))
-    const timer = setTimeout(update, 350)
-    phone.addEventListener('change', update)
-    return () => {
+    let timer: number | undefined
+    let ticket: number | undefined
+    const prepare = () => startTransition(() => setWarm(phone.matches ? stack.windows : undefined))
+    const cancel = () => {
       clearTimeout(timer)
-      phone.removeEventListener('change', update)
+      if (ticket !== undefined) cancelIdleCallback(ticket)
     }
-  }, [])
-  const preparing = idle && warm
+    const schedule = () => {
+      cancel()
+      if (!phone.matches) return prepare()
+      if (!document.hidden) timer = window.setTimeout(() => {
+        if (typeof requestIdleCallback === 'function') ticket = requestIdleCallback(prepare)
+        else prepare()
+      }, 350)
+    }
+    schedule()
+    phone.addEventListener('change', schedule)
+    document.addEventListener('visibilitychange', schedule)
+    return () => {
+      cancel()
+      phone.removeEventListener('change', schedule)
+      document.removeEventListener('visibilitychange', schedule)
+    }
+  }, [idle, stack.windows])
+  const preparing = idle && warm === stack.windows
   const behindSettings = requested && stack.windows.filter(entry => entry.id !== 'Settings' && !entry.minimized).pop()
   const preparedLounge = preparing || (behindSettings && behindSettings.id === 'Lounge') ? statuses.Lounge : undefined
   const windows = preparing ? [{ id: 'Lounge' as const, minimized: false, maximized: false }] : stack.windows
@@ -80,44 +102,18 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
   }
   const cancelSettings = useEffectEvent(closeSettings)
   useEffect(() => {
-    if (!requested || mounted) return
-    preloadPanel()
-    setMounted(true)
+    if (mounted) return
+    if (requested) preloadPanel()
+    startTransition(() => setMounted(requested))
   }, [requested, mounted])
 
   useEffect(() => {
     const room = root.current
-    const viewport = window.visualViewport
-    if (!room || !viewport) return
-    let width = window.innerWidth
-    let restingHeight = window.innerHeight
-    const fit = () => {
-      if (width !== window.innerWidth || !room.querySelector(':is(.browser-rail-keys textarea, .aq-float input, .aq-compose input):focus')) {
-        width = window.innerWidth
-        restingHeight = window.innerHeight
-      }
-      const height = Math.min(document.documentElement.clientHeight, viewport.height)
-      room.toggleAttribute('data-occluded', Math.abs(viewport.scale - 1) < 0.01 && Math.max(restingHeight, window.innerHeight) - height > 120)
-      room.style.setProperty('--visible-height', height + 'px')
-      room.style.setProperty('--visible-top', viewport.offsetTop + 'px')
-    }
-    fit()
-    room.addEventListener('focusin', fit)
-    window.addEventListener('resize', fit)
-    viewport.addEventListener('resize', fit)
-    viewport.addEventListener('scroll', fit)
-    return () => {
-      room.removeEventListener('focusin', fit)
-      window.removeEventListener('resize', fit)
-      viewport.removeEventListener('resize', fit)
-      viewport.removeEventListener('scroll', fit)
-      room.removeAttribute('data-occluded')
-      room.style.removeProperty('--visible-height')
-      room.style.removeProperty('--visible-top')
-    }
+    if (room && window.visualViewport) return watchConsoleViewport(room, window.visualViewport)
   }, [])
-  const [volume, setVolume] = useState(65)
-  const { shutter, phosphorCanvas, open, moving, settledOpen, closing, rackPowered } = useCarriage(requested, mounted, power, volume)
+  useEffect(() => {
+    if (open) warmReturn()
+  }, [open])
   const focusedSide = useRef<boolean | undefined>(open)
   const showLounge = useEffectEvent(() => {
     closeSettings()
@@ -126,41 +122,13 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
   useEffect(() => {
     if (openLounge) showLounge()
   }, [openLounge])
-  const [shortStage, setShortStage] = useState(false)
   const dockPosition = value('position')
-  const sideDock = active === 'Lounge' && shortStage && dockPosition === 'Bottom' && value('auto-hide') !== 'On'
+  const adaptDock = power && active === 'Lounge' && dockPosition === 'Bottom' && value('auto-hide') !== 'On'
   const visible = power && !moving && active === 'Lounge'
   useLayoutEffect(() => {
     const front = shutter.current && shutter.current.querySelector<HTMLElement>('.sv-front')
-    const screen = front && front.querySelector<HTMLElement>('.aqua-window')
-    const stage = screen && screen.parentElement
-    if (!front || !screen || !stage || !power || active !== 'Lounge') return
-
-    const follow = () => {
-      setShortStage(front.clientHeight < 360 && front.clientWidth > front.clientHeight)
-      if (!screen.hasAttribute('data-positioned') || screen.dataset.zoom === 'true') {
-        front.removeAttribute('data-over-dock')
-        front.style.removeProperty('--dock-x')
-        front.style.removeProperty('--dock-y')
-        return
-      }
-      const gap = stage.clientHeight * .02
-      const bottom = screen.offsetTop + screen.offsetHeight
-      front.toggleAttribute('data-over-dock', bottom > stage.clientHeight)
-      front.style.setProperty('--dock-x', (screen.offsetLeft + (screen.offsetWidth - stage.clientWidth) / 2) + 'px')
-      front.style.setProperty('--dock-y', (bottom + gap - stage.clientHeight) + 'px')
-    }
-    const position = new MutationObserver(follow)
-    position.observe(screen, { attributes: true, attributeFilter: ['style', 'data-zoom', 'data-positioned'] })
-    const stopObserving = observeSize(follow, front, stage, screen)
-    return () => {
-      position.disconnect()
-      stopObserving()
-      front.removeAttribute('data-over-dock')
-      front.style.removeProperty('--dock-x')
-      front.style.removeProperty('--dock-y')
-    }
-  }, [active, power, shutter])
+    if (front && power && active === 'Lounge') return watchLoungeDock(front, adaptDock)
+  }, [active, adaptDock, power, shutter])
   useEffect(() => { if (onLoungeVisible) onLoungeVisible(visible) }, [onLoungeVisible, visible])
   function playChime() {
     const player = ignition.current
@@ -202,8 +170,8 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
         data-closing={closing || undefined}
         data-moving={moving || undefined}
       >
-        <audio ref={ignition} src={chime} preload="auto" />
-        <div className="sv-fixed service-toolbar relative z-1">
+        <audio ref={ignition} src={chime} preload={powerMode === 'on' ? 'none' : 'auto'} />
+        <div className="sv-fixed service-toolbar pointer-fine:transform-gpu relative z-1">
           <ActionBar {...notifications} onLogout={account && account.logout} title={active ?? 'SHIBA II'} status={active && statuses[active]}
             preparedLounge={preparedLounge} onRegionChange={setRegion}
             value={value} volume={volume} onVolumeChange={setVolume} powered={power}
@@ -219,8 +187,8 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
           />
         </div>
         <div className="sv-stage relative overflow-clip isolate" hidden={!power}>
-          <div ref={bay} className="sv-back service-bay pointer-coarse:transform-gpu absolute inset-0 overflow-auto flex"
-            aria-hidden={!settledOpen}
+          <div ref={bay} className="sv-back service-bay transform-gpu isolate absolute inset-0 overflow-auto flex"
+            aria-hidden={!settledOpen} inert={!settledOpen} hidden={!mounted || (!requested && !moving)}
             onFocusCapture={event => {
               if (settledOpen) return
               event.stopPropagation()
@@ -240,7 +208,8 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
             <div
               className={`sv-front service-desktop absolute inset-0 isolate flex flex-col justify-end bg-ink overflow-auto ${boot ? 'hibari-desktop motion-safe:animate-[hibari-reception_calc(2_*_var(--beat))_var(--ease-control)_var(--desktop-start)_both]' : ''}`}
               data-drag-surface=""
-              data-position={sideDock ? 'Right' : dockPosition}
+              data-adaptive={adaptDock || undefined}
+              data-position={adaptDock ? undefined : dockPosition}
               data-size={value('size')}
               data-hide={value('auto-hide') === 'On' || undefined}
               data-icons={value('icon style')}
@@ -257,7 +226,7 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
                       backgroundImage: `url("${wallpaper.image}")`,
                       backgroundSize: wallpaper.fit ? 'contain' : 'cover',
                       backgroundRepeat: 'no-repeat',
-                      filter: `brightness(${value('brightness')}) saturate(${value('saturation')})`,
+                      filter: brightness === '100%' && saturation === '100%' ? undefined : `brightness(${brightness}) saturate(${saturation})`,
                     }}
                   />
                   <div inert={preparing} aria-hidden={preparing || undefined}
@@ -266,10 +235,10 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
                       [@media(max-width:600px)_and_(orientation:portrait)]:has-[.camera-dock]:flex-col`}>
                     <HardwareVolume.Provider value={volume}>
                       <div className={previewStage}>
-                        <ChatEnabled.Provider value={!preparing}>
+                        <ChatActivity.Provider value={preparing ? 'preparing' : visible ? 'live' : 'background'}>
                           {windows.map((entry, index) => entry.id !== 'Settings' &&
                             <AppWindow region={region} powered={power} lounge={lounge} key={entry.id} entry={entry} layer={index + 1} stack={stack} />)}
-                        </ChatEnabled.Provider>
+                        </ChatActivity.Provider>
                       </div>
                       {stack.windows.some(entry => entry.id === 'Lounge' && !entry.minimized) && loungeDock}
                     </HardwareVolume.Provider>
@@ -290,7 +259,7 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
               `} onAnimationStart={playChime}><FactoryMark /></div>
             </div>}
             <div aria-hidden="true" className="sv-raster [background:repeating-linear-gradient(transparent_0_2px,var(--dark)_2px_3px)] absolute inset-0 m-auto pointer-events-none opacity-0" />
-            <div aria-hidden="true" className="sv-bloom max-h-full [backdrop-filter:blur(9px)_contrast(2.5)_brightness(.78)] absolute inset-0 m-auto pointer-events-none opacity-0 mix-blend-screen" />
+            <div aria-hidden="true" hidden={!moving} className="sv-bloom max-h-full [backdrop-filter:blur(9px)_contrast(2.5)_brightness(.78)] absolute inset-0 m-auto pointer-events-none opacity-0 mix-blend-screen" />
             <canvas ref={phosphorCanvas} aria-hidden="true" className="sv-phosphor absolute inset-0 m-auto pointer-events-none opacity-100 w-full h-[160px]" />
           </div>
           <div className="sv-sparks [&>canvas]:size-full text-(--hardware-brass-highlight) absolute inset-0 pointer-events-none size-full" aria-hidden="true" />

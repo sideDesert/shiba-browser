@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { Gradient } from '../../../shared/gradient'
 import { aqua } from './styles'
-import computers from './computers.png'
+import computer from './computers.png'
 
 import { tiles, type IconName as TileName } from './icon-tiles'
 export type IconName = TileName | 'rooms'
@@ -14,9 +14,7 @@ export function Icon({ name }: { name: IconName }) {
 export function Computer() {
   return (
     <svg className={aqua.computer} viewBox="0 0 724 724" role="img" aria-label="Tomoshibi Sunset Display">
-      <svg width="724" height="724" overflow="hidden">
-        <image x="-724" href={computers} width="2172" height="724" />
-      </svg>
+      <image href={computer} width="724" height="724" />
     </svg>
   )
 }

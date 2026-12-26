@@ -1,11 +1,12 @@
 import { emptyLine, updateLine } from './command-line'
-import { useEffect, useReducer, useRef, useState } from 'react'
+import { memo, useEffect, useReducer, useRef, useState } from 'react'
 import { Input } from '../components/ui/input'
+import { observeSize } from '../lib/observe-size'
 import '@fontsource-variable/jetbrains-mono'
 import { coffeeLink, completions, reply } from './desert-commands'
 import { DesertNight } from './desert-night'
 
-function Profile() {
+const Profile = memo(function Profile() {
   return <div className={`
     sd-profile flex items-center flex-wrap [gap:var(--space-em-150)_var(--space-em-300)] justify-center
     mb-[2em] @max-[600.01px]:gap-(--space-em-100) @max-[445.01px]:text-center @max-[445.01px]:flex-col
@@ -30,9 +31,20 @@ function Profile() {
       </nav>
     </div>
   </div>
-}
+})
 
-export function Sidedesert({ startAtNight = false, active = true }: { startAtNight?: boolean; active?: boolean }) {
+type Entry = { id: number, command: string, output: React.ReactNode }
+
+const Transcript = memo(function Transcript({ log }: { log: Entry[] }) {
+  return <div role="log">{log.map(({ id, command, output }) => (
+    <div className="mb-[1em]" key={id}>
+      <div>❯ {command}</div>
+      {output}
+    </div>
+  ))}</div>
+})
+
+export const Sidedesert = memo(function Sidedesert({ startAtNight = false, active = true }: { startAtNight?: boolean; active?: boolean }) {
   const screen = useRef<HTMLDivElement>(null)
   const [night, setNight] = useState(startAtNight)
   const input = useRef<HTMLInputElement>(null)
@@ -40,7 +52,8 @@ export function Sidedesert({ startAtNight = false, active = true }: { startAtNig
   const { line, position } = editor
   const matches = editor.phase === 'completing' && editor.matches.length > 1 ? editor.matches : undefined
   const [showProfile, setShowProfile] = useState(true)
-  const [log, setLog] = useState<{ command: string, output: React.ReactNode }[]>([])
+  const [log, setLog] = useState<Entry[]>([])
+  const sequence = useRef(0)
   const history = useRef<string[]>([])
 
   function handleKey(event: React.KeyboardEvent<HTMLInputElement>) {
@@ -70,8 +83,8 @@ export function Sidedesert({ startAtNight = false, active = true }: { startAtNig
       setLog([])
       setShowProfile(key === 'home')
     } else {
-      const output = reply(key, history.current)
-      setLog(previous => [...previous, { command, output }].slice(-50))
+      const entry = { id: ++sequence.current, command, output: reply(key, history.current) }
+      setLog(previous => [...previous, entry].slice(-50))
     }
   }
 
@@ -79,6 +92,20 @@ export function Sidedesert({ startAtNight = false, active = true }: { startAtNig
     const terminal = input.current && input.current.closest('.sd-terminal')
     if (terminal) terminal.scrollTop = terminal.scrollHeight
   }, [log, matches])
+
+  useEffect(() => {
+    const form = input.current && input.current.form
+    const terminal = form && form.closest('.sd-terminal')
+    if (!form || !terminal) return
+    let height = 0
+    return observeSize(([entry]) => {
+      const previous = height
+      height = entry.contentRect.height
+      if (!previous || height <= previous) return
+      const gap = terminal.scrollHeight - terminal.clientHeight - terminal.scrollTop
+      if (gap <= height - previous + 1) terminal.scrollTop = terminal.scrollHeight
+    }, form)
+  }, [])
 
   useEffect(() => {
     const root = screen.current
@@ -96,13 +123,23 @@ export function Sidedesert({ startAtNight = false, active = true }: { startAtNig
         setNight(false)
       } else reset()
     }
+    const frame = night && root.closest('.desk-window')
+    const title = frame && frame.querySelector<HTMLElement>('.desk-window-title')
+    function wake(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+      if (!(event.target instanceof HTMLElement) || !event.target.matches('button, .window-move')) return
+      if (event.target.closest('[hidden], [inert]')) return
+      activity(event)
+    }
+    if (title) title.addEventListener('keydown', wake)
     reset()
     root.addEventListener('keydown', activity, true)
     root.addEventListener('pointerdown', activity)
-    root.addEventListener('pointermove', reset)
+    if (!night) root.addEventListener('pointermove', reset)
     root.addEventListener('wheel', activity)
     return () => {
       window.clearTimeout(timer)
+      if (title) title.removeEventListener('keydown', wake)
       root.removeEventListener('keydown', activity, true)
       root.removeEventListener('pointerdown', activity)
       root.removeEventListener('pointermove', reset)
@@ -126,12 +163,7 @@ export function Sidedesert({ startAtNight = false, active = true }: { startAtNig
     `} inert={night}>
       <section className="min-w-0 not-has-[.sd-profile]:self-start">
         {showProfile && <Profile />}
-        <div role="log">{log.map(({ command, output }, i) => (
-          <div className="mb-[1em]" key={i}>
-            <div>❯ {command}</div>
-            {output}
-          </div>
-        ))}</div>
+        <Transcript log={log} />
         <form className="relative" onSubmit={submit}>
           {matches && <p className="opacity-65" aria-live="polite">{matches.join('   ')}</p>}
           <div className="flex items-baseline gap-(--space-em-90) cursor-text">
@@ -140,11 +172,14 @@ export function Sidedesert({ startAtNight = false, active = true }: { startAtNig
               aria-label="Terminal command" className="sr-only" value={line} maxLength={48}
               onKeyDown={handleKey}
               onChange={event => dispatch({ type: 'edit', line: event.target.value, position: event.target.selectionStart ?? 0 })}
-              onSelect={event => dispatch({ type: 'move', position: event.currentTarget.selectionStart ?? 0 })} />
+              onSelect={event => {
+                const next = event.currentTarget.selectionStart ?? 0
+                if (next !== position) dispatch({ type: 'move', position: next })
+              }} />
             <span aria-hidden="true">{line.slice(0, position)}<b>{line[position] ?? ' '}</b>{line.slice(position + 1)}</span>
           </div>
         </form>
       </section>
     </div>
   </div>
-}
+})

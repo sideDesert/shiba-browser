@@ -14,6 +14,8 @@ export class CrystalInterior {
   readonly volume = new Uint8Array(width * width * depth * 2)
   private readonly density = new Float32Array(this.volume.length)
   private dirty = false
+  private savedAt = -1
+  latticeRevision = 0
   time = 0
 
   constructor() {
@@ -45,7 +47,7 @@ export class CrystalInterior {
   }
 
   save() {
-    if (!this.dirty) return
+    if (!this.dirty || this.savedAt === this.time) return
     const bytes = new Uint8Array(this.lattice.length + this.particles.byteLength + 4 + this.swimmer.state.byteLength)
     bytes.set(this.lattice)
     const state = new Float32Array(bytes.buffer, this.lattice.length)
@@ -56,12 +58,15 @@ export class CrystalInterior {
     for (let i = 0; i < bytes.length; i += 8192) data += String.fromCharCode(...bytes.subarray(i, i + 8192))
     try {
       localStorage.setItem(key, btoa(data))
+      this.savedAt = this.time
     } catch {
     }
   }
 
   strike(point: Point, force: number) {
     this.dirty = true
+    this.savedAt = -1
+    this.latticeRevision++
     const x = point.x / 100,
       y = point.y / 100
     const originX = eye.x / 100 + this.swimmer.displacement[0]

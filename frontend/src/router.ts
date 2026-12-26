@@ -7,7 +7,7 @@ import { routeTree } from './routeTree.gen'
 export function getRouter() {
   const queryClient = createQueryClient()
   return createRouter({
-    routeTree, scrollRestoration: true, context: { queryClient },
+    routeTree, context: { queryClient },
     Wrap: ({ children }) => createElement(QueryClientProvider, { client: queryClient }, children),
   })
 }

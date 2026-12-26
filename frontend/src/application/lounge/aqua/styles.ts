@@ -8,7 +8,7 @@ export const aqua = {
     p-[calc(var(--space-em-15)_+_var(--space-1))_var(--space-em-80)] font-medium
     @max-[840px]/aqua:px-(--space-em-56)`,
   aquaWindow: "aqua-window",
-  case: `aq-case [--lounge-control-font-size:clamp(var(--type-body),min(1.7cqw,2.5cqh),var(--type-callout))]
+  case: `aq-case [--lounge-control-font-size:var(--aq-control-size)] [--aq-control-size:clamp(var(--type-body),min(1.7cqw,2.5cqh),var(--type-callout))]
     text-[length:var(--lounge-control-font-size)] leading-[1.2]
     relative h-full rounded-[inherit] isolate`,
   panel: "aq-panel flex flex-col min-w-0 min-h-0 rounded-(--radius-relative-65) overflow-hidden",
@@ -33,7 +33,7 @@ export const aqua = {
   phosphor: `aq-phosphor absolute inset-0 size-full pointer-events-none grid place-items-center [scale:1.075]`,
   glass: "aq-glass absolute inset-0 size-full pointer-events-none",
   seed: "aq-seed opacity-0 motion-safe:animate-[aq-expand_150ms_linear_forwards]",
-  orbit: "aq-orbit opacity-72 pointer-fine:motion-safe:animate-[aq-travel_4s_linear_infinite] pointer-fine:motion-safe:opacity-0",
+  orbit: "aq-orbit origin-center [transform-box:fill-box] opacity-72 pointer-fine:motion-safe:animate-[aq-travel_4s_linear_infinite] pointer-fine:motion-safe:opacity-0",
   planet: "aq-planet motion-safe:animate-[aq-ignite_150ms_ease-out_backwards]",
   star: "aq-star motion-safe:animate-[aq-ignite_250ms_2s_ease-out_backwards]",
   icon: "aq-icon inline-block align-middle flex-none w-[1.5em] h-auto aspect-square",
@@ -74,7 +74,7 @@ export const aqua = {
   empty: "grid min-h-full place-items-center p-(--space-em-75) text-center",
   content: `aq-content flex-1 min-h-0 overflow-auto rounded-(--radius-relative-60) aqua-scroll
     [&:has(>.aq-chat)]:overflow-clip`,
-  log: `aq-log aqua-scroll p-(--space-em-85) overflow-auto overscroll-contain pointer-coarse:will-change-transform
+  log: `aq-log aqua-scroll p-(--space-em-85) overflow-auto overscroll-contain will-change-transform pointer-fine:[contain:paint]
     text-[length:max(var(--type-control),1em)] [&_em]:text-[length:var(--type-label)] [&_em]:ml-[2.2em]
     [&_em]:text-(--lounge-muted) @max-[840px]/aqua:px-(--space-em-48)`,
   list: `aq-list aqua-scroll flex flex-col items-stretch p-[var(--space-em-45)_var(--space-em-75)] font-medium
@@ -100,7 +100,9 @@ export const aqua = {
   date: `aq-date text-[length:var(--type-label)] flex items-center gap-(--space-em-60) text-(--lounge-muted)
     justify-center min-h-[3.4cqh]`,
   line: `aq-line [&_time]:text-[length:var(--type-label)] [&_time]:text-(--lounge-muted) [&_time]:ml-auto
-    [&_time]:whitespace-nowrap flex items-center gap-(--space-em-68) min-h-[clamp(1.6em,3.2cqh,2em)]
+    [.aqua-window:has(>.window-grip:active)_&]:[content-visibility:auto]
+    [contain-intrinsic-block-size:auto_calc(2*var(--space-22))] [overflow-clip-margin:var(--space-6)]
+    [@container_aqua_(height_<_700px)]:min-h-[1.6em] [&_time]:whitespace-nowrap flex items-center gap-(--space-em-68) min-h-[clamp(1.6em,3.2cqh,2em)]
     my-(--space-4) [&_.aq-icon]:w-[1.6em] [&>button]:opacity-0 [&_button[aria-expanded=true]]:opacity-100
     [&:is(:hover,:focus-within)_button]:opacity-100 @max-[840px]/aqua:gap-(--space-em-38)
     [&_button_svg]:block [&_button:is(:hover,:focus-visible)]:text-(--field-focus)
@@ -113,7 +115,7 @@ export const aqua = {
     pe-(--space-4) gap-(--space-4) items-center text-(--lounge-quote) [background:var(--raised)] flex
     justify-between col-span-full [&_span]:whitespace-nowrap [&_span]:overflow-hidden
     [&_span]:text-ellipsis`,
-  compose: `aq-compose grid grid-cols-[minmax(0,1fr)_auto_auto] gap-(--space-em-45) items-center
+  compose: `aq-compose pointer-coarse:[&_input]:transform-gpu grid grid-cols-[minmax(0,1fr)_auto_auto] gap-(--space-em-45) items-center
     [background:var(--stripe),var(--lounge-panel)] p-[var(--space-em-40)_var(--space-em-60)]
     [border-top:1px_solid_var(--lounge-panel)]
     @max-[535px]/aqua:gap-(--space-em-30) @max-[535px]/aqua:p-(--space-em-35)

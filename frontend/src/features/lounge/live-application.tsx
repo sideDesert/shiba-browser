@@ -1,5 +1,5 @@
 import { aqua } from '../../application/lounge/aqua/styles'
-import { useEffect, useState, useReducer } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useReducer } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouteContext } from '@tanstack/react-router'
 import { ApplicationShell } from '../../application/application'
@@ -25,6 +25,13 @@ import { FriendDirectory, MemberFriendship, RoomForm, MemberDetails } from './ma
 
 import { useConnectDirect, useDirectSession } from './use-direct-session'
 import { loungeNavigation, type Page } from './navigation'
+
+function useChatHandler<Args extends unknown[]>(handler: (...args: Args) => void) {
+  const current = useRef(handler)
+  useLayoutEffect(() => { current.current = handler }, [handler])
+  const [run] = useState(() => (...args: Args) => current.current(...args))
+  return run
+}
 
 function usePanelMount() {
   const [mounted, setMounted] = useState(false)
@@ -67,7 +74,15 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
     dispatch({ type: 'sheet', page })
   }
   const [drafts] = useState<DraftSessions>(() => new Map())
-  const rooms = useQuery(roomList)
+  const [watchRoom, setWatchRoom] = useState<string>()
+  const [callRoomId, setCallRoomId] = useState<string>()
+  const followRooms = visible || !!routeRoom || !!watchRoom || !!callRoomId
+  const rooms = useQuery({
+    ...roomList,
+    enabled: query => followRooms || query.state.data === undefined,
+    staleTime: 2000,
+    notifyOnChangeProps: watchRoom ? ['data', 'status', 'isFetching'] : ['data', 'status'],
+  })
   const notifications = useNotifications(userId, routeRoom ? routeRoom.id : '/', item => {
     setLaunch(n => n + 1)
     if (item.kind === 'request' || item.invite) show('Invites')
@@ -77,22 +92,23 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
     queryKey: ['room-invitations', userId], queryFn: ({ signal }) => liveApi.invitations(signal),
     enabled: visible, retry: false, refetchInterval: page === 'Invites' ? 4000 : 15000,
   })
-  const friends = useFriends(notifications.requestIds, visible)
+  const directSelected = selected && selected.kind === 'direct'
+  const needContacts = visible || !!routeRoom || !!directSelected || !!rooms.data && !rooms.data.length
+  const friends = useFriends(notifications.requestIds, needContacts)
   const contacts = friends.contacts
   const groups = rooms.data ?? []
   const peers = contacts ? contacts.friends : []
   const nextId = routeRoom && routeRoom.id
   if (routeId !== nextId) dispatch({ type: 'route', id: nextId })
-  const [callRoomId, setCallRoomId] = useState<string>()
   const callRoom = groups.find(r => r.id === callRoomId)
   const current = selected ?? routeRoom
-  const direct = selected && selected.kind === 'direct' && peers.find(p => p.id === selected.id)
+  const direct = directSelected && peers.find(p => p.id === selected.id)
   const listed = current && groups.find(r => r.id === current.id)
   const lostAccess = !!routeRoom && rooms.isSuccess && !groups.some(r => r.id === routeRoom.id)
   useEffect(() => {
     if (lostAccess && leave) leave()
   }, [lostAccess, leave])
-  const selectedRoom = direct || lostAccess ? undefined : listed ?? routeRoom ?? groups[0]
+  const selectedRoom = direct || lostAccess || directSelected && !contacts ? undefined : listed ?? routeRoom ?? groups[0]
   const advertised = selectedRoom && roomStatus(selectedRoom)
   const needsVerification = advertised === 'call' || advertised === 'screening'
   const verifyId = visible && needsVerification && selectedRoom ? selectedRoom.id : undefined
@@ -131,7 +147,7 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
   const { icon } = useIdentity([
     ...listedMembers.map(p => p.id), ...listedPeers.map(p => p.id), ...listedRequests.map(r => r.person.id),
     ...(showCaller && caller ? [caller] : []),
-  ])
+  ], visible)
   const participants = listedMembers.map(({ id, name }) => {
     const self = id === userId
     const relation = contacts && contacts.relationships.get(id)
@@ -188,7 +204,6 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
   useEffect(() => {
     if (callRoomId && !callRoom && rooms.isSuccess) setCallRoomId(undefined)
   }, [callRoomId, callRoom, rooms.isSuccess])
-  const [watchRoom, setWatchRoom] = useState<string>()
   const invites = (invitations.data ?? []).filter(i => !groups.some(group => group.id === i.id))
   const showInvites = !room && !direct && !session && invites.length > 0
   const join = useMutation({
@@ -206,12 +221,13 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
     onError: error => toast.error(error.message),
     onSettled: () => { void invitations.refetch() },
   })
+  const checkingWatchRoom = watchRoom && (rooms.isFetching || checking)
   useEffect(() => {
     if (!watchRoom) return
-    if (visible && (rooms.isFetching || checking)) return
+    if (visible && checkingWatchRoom) return
     setWatchRoom(undefined)
     if (visible && room && room.id === watchRoom && !call.inCall && roomStatus(room) === 'screening') call.start()
-  }, [visible, watchRoom, rooms.isFetching, checking, room, call])
+  }, [visible, watchRoom, checkingWatchRoom, room, call])
   const [acceptedCall, setAcceptedCall] = useState<{ roomId: string; callId: string }>()
   const acceptCall = useMutation({
     mutationFn: async (invite: CallInvite) => {
@@ -238,10 +254,17 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
     if (visible && room && room.id === acceptedCall.roomId && !call.inCall) call.start('join', acceptedCall.callId)
   }, [acceptedCall, call, room, visible])
 
-  const thread = key ? <LiveChat key={key} acceptCall={invite => { if (!acceptCall.isPending) acceptCall.mutate(invite) }}
+  const joinCall = useChatHandler((invite: CallInvite) => {
+    if (!acceptCall.isPending) acceptCall.mutate(invite)
+  })
+  const onDeleted = useChatHandler((id: string) => {
+    if (room && room.id === id) removed(id)
+  })
+  const [closeSearch] = useState(() => () => dispatch({ type: 'search' }))
+  const thread = key ? <LiveChat key={key} acceptCall={joinCall}
       report={visible && !page ? notifications.setReading : undefined}
-      finding={finding === key} closeSearch={() => dispatch({ type: 'search' })} drafts={drafts} userId={userId} source={key}
-      onDeleted={() => { if (room) removed(room.id) }} />
+      finding={finding === key} closeSearch={closeSearch} drafts={drafts} userId={userId} source={key}
+      onDeleted={onDeleted} />
     : <div className={aqua.empty}>
       {rooms.isError || friends.error
         ? <Key onClick={() => { void rooms.refetch(); friends.refresh() }}>Retry</Key>

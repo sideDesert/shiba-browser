@@ -72,3 +72,33 @@ test('aborting during body transfer reaches fetch and preserves the cancellation
   abort.abort()
   await assert.rejects(pending, error => error === abort.signal.reason)
 })
+
+test('private validation reuses only the exact validated object, schema and URL', async t => {
+  const schema = z.array(z.string())
+  const tag = 'W/"same"'
+  const validators = []
+  t.mock.method(globalThis, 'fetch', (url, options) => {
+    assert.equal(options.cache, 'no-store')
+    const sent = options.headers.get('If-None-Match')
+    validators.push(sent)
+    if (sent) return new Response(null, { status: 304, headers: { ETag: tag } })
+    return Response.json(['ok'], { headers: { ETag: tag } })
+  })
+  const value = await api.getValidated('/one', schema)
+  assert.equal(await api.getValidated('/one', schema, value), value)
+  assert.notEqual(await api.getValidated('/two', schema, value), value)
+  assert.notEqual(await api.getValidated('/one', schema, [...value]), value)
+  assert.notEqual(await api.getValidated('/one', z.array(z.string()), value), value)
+  assert.deepEqual(validators, [null, tag, null, null, null])
+})
+
+test('a missing or mismatched validator never authorizes reuse', async t => {
+  const schema = z.array(z.string())
+  let count = 0
+  t.mock.method(globalThis, 'fetch', () => ++count === 1
+    ? Response.json(['ok'], { headers: { ETag: '"old"' } })
+    : new Response(null, { status: 304, headers: { ETag: '"new"' } }))
+  const prior = await api.getValidated('/one', schema)
+  await assert.rejects(api.getValidated('/one', schema, prior), { status: 304 })
+  await assert.rejects(api.getValidated('/one', schema), { status: 304 })
+})

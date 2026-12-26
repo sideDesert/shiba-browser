@@ -3,6 +3,7 @@ precision highp float;
 uniform sampler2D mineral, lattice, creature, shell;
 uniform vec3 joints[4];
 uniform highp sampler3D suspension;
+uniform int fieldDepth;
 uniform float power;
 uniform bool moving;
 uniform float time;
@@ -53,11 +54,14 @@ void main() {
   vec3 transmissionRatio=(skin+.07)/(texture(shell,uv(local)).rgb+.07);
   vec3 embedded=mix(base.rgb*transmissionRatio,skin,smoothstep(.45,.97,body));
   vec3 stone=mix(base.rgb,embedded,body);
-  vec2 bevel=hit-clamp(hit,vec2(.17,.36),vec2(.87,1.));
-  vec2 seam=hit-bevel;
-  if(bevel.y<0. && bevel.x==0.) seam.x+=.5*(eye.x-hit.x)*-bevel.y/.36;
-  if(bevel.x!=0. && bevel.y==0.) seam.y+=(eye.y-hit.y)*abs(bevel.x)/.55;
-  vec2 bend=mix(eye,seam,.54)+vec2(.026,-.034)*min(1.,length(seam-eye)/.42);
+  vec2 bevel, seam, bend;
+  if(power>0.) {
+    bevel=hit-clamp(hit,vec2(.17,.36),vec2(.87,1.));
+    seam=hit-bevel;
+    if(bevel.y<0. && bevel.x==0.) seam.x+=.5*(eye.x-hit.x)*-bevel.y/.36;
+    if(bevel.x!=0. && bevel.y==0.) seam.y+=(eye.y-hit.y)*abs(bevel.x)/.55;
+    bend=mix(eye,seam,.54)+vec2(.026,-.034)*min(1.,length(seam-eye)/.42);
+  }
 
   // Back-project the viewing ray through the cut faces into the stone.
   vec2 slope=vec2(p.x<.17 ? -.74 : p.x>.87 ? .66 : 0.,0.);
@@ -68,8 +72,8 @@ void main() {
   float grains=0., charged=0., clouds=0.;
   float imprint=texture(lattice,p).r;
   vec2 drift=vec2(0.);
-  for(int i=0;i<12;i++) {
-    float z=(float(i)+.5)/12.;
+  for(int i=0;i<fieldDepth;i++) {
+    float z=(float(i)+.5)/float(fieldDepth);
     vec3 q=vec3(p+view.xy*z*.38,z);
     vec3 samplePoint=vec3(q.xy+(.5-stone.rg)*.018,q.z);
     vec2 field=textureLod(suspension,samplePoint,0.).rg;
@@ -83,10 +87,12 @@ void main() {
     charged+=field.g*visibility*(.5+plane);
     clouds+=field.r*plane*visibility;
     drift+=field.r*vec2(cos(z*6.28),sin(z*6.28))*visibility;
-    vec2 source=z<.18 ? mix(hit,seam,z/.18) :
-                z<.55 ? mix(seam,bend,(z-.18)/.37) : mix(bend,eye,(z-.55)/.45);
-    vec2 d=q.xy-source;
-    scatter+=plane*(1.+field.r*2.)*exp(-2.*z)/(1.+dot(d,d)*38.);
+    if(power>0.) {
+      vec2 source=z<.18 ? mix(hit,seam,z/.18) :
+                  z<.55 ? mix(seam,bend,(z-.18)/.37) : mix(bend,eye,(z-.55)/.45);
+      vec2 d=q.xy-source;
+      scatter+=plane*(1.+field.r*2.)*exp(-2.*z)/(1.+dot(d,d)*38.);
+    }
   }
 
   // Sharp changes in transmission come from the actual inclusions and polished edges.
@@ -97,22 +103,23 @@ void main() {
   vec3 refracted=texture(shell,uv(p+drift*.014)).rgb;
   stone=mix(stone,refracted,interior*.58);
   float transmission=smoothstep(.1,.54,stone.g);
-  float path=min(segment(p,eye,bend),min(segment(p,bend,seam),segment(p,seam,hit)));
-  float aa=1./resolution.x;
-  float core=1.-smoothstep(.0006,.0022+aa*.65,path);
-  vec2 delta=p-hit;
-  vec2 axis=abs(bevel.x)>.0 ? vec2(.08,.997) : normalize(vec2(1.,bevel.y<0. ? -.47 : -.23));
-  float caustic=length(vec2(dot(delta,axis)*.19,dot(delta,vec2(-axis.y,axis.x))));
-  float focus=exp(-caustic*116.)+exp(-length(delta)*37.);
   float glint=.5+.5*sin(phase+stone.g*9.+dot(p,vec2(8.,-12.)));
-  float flux=scatter*.25+focus*.45;
   vec3 gold=amber*amber*amber;
-  vec3 light=gold*flux*(.035+transmission)*(.16+ridge*(5.+glint*11.)+stone.r*stone.r);
-  light+=amber*(core*.84+exp(-path*67.)*.33+focus*.72);
-  light+=ivory*(core*.47+pow(focus*.5,4.)+exp(-length(p-eye)*138.));
-  // Only the direct light follows the trigger. Mineral excitation and entrained
-  // grains remain visible between shots, including on a restored stone.
-  light*=power;
+  vec3 light=vec3(0.);
+  if(power>0.) {
+    float path=min(segment(p,eye,bend),min(segment(p,bend,seam),segment(p,seam,hit)));
+    float aa=1./resolution.x;
+    float core=1.-smoothstep(.0006,.0022+aa*.65,path);
+    vec2 delta=p-hit;
+    vec2 axis=abs(bevel.x)>.0 ? vec2(.08,.997) : normalize(vec2(1.,bevel.y<0. ? -.47 : -.23));
+    float caustic=length(vec2(dot(delta,axis)*.19,dot(delta,vec2(-axis.y,axis.x))));
+    float focus=exp(-caustic*116.)+exp(-length(delta)*37.);
+    float flux=scatter*.25+focus*.45;
+    light=gold*flux*(.035+transmission)*(.16+ridge*(5.+glint*11.)+stone.r*stone.r);
+    light+=amber*(core*.84+exp(-path*67.)*.33+focus*.72);
+    light+=ivory*(core*.47+pow(focus*.5,4.)+exp(-length(p-eye)*138.));
+    light*=power;
+  }
   float fissures=pow(smoothstep(.012,.185,ridge),1.6);
   light+=gold*imprint*(.12+1.8*fissures+transmission*.3)*(.85+.3*glint);
   light+=gold*charged*.43+mix(plum,gold,.35)*grains*.13;

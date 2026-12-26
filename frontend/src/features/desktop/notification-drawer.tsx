@@ -1,10 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { focusManager, useQuery } from '@tanstack/react-query'
+import { api } from '../../lib/api'
 import { toast } from '../../components/ui/toast'
 import { Button } from '../../components/ui/button'
 import { GlyphText } from '../../components/ui/glyph-text'
 import { matrixPath } from '../../components/ui/matrix-path'
 import { useHardwareSound } from '../../shared/audio/use-sound'
-import type { DisplayNotice, NoticeAction, NoticeActions } from './use-notifications'
+import type { DisplayNotice, NoticeAction, NoticeActions, NoticePanel } from './use-notifications'
+import { endpoint, page as panelSchema, panelQuery } from './notice-feed'
+import { usePush } from './use-push'
 
 function pulse(...pitches: number[]) {
   return { voice: 'pulse', pitches } as const
@@ -24,7 +28,22 @@ const sounds = {
 
 type NoticeState = { read?: boolean; outcome?: 'pending' | 'error' | { result: string } }
 
-export function NotificationDrawer({ items, actions }: { items: DisplayNotice[]; actions?: NoticeActions }) {
+export function LiveNotificationDrawer({ panel, open, actions }: { panel: NoticePanel; open: boolean; actions?: NoticeActions }) {
+  const visible = useSyncExternalStore(focusManager.subscribe, () => open && focusManager.isFocused(), () => false)
+  const push = usePush(visible && !!actions)
+  const page = useQuery({
+    ...panelQuery(panel.userId, panel.feed, visible),
+    queryFn: ({ signal }) => api.get(endpoint + '?panel=1', panelSchema, { signal }),
+  })
+  const items = panel.feed.total && page.data ? page.data.map(panel.display) : []
+  const retry = panel.retry ?? (panel.feed.total && page.isError ? page.refetch : undefined)
+  return <NotificationDrawer items={items} actions={actions && { ...actions, push }}
+    loading={panel.loading || (panel.feed.total > 0 && page.isPending)} retry={retry} />
+}
+
+export function NotificationDrawer({ items, actions, loading, retry }: {
+  items: DisplayNotice[]; actions?: NoticeActions; loading?: boolean; retry?: () => void
+}) {
   const push = actions && actions.push
   const [showInstall, setShowInstall] = useState(false)
   const [instructions, setInstructions] = useState(false)
@@ -166,6 +185,7 @@ export function NotificationDrawer({ items, actions }: { items: DisplayNotice[];
           </div>
         </div>
       </div>
-    </> : <div role="status"><GlyphText>ALL CLEAR</GlyphText></div>}
+    </> : retry ? <div role="status"><Button size="display" onClick={() => retry()}><GlyphText>RETRY NOTIFICATIONS</GlyphText></Button></div>
+      : <div role="status"><GlyphText>{loading ? 'LOADING' : 'ALL CLEAR'}</GlyphText></div>}
   </div>
 }

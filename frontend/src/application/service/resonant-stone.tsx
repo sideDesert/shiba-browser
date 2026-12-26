@@ -1,8 +1,9 @@
 import { metal, resonator, crystalFrame } from './service-classes'
 import { CopperWinding } from './hardware'
 import { CrystalCreature } from './crystal-creature'
+import { memo } from 'react'
 
-export function ResonantStone({ active, powered, paused }: { active: boolean; powered: boolean; paused: boolean }) {
+export const ResonantStone = memo(function ResonantStone({ active, powered, paused }: { active: boolean; powered: boolean; paused: boolean }) {
   return (
     <div className={resonator}>
       <CrystalCreature active={active} powered={powered} paused={paused} />
@@ -21,4 +22,4 @@ export function ResonantStone({ active, powered, paused }: { active: boolean; po
       </div>
     </div>
   )
-}
+})

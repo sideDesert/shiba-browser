@@ -4,7 +4,7 @@ let canvas: OffscreenCanvas
 self.onmessage = ({ data }: MessageEvent<OffscreenCanvas | SparkOptions>) => {
   if (data instanceof OffscreenCanvas) {
     canvas = data
-    canvas.getContext('2d', { willReadFrequently: true })
+    canvas.getContext('2d')
     return
   }
   renderSparks(canvas, data, () => self.postMessage('done'))

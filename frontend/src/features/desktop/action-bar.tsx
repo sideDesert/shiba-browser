@@ -4,8 +4,8 @@ import { CountBadge } from '../../components/ui/count-badge'
 import { memo, useEffect, useId, useReducer, useState } from 'react'
 import { ExtendedGlyphScreen } from './extended-glyph-screen'
 import { SignalReceiver, stations } from './signal-receiver'
-import type { DisplayNotice, NoticeActions } from './use-notifications'
-import { NotificationDrawer } from './notification-drawer'
+import type { DisplayNotice, NoticeActions, NoticePanel } from './use-notifications'
+import { LiveNotificationDrawer, NotificationDrawer } from './notification-drawer'
 import { HardwareVolume } from '../../shared/audio/use-sound'
 import { PowerIcon } from '@solar-icons/react/linear'
 import { AnalogButton } from '../../components/ui/analog-button'
@@ -22,7 +22,7 @@ import { AnalogSlider } from '../../components/ui/analog-slider'
 
 export type DisplayStatus = { text: string; action?: { label: string; open: () => void } }
 export type Notifications = {
-  notices?: DisplayNotice[]
+  notices?: DisplayNotice[] | NoticePanel
   notificationCount?: number
   noticeActions?: NoticeActions
   openLounge?: string
@@ -165,7 +165,8 @@ export function ActionBar({ title, status, preparedLounge, value, volume, onVolu
           if (onRegionChange && (stations[index].name !== 'Unknown' || unlocked)) onRegionChange(index)
         }} />}
         <div hidden={panel !== 'notifications'} className="h-full">
-          <NotificationDrawer items={notices} actions={noticeActions} />
+          {Array.isArray(notices) ? <NotificationDrawer items={notices} actions={noticeActions} />
+            : <LiveNotificationDrawer panel={notices} open={active === 'notifications'} actions={noticeActions} />}
         </div>
       </ExtendedGlyphScreen>}
     </div></OsTooltipRail>

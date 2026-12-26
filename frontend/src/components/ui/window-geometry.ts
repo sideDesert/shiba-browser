@@ -13,7 +13,7 @@ export const windowGeometry = definePrimitive({
   api: context => {
     const element = () => context.element('root')
     let gesture: { phase: 'idle' | 'moving' | 'resizing' } | { phase: 'restore'; start: PointerEvent } = { phase: 'idle' }
-    const bounds = () => {
+    const measureBounds = () => {
       const root = element()
       const stage = root && root.parentElement
       if (!stage) return { left: 0, top: 0, right: 0, bottom: 0 }
@@ -29,6 +29,11 @@ export const windowGeometry = definePrimitive({
         right: stage.clientWidth + area.right - workspace.right,
         bottom: stage.clientHeight + area.bottom - workspace.bottom,
       }
+    }
+    let dragBounds: ReturnType<typeof measureBounds> | undefined
+    function bounds() {
+      if (gesture.phase !== 'resizing' && gesture.phase !== 'moving') return measureBounds()
+      return dragBounds ??= measureBounds()
     }
     const minimum = () => {
       const { left, top, right, bottom } = bounds()
@@ -64,6 +69,7 @@ export const windowGeometry = definePrimitive({
       resize,
       start(event: PointerEvent, side: ResizeHandle, handle: HTMLElement) {
         if (event.button !== 0 || !event.isPrimary) return
+        dragBounds = undefined
         gesture = { phase: side === 'move' ? 'moving' : 'resizing' }
         if (side === 'move' && context.options().maximized && context.options().onDragRestore) {
           gesture = { phase: 'restore', start: event }
@@ -95,11 +101,13 @@ export const windowGeometry = definePrimitive({
         resize.pointerdown(start, 'frame', 'move', handle)
       },
       release(event: PointerEvent) {
+        dragBounds = undefined
         if (gesture.phase !== 'restore' || gesture.start.pointerId === event.pointerId) gesture = { phase: 'idle' }
       },
       key(event: KeyboardEvent, side: ResizeHandle) {
         if (!event.key.startsWith('Arrow')) return
         const previous = gesture
+        dragBounds = undefined
         gesture = { phase: side === 'move' ? 'moving' : 'resizing' }
         if (prepare() && resize.keydown(event, 'frame', side)) event.stopPropagation()
         gesture = previous
@@ -108,8 +116,13 @@ export const windowGeometry = definePrimitive({
         const parent = el.parentElement
         if (!parent) return
         return observeSize(() => {
+          dragBounds = undefined
           const box = context.store.get().box
-          if (box && parent.clientWidth && parent.clientHeight) context.store.set({ box: fit(box) })
+          if (!box || !parent.clientWidth || !parent.clientHeight) return
+          const next = fit(box)
+          if (next.x !== box.x || next.y !== box.y || next.width !== box.width || next.height !== box.height) {
+            context.store.set({ box: next })
+          }
         }, parent, parent.closest('[data-drag-surface]'))
       },
     }

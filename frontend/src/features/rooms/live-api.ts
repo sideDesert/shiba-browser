@@ -8,6 +8,9 @@ export type { LiveRoom, LiveMessage } from './room-contracts'
 
 type RoomChange = 'ready' | 'offline' | 'messages' | 'browser' | 'membership' | 'room-deleted'
 
+const groupPage = z.array(z.union([messageSchema, tombstone]))
+const directPage = z.array(messageSchema)
+
 function endpoint(action: string, id?: string) {
   const search = new URLSearchParams({ action })
   if (action.startsWith('direct-')) search.set('peer', id ?? '')
@@ -44,10 +47,11 @@ export const liveApi = {
   addFriends: (id: string, friendIds: string[]) => api.post(endpoint('add-friends', id), { friendIds }, addFriendsSchema),
   createRoom: (name: string) => api.post(endpoint('create'), { name }, roomSchema),
   joinRoom: (inviteCode: string) => api.post(endpoint('join'), { inviteCode }, roomSchema),
-  directHistory: query('direct-history', z.array(messageSchema)),
+  directHistory: (id: string, signal?: AbortSignal, previous?: z.infer<typeof directPage>) =>
+    api.getValidated(endpoint('direct-history', id), directPage, previous, { signal }),
   directSend: send('direct-send'),
-  history: (id: string, signal?: AbortSignal) => api.get(endpoint('history', id) + '&deleted=1',
-    z.array(z.union([messageSchema, tombstone])), { signal }),
+  history: (id: string, signal?: AbortSignal, previous?: z.infer<typeof groupPage>) =>
+    api.getValidated(endpoint('history', id) + '&deleted=1', groupPage, previous, { signal }),
   send: send('send'),
   activeCall: query('call', z.string().nullable()),
   joinCall: (id: string) => api.post(endpoint('join-call', id), {}, callSchema),

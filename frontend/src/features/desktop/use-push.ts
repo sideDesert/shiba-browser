@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { toast } from '../../components/ui/toast'
 import { api } from '../../lib/api'
@@ -16,14 +16,15 @@ export async function clearBrowserAlerts() {
   for (const notification of await registration.getNotifications()) notification.close()
 }
 
-export function usePush() {
+export function usePush(open: boolean) {
+  const client = useQueryClient()
   const state = useQuery({
     queryKey: ['web-push'],
-    enabled: typeof window !== 'undefined' && window.isSecureContext &&
+    enabled: open && typeof window !== 'undefined' && window.isSecureContext &&
       'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
-    retry: false,
-    queryFn: async () => {
-      const { publicKey, endpoint } = await api.get(path, settings)
+    retry: false, refetchOnReconnect: true,
+    queryFn: async ({ signal }) => {
+      const { publicKey, endpoint } = await api.get(path, settings, { signal })
       if (!publicKey) return null
       if (!import.meta.env.PROD) await navigator.serviceWorker.register('/sw.js')
       const registration = await navigator.serviceWorker.ready
@@ -58,7 +59,7 @@ export function usePush() {
       }
     },
     onError: () => toast.error('Couldn’t update browser alerts. Try again.'),
-    onSettled: async () => { await state.refetch() },
+    onSettled: () => client.invalidateQueries({ queryKey: ['web-push'] }),
   })
-  return state.data && { enabled: state.data.enabled, busy: change.isPending, toggle: () => change.mutate() }
+  return state.data && { enabled: state.data.enabled, busy: change.isPending || state.isFetching, toggle: () => change.mutate() }
 }

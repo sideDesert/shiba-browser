@@ -13,12 +13,12 @@ function cycle(items: HTMLElement[], index: number, step: number) {
   return items[(index + step + items.length) % items.length]
 }
 
-export function useSettingsKeys(change: (field: string, step: number) => void, back: () => void, nested: boolean) {
+export function useSettingsKeys(change: (field: string, step: number) => void, back: () => void, nested: boolean, inert: boolean) {
   const root = useRef<HTMLDivElement>(null)
   const keydown = useEffectEvent((event: KeyboardEvent) => {
     const screen = root.current
     const { target, key } = event
-    if (!screen || screen.closest('[inert], [hidden]') || !(target instanceof HTMLElement)) return
+    if (inert || !screen || screen.closest('[inert], [hidden]') || !(target instanceof HTMLElement)) return
     if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return
     const dial = target.closest('.selector')
     const idle = target === document.body || target === document.documentElement
@@ -84,10 +84,11 @@ export function useSettingsKeys(change: (field: string, step: number) => void, b
     focus(items[next] ?? (next < 0 ? tab : backButton ?? tab))
   })
   useEffect(() => {
+    if (inert) return
     const listen = (event: KeyboardEvent) => keydown(event)
     window.addEventListener('keydown', listen, true)
     return () => window.removeEventListener('keydown', listen, true)
-  }, [])
+  }, [inert])
   return root
 }
 

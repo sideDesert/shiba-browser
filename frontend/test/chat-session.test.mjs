@@ -215,3 +215,270 @@ test('send snapshots the caption and reply before upload and leaves new text in 
   assert.equal(chat.snapshot().reply.id, 'later')
   assert.equal(chat.snapshot().attachment.phase, 'empty')
 })
+
+test('history shares unchanged rows across polls, edits, deletions and earlier arrivals', async t => {
+  const client = createQueryClient()
+  const original = ['a', 'b', 'c', 'd'].map((id, index) => ({
+    id, createdAt: new Date(index * 1000).toISOString(), userId: 'peer', author: 'Peer', content: id,
+  }))
+  original[2].reply = { ...original[1] }
+  let batch = original
+  t.mock.method(liveApi, 'history', async () => structuredClone(batch))
+  const { history } = openChat('group:room', client, new Map())
+  const poll = async () => {
+    await client.fetchQuery(history)
+    return client.getQueryData(history.queryKey)
+  }
+  const initial = await poll()
+  assert.equal(await poll(), initial)
+  batch = original.slice(1)
+  assert.equal(await poll(), initial)
+  batch = [{ id: 'b', is_deleted: true }, {
+    ...original[2], reply: { ...original[2].reply, deleted: true, content: '' },
+  }, original[3]]
+  const removed = await poll()
+  assert.deepEqual(removed.map(row => row.id), ['a', 'c', 'd'])
+  assert.equal(removed[0], initial[0])
+  assert.equal(removed[1].reply.deleted, true)
+  assert.equal(removed[1].reply.content, '')
+  assert.equal(removed[2], initial[3])
+  batch = [{ ...original[1], id: 'other' }]
+  const inserted = await poll()
+  assert.deepEqual(inserted.map(row => row.id), ['a', 'other', 'c', 'd'])
+  assert.equal(inserted[2], removed[1])
+  assert.equal(inserted[3], removed[2])
+  client.clear()
+})
+
+test('direct text clears immediately, keeps the next identical draft and merges a polled acknowledgement once', async t => {
+  const client = createQueryClient()
+  const response = Promise.withResolvers()
+  const post = t.mock.method(liveApi, 'directSend', () => response.promise)
+  const chat = openChat('direct:peer', client, new Map())
+  const reply = { id: 'previous' }
+  chat.setReply(reply)
+  chat.setDraft('again')
+  const pending = chat.send()
+  assert.equal(chat.snapshot().delivery, 'sending')
+  assert.equal(chat.snapshot().draft, '')
+  assert.equal(chat.snapshot().reply, undefined)
+  assert.equal(client.getQueryData(chat.history.queryKey), undefined)
+  chat.setDraft('again')
+  chat.setReply(reply)
+  assert.equal(await chat.send(), false)
+  const message = { id, content: 'again', createdAt: '2026-01-02T12:00:00Z' }
+  client.setQueryData(chat.history.queryKey, [message])
+  response.resolve({ ...message })
+  assert.equal(await pending, true)
+  assert.equal(post.mock.callCount(), 1)
+  assert.deepEqual(post.mock.calls[0].arguments, ['peer', 'again', { replyToId: 'previous', mentions: undefined }])
+  assert.deepEqual(client.getQueryData(chat.history.queryKey), [message])
+  assert.equal(chat.snapshot().draft, 'again')
+  assert.equal(chat.snapshot().reply, reply)
+  assert.equal(chat.snapshot().delivery, 'idle')
+})
+
+test('group text restores an untouched draft on failure and retries with the original reply and offsets', async t => {
+  const post = t.mock.method(liveApi, 'send', async (_, content) => ({ id, content }))
+  post.mock.mockImplementationOnce(async () => { throw new Error('offline') })
+  const chat = openChat('group:room', createQueryClient(), new Map())
+  const draft = '  @Pat hi  '
+  const reply = { id: 'previous' }
+  const mention = { name: 'Pat', userId: 'pat', start: 2 }
+  chat.setDraft(draft, mention)
+  chat.setReply(reply)
+  const pending = chat.send()
+  assert.equal(chat.snapshot().draft, '')
+  assert.deepEqual(chat.snapshot().mentions, [])
+  assert.equal(chat.snapshot().reply, undefined)
+  assert.equal(await pending, false)
+  assert.deepEqual(chat.snapshot().delivery, { error: 'offline' })
+  assert.equal(chat.snapshot().failedText, undefined)
+  assert.equal(chat.snapshot().draft, draft)
+  assert.equal(chat.snapshot().reply, reply)
+  assert.deepEqual(chat.snapshot().mentions, [mention])
+  assert.equal(await chat.send(), true)
+  assert.equal(post.mock.callCount(), 2)
+  for (const call of post.mock.calls) assert.deepEqual(call.arguments, [
+    'room', '@Pat hi', { replyToId: 'previous', mentions: [{ ...mention, start: 0 }] },
+  ])
+})
+
+test('a failed group send stays separate across chats and retries exactly once without clearing later edits', async t => {
+  const drafts = new Map()
+  const client = createQueryClient()
+  const retry = Promise.withResolvers()
+  const post = t.mock.method(liveApi, 'send', () => retry.promise)
+  post.mock.mockImplementationOnce(async () => { throw new Error('offline') })
+  const chat = openChat('group:room', client, drafts)
+  const mention = { name: 'Pat', userId: 'pat', start: 2 }
+  const draft = '  @Pat hi'
+  const reply = { id: 'previous' }
+  chat.setDraft(draft, mention)
+  chat.setReply(reply)
+  const pending = chat.send()
+  chat.setDraft('typing')
+  chat.setDraft('')
+  const other = openChat('direct:peer', client, drafts)
+  other.setDraft('unrelated')
+  assert.equal(await pending, false)
+  const reopened = openChat('group:room', client, drafts)
+  assert.equal(reopened, chat)
+  assert.equal(reopened.snapshot().draft, '')
+  assert.deepEqual(reopened.snapshot().failedText, { error: 'offline', draft, reply, mentions: [mention] })
+  reopened.setDraft('next')
+  reopened.setReply({ id: 'next reply' })
+  reopened.pick(image)
+  assert.equal(reopened.snapshot().attachment.phase, 'empty')
+  assert.equal(await reopened.send(), false)
+  const sending = reopened.retryText()
+  reopened.discardText()
+  assert.equal(await reopened.retryText(), false)
+  assert.equal(await reopened.send(), false)
+  reopened.setDraft('next edit')
+  retry.resolve({ id, content: '@Pat hi' })
+  assert.equal(await sending, true)
+  assert.equal(post.mock.callCount(), 2)
+  for (const call of post.mock.calls) assert.deepEqual(call.arguments, [
+    'room', '@Pat hi', { replyToId: 'previous', mentions: [{ ...mention, start: 0 }] },
+  ])
+  assert.equal(reopened.snapshot().draft, 'next edit')
+  assert.equal(reopened.snapshot().reply.id, 'next reply')
+  assert.equal(reopened.snapshot().failedText, undefined)
+  assert.equal(other.snapshot().draft, 'unrelated')
+  assert.equal(client.getQueryData(other.history.queryKey), undefined)
+})
+
+test('discarding a failed retry preserves the newer direct draft and unlocks Send', async t => {
+  const post = t.mock.method(liveApi, 'directSend', async () => { throw new Error('offline') })
+  const chat = openChat('direct:peer', createQueryClient(), new Map())
+  chat.setDraft('first')
+  const pending = chat.send()
+  chat.setDraft('next')
+  assert.equal(await pending, false)
+  assert.equal(await chat.retryText(), false)
+  assert.equal(chat.snapshot().failedText.draft, 'first')
+  chat.discardText()
+  assert.equal(await chat.retryText(), false)
+  assert.equal(chat.snapshot().draft, 'next')
+  post.mock.mockImplementationOnce(async (_, content) => ({ id, content }))
+  assert.equal(await chat.send(), true)
+  assert.deepEqual(post.mock.calls.map(call => call.arguments[1]), ['first', 'first', 'next'])
+})
+
+test('a late failure cannot restore either text draft after deletion', async t => {
+  const drafts = new Map()
+  const response = Promise.withResolvers()
+  const started = Promise.withResolvers()
+  t.mock.method(liveApi, 'send', () => { started.resolve(); return response.promise })
+  const chat = openChat('group:room', createQueryClient(), drafts)
+  chat.setDraft('first')
+  const pending = chat.send()
+  chat.setDraft('next')
+  await started.promise
+  chat.discard()
+  response.reject(new Error('offline'))
+  assert.equal(await pending, false)
+  assert.equal(chat.snapshot().draft, '')
+  assert.equal(chat.snapshot().failedText, undefined)
+  assert.equal(chat.snapshot().delivery, 'idle')
+  assert.equal(drafts.size, 0)
+})
+
+test('revalidation follows the exact group page across switches, including tombstones and older retained history', async t => {
+  const client = createQueryClient()
+  t.after(() => client.clear())
+  const initial = ['a', 'b', 'c'].map((id, i) => ({ id, createdAt: new Date(i * 1000).toISOString(), content: id }))
+  const changed = [{ id: 'b', is_deleted: true }, { ...initial[2], content: 'edited' }]
+  const read = t.mock.method(liveApi, 'history', async (_id, _signal, previous) => previous)
+  read.mock.mockImplementationOnce(async () => initial)
+  const poll = async () => {
+    const { history } = openChat('group:room', client, new Map())
+    await client.fetchQuery(history)
+    return client.getQueryData(history.queryKey)
+  }
+  const before = await poll()
+  read.mock.mockImplementationOnce(async () => changed)
+  const after = await poll()
+  assert.equal(read.mock.calls[1].arguments[2], initial)
+  assert.deepEqual(after, [initial[0], changed[1]])
+  assert.equal(after[0], before[0])
+  assert.equal(await poll(), after)
+  assert.equal(read.mock.calls[2].arguments[2], changed)
+  client.clear()
+  const empty = []
+  read.mock.mockImplementationOnce(async () => empty)
+  const cleared = await poll()
+  assert.equal(read.mock.calls[3].arguments[2], undefined)
+  assert.deepEqual(cleared, [])
+  assert.equal(await poll(), cleared)
+  assert.equal(read.mock.calls[4].arguments[2], empty)
+})
+
+test('unchanged direct history preserves a concurrent send and the next refresh verifies local changes', async t => {
+  const client = createQueryClient()
+  t.after(() => client.clear())
+  const initial = [{ id: 'a', content: 'hello', createdAt: '2026-01-02T12:00:00Z' }]
+  const sent = { id: 'b', content: 'hi', createdAt: '2026-01-02T12:00:01Z' }
+  const reply = Promise.withResolvers()
+  const read = t.mock.method(liveApi, 'directHistory', async () => initial)
+  t.mock.method(liveApi, 'directSend', async () => sent)
+  const session = openChat('direct:peer', client, new Map())
+  const { history } = session
+  await client.fetchQuery(history)
+  read.mock.mockImplementationOnce(() => reply.promise)
+  const pending = client.fetchQuery(history)
+  assert.equal(read.mock.calls[1].arguments[2], initial)
+  session.setDraft('hi')
+  assert.equal(await session.send(), true)
+  const updated = client.getQueryData(history.queryKey)
+  reply.resolve(initial)
+  await pending
+  assert.equal(client.getQueryData(history.queryKey), updated)
+  assert.deepEqual(updated, [...initial, sent])
+  await client.fetchQuery(history)
+  assert.equal(read.mock.calls[2].arguments[2], undefined)
+  assert.deepEqual(client.getQueryData(history.queryKey), updated)
+})
+
+test('cancelled history fetches cannot supply a validator to another chat or retry', async t => {
+  const client = createQueryClient()
+  t.after(() => client.clear())
+  const reply = Promise.withResolvers()
+  const read = t.mock.method(liveApi, 'history', async () => [])
+  read.mock.mockImplementationOnce(() => reply.promise)
+  const { history } = openChat('group:room', client, new Map())
+  const cancelled = assert.rejects(client.fetchQuery(history))
+  await client.cancelQueries({ queryKey: history.queryKey })
+  assert.ok(read.mock.calls[0].arguments[1].aborted)
+  reply.resolve([])
+  await cancelled
+  await client.fetchQuery(history)
+  await client.fetchQuery(openChat('group:other', client, new Map()).history)
+  assert.deepEqual(read.mock.calls.map(call => call.arguments[2]), [undefined, undefined, undefined])
+})
+
+test('group and direct history validate separately and always propagate denied access', async t => {
+  const client = createQueryClient()
+  t.after(() => client.clear())
+  const row = { id, userId: 'peer', author: 'Mika', content: 'hello', createdAt: '2026-01-02T12:00:00Z' }
+  const fetch = t.mock.method(globalThis, 'fetch', async (url, { headers }) => {
+    const etag = url.includes('direct-history') ? '"direct"' : '"group"'
+    if (headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers: { etag } })
+    return Response.json([row], { headers: { etag } })
+  })
+  const group = openChat('group:peer', client, new Map()).history
+  const direct = openChat('direct:peer', client, new Map()).history
+  const poll = async history => {
+    await client.fetchQuery(history)
+    return client.getQueryData(history.queryKey)
+  }
+  const first = await poll(group)
+  const second = await poll(direct)
+  assert.equal(await poll(group), first)
+  assert.equal(await poll(direct), second)
+  assert.deepEqual(fetch.mock.calls.map(call => call.arguments[1].headers.get('If-None-Match')),
+    [null, null, '"group"', '"direct"'])
+  fetch.mock.mockImplementationOnce(async () => Response.json({ message: 'Access denied' }, { status: 403 }))
+  await assert.rejects(poll(group), { status: 403 })
+})

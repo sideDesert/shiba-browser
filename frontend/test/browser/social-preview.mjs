@@ -60,6 +60,7 @@ async function respond(request, response, fixture) {
     if (fixture.onDirect) return fixture.onDirect(method, body, json, url)
     return json(null)
   }
+  if (path === '/api/notifications/push' && method === 'GET') return json({ publicKey: '', endpoint: '' })
   if (path === '/api/notifications' && fixture.onNotifications) return fixture.onNotifications(url, method, body, json)
   if (path === '/api/notifications' && fixture.notifications) return json(fixture.notifications)
   if (path === '/api/users/me/browser/status') return json({ is_active: !fixture.resetBrowser })
@@ -154,12 +155,13 @@ async function respond(request, response, fixture) {
     : json({ error: 'no_active_call' }, 404)
   if (path === roomPath + '/messages') {
     if (method === 'GET') return json({ messages: fixture.groupMessages ?? [] })
+    if (fixture.pendingGroupSend) await fixture.pendingGroupSend
     if (fixture.failSend) return json({ error: 'temporarily_unavailable', message: 'Try again.' }, 409)
     fixture.groupSend = body
     const original = fixture.groupMessages.find(message => message.id === body.replyToId)
     const message = { id: crypto.randomUUID(), user_id: host.id, user: host, content: body.content,
       created_at: fixture.messageTime ?? new Date().toISOString(), mentions: body.mentions,
-      reply: original && { id: original.id, userId: match.id, author: match.display_name, content: original.content } }
+      reply: original && { id: original.id, userId: original.user_id, author: original.user.display_name, content: original.content } }
     fixture.groupMessages.unshift(message)
     return json(message, 201)
   }
@@ -169,15 +171,20 @@ async function respond(request, response, fixture) {
   }
   if (path === '/api/friends/' + friend.id + '/messages') {
     if (method === 'GET') return json(fixture.messages)
+    if (fixture.pendingDirectSend) await fixture.pendingDirectSend
+    if (fixture.failDirectSend) return json({ error: 'temporarily_unavailable', message: 'Try again.' }, 409)
     fixture.directSend = body
-    const message = { id: crypto.randomUUID(), author: host.display_name, userId: host.id, createdAt: fixture.messageTime ?? new Date().toISOString(), content: body.content }
+    const original = fixture.messages.find(message => message.id === body.replyToId)
+    const message = { id: crypto.randomUUID(), author: host.display_name, userId: host.id,
+      createdAt: fixture.messageTime ?? new Date().toISOString(), content: body.content,
+      reply: original && { id: original.id, userId: original.userId, author: original.author, content: original.content } }
     fixture.messages.push(message)
     return json(message, 201)
   }
   return json({}, 404)
 }
 
-export async function startSocialPreview(getFixture) {
+export async function startSocialPreview(getFixture, serve) {
   previousBucket = process.env.SHIBA_IMAGE_BUCKET
   delete process.env.SHIBA_IMAGE_BUCKET
   backend = createServer((request, response) => void respond(request, response, getFixture()))
@@ -185,6 +192,10 @@ export async function startSocialPreview(getFixture) {
   await once(backend, 'listening')
   previous = process.env.SHIBA_API_URL
   process.env.SHIBA_API_URL = 'http://127.0.0.1:' + backend.address().port
+  if (serve) {
+    server = await serve(process.env.SHIBA_API_URL)
+    return server.origin
+  }
   server = await preview({ preview: { host: '127.0.0.1', port: 0, open: false } })
   return 'http://127.0.0.1:' + server.httpServer.address().port
 }

@@ -1,5 +1,7 @@
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
+import { useContext } from 'react'
+import { ChatActivity } from '../rooms/chat/room-chat'
 import { aqua } from '../../application/lounge/aqua/styles'
 import { Row } from '../../application/lounge/aqua/parts'
 import { api } from '../../lib/api'
@@ -16,14 +18,15 @@ function automatic(id: string) {
   return choices[hash % choices.length]
 }
 
-export function useIdentity(ids: string[]) {
+export function useIdentity(ids: string[], visible = true) {
+  const active = useContext(ChatActivity) === 'live'
   const unique = [...new Set(ids)].sort()
   const batches: string[][] = []
   for (let i = 0; i < unique.length; i += 100) batches.push(unique.slice(i, i + 100))
   const queries = useQueries({ queries: batches.map(batch => ({
     queryKey: [...key, batch],
     queryFn: ({ signal }: { signal: AbortSignal }) => api.get('/api/lounge-icons?ids=' + batch.join(','), schema, { signal }),
-    staleTime: 10000, refetchInterval: 15000,
+    enabled: active && visible, staleTime: 10000, refetchInterval: 15000,
   })) })
   const saved: Record<string, Badge> = Object.assign(Object.create(null), ...queries.map(query => query.data))
   return { saved, icon: (id: string) => saved[id] ?? automatic(id), failed: queries.some(query => query.isError) }

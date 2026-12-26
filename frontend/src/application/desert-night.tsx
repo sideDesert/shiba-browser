@@ -84,10 +84,19 @@ export function DesertNight() {
   const scene = useRef<HTMLDivElement>(null)
   const [layers, setLayers] = useState<string[]>([])
   useEffect(() => {
+    const node = scene.current!
+    let cols = 0
+    let rows = 0
     return observeSize(([{ contentRect: { width, height } }]) => {
-      const pitch = parseFloat(getComputedStyle(scene.current!).lineHeight)
-      setLayers(landscape(Math.ceil(width * 2 / pitch), Math.ceil(height / pitch)))
-    }, scene.current!)
+      if (!width || !height) return
+      const pitch = parseFloat(getComputedStyle(node).lineHeight)
+      const nextCols = Math.ceil(width * 2 / pitch)
+      const nextRows = Math.ceil(height / pitch)
+      if (cols === nextCols && rows === nextRows) return
+      cols = nextCols
+      rows = nextRows
+      setLayers(landscape(cols, rows))
+    }, node)
   }, [])
   return <div className={`
     sd-night z-1 absolute inset-0 overflow-hidden text-[length:clamp(9px,min(1.25cqw,2.8cqh),18px)]
