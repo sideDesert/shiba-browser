@@ -31,8 +31,9 @@ export function useReceiver(initial = 0) {
     setNotice(message)
     messageTimer.current = window.setTimeout(() => setNotice(''), 1500)
   }
-  const { tuned, playing, duration, elapsed, volume, setVolume, play, pause, skip } = useRadioPlayback(initial, flash)
+  const { tuned, song, status, duration, elapsed, volume, setVolume, play, pause, skip } = useRadioPlayback(initial, flash)
 
+  const playing = status === 'playing'
   function moveTo(value: number) {
     location.current = value
     setPosition(value)
@@ -65,12 +66,15 @@ export function useReceiver(initial = 0) {
   }
   function release() {
     if (menu) setMenuPosition(Math.round)
-    else settle(Math.round(location.current))
+    else tune(wrap(Math.round(location.current)))
+  }
+  function tune(index: number) {
+    if (index === tuned) settle(index)
+    else choose(index)
   }
   function choose(index: number) {
-    if (index !== tuned) {
-      playCue('tune', volume)
-    }
+    setNotice('')
+    if (index !== tuned) playCue('tune', volume)
     if (menu) moveTo(menuPosition)
     setMenu(false)
     settle(index)
@@ -94,7 +98,8 @@ export function useReceiver(initial = 0) {
       }
     } else if (key === 'center') choose(menu ? selected : target.current)
     else if (key === 'play') {
-      if (playing) pause()
+      setNotice('')
+      if (playing || status === 'loading') pause()
       else play()
     } else {
       const delta = key === 'next' ? 1 : -1
@@ -106,7 +111,7 @@ export function useReceiver(initial = 0) {
   }
   function step(delta: number) {
     if (menu) return turn(delta)
-    settle(wrap(target.current + delta))
+    tune(wrap(target.current + delta))
     setNotice('')
   }
   return {
@@ -128,11 +133,11 @@ export function useReceiver(initial = 0) {
     },
     screen: {
       position,
-      tuned,
+      song,
       selected,
       menuPosition,
       volume,
-      playing,
+      status,
       menu,
       progress: duration ? elapsed / duration : 0,
       notice,

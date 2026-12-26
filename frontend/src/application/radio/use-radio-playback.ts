@@ -1,108 +1,129 @@
 import { useEffect, useRef, useState } from 'react'
-import { stations } from './stations'
+import { stations, wrap } from './stations'
+import { stationAt } from './schedule'
 
-function withoutTrailingSlashes(url: string) {
-  let end = url.length
-  while (end > 0 && url[end - 1] === '/') end--
-  return url.slice(0, end)
+const audioBase = import.meta.env.VITE_RADIO_BASE_URL
+const preloadCount = 2
+
+function source(file: string) {
+  return audioBase + (audioBase.endsWith('/') ? '' : '/') + file
 }
 
-const radioBase = import.meta.env.VITE_RADIO_BASE_URL
-const audioBase = radioBase && withoutTrailingSlashes(radioBase)
+export type Status = 'paused' | 'loading' | 'playing' | 'error'
+
+function dispose(audio: HTMLAudioElement) {
+  audio.onloadedmetadata = audio.onplaying = audio.onwaiting = audio.onended = audio.onerror = audio.ontimeupdate = null
+  audio.pause()
+  audio.removeAttribute('src')
+  audio.load()
+}
 
 export function useRadioPlayback(initial = 0, notify?: (message: string) => void) {
-  const [tuned, setTuned] = useState(initial)
-  const [tracks, setTracks] = useState(() => stations.map(() => 0))
-  const [playing, setPlaying] = useState(!audioBase)
-  const [duration, setDuration] = useState(180)
+  const [now, setNow] = useState(() => stationAt(initial, Date.now()))
+  const [status, setStatus] = useState<Status>(audioBase ? 'paused' : 'playing')
   const player = useRef<HTMLAudioElement | null>(null)
   const [volume, setVolume] = useState(60)
-  const [elapsed, setElapsed] = useState(audioBase ? 0 : 42)
+  const shift = useRef(0)
+
   useEffect(() => {
-    if (audioBase || !playing) return
-    const timer = setInterval(() => setElapsed((t) => t + 1), 1000)
+    if (!audioBase || !audioBase.startsWith('/_radio/')) return
+    const files = [now.song.file]
+    if (status === 'playing') {
+      const songs = stations[now.station].songs
+      for (let i = 1; i <= preloadCount; i++) files.push(songs[(now.index + i) % songs.length].file)
+      for (const delta of [-1, 1]) files.push(stationAt(wrap(now.station + delta), Date.now()).song.file)
+    }
+    const controller = new AbortController()
+    for (const file of files) {
+      void fetch(source(file), { method: 'HEAD', signal: controller.signal }).catch(() => {})
+    }
+    return () => controller.abort()
+  }, [now.station, now.index, now.song.file, status])
+
+  useEffect(() => {
+    if (audioBase || status !== 'playing') return
+    const timer = setInterval(() => setNow(stationAt(now.station, Date.now() + shift.current)), 1000)
     return () => clearInterval(timer)
-  }, [playing])
-  useEffect(() => {
-    if (audioBase || elapsed < 180) return
-    setTracks((previous) => previous.map((track, i) => (i === tuned ? (track + 1) % stations[i].songs.length : track)))
-    setElapsed(0)
-  }, [elapsed, tuned])
+  }, [status, now.station])
   useEffect(() => {
     if (player.current) player.current.volume = volume / 100
   }, [volume])
-  useEffect(
-    () => () => {
-      const audio = player.current
-      if (!audio) return
-      player.current = null
-      audio.ontimeupdate = audio.ondurationchange = null
-      audio.pause()
-      audio.removeAttribute('src')
-      audio.load()
-    },
-    [],
-  )
+  useEffect(() => stop, [])
 
-  function play(index = tuned, track = tracks[index]) {
-    if (index !== tuned || track !== tracks[index]) setElapsed(0)
-    setTuned(index)
-    if (track !== tracks[index]) setTracks(tracks.map((n, i) => (i === index ? track : n)))
-    const song = stations[index].songs[track]
-    if (notify) notify(song.title + ' · ' + song.artist)
+  function stop() {
+    const audio = player.current
+    player.current = null
+    if (audio) dispose(audio)
+  }
+
+  function play(station = now.station, shiftMs = 0) {
+    stop()
+    shift.current = shiftMs
+    const read = () => stationAt(station, Date.now() + shiftMs)
+    const start = read()
+    setNow(start)
     if (!audioBase) {
-      setPlaying(true)
+      setStatus('playing')
       return
     }
-    const audio = (player.current ??= new Audio())
-    const url = audioBase + '/' + song.file
-    if (audio.getAttribute('src') !== url || audio.error) {
-      setElapsed(0)
-      setDuration(0)
-      audio.src = url
-    }
+    setStatus('loading')
+    const audio = new Audio()
+    player.current = audio
     audio.volume = volume / 100
-    audio.ontimeupdate = () => setElapsed(audio.currentTime)
-    audio.ondurationchange = () => {
-      if (Number.isFinite(audio.duration)) setDuration(audio.duration)
+    audio.src = source(start.song.file)
+    function sync() {
+      const live = read()
+      if (live.index !== start.index) return play(station, shiftMs)
+      if (Math.abs(audio.currentTime - live.timestamp) > 0.35) audio.currentTime = live.timestamp
+      setNow(live)
     }
-    setPlaying(true)
-    void audio.play().catch((error) => {
-      if (player.current !== audio || audio.getAttribute('src') !== url || error.name === 'AbortError') return
-      setPlaying(false)
-      if (notify) notify(error.name === 'NotAllowedError' ? 'Press play' : 'Track unavailable')
-    })
+    audio.onloadedmetadata = sync
+    audio.onplaying = () => {
+      setStatus('playing')
+      sync()
+    }
+    audio.onwaiting = () => setStatus('loading')
+    audio.ontimeupdate = () => {
+      if (!audio.paused && !audio.seeking) setNow({ ...start, timestamp: audio.currentTime })
+    }
+    audio.onended = () => {
+      const live = read()
+      const remaining = live.song.durationMs - Math.round(live.timestamp * 1000)
+      if (live.index === start.index && remaining < 1000) {
+        window.setTimeout(() => {
+          if (player.current === audio) play(station, shiftMs)
+        }, remaining)
+      } else play(station, shiftMs)
+    }
+    function fail(message: string) {
+      if (player.current !== audio) return
+      stop()
+      setStatus('error')
+      if (notify) notify(message)
+    }
+    audio.onerror = () => fail('Track unavailable')
+    void audio.play().catch((error) => fail(error.name === 'NotAllowedError' ? 'Press play' : 'Track unavailable'))
   }
+
   function skip(delta: number) {
-    const length = stations[tuned].songs.length
-    play(tuned, (tracks[tuned] + delta + length) % length)
+    const songs = stations[now.station].songs
+    const index = (now.index + delta + songs.length) % songs.length
+    const start = songs.slice(0, index).reduce((sum, song) => sum + song.durationMs, 0)
+    play(now.station, start - Date.now())
   }
-  useEffect(() => {
-    const audio = player.current
-    if (!audio || !playing) return
-    audio.onended = () => skip(1)
-    audio.onerror = () => {
-      setPlaying(false)
-      if (notify) notify('Track unavailable')
-    }
-    return () => {
-      audio.onended = null
-      audio.onerror = null
-    }
-  })
 
   function pause() {
-    if (player.current) player.current.pause()
-    setPlaying(false)
+    stop()
+    setStatus('paused')
     if (notify) notify('Paused')
   }
 
   return {
-    tuned,
-    song: stations[tuned].songs[tracks[tuned]],
-    playing,
-    elapsed,
-    duration,
+    tuned: now.station,
+    song: now.song,
+    status,
+    elapsed: now.timestamp,
+    duration: now.song.durationMs / 1000,
     volume,
     setVolume,
     play,

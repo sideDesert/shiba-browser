@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type PointerEvent } from 'react'
+import type { Status } from './use-radio-playback'
 import { Button } from '../../components/ui/button'
 import { DirectoryTitle } from './directory-title'
 import { PaperFibers, SurfaceGrain } from './hardware'
@@ -171,13 +172,54 @@ export function Directory({
   )
 }
 
+function SongTitle({ title, artist }: { title: string; artist: string }) {
+  const line = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    const text = line.current
+    if (!text || !text.parentElement) return
+    const viewport = text.parentElement
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    let animation: Animation | undefined
+    function measure() {
+      if (animation) animation.cancel()
+      if (!text) return
+      const scroll = !motion.matches && text.offsetWidth > viewport.clientWidth
+      text.classList.toggle('scrolling', scroll)
+      if (!scroll) return
+      const travel = text.offsetWidth / viewport.clientWidth
+      animation = text.animate(
+        [{ transform: 'translateX(0)', offset: 0.14 }, { transform: 'translateX(-100%)' }],
+        { duration: 6000 * travel, iterations: Infinity },
+      )
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(viewport)
+    observer.observe(text)
+    motion.addEventListener('change', measure)
+    return () => {
+      if (animation) animation.cancel()
+      observer.disconnect()
+      motion.removeEventListener('change', measure)
+    }
+  }, [])
+  const label = <>{title} <span className="font-medium opacity-75">· {artist}</span></>
+  return (
+    <span className="relative min-w-0 flex-1 overflow-hidden whitespace-nowrap motion-reduce:overflow-x-auto after:pointer-events-none after:absolute after:inset-0 after:shadow-[inset_-1.7cqw_0_1.4cqw_-1cqw_var(--screen-bezel),inset_1.7cqw_0_1.4cqw_-1cqw_var(--screen-bezel)]" title={title + ' · ' + artist}>
+      <span ref={line} className="relative inline-block w-max pl-[1cqw] pr-[6cqw] motion-reduce:pr-0">
+        {label}
+        <span aria-hidden="true" className="absolute left-full top-0 hidden in-[.scrolling]:block">{label}</span>
+      </span>
+    </span>
+  )
+}
+
 type ScreenProps = {
   position: number
   selected: number
   menuPosition: number
   volume: number
-  tuned: number
-  playing: boolean
+  song: (typeof stations)[number]['songs'][number]
+  status: Status
   progress: number
   notice: string
   menu: boolean
@@ -190,8 +232,8 @@ export function Screen({
   selected,
   menuPosition,
   volume,
-  tuned,
-  playing,
+  song,
+  status,
   progress,
   notice,
   menu,
@@ -206,7 +248,6 @@ export function Screen({
       onRelease()
     }
   }
-  const index = wrap(Math.round(position))
   return (
     <div
       className="relative isolate aspect-[376/364] rounded-[7cqw] border-[.85cqw] border-(--screen-bezel)
@@ -262,23 +303,34 @@ export function Screen({
                 }}
               >
                 <StationWindow index={i} />
+                <div
+                  aria-hidden={i !== wrap(Math.round(position))}
+                  className="pointer-events-none absolute top-[6%] left-[6%] flex items-center gap-[1.5cqw] rounded-sm bg-(--screen-bezel) px-[2cqw] py-[1cqw] text-[2.8cqw] font-bold uppercase tracking-wider"
+                >
+                  <span className="text-(--hardware-brass-light)">0{i + 1}</span>
+                  {name}
+                </div>
               </div>
             )
           })}
         </div>
         <div
-          className="flex h-[10%] items-center gap-[2cqw] px-[5cqw] text-[4cqw] leading-none font-bold"
+          className="flex h-[10%] items-center gap-[1.5cqw] px-[5cqw] shadow-[inset_0_.7cqw_1cqw_var(--hardware-shade-153)] text-[4cqw] leading-none font-bold"
           aria-live="polite"
         >
-          <span>{index !== tuned ? '○' : playing ? '▶' : 'Ⅱ'}</span>
-          {stations[index].name}
-          {index !== tuned ? (
-            <span className="ml-auto text-[2.8cqw] text-(--hardware-brass-light)">TUNE</span>
-          ) : (
-            <span className="ml-auto w-[32%] rounded-full h-[1.8cqw] bg-(--hardware-steel-face) overflow-hidden">
-              <span className="block h-full bg-(--hardware-ivory)" style={{ width: progress * 100 + '%' }} />
-            </span>
-          )}
+          <span role="img" aria-label={status} className="grid w-[3.4cqw] shrink-0 place-items-center">
+            {status === 'playing' ? (
+              <span className="flex h-[3cqw] items-end gap-[.45cqw]" aria-hidden="true">
+                {[580, 370, 490].map((ms) => (
+                  <span key={ms} className="w-[.65cqw] bg-current motion-safe:animate-pulse" style={{ height: ms === 370 ? '100%' : ms === 490 ? '55%' : '75%', animationDuration: ms + 'ms' }} />
+                ))}
+              </span>
+            ) : status === 'loading' ? '…' : status === 'error' ? '!' : '▶'}
+          </span>
+          <SongTitle key={song.file} title={song.title} artist={song.artist} />
+          <span className="w-[32%] shrink-0 rounded-full h-[1.8cqw] bg-(--hardware-steel-face) overflow-hidden">
+            <span className="block h-full bg-(--hardware-ivory)" style={{ width: progress * 100 + '%' }} />
+          </span>
         </div>
         {notice && (
           <div
