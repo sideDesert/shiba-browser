@@ -188,7 +188,7 @@ function SongTitle({ title, artist }: { title: string; artist: string }) {
       if (!scroll) return
       const travel = text.offsetWidth / viewport.clientWidth
       animation = text.animate(
-        [{ transform: 'translateX(0)', offset: 0.14 }, { transform: 'translateX(-100%)' }],
+        [{ transform: 'translateX(0)' }, { transform: 'translateX(-100%)' }],
         { duration: 6000 * travel, iterations: Infinity },
       )
     }
@@ -207,7 +207,7 @@ function SongTitle({ title, artist }: { title: string; artist: string }) {
     <span className="relative min-w-0 flex-1 overflow-hidden whitespace-nowrap motion-reduce:overflow-x-auto after:pointer-events-none after:absolute after:inset-0 after:shadow-[inset_-1.7cqw_0_1.4cqw_-1cqw_var(--screen-bezel),inset_1.7cqw_0_1.4cqw_-1cqw_var(--screen-bezel)]" title={title + ' · ' + artist}>
       <span ref={line} className="relative inline-block w-max pl-[1cqw] pr-[6cqw] motion-reduce:pr-0">
         {label}
-        <span aria-hidden="true" className="absolute left-full top-0 hidden in-[.scrolling]:block">{label}</span>
+        <span aria-hidden="true" className="absolute left-full top-0 hidden [padding-left:inherit] in-[.scrolling]:block">{label}</span>
       </span>
     </span>
   )
