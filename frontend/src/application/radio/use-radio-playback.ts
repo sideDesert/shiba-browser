@@ -23,7 +23,6 @@ export function useRadioPlayback(initial = 0, notify?: (message: string) => void
   const [status, setStatus] = useState<Status>(audioBase ? 'paused' : 'playing')
   const player = useRef<HTMLAudioElement | null>(null)
   const [volume, setVolume] = useState(60)
-  const shift = useRef(0)
 
   useEffect(() => {
     if (!audioBase || !audioBase.startsWith('/_radio/')) return
@@ -42,7 +41,7 @@ export function useRadioPlayback(initial = 0, notify?: (message: string) => void
 
   useEffect(() => {
     if (audioBase || status !== 'playing') return
-    const timer = setInterval(() => setNow(stationAt(now.station, Date.now() + shift.current)), 1000)
+    const timer = setInterval(() => setNow(stationAt(now.station, Date.now())), 1000)
     return () => clearInterval(timer)
   }, [status, now.station])
   useEffect(() => {
@@ -56,10 +55,9 @@ export function useRadioPlayback(initial = 0, notify?: (message: string) => void
     if (audio) dispose(audio)
   }
 
-  function play(station = now.station, shiftMs = 0) {
+  function play(station = now.station) {
     stop()
-    shift.current = shiftMs
-    const read = () => stationAt(station, Date.now() + shiftMs)
+    const read = () => stationAt(station, Date.now())
     const start = read()
     setNow(start)
     if (!audioBase) {
@@ -73,7 +71,7 @@ export function useRadioPlayback(initial = 0, notify?: (message: string) => void
     audio.src = source(start.song.file)
     function sync() {
       const live = read()
-      if (live.index !== start.index) return play(station, shiftMs)
+      if (live.index !== start.index) return play(station)
       if (Math.abs(audio.currentTime - live.timestamp) > 0.35) audio.currentTime = live.timestamp
       setNow(live)
     }
@@ -91,9 +89,9 @@ export function useRadioPlayback(initial = 0, notify?: (message: string) => void
       const remaining = live.song.durationMs - Math.round(live.timestamp * 1000)
       if (live.index === start.index && remaining < 1000) {
         window.setTimeout(() => {
-          if (player.current === audio) play(station, shiftMs)
+          if (player.current === audio) play(station)
         }, remaining)
-      } else play(station, shiftMs)
+      } else play(station)
     }
     function fail(message: string) {
       if (player.current !== audio) return
@@ -103,13 +101,6 @@ export function useRadioPlayback(initial = 0, notify?: (message: string) => void
     }
     audio.onerror = () => fail('Track unavailable')
     void audio.play().catch((error) => fail(error.name === 'NotAllowedError' ? 'Press play' : 'Track unavailable'))
-  }
-
-  function skip(delta: number) {
-    const songs = stations[now.station].songs
-    const index = (now.index + delta + songs.length) % songs.length
-    const start = songs.slice(0, index).reduce((sum, song) => sum + song.durationMs, 0)
-    play(now.station, start - Date.now())
   }
 
   function pause() {
@@ -128,6 +119,5 @@ export function useRadioPlayback(initial = 0, notify?: (message: string) => void
     setVolume,
     play,
     pause,
-    skip,
   }
 }

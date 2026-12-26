@@ -166,7 +166,11 @@ const WheelFace = memo(function WheelFace() {
         <text x="112" y="47" textAnchor="middle" fontSize="15" fontWeight="800">
           MENU
         </text>
-        <path d="M33 105h3v14h-3zM36 112l9-7v14zM45 112l9-7v14zM191 105h-3v14h3zM188 112l-9-7v14zM179 112l-9-7v14zM100 177l11 7-11 7zM115 177h4v14h-4zM122 177h4v14h-4z" />
+        <g textAnchor="middle" fontSize="12" fontWeight="800">
+          <text x="46" y="116">CH−</text>
+          <text x="178" y="116">CH+</text>
+        </g>
+        <path d="M100 177l11 7-11 7zM115 177h4v14h-4zM122 177h4v14h-4z" />
       </g>
     </svg>
   )
@@ -203,8 +207,8 @@ const Ring = memo(function Ring() {
 
 const keys = {
   menu: ['Station menu', 'top-[3%] left-[35%]'],
-  prev: ['Previous song', 'top-[35%] left-[3%]'],
-  next: ['Next song', 'top-[35%] right-[3%]'],
+  prev: ['Previous station', 'top-[35%] left-[3%]'],
+  next: ['Next station', 'top-[35%] right-[3%]'],
   play: ['Play or pause', 'bottom-[3%] left-[35%]'],
   center: ['Tune station, hold to adjust volume', 'top-[31%] left-[31%]'],
 }

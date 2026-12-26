@@ -320,11 +320,7 @@ export function Screen({
         >
           <span role="img" aria-label={status} className="grid w-[3.4cqw] shrink-0 place-items-center">
             {status === 'playing' ? (
-              <span className="flex h-[3cqw] items-end gap-[.45cqw]" aria-hidden="true">
-                {[580, 370, 490].map((ms) => (
-                  <span key={ms} className="w-[.65cqw] bg-current motion-safe:animate-pulse" style={{ height: ms === 370 ? '100%' : ms === 490 ? '55%' : '75%', animationDuration: ms + 'ms' }} />
-                ))}
-              </span>
+              <span className="size-[2.1cqw] rounded-circle bg-(--hardware-red-stripe)" />
             ) : status === 'loading' ? '…' : status === 'error' ? '!' : '▶'}
           </span>
           <SongTitle key={song.file} title={song.title} artist={song.artist} />
