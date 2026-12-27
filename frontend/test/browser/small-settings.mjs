@@ -17,8 +17,17 @@ export function smallSettingsTests(session) {
       assert.ok((await glyph.boundingBox()).height >= 9)
     }
     for (const key of await page.locator('.detent button').all()) await checkTouchTarget(key)
+    const wheel = page.locator('.rig-wheel')
+    assert.ok((await wheel.boundingBox()).width >= 64)
+    await checkTouchTarget(wheel)
     await checkTouchTarget(button('Display'))
     await button('Display').tap()
+    const height = async selector => (await screen.locator(selector).first().boundingBox()).height
+    const title = await height('.detail-title svg')
+    const value = await height('.picture-option [data-emphasis=peak] svg')
+    const label = await height('.option-name svg')
+    const reset = await height('.picture-actions .glyph-text:visible svg')
+    assert.ok(title > value && value > reset && reset > label)
     for (const key of await screen.locator('.picture-option').first().getByRole('button').all()) {
       await checkTouchTarget(key)
     }

@@ -142,7 +142,8 @@ export function SettingsScreen({ state, inert }: { state: ReturnType<typeof useS
             ) : (
               <GlyphText>SHIBA II / SERVICE</GlyphText>
             )}
-            <GlyphText>{active.number + ' ' + active.label.toUpperCase()}</GlyphText>
+            <span className="handheld:pointer-coarse:hidden"><GlyphText>{active.number + ' ' + active.label.toUpperCase()}</GlyphText></span>
+            {detail && <span className="detail-title hidden handheld:pointer-coarse:flex"><GlyphText emphasis="peak">{active.label.toUpperCase()}</GlyphText></span>}
           </footer>
         </Tabs>
       </GlyphScreen>

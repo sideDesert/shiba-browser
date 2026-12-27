@@ -7,6 +7,7 @@ import navigation from './settings-navigation.json'
 import { Button } from '../../components/ui/button'
 import { GlyphPortrait } from '../../components/ui/glyph-portrait'
 import { GlyphInput } from '../../components/ui/glyph-input'
+import { ActionLabel } from './selection-label'
 import { ScreenMessage } from './screen-message'
 import { GlyphText } from '../../components/ui/glyph-text'
 import { PictureFile } from '../../components/ui/photo-input'
@@ -74,7 +75,7 @@ export function AccountPreview({ account }: { account: Account }) {
 
 function Action({ children, run, disabled }: { children: string; run: () => void; disabled?: boolean }) {
   return <Button size="settings" disabled={disabled} aria-label={children} onClick={run}>
-    <GlyphText emphasis="peak">{children.toUpperCase()}</GlyphText>
+    <ActionLabel peak>{children.toUpperCase()}</ActionLabel>
   </Button>
 }
 
@@ -128,7 +129,7 @@ export function AccountControls({ account, active, onExit }: { account: Account;
       {source && <Action disabled={busy || dirty} run={() => setDataOpen(true)}>Manage data</Action>}
       {source ? <form method="post" action="/auth/logout" onSubmit={event => submitLogout(event, source.logout)}>
         <Button type="submit" size="settings" disabled={busy || dirty} aria-label={logoutLabel}>
-          <GlyphText emphasis="peak">{logoutLabel.toUpperCase()}</GlyphText>
+          <ActionLabel peak>{logoutLabel.toUpperCase()}</ActionLabel>
         </Button>
       </form> : <Action disabled={busy || dirty} run={() => dispatch({ type: 'sign-out' })}>{logoutLabel}</Action>}
     </div>

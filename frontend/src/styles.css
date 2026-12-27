@@ -1639,13 +1639,13 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
         @apply relative inset-auto aspect-square;
         grid-area: 1/2/3/3;
         top: 6%;
-        width: min(100%, 16cqh, 100px);
+        width: min(21.6cqw, 14.4cqh);
       }
       @container (aspect-ratio > 11/10) {
         & > aside { grid-template-rows: minmax(94px,1fr) auto; }
         & .meter, & .rotary + div { @apply hidden; }
         & .rotary { height: 92px; }
-        & .rig-wheel { width: min(100%, 80px); }
+        & .rig-wheel { width: min(13cqw, 86px); }
       }
       @container (aspect-ratio > 11/10) and (height < 290px) {
         & .serial, & .harness { @apply hidden; }
@@ -1821,19 +1821,36 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
         & .tube-content:has(.manual-copy) h2 { @apply sr-only; }
         & .tube-menu:has(.manual-copy) { grid-template-rows: minmax(0,1fr); }
       }
-      & .picture-controls .picture-actions { @apply absolute right-0 bottom-0 border-none pt-0; }
+      & .tube-content[data-page=detail]:not(:has(.manual-copy)) {
+        grid-template-rows: auto auto minmax(0,1fr);
+        row-gap: var(--space-2);
+        & footer { @apply row-start-2 border-none; }
+        & .settings-panel { @apply row-start-3; }
+      }
+      & .picture-controls .picture-actions { @apply absolute row-start-2 row-end-3 right-0 bottom-0 border-none pt-0; }
       & .tube-content:has(.picture-controls) footer { @apply pr-16 justify-start; }
-      & .tube-content:has(.picture-controls) footer > .glyph-text { @apply mx-auto; }
-      & .picture-option button { --pitch: calc(var(--type-control) / 7); }
-      & .picture-controls .picture-option .option-name, & .tube-content footer, & .system-test,
+      & .tube-content:has(.picture-controls) footer .detail-title { @apply mx-auto; }
+      & .detail-title { --pitch: calc(var(--type-control) / 7); }
+      & .picture-option button { --pitch: calc(var(--type-label) / 7); }
+      & .tube-content footer, & .system-test,
       & .account-card, & .system-readout figcaption,
-      & .account-controls .account-row, & .settings-monitor figcaption { --pitch: calc(var(--type-micro) / 7); }
-      & .tube-center .tube-menu h2 { height: 7cqw; --pitch: calc(var(--type-label) / 7); }
+      & .settings-monitor figcaption { --pitch: calc(var(--type-micro) / 7); }
+      & .tube-center .tube-menu h2 {
+        @apply h-8 border-none pb-0 text-(--screen-peak);
+        --pitch: calc(var(--type-control) / 7);
+      }
       & .tube-content[data-page=sections] footer { @apply hidden; }
-      & .tube-content:not(:has(.manual-copy)) h2 { @apply sr-only; }
-      & .tube-content:not(:has(.manual-copy)) .tube-menu { grid-template-rows: minmax(0,1fr); }
+      & .tube-content[data-page=detail]:not(:has(.manual-copy)) h2 { @apply sr-only; }
+      & .tube-content[data-page=detail]:not(:has(.manual-copy)) .tube-menu { grid-template-rows: minmax(0,1fr); }
       & .account-controls, & .service-about .tube-menu, & .service-message, & .manual-copy,
-      & .picture-actions, & .tube-menu .about-record button > .glyph-text:first-child { --pitch: calc(var(--type-label) / 7); }
+      & .picture-actions { --pitch: calc(var(--type-micro) / 7); }
+      & .account-row > .glyph-text:first-child, & .picture-controls .picture-option .option-name {
+        @apply opacity-75;
+        --pitch: calc(var(--type-micro) * .9 / 7);
+      }
+      & .account-controls .account-row, & .manual-copy > .glyph-text, & .tube-menu .about-record button > .glyph-text:first-child {
+        --pitch: calc(var(--type-label) / 7);
+      }
       & .service-about > figure { @apply max-h-full overflow-hidden; }
       & .system-readout { @apply grid-cols-1; }
       & .tube-center:has(.account-controls .service-message) {
@@ -1842,19 +1859,22 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
       }
       & .tube-center:has(.settings-list) .settings-monitor figcaption { @apply hidden; }
       & .tube-center:has(.settings-gallery) {
-        grid-template-columns: minmax(10rem, 60%) minmax(0, 1fr);
+        grid-template-columns: minmax(11.5rem, 60%) minmax(0, 1fr);
         & .settings-monitor { @apply mr-[2cqw] min-h-0 overflow-y-auto; grid-template-rows: minmax(0,1fr) auto auto; }
-        & .picture-actions { --pitch: calc(var(--type-micro) / 7); }
+        & .picture-actions { @apply gap-0.5; --pitch: calc(var(--type-micro) * .9 / 7); }
       }
       @container (width < 320px) {
         & .settings-gallery { @apply grid-cols-1; }
       }
       & .account-controls, & .about-record { @apply auto-rows-max; }
+      & .account-controls .account-actions { @apply gap-0.5; }
+      & .account-controls > .glyph-text { @apply opacity-75; }
+      & .account-controls:has(.account-row) { @apply gap-y-1; }
       & .manual-pager { @apply absolute bottom-0 right-0 w-2/3 border-none pt-0; }
-      & .tube-content:has(.manual-pager) footer > .glyph-text { @apply hidden; }
+      & .tube-content:has(.manual-pager) footer .detail-title { @apply hidden; }
       & [data-page=sections] .settings-list {
         @apply auto-rows-[46px] max-h-none ms-0 ps-0 overscroll-contain;
-        --pitch: calc(var(--type-label) / 7);
+        --pitch: calc(var(--type-micro) / 7);
       }
     }
   }

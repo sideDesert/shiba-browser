@@ -4,9 +4,16 @@ import { tubeMenu } from './service-classes'
 import { Button } from '../../components/ui/button'
 import { GlyphText } from '../../components/ui/glyph-text'
 
+export function ActionLabel({ children, peak }: { children: string; peak?: boolean }) {
+  return <>
+    <span className="handheld:pointer-coarse:hidden"><GlyphText emphasis={peak ? 'peak' : 'normal'}>{children}</GlyphText></span>
+    <span className="hidden handheld:pointer-coarse:flex"><GlyphText>{'[' + children + ']'}</GlyphText></span>
+  </>
+}
+
 export function ServiceKey({ children, ...props }: Omit<ComponentProps<typeof Button>, 'size'>) {
-  return <Button size="settings" {...props}>
-    {typeof children === 'string' ? <GlyphText>{children}</GlyphText> : children}
+  return <Button size="settings" aria-label={typeof children === 'string' ? children : undefined} {...props}>
+    {typeof children === 'string' ? <ActionLabel>{children}</ActionLabel> : children}
   </Button>
 }
 
