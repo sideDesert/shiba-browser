@@ -189,8 +189,17 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
 
   const away = callRoom && (!room || callRoom.id !== room.id)
   const awayFromDirect = !!privateCall.room && !!session && (!peer || peer.id !== session.peer)
+  const [browsing, setBrowsing] = useState(false)
+  function restoreScreening() {
+    if (privateCall.room && session) choose('direct:' + session.peer)
+    else if (callRoom) choose('group:' + callRoom.id)
+    setBrowsing(false)
+    setLaunch(n => n + 1)
+  }
   const call = useScreening({
-    background: away || awayFromDirect,
+    background: browsing || away || awayFromDirect,
+    browse: () => setBrowsing(true),
+    restore: restoreScreening,
     inviteDirect: !!privateCall.room && !!session && session.accepted && !session.guest,
     room: privateCall.room ?? callRoom ?? room,
     onLeave: privateCall.room ? privateCall.end : () => { setCallRoomId(undefined); exitRoom() },
@@ -200,6 +209,10 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
       if (!routeRoom && enter) enter(room.id)
     },
   })
+  useEffect(() => {
+    if (!call.streaming || !call.inCall) setBrowsing(false)
+    else if (!visible) setBrowsing(true)
+  }, [visible, call.streaming, call.inCall])
   useConnectDirect(privateCall.room && privateCall.room.id, privateCall.mode, call.start)
   useEffect(() => {
     if (callRoomId && !callRoom && rooms.isSuccess) setCallRoomId(undefined)
@@ -422,12 +435,13 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
     onLoungeVisible={setVisible} onCloseLounge={() => { if (privateCall.owned) privateCall.end(); exitRoom() }} notices={notifications.notices} notificationCount={notifications.notificationCount}
     appStatus={{ Lounge: { text: room ? count + ' members' : peer ? 'Direct chat' : 'Lounge', action: call.watching ? undefined :
       { label: count + ' members', open: () => show('Members') } } }}
-    loungeDock={call.dock}
+    floatingScreening={call.floating} loungeDock={call.dock}
     lounge={<Frame overlay={call.invitation} watching={call.watching} screen={call.screen(call.watching ? thread : null)}>
-      <Toolbar directLabel={away || awayFromDirect ? 'Return to Call' : peer && !call.inCall && !showInvites ? privateCall.label : undefined}
+      <Toolbar directLabel={call.floating ? 'Return to Screening' : away || awayFromDirect ? 'Return to Call' : peer && !call.inCall && !showInvites ? privateCall.label : undefined}
         showInvites={showInvites} count={received.length + invites.length + (session && !session.solo && !session.accepted ? 1 : 0)} status={status} open={show} current={title}
-        inCall={call.inCall} busy={!away && !awayFromDirect && (call.busy || (!call.inCall && checking))} screen={() => {
-          if (away) choose('group:' + callRoom.id)
+        inCall={call.inCall} busy={!call.floating && !away && !awayFromDirect && (call.busy || (!call.inCall && checking))} screen={() => {
+          if (call.floating) restoreScreening()
+          else if (away) choose('group:' + callRoom.id)
           else if (awayFromDirect && session) choose('direct:' + session.peer)
           else if (showInvites) show('Invites')
           else if (peer && !call.inCall) show(session ? 'Direct call' : 'Call or screen')

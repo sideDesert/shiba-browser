@@ -15,17 +15,20 @@ import { Audio, Video } from '../../../features/rooms/media/tracks'
 import { useSound } from '../../../shared/audio/use-sound'
 import { CallButton, CameraDock } from '../camera-dock'
 import { TheatreLayout } from './frame'
-import { BrowserStop, RailButton } from './parts'
+import { FloatingScreening } from '../floating-screening'
+import { Key, BrowserStop, RailButton } from './parts'
 
 type Options = {
   room?: LiveRoom
   inviteDirect?: boolean
   background?: boolean
+  browse?: () => void
+  restore?: () => void
   onLeave: () => void
   onStart: () => void
 }
 
-export function useLiveScreening({ room, inviteDirect, background, onLeave, onStart }: Options) {
+export function useLiveScreening({ room, inviteDirect, background, browse, restore, onLeave, onStart }: Options) {
   const client = useQueryClient()
   const play = useSound()
   const id = room ? room.id : null
@@ -78,7 +81,12 @@ export function useLiveScreening({ room, inviteDirect, background, onLeave, onSt
   }
   const status = phase === 'connecting' ? 'Connecting…' : phase === 'reconnecting' ? 'Reconnecting…' : phase === 'leaving' ? 'Leaving…' : undefined
   const [fullscreen, setFullscreen] = useState(false)
-  const dock = <CameraDock key={id} fullscreenStage={fullscreen && watching ? stage : null} open={inCall} leave={() => void call.leave()} leaving={phase === 'leaving'} status={status || (sharing ? 'Sharing your screen' : undefined)}
+  const floating = background && inCall && video && restore
+    ? <FloatingScreening title={room ? room.name : 'Screening'} restore={restore}>
+        <Video track={video} label="Shared browser video" />
+      </FloatingScreening>
+    : null
+  const dock = !floating && <CameraDock key={id} fullscreenStage={fullscreen && watching ? stage : null} open={inCall} leave={() => void call.leave()} leaving={phase === 'leaving'} status={status || (sharing ? 'Sharing your screen' : undefined)}
     participants={state.cameras.map((tile, index) => ({
       id: tile.id, name: tile.name,
       media: tile.video && <Video track={tile.video} label={tile.name + ' camera'} />,
@@ -109,7 +117,10 @@ export function useLiveScreening({ room, inviteDirect, background, onLeave, onSt
       {state.audio.map(({ id, track }) => <Audio key={id} track={track} />)}
       <TheatreLayout playing={watching} fullscreen={fullscreen} title={room ? room.name : ''}
         stage={<div ref={setStage} className={aqua.browser + ' relative grid place-items-center overflow-hidden [container-type:size] has-[+.aq-float-area:not([inert])]:[--inset-x:0%]'}>
-          {video && <Video track={video} label="Shared browser video" controlled onInput={send} onTouchTap={openKeyboard} />}
+          {watching && video && browse && !fullscreen && <div className="absolute top-(--space-8) left-(--space-8) z-1">
+            <Key onClick={browse}>Open Lounge</Key>
+          </div>}
+          {video && !floating && <Video track={video} label="Shared browser video" controlled onInput={send} onTouchTap={openKeyboard} />}
           {watching && !video && browser.starting && phase === 'connected' && <BrowserLoading />}
           {watching && (!video || browser.stopping || phase === 'reconnecting') && !(browser.starting && !video && phase === 'connected') &&
             <span className={aqua.keyFeedback} role="status">{phase === 'reconnecting' ? 'Reconnecting…' : connectedStageStatus(state)}</span>}
@@ -124,7 +135,7 @@ export function useLiveScreening({ room, inviteDirect, background, onLeave, onSt
     </Session>
   }
 
-  return { invitation, watching, streaming: !!video, inCall, dock, screen, start, busy: inCall && !connected, callSize: connected ? state.cameras.length : undefined }
+  return { ...(floating && { floating }), invitation, watching, streaming: !!video, inCall, dock, screen, start, busy: inCall && !connected, callSize: connected ? state.cameras.length : undefined }
 }
 
 function Session({ call, children }: { call: BrowserCall; children: ReactNode }) {

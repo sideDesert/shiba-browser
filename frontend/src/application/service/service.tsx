@@ -22,12 +22,13 @@ import { preloadPanel, Rig } from './rig'
 export type LoungeProps = Notifications & {
   lounge: ReactNode
   loungeDock?: ReactNode
+  floatingScreening?: ReactNode
   onLoungeVisible?: (visible: boolean) => void
   onCloseLounge?: () => void
   appStatus?: Partial<Record<DockApp, DisplayStatus>>
 }
 
-export function Console({ initialApp, lounge, loungeDock, appStatus, account, onLoungeVisible, onCloseLounge,
+export function Console({ initialApp, lounge, loungeDock, floatingScreening, appStatus, account, onLoungeVisible, onCloseLounge,
   initiallyPowered = false, ...notifications }: LoungeProps & {
   initiallyPowered?: boolean
   initialApp?: DockApp
@@ -264,6 +265,7 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
           </div>
           <div className="sv-sparks [&>canvas]:size-full text-(--hardware-brass-highlight) absolute inset-0 pointer-events-none size-full" aria-hidden="true" />
         </div>
+        {power && floatingScreening}
       </main>
     </div>
   )
