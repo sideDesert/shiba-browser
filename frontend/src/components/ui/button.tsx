@@ -57,7 +57,7 @@ const sizes = {
   row: 'h-auto p-0 [font:inherit] pointer-coarse:[.aq-unit_&]:min-h-11 pointer-coarse:[.aq-unit_&]:min-w-11',
   instrument: 'h-auto p-0 [font:inherit] ' + touchArea,
   settings: 'h-auto p-0 [font:inherit] ' + settingsTarget,
-  video: videoButton + ' size-[28px] handheld:size-11',
+  video: videoButton + ' relative size-[28px] handheld:size-11 ' + touchArea,
   'video-tile': videoButton + ' relative size-(--space-24) ' + touchArea,
 }
 

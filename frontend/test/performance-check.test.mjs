@@ -123,3 +123,47 @@ test('dormant check does no work, coalesces starts, and refuses late work after 
   assert.equal(check.read(), 'ready')
   clean()
 })
+
+test('voice checks count only in-window microphone deltas and ignore delayed or unavailable statistics', async () => {
+  const { host, callbacks, clean } = device()
+  const mic = {}, shared = {}
+  const lookup = new WeakMap()
+  const elements = host.document.getElementsByTagName
+  host.document.getElementsByTagName = tag => tag === 'audio' ? [mic, shared] : elements(tag)
+  const first = Promise.withResolvers()
+  const reports = []
+  const reads = []
+  const row = (packetsReceived, packetsLost, concealmentEvents, jitter) => ({
+    type: 'inbound-rtp', kind: 'audio', packetsReceived, packetsLost, concealmentEvents, jitter,
+    get id() { assert.fail('read receiver identity') },
+    get totalAudioEnergy() { assert.fail('read audio energy') },
+  })
+  const late = Promise.withResolvers()
+  const samples = [
+    first.promise, [row(110, 4, 5, .015)], new Error('receiver closed'),
+    [row(2, 0, 0, .99)], [row(20, 1, 1, .004)], late.promise,
+  ]
+  lookup.set(mic, { async getRTCStatsReport() {
+    reads.push(1)
+    const sample = samples.shift()
+    if (sample instanceof Error) throw sample
+    return sample
+  } })
+  const { finish } = samplePerformance(lines => reports.push(lines), host, lookup)
+  callbacks.get('video')()
+  assert.equal(reads.length, 1)
+  first.resolve([row(100, 2, 3, .1)])
+  await new Promise(resolve => setImmediate(resolve))
+  for (let i = 0; i < 5; i++) {
+    callbacks.get('video')()
+    await new Promise(resolve => setImmediate(resolve))
+  }
+  finish()
+  late.resolve([row(70, 99, 20, .7)])
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(reports.length, 1)
+  assert.deepEqual(reports[0].filter(line => line.startsWith('VOICE')), [
+    'VOICE LOST 3 OF 31', 'VOICE JITTER MAX 15 MS', 'VOICE CONCEALMENTS 3',
+  ])
+  clean()
+})

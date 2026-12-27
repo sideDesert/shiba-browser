@@ -3,7 +3,59 @@ function heap(clock: Performance) {
   return memory && Number.isFinite(memory.usedJSHeapSize) ? Math.round(memory.usedJSHeapSize / 1048576) : null
 }
 
-export function samplePerformance(done: (lines: string[]) => void, host = window) {
+type Voices = typeof import('../../features/rooms/media/voice-tracks').voiceTracks
+
+function voiceQuality() {
+  const previous = new WeakMap<object, { received: number; lost: number; concealed?: number }>()
+  const pending = new WeakSet<object>()
+  let received = 0
+  let lost = 0
+  let concealed = -1
+  let jitter = -1
+  let sampled = false
+
+  async function poll(element: HTMLAudioElement, voices: Voices, signal: AbortSignal) {
+    const track = voices.get(element)
+    if (!track || pending.has(track)) return
+    pending.add(track)
+    try {
+      const report = await track.getRTCStatsReport()
+      if (signal.aborted || voices.get(element) !== track) return
+      if (!report) return
+      report.forEach(row => {
+        if (row.type !== 'inbound-rtp' || row.kind !== 'audio') return
+        const { packetsReceived, packetsLost, concealmentEvents } = row
+        if (!Number.isFinite(packetsReceived) || !Number.isFinite(packetsLost)) return
+        const before = previous.get(track)
+        previous.set(track, { received: packetsReceived, lost: packetsLost, concealed: concealmentEvents })
+        if (!before || packetsReceived < before.received) return
+        sampled = true
+        received += packetsReceived - before.received
+        lost += packetsLost - before.lost
+        if (Number.isFinite(row.jitter)) jitter = Math.max(jitter, Math.round(row.jitter * 1000))
+        if (before.concealed !== undefined && Number.isFinite(concealmentEvents)) {
+          concealed = Math.max(0, concealed) + Math.max(0, concealmentEvents - before.concealed)
+        }
+      })
+    } catch {
+      return
+    } finally {
+      pending.delete(track)
+    }
+  }
+
+  function append(lines: string[]) {
+    if (!sampled) return
+    const missing = Math.max(0, lost)
+    lines.push('VOICE LOST ' + missing + ' OF ' + (received + missing))
+    if (jitter >= 0) lines.push('VOICE JITTER MAX ' + jitter + ' MS')
+    if (concealed >= 0) lines.push('VOICE CONCEALMENTS ' + concealed)
+  }
+
+  return { poll, append }
+}
+
+export function samplePerformance(done: (lines: string[]) => void, host = window, voices?: Voices) {
   const { document, performance, PerformanceObserver } = host
   const start = performance.now()
   const initialHeap = heap(performance)
@@ -24,6 +76,7 @@ export function samplePerformance(done: (lines: string[]) => void, host = window
   let statuses = 0
   let total = 0
   let dropped = 0
+  const quality = voiceQuality()
   const videos = new WeakMap<HTMLVideoElement, VideoPlaybackQuality>()
 
   function tick() {
@@ -34,6 +87,9 @@ export function samplePerformance(done: (lines: string[]) => void, host = window
   }
 
   function media() {
+    if (voices && !cleanup.signal.aborted) {
+      for (const element of document.getElementsByTagName('audio')) void quality.poll(element, voices, cleanup.signal)
+    }
     for (const video of document.getElementsByTagName('video')) {
       if (!video.getVideoPlaybackQuality) continue
       const current = video.getVideoPlaybackQuality()
@@ -56,6 +112,7 @@ export function samplePerformance(done: (lines: string[]) => void, host = window
       const init = type === 'event' ? { type, durationThreshold: 16 } : { type }
       observer.observe(init)
     } catch {
+      return
       observer.disconnect()
       return false
     }
@@ -129,6 +186,7 @@ export function samplePerformance(done: (lines: string[]) => void, host = window
     if (resources) lines.push('REQUESTS ' + requests + ' / ' + Math.round(bytes / 1024) + ' KIB')
     if (statuses) lines.push('HTTP ERRORS ' + errors + ' OF ' + statuses)
     if (total) lines.push('VIDEO DROPS ' + dropped + ' OF ' + total)
+    quality.append(lines)
     done(lines)
   }
 

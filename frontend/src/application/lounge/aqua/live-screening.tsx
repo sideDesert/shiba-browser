@@ -114,7 +114,7 @@ export function useLiveScreening({ room, inviteDirect, background, browse, resto
 
   function screen(thread: ReactNode) {
     return <Session call={call}>
-      {state.audio.map(({ id, track }) => <Audio key={id} track={track} />)}
+      {state.audio.map(({ id, track, voice }) => <Audio key={id} track={track} voice={voice} />)}
       <TheatreLayout playing={watching} fullscreen={fullscreen} title={room ? room.name : ''}
         stage={<div ref={setStage} className={aqua.browser + ' relative grid place-items-center overflow-hidden [container-type:size] has-[+.aq-float-area:not([inert])]:[--inset-x:0%]'}>
           {watching && video && browse && !fullscreen && <div className="absolute top-(--space-8) left-(--space-8) z-1">

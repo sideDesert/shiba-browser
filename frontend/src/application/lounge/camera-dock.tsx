@@ -1,11 +1,12 @@
 import { createPortal } from 'react-dom'
 import { useLoungeSound } from './use-lounge-sound'
+import { useCameraSize } from './use-camera-size'
 import { Speaker } from './speaker'
 import { observeSize } from '../../lib/observe-size'
 import { cameraBounds, dragSurface, usePanelDrag } from './panel-drag'
 import { camera } from './camera-styles'
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
-import { AltArrowDownIcon, AltArrowUpIcon, EndCallIcon, PinIcon, PinOffIcon, VideocameraIcon, VideocameraOffIcon } from '@solar-icons/react/linear'
+import { AltArrowDownIcon, AltArrowUpIcon, EndCallIcon, MaximizeIcon, PinIcon, PinOffIcon, VideocameraIcon, VideocameraOffIcon } from '@solar-icons/react/linear'
 import { DockBase } from '../../features/desktop/dock-base'
 import { Button } from '../../components/ui/button'
 
@@ -158,6 +159,7 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
   const speaker = videos.find(person => person.id === pinned) ?? videos.find(person => !person.local) ?? videos[0]
   const controlsId = useId()
   const list = useRef<HTMLUListElement>(null)
+  const size = useCameraSize(list, present, pinned)
   const lastTiles = useRef<Participant[]>([])
   useLayoutEffect(() => {
     if (!present) lastTiles.current = []
@@ -170,20 +172,21 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
   const tiles = participants.length ? participants : placeholders
   return <>
     {fullscreenStage && speaker && createPortal(
-      <Speaker>
+      <Speaker share={size.share} onResize={size.resize}>
         <li className={camera.cameraTile + ' w-full!'}>
           {speaker.media}
           <span>{speaker.name}</span>
         </li>
       </Speaker>, fullscreenStage)}
     <aside ref={dock} inert={!open} className={camera.cameraDock + (expanded ? '' : ' ' + camera.cameraCompact)}
-      aria-label="Participants" onClickCapture={sound} {...drag}>
+      aria-label="Participants" onClickCapture={sound} style={size.style} {...drag}
+      onPointerMove={event => { if (!size.pinching.current) drag.onPointerMove(event) }}>
       <DockBase>
         <div tabIndex={-1} className={camera.cameraGrip + (expanded ? '' : ' handheld:mt-0 handheld:h-(--space-8)')}>
           <span className="w-(--space-32) h-(--space-4) rounded-full bg-(--hardware-steel-glint)" />
         </div>
         <div className={camera.cameraRoster}>
-          <ul ref={list} tabIndex={0} aria-label="Participant videos">
+          <ul ref={list} className="data-scroll-pin:[&>li[data-pinned]]:relative!" tabIndex={0} aria-label="Participant videos">
             {tiles.map(person => <Camera key={person.id} person={person}
               pending={!participants.length} status={person.local ? status : undefined}
               visible={visible(person) && speaker !== person}
@@ -202,6 +205,10 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
           </div>
         </div>
         <div id={controlsId} className={camera.cameraControls + (expanded ? '' : ' handheld:any-pointer-coarse:hidden')}>
+          <Button size="video" aria-label="Resize participant videos" title="Resize participant videos"
+            className="touch-none cursor-ew-resize! [@media(max-width:600px)_and_(orientation:portrait)]:cursor-ns-resize!" {...size.handle}>
+            <MaximizeIcon size={16} aria-hidden />
+          </Button>
           {controls}
           <CallButton label="Leave call" tone="danger" disabled={leaving} onClick={leave}>
             <EndCallIcon size={16} aria-hidden />

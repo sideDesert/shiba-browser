@@ -42,7 +42,9 @@ export function watchBrowserSize(stage: HTMLElement, send: Send, keyboard: HTMLT
   const { signal } = listeners
   if (keyboard) {
     keyboard.addEventListener('focus', focus, { signal })
-    keyboard.addEventListener('blur', fit, { signal })
+    keyboard.addEventListener('blur', () => {
+      if (!covered || !lastWidth || fullWidth !== window.innerWidth) fit()
+    }, { signal })
     if (viewport) viewport.addEventListener('resize', checkKeyboard, { signal })
   }
   const stop = observeSize(([{ contentRect }]) => {

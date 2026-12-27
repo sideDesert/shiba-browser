@@ -74,6 +74,11 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
     dispatch({ type: 'sheet', page })
   }
   const [drafts] = useState<DraftSessions>(() => new Map())
+  useLayoutEffect(() => () => {
+    for (const draft of drafts.values()) {
+      if (draft.controls().sending || draft.controls().queued) draft.discard()
+    }
+  }, [drafts, userId])
   const [watchRoom, setWatchRoom] = useState<string>()
   const [callRoomId, setCallRoomId] = useState<string>()
   const followRooms = visible || !!routeRoom || !!watchRoom || !!callRoomId

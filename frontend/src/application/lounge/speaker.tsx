@@ -1,20 +1,29 @@
 import { useRef, useState, type ReactNode, type TouchEvent } from 'react'
+import { cameraShare, cameraWidth, speakerRange } from './camera-size'
 import { usePanelDrag } from './panel-drag'
 import { DockBase } from '../../features/desktop/dock-base'
 import { camera } from './camera-styles'
 import { aqua } from './aqua/styles'
 
-export function Speaker({ children, detached = false }: { children: ReactNode; detached?: boolean }) {
+export function Speaker({ children, detached = false, share, onResize }: {
+  children: ReactNode; detached?: boolean; share?: number; onResize?: (share: number) => void
+}) {
   const [position, place] = useState<{ x: number; y: number }>()
   const drag = usePanelDrag(place)
-  const [size, resize] = useState(23)
+  const [localShare, setLocalShare] = useState<number>()
+  const size = cameraWidth(speakerRange, share ?? localShare)
+  const resize = (scale: number) => (onResize ?? setLocalShare)(cameraShare(speakerRange, scale))
   const pinch = useRef(0)
   function zoom(e: TouchEvent) {
     if (e.touches.length !== 2) return
     const a = e.touches[0], b = e.touches[1]
     const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
-    if (e.type === 'touchstart') pinch.current = size / Math.max(distance, 1)
-    else resize(Math.min(48, Math.max(15, distance * pinch.current)))
+    if (e.type === 'touchstart') {
+      const panel = e.currentTarget
+      const unit = detached ? Math.max(7, innerWidth * .0085)
+        : Math.max(5.5, panel.parentElement!.parentElement!.clientWidth / 100)
+      pinch.current = panel.getBoundingClientRect().width / unit / Math.max(distance, 1)
+    } else if (pinch.current) resize(distance * pinch.current)
   }
   const x = position ? position.x * 100 + '%' : 'var(--inset-x,100%)'
   const y = position ? position.y * 100 + '%' : '100%'
@@ -40,7 +49,7 @@ export function Speaker({ children, detached = false }: { children: ReactNode; d
   }
   return <div className={aqua.floatArea}>
     <ul {...events} className="aq-float-slot pointer-events-auto absolute cursor-grab active:cursor-grabbing touch-none"
-      style={{ width: 'min(100%, 65cqh, max(' + size * 5.5 + 'px, ' + size + 'cqw))', ...location }}>
+      style={{ width: 'min(100%, 85cqh, max(' + size * 5.5 + 'px, ' + size + 'cqw))', ...location }}>
       {children}
     </ul>
   </div>

@@ -128,9 +128,9 @@ export function Toolbar({ count, current, open, screen, directLabel, showInvites
 }
 
 export function RailButton({ ref, ...props }: Pick<ComponentProps<typeof AnalogButton>,
-  'pressed' | 'onClick' | 'label' | 'children' | 'tone'> & { ref?: Ref<HTMLDivElement> }) {
+  'pressed' | 'onClick' | 'label' | 'children' | 'tone' | 'aria-expanded'> & { ref?: Ref<HTMLDivElement> }) {
   return <div ref={ref} data-window-variant="tomoshibi">
-    <AnalogButton size={props.tone === 'danger' ? 'rail-wide' : 'rail'} light="amber" {...props} />
+    <AnalogButton size={props['aria-expanded'] !== undefined ? 'rail-menu' : props.tone === 'danger' ? 'rail-wide' : 'rail'} light="amber" {...props} />
   </div>
 }
 

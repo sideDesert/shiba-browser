@@ -15,7 +15,7 @@ export type AnalogButtonState = Partial<typeof buttonDimensions> & Pick<Componen
   'pressed' | 'defaultPressed' | 'onPressedChange' | 'disabled' | 'aria-expanded' | 'aria-controls'>
 
 type AnalogButtonProps = AnalogButtonState & {
-  size?: 'window' | 'rail' | 'rail-wide'
+  size?: 'window' | 'rail' | 'rail-wide' | 'rail-menu'
   tone?: 'danger'
   onClick?: ComponentProps<typeof Button>['onClick']
   label: string
@@ -77,17 +77,17 @@ export function AnalogButton({ label, light, children, width, height, size, tone
     : buttonDimensions
   const shared = {
     ...events,
-    className: analogButtonClasses,
+    className: size === 'rail-menu' ? analogButtonClasses + ' relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1' : analogButtonClasses,
     'aria-label': label,
     'data-light': light,
     'data-tone': tone,
     'data-key-size': size && 'window',
-    'data-rail': size === 'rail' || size === 'rail-wide' || undefined,
+    'data-rail': size && size.startsWith('rail') || undefined,
     style: { width: width ?? dimensions.width, height: height ?? dimensions.height },
   }
   if (onClick) {
     return <Button {...shared} type="button" disabled={props.disabled}
-      aria-pressed={props.pressed} onClick={onClick}>
+      aria-expanded={props['aria-expanded']} aria-pressed={props.pressed} onClick={onClick}>
       <span className={analogKeycapClasses}>{children}</span>
     </Button>
   }

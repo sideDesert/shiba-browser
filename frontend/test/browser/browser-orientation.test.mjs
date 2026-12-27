@@ -167,6 +167,91 @@ test('live camera controls, browser stop, call leave and spectator permissions',
   assert.equal(await page.locator('.aq-browser [role=group]').count(), 0)
 })
 
+test('fullscreen options accept one edge tap over the stream, including with the keyboard open', async t => {
+  const load = await serveFixture(t, 'orientation', fixture, '<main></main>')
+  for (const engine of [chromium, webkit]) {
+    await t.test(engine.name(), async t => {
+      const page = await load(t, engine, { viewport: { width: 320, height: 568 },
+        isMobile: true, hasTouch: true, reducedMotion: 'reduce' }, 15000)
+      if (engine === webkit) await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { value: false }))
+      const button = name => page.getByRole('button', { name, exact: true })
+      const options = button('Video options')
+      await button('Expand browser stream').tap()
+      await options.waitFor()
+      for (const [width, height] of [[320, 568], [844, 390], [390, 844]]) {
+        await page.setViewportSize({ width, height })
+        await checkTouchTarget(options)
+        const box = await options.boundingBox()
+        await page.touchscreen.tap(box.x + box.width / 2 + 21, box.y + box.height / 2 + 21)
+        await button('Room chat').waitFor()
+        assert.equal(await options.getAttribute('aria-expanded'), 'true')
+        await button('Room chat').tap()
+        await button('Close room chat').tap()
+        await button('Show keyboard').tap()
+        await button('Hide keyboard').waitFor()
+        await options.tap()
+        await button('Room chat').waitFor({ state: 'hidden' })
+        assert.equal(await options.getAttribute('aria-expanded'), 'false')
+        assert.deepEqual(await page.evaluate(() => inputs), [])
+      }
+      await options.tap()
+      await button('Exit fullscreen').tap()
+      await button('Expand browser stream').waitFor()
+      assert.deepEqual(await page.evaluate(() => inputs), [])
+    })
+  }
+})
+
+test('participant video resizes in the dock, clamps on rotation and keeps its size across fullscreen', async t => {
+  const load = await serveFixture(t, 'screening', fixture, '<main></main>', ['src/application/service/service.tsx'])
+  const page = await load(t, chromium, { viewport: { width: 320, height: 568 },
+    isMobile: true, hasTouch: true, reducedMotion: 'reduce' }, 15000)
+  const button = name => page.getByRole('button', { name, exact: true })
+  const tile = page.locator('.camera-dock li').first()
+  const camera = page.locator('.aq-unit .camera-tile')
+  const cdp = await page.context().newCDPSession(page)
+  async function pinch(target, gaps) {
+    const box = await target.boundingBox()
+    for (const [i, gap] of gaps.entries()) {
+      await cdp.send('Input.dispatchTouchEvent', { type: i ? 'touchMove' : 'touchStart',
+        touchPoints: [-1, 1].map((side, id) => ({
+          x: box.x + box.width * .42 + side * gap, y: box.y + box.height * .67, id,
+        })) })
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  }
+  await button('Show call controls').tap()
+  const small = await tile.boundingBox()
+  await pinch(tile, [9, 15, 23, 33, 48])
+  const big = await tile.boundingBox()
+  assert.ok(big.width > small.width * 1.6)
+  assert.ok(Math.abs(big.width / big.height - 1.6) < .01)
+  for (const [width, height] of [[568, 320], [390, 844], [320, 568]]) {
+    await page.setViewportSize({ width, height })
+    await checkTouchTarget(button('Resize participant videos'))
+    await checkTouchTarget(button('Leave call'))
+    const bounds = await tile.boundingBox()
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.y + bounds.height <= height)
+  }
+  await button('Hide call controls').tap()
+  await button('Pin You').tap()
+  await button('Expand browser stream').tap()
+  await camera.getByLabel('You camera').waitFor()
+  const full = await camera.boundingBox()
+  await pinch(camera, [37, 27, 19, 10, 6])
+  assert.ok((await camera.boundingBox()).width < full.width / 2)
+  await pinch(camera, [9, 15, 23, 33, 48])
+  assert.ok(Math.abs((await camera.boundingBox()).width - full.width) < 1)
+  await button('Video options').tap()
+  await button('Exit fullscreen').tap()
+  await button('Expand browser stream').waitFor()
+  assert.ok(Math.abs((await tile.boundingBox()).width - big.width) < 1)
+  await pinch(tile, [37, 27, 19, 10, 6])
+  assert.ok(Math.abs((await tile.boundingBox()).width - small.width) < 1)
+  assert.deepEqual(await page.evaluate(() => [inputs, leaves]), [[], 0])
+})
+
 test('native fullscreen keeps a draggable camera and restores the dock on exit', async t => {
   const page = await open(t, chromium)
   const camera = page.locator('.aq-unit video[aria-label="Maya camera"]')
@@ -256,7 +341,12 @@ test('iPhone can enlarge and pinch the stream, and the console slider sets media
   assert.equal(await page.evaluate(() => inputs[0] && inputs[0].type), 'click_normalized')
   await button('Hide keyboard').waitFor()
   assert.equal(await button('Stop Browser').isVisible(), false)
-  await button('Hide keyboard').tap()
+  const passed = await page.evaluate(() => inputs.length)
+  await options.tap()
+  await button('Exit fullscreen').waitFor()
+  assert.equal(await page.evaluate(() => inputs.length), passed)
+  await options.tap()
+  if (await button('Hide keyboard').isVisible()) await button('Hide keyboard').tap()
   await pinch(40, 20)
   assert.ok(Math.abs((await video.boundingBox()).width - original.width) < 1)
   await options.tap()
@@ -375,6 +465,21 @@ test('mobile keyboard keeps the shared page stable and restores the stage on nat
 test('camera dock reaches both edges and stays at the right edge on resize', async t => {
   const page = await open(t, chromium, { viewport: { width: 1280, height: 900 } })
   const dock = page.locator('.camera-dock > .dock-base')
+  const grip = page.getByRole('button', { name: 'Resize participant videos' })
+  await grip.press('Home')
+  const narrow = await dock.boundingBox()
+  const handle = await grip.boundingBox()
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(handle.x - 240, handle.y, { steps: 5 })
+  await page.mouse.up()
+  const wide = await dock.boundingBox()
+  assert.ok(wide.width > narrow.width + 150)
+  assert.equal(await page.locator('.camera-dock[data-floating]').count(), 0)
+  await grip.press('Home')
+  assert.equal((await dock.boundingBox()).width, narrow.width)
+  await grip.press('End')
+  assert.equal((await dock.boundingBox()).width, wide.width)
   const gap = side => dock.evaluate((el, side) => {
     const surface = el.closest('[data-drag-surface]') ?? el.parentElement.parentElement
     return Math.abs(surface.getBoundingClientRect()[side] - el.getBoundingClientRect()[side])

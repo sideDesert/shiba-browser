@@ -1,10 +1,11 @@
+import { ChatActivity } from '../../../features/rooms/chat/room-chat'
 import { observeSize } from '../../../lib/observe-size'
 import { useLoungeSound } from '../use-lounge-sound'
 import { usePanelDrag } from '../panel-drag'
 import { aqua } from './styles'
 import { Key } from '../../../components/ui/aqua-key'
 import { ChatRoundLineIcon, CloseIcon, MenuDotsIcon } from '@solar-icons/react/linear'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { RailButton } from './parts'
 
 export function Frame({ watching = false, children, screen, overlay }: {
@@ -62,6 +63,7 @@ export function TheatreLayout({ playing, fullscreen = false, title, children, st
   stage: ReactNode
   controls: ReactNode
 }) {
+  const activity = useContext(ChatActivity)
   const [chat, setChat] = useState(false)
   const [options, setOptions] = useState(false)
   const rail = useRef<HTMLDivElement>(null)
@@ -86,13 +88,15 @@ export function TheatreLayout({ playing, fullscreen = false, title, children, st
         <div className={aqua.body} data-watch="true">
           {stage}
           <div className={aqua.floatArea} inert={!chat}>
-            {playing && <FloatingChat title={title} close={() => setChat(false)}>{children}</FloatingChat>}
+            {playing && <FloatingChat title={title} close={() => setChat(false)}>
+              <ChatActivity.Provider value={chat || activity !== 'live' ? activity : 'background'}>{children}</ChatActivity.Provider>
+            </FloatingChat>}
           </div>
         </div>
       </div>
       <div ref={rail} className={fullscreen ? aqua.fullscreenRail : aqua.rail}
         data-collapsed={(fullscreen && !options) || undefined}>
-        {fullscreen && <RailButton label="Video options" pressed={options} onClick={() => setOptions(!options)}>
+        {fullscreen && <RailButton label="Video options" aria-expanded={options} pressed={options} onClick={() => setOptions(!options)}>
           {options ? <CloseIcon size={18} /> : <MenuDotsIcon size={18} />}
         </RailButton>}
         {controls}

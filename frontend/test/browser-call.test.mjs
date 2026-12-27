@@ -14,7 +14,7 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
         import { EventEmitter } from 'node:events'
         export const RoomEvent = ${JSON.stringify(RoomEvent)}
         export const DisconnectReason = ${JSON.stringify(DisconnectReason)}
-        export const Track = { Source: {} }
+        export const Track = { Source: { Microphone: 'microphone' } }
         export class Room extends EventEmitter {
           remoteParticipants = new Map()
           localParticipant = { identity: 'alice', getTrackPublication() {} }
@@ -143,10 +143,36 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
   browser.videoTrackPublications.set('screen', { videoTrack: {} })
   room.emit(RoomEvent.TrackSubscribed)
   assert.equal(call.getSnapshot().browserInputIdentity, undefined)
-  const input = { ...browser, identity: 'input-' + browser.identity, videoTrackPublications: new Map() }
+  const input = { ...browser, identity: 'input-' + browser.identity, videoTrackPublications: new Map(), audioTrackPublications: new Map() }
   room.remoteParticipants.set(input.identity, input)
   room.emit(RoomEvent.ParticipantConnected, input)
   assert.equal(call.getSnapshot().browserInputIdentity, input.identity)
+  await t.test('a replacement microphone never doubles voice or silences separate screening audio', () => {
+    const viewer = { ...input, identity: '00000000-0000-4000-8000-000000000002',
+      audioTrackPublications: new Map(), getTrackPublication() {} }
+    const publication = (trackSid, source = 'microphone') => ({ trackSid, source, audioTrack: { setVolume() {} } })
+    room.remoteParticipants.set(viewer.identity, viewer)
+    browser.audioTrackPublications.set('browser', publication('browser'))
+    viewer.audioTrackPublications.set('first', publication('first'))
+    viewer.audioTrackPublications.set('shared', publication('shared', 'screen_share_audio'))
+    const replacement = publication('second')
+    viewer.audioTrackPublications.set('second', { ...replacement, audioTrack: undefined })
+    const routes = () => {
+      room.emit(RoomEvent.TrackSubscribed)
+      return call.getSnapshot().audio.map(({ id, voice }) => [id, voice]).sort()
+    }
+    assert.deepEqual(routes(), [['browser', false], ['first', true], ['shared', false]])
+    viewer.audioTrackPublications.set('second', replacement)
+    assert.deepEqual(routes(), [['browser', false], ['second', true], ['shared', false]])
+    replacement.isMuted = true
+    assert.deepEqual(routes(), [['browser', false], ['shared', false]])
+    viewer.audioTrackPublications.delete('first')
+    replacement.isMuted = false
+    assert.deepEqual(routes(), [['browser', false], ['second', true], ['shared', false]])
+    room.remoteParticipants.delete(viewer.identity)
+    browser.audioTrackPublications.clear()
+    assert.deepEqual(routes(), [])
+  })
   await t.test('full LiveKit restarts keep the stage mounted and resume the current stream without readmission', async t => {
     const viewer = { ...input, identity: '00000000-0000-4000-8000-000000000002', getTrackPublication() {} }
     room.remoteParticipants.set(viewer.identity, viewer)

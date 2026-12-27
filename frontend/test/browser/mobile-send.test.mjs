@@ -159,6 +159,7 @@ for (const [engine, browserType] of [['Chromium', chromium], ['WebKit', webkit]]
       await page.keyboard.type(first)
       await draft(first)
       async function sendWhileTyping(next, fail = false) {
+        const sending = await field.inputValue()
         const gate = Promise.withResolvers()
         fixture[pending] = gate.promise
         fixture[failure] = fail
@@ -167,15 +168,33 @@ for (const [engine, browserType] of [['Chromium', chromium], ['WebKit', webkit]]
           await tap(send)
           await send.and(page.locator('[aria-busy=true]')).waitFor()
           await draft('')
+          assert.equal(await field.getAttribute('placeholder'), 'Sending “' + sending + '”')
           await page.waitForFunction(() => window.keyboard.timings.at(-1).frameMs !== undefined)
           const result = await page.evaluate(() => window.keyboard.timings.at(-1))
           assert.ok(Number.isFinite(result.clickMs), 'Missing trusted Send pointerdown or click')
           assert.ok(result.visible, 'Busy indicator or empty draft missing in the first frame')
           await page.keyboard.type(next)
           await draft(next)
-          assert.ok(await send.isDisabled())
-          await page.keyboard.press('Enter')
-          await draft(next)
+          assert.ok(await send.isEnabled())
+          if (fail) {
+            const count = attempts.length
+            await button('Reply to You').first().tap()
+            await button('Cancel reply').waitFor()
+            await send.tap()
+            await draft('')
+            assert.equal(await field.getAttribute('placeholder'), 'Queued “' + next + '”')
+            if (process.env.SHIBA_CAPTURE_DIR) {
+              await page.screenshot({ path: process.env.SHIBA_CAPTURE_DIR + '/' + engine + (direct ? '-dm' : '-group') + '-queued.png', scale: 'css' })
+            }
+            await button('Cancel reply').waitFor({ state: 'hidden' })
+            assert.ok(await send.isDisabled())
+            const box = await send.boundingBox()
+            await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+            await page.keyboard.press('Enter')
+            await page.keyboard.insertText('Keep this draft')
+            await draft('Keep this draft')
+            assert.equal(attempts.length, count)
+          }
           await page.waitForFunction(() => window.keyboard.timings.at(-1).paintProxyMs !== undefined)
         } finally {
           gate.resolve()
@@ -202,14 +221,27 @@ for (const [engine, browserType] of [['Chromium', chromium], ['WebKit', webkit]]
       await sendWhileTyping(last, true)
       const retry = button('Retry message')
       await retry.waitFor()
-      await draft(last)
+      await draft('Keep this draft')
+      assert.equal(attempts.length, 3)
       fixture[failure] = false
-      await tap(retry)
-      await page.locator('.aq-bubble').filter({ hasText: third }).waitFor()
-      await draft(last)
-      assert.deepEqual(attempts.slice(2), [[...channel, third, undefined], [...channel, third, undefined]])
-      assert.equal(rows.length, 3)
+      await retry.tap()
+      await page.locator('.aq-bubble').filter({ hasText: last }).locator('blockquote').filter({ hasText: first }).waitFor()
+      await draft('Keep this draft')
+      assert.deepEqual(attempts.slice(2), [[...channel, third, undefined], [...channel, third, undefined], [...channel, last, replyId]])
+      assert.deepEqual((direct ? rows : rows.toReversed()).map(row => row.content), [first, second, third, last])
       assert.ok(await send.isEnabled())
+      if (!direct) {
+        const menu = button('Message options').last()
+        for (let i = 0; i < 2; i++) {
+          await menu.tap()
+          assert.equal(await menu.getAttribute('aria-expanded'), 'true')
+          await draft('Keep this draft')
+          await button('Cancel').tap()
+          await draft('Keep this draft')
+          assert.equal(await menu.getAttribute('aria-expanded'), 'false')
+        }
+        assert.equal(await field.inputValue(), 'Keep this draft')
+      }
       assert.deepEqual(errors, [])
     })
   }

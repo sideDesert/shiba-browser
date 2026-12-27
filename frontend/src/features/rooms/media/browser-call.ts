@@ -60,7 +60,7 @@ function readMedia(room: Room, source: typeof Track.Source, browserPod?: string)
     }
   }
   const cameras = [camera(me)]
-  const audio: { id: string; track: RemoteAudioTrack }[] = []
+  const audio: { id: string; track: RemoteAudioTrack; voice: boolean }[] = []
   let browser: string | undefined
   let browserVideo: Track | undefined
   let remoteScreen: Track | undefined
@@ -72,9 +72,15 @@ function readMedia(room: Room, source: typeof Track.Source, browserPod?: string)
       if (person.identity === browser) browserVideo ??= videoTrack
       if (kind === source.ScreenShare && isViewer(person)) remoteScreen ??= videoTrack
     }
-    for (const { isMuted, audioTrack, trackSid } of person.audioTrackPublications.values()) {
-      if (!isMuted && audioTrack && 'setVolume' in audioTrack) audio.push({ id: trackSid, track: audioTrack })
+    let microphone: (typeof audio)[number] | undefined
+    for (const { isMuted, audioTrack, trackSid, source: kind } of person.audioTrackPublications.values()) {
+      if (!audioTrack || !('setVolume' in audioTrack)) continue
+      const voice = isViewer(person) && kind === source.Microphone
+      const input = { id: trackSid, track: audioTrack, voice }
+      if (voice) microphone = isMuted ? undefined : input
+      else if (!isMuted) audio.push(input)
     }
+    if (microphone) audio.push(microphone)
   }
   const ownPod = 'browser-' + me.identity
   const legacy = browser && browser.length === 'browser-'.length + 36

@@ -63,7 +63,8 @@ async function lounge({ page, step, button, touch, fixture }) {
   const alert = page.locator('.aq-compose').getByRole('alert')
   const count = fixture.groupMessages.length
   const first = 'save me a seat'
-  const next = 'near the aisle'
+  const queued = 'near the aisle'
+  const next = 'by the screen'
   const attempts = []
   page.on('request', request => {
     const url = new URL(request.url())
@@ -137,9 +138,14 @@ async function lounge({ page, step, button, touch, fixture }) {
     await step('busy-type-pending', async () => {
       await input.focus()
       await input.selectText()
-      await page.keyboard.type(next, { delay: 50 })
-      await draft(next)
+      await page.keyboard.type(queued, { delay: 50 })
+      await draft(queued)
+      assert.ok(await button('Send').isEnabled())
       await page.keyboard.press('Enter')
+      await draft('')
+      assert.ok(await button('Send').isDisabled())
+      await page.keyboard.press('Enter')
+      await page.keyboard.type(next)
       await draft(next)
       if (webkit) {
         assert.equal(await page.evaluate(() => window.heldSends), 1)
@@ -149,10 +155,12 @@ async function lounge({ page, step, button, touch, fixture }) {
     await step('busy-acknowledge', async () => {
       await release()
       await log.locator('.aq-bubble').filter({ hasText: first }).waitFor()
+      await log.locator('.aq-bubble').filter({ hasText: queued }).waitFor()
+      assert.deepEqual(attempts, [first, first, queued])
       await draft(next)
       assert.ok(await button('Send').isEnabled())
-      assert.equal(fixture.groupMessages.length, count + 1)
-      assert.equal(fixture.groupMessages[0].content, first)
+      assert.equal(fixture.groupMessages.length, count + 2)
+      assert.deepEqual(fixture.groupMessages.slice(0, 2).map(row => row.content), [queued, first])
     })
   } finally {
     await release()
@@ -179,11 +187,11 @@ async function lounge({ page, step, button, touch, fixture }) {
     const repeated = await poll()
     assert.deepEqual(repeated[0], initial[0])
     for (const result of [initial[1], repeated[1]]) {
-      if (result.data) assert.equal(result.data.length, count + 1)
+      if (result.data) assert.equal(result.data.length, count + 2)
     }
     if (initial[1].tag) assert.equal(repeated[1].tag, initial[1].tag)
     else assert.deepEqual(repeated[1].data, initial[1].data)
-    assert.equal(await log.locator('[data-message-id]').count(), count + 1)
+    assert.equal(await log.locator('[data-message-id]').count(), count + 2)
     await draft(next)
   })
   await step('busy-changed-poll', async () => {
@@ -193,7 +201,7 @@ async function lounge({ page, step, button, touch, fixture }) {
     })
     await log.locator('[data-message-id="' + requestId + '"]').waitFor()
     await draft(next)
-    assert.deepEqual(attempts, [first, first])
+    assert.deepEqual(attempts, [first, first, queued])
   })
   await step('busy-type-after-poll', async () => {
     await page.keyboard.type(' please')

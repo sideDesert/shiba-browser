@@ -63,12 +63,12 @@ const Message = memo(function Message({ message, previous, icon, acceptCall, inp
         setReply(message)
         if (input.current) input.current.focus({ preventScroll: true })
       }}><ReplyIcon size={16} aria-hidden /></Key>
-      {roomId && <Key size="icon" aria-label="Message options" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      {roomId && <Key size="icon" aria-label="Message options" {...keepDraftFocus(input)} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         <MenuDotsIcon size={16} aria-hidden />
       </Key>}
       <time>{clock.format(time)}</time>
     </div>
-    {roomId && expanded && <MessageOptions roomId={roomId} message={message} own={userId === message.userId} close={() => setExpanded(false)} />}
+    {roomId && expanded && <MessageOptions input={input} roomId={roomId} message={message} own={userId === message.userId} close={() => setExpanded(false)} />}
   </div>
 })
 
@@ -174,7 +174,7 @@ type ComposerProps = {
 }
 
 async function submitDraft(input: ComposerProps['input'], follow: ComposerProps['follow'], send: RoomChat['session']['send']) {
-  if (input.current) input.current.focus({ preventScroll: true })
+  if (input.current && document.activeElement !== input.current) input.current.focus({ preventScroll: true })
   const following = follow.get().following
   if (await send() && (!following || follow.get().following)) follow.scrollToBottom()
 }
@@ -199,6 +199,7 @@ const DraftControls = memo(function DraftControls({ session, input, userId, foll
   const file = 'file' in attachment ? attachment.file : undefined
   const issue = 'issue' in attachment ? attachment.issue : undefined
   const uploading = attachment.phase === 'uploading'
+  const waiting = chat.sending && !chat.canSend
   function cancel() {
     chat.setReply()
     if (input.current) input.current.focus({ preventScroll: true })
@@ -213,7 +214,7 @@ const DraftControls = memo(function DraftControls({ session, input, userId, foll
     {error && <div className="col-span-full" role="alert">{error}</div>}
     {chat.failedText && !chat.sending && <div className="col-span-full flex flex-wrap items-center gap-1 min-w-0">
       <div role="alert" className="min-w-0 flex-1 max-h-[3lh] overflow-auto whitespace-pre-wrap wrap-anywhere">
-        {chat.failedText.error} “{chat.failedText.draft}”
+        {chat.failedText.error} “{chat.failedText.draft}”{chat.queued > 0 && ' · ' + chat.queued + ' queued'}
       </div>
       <Key size="compact" aria-label="Retry message" {...retainFocus} onClick={() => void submitDraft(input, follow, chat.retryText)}>Retry</Key>
       <Key size="compact" aria-label="Discard message" {...retainFocus} onClick={() => {
@@ -221,7 +222,7 @@ const DraftControls = memo(function DraftControls({ session, input, userId, foll
         if (input.current) input.current.focus({ preventScroll: true })
       }}>Discard</Key>
     </div>}
-    {chat.sending && <span role="status" className="sr-only">Sending message…</span>}
+    {chat.sending && <span role="status" className="sr-only">{chat.queued ? chat.queued + ' queued' : 'Sending message…'}</span>}
     <Reveal className={aqua.replyMount}>
       {chat.reply && <div className={aqua.quote}>
         <span>{quote(chat.reply, userId)}</span>
@@ -237,10 +238,13 @@ const DraftControls = memo(function DraftControls({ session, input, userId, foll
       onClick={() => { if (pickerFile.current) pickerFile.current.click() }}>
       <PaperclipIcon size={18} aria-hidden />
     </Key>
-    <Key primary type="submit" aria-label="Send" {...retainFocus} aria-busy={chat.sending || undefined} disabled={!chat.canSend}>
+    <Key primary type="submit" aria-label="Send" {...retainFocus} aria-busy={chat.sending || undefined} disabled={!chat.canSend}
+      onTouchEndCapture={event => {
+        if (!chat.canSend && input.current === document.activeElement) event.preventDefault()
+      }}>
       <span className="relative">
-        <span className={chat.sending ? 'invisible' : undefined}>Send</span>
-        <span className={chat.sending ? 'absolute inset-0' : 'absolute inset-0 invisible'}>…</span>
+        <span className={waiting ? 'invisible' : undefined}>Send</span>
+        <span className={waiting ? 'absolute inset-0' : 'absolute inset-0 invisible'}>…</span>
       </span>
     </Key>
   </>
@@ -253,7 +257,9 @@ function DraftField({ session, input, chat, picker, cancel }: Pick<ComposerProps
 }) {
   const draft = useSyncExternalStore(session.subscribe, session.draft, session.draft)
   const file = 'file' in chat.attachment
-  return <Input ref={input} aria-label="Message" placeholder={file ? 'Add a caption…' : chat.sending ? 'Sending message…' : 'Write a message…'} {...compactField} data-field-size="message"
+  const action = chat.queued ? 'Queued' : 'Sending'
+  const pending = chat.pendingText ? action + ' “' + chat.pendingText + '”' : action + ' message…'
+  return <Input ref={input} aria-label="Message" placeholder={file ? 'Add a caption…' : chat.sending ? pending : 'Write a message…'} {...compactField} data-field-size="message"
     value={draft} onValueChange={value => { session.setDraft(value); picker.update(value) }}
     onPaste={(event: React.ClipboardEvent<HTMLInputElement>) => {
       const image = Array.from(event.clipboardData.files).find(file => file.type.startsWith('image/'))
@@ -273,14 +279,15 @@ function DraftField({ session, input, chat, picker, cancel }: Pick<ComposerProps
     }} />
 }
 
-function MessageOptions({ roomId, message, own, close }: {
+function MessageOptions({ roomId, message, own, close, input }: {
+  input: ThreadProps['input']
   roomId: string; message: LiveMessage; own: boolean; close: () => void
 }) {
   const [mode, setMode] = useState<'edit' | 'delete'>()
   const [content, setContent] = useState(message.content)
   const { receipts, change } = useMessageActions(roomId, message.id, own, content, close)
   const busy = change.isPending
-  return <div className="aq-options grid min-w-0 gap-(--space-em-45) py-(--space-em-50) text-center">
+  return <div {...(!mode && keepDraftFocus(input))} className="aq-options grid min-w-0 gap-(--space-em-45) py-(--space-em-50) text-center">
     {mode === 'delete' ? <SheetConfirm label="Delete for everyone" busy={busy} cancel={close}
       confirm={() => change.mutate('delete')}>Delete this message for everyone?</SheetConfirm> : <>
       {mode === 'edit' ? <Input {...searchField} autoFocus aria-label="Edit message"

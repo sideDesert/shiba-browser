@@ -44,9 +44,12 @@ test('Lounge keeps the next draft focused across delayed send failures, retry an
       await draft(prior)
       await page.keyboard.type(edit)
       await draft(prior + edit)
-      assert.ok(await send.isDisabled())
-      await page.keyboard.press('Enter')
-      await draft(prior + edit)
+      if (control === send) assert.ok(await send.isEnabled())
+      else {
+        assert.ok(await send.isDisabled())
+        await page.keyboard.press('Enter')
+        await draft(prior + edit)
+      }
       const response = page.waitForResponse(r => isSend(r.request()))
       gate.resolve()
       assert.equal((await response).status(), fail ? 409 : 201)

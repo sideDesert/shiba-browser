@@ -263,9 +263,9 @@ test('direct text clears immediately, keeps the next identical draft and merges 
   assert.equal(chat.snapshot().draft, '')
   assert.equal(chat.snapshot().reply, undefined)
   assert.equal(client.getQueryData(chat.history.queryKey), undefined)
+  assert.equal(await chat.send(), false)
   chat.setDraft('again')
   chat.setReply(reply)
-  assert.equal(await chat.send(), false)
   const message = { id, content: 'again', createdAt: '2026-01-02T12:00:00Z' }
   client.setQueryData(chat.history.queryKey, [message])
   response.resolve({ ...message })
@@ -527,7 +527,8 @@ test('composer snapshots track pending sends and failures without replacing the 
   assert.equal(sending.canSend, false)
   assert.equal(session.draft(), '')
   session.setDraft('second')
-  assert.equal(session.controls(), sending)
+  assert.equal(session.controls().canSend, true)
+  assert.equal(session.controls().sending, true)
   response.reject(new Error('offline'))
   assert.equal(await result, false)
   assert.equal(session.controls().sending, false)
@@ -540,3 +541,108 @@ test('composer snapshots track pending sends and failures without replacing the 
   assert.equal(session.controls().canSend, false)
   assert.equal(session.draft(), '')
 })
+
+for (const [kind, method] of [['direct', 'directSend'], ['group', 'send']]) {
+  test(kind + ' queues distinct text submits in order, preserving replies and the next draft', async t => {
+    const client = createQueryClient()
+    const drafts = new Map()
+    const gate = Promise.withResolvers()
+    const started = Promise.withResolvers()
+    let serial = 0
+    const post = t.mock.method(liveApi, method, async (_, content) => {
+      serial++
+      started.resolve()
+      await gate.promise
+      return { id: String(serial), content, createdAt: new Date(serial * 1000).toISOString() }
+    })
+    const chat = openChat(kind + ':same', client, drafts)
+    const tasks = []
+    for (const body of ['same', 'same', 'third', 'fourth']) {
+      chat.setDraft(body)
+      chat.setReply({ id: 'reply' + tasks.length })
+      assert.equal(chat.controls().canSend, true)
+      tasks.push(chat.send())
+      assert.equal(chat.draft(), '')
+      assert.equal(chat.controls().reply, undefined)
+      assert.equal(await chat.send(), false)
+    }
+    await started.promise
+    assert.equal(chat.controls().queued, 3)
+    assert.equal(post.mock.callCount(), 1)
+    chat.pick(image)
+    assert.equal(chat.controls().attachment.phase, 'empty')
+    chat.setDraft('fifth')
+    assert.equal(await chat.send(), false)
+    assert.equal(chat.draft(), 'fifth')
+    const other = openChat(kind + ':other', client, drafts)
+    other.setDraft('untouched')
+    gate.resolve()
+    assert.deepEqual(await Promise.all(tasks), [true, true, true, true])
+    assert.equal(chat.controls().canSend, true)
+    assert.equal(chat.controls().queued, 0)
+    assert.equal(chat.controls().sending, false)
+    assert.equal(chat.draft(), 'fifth')
+    assert.equal(other.draft(), 'untouched')
+    assert.ok(post.mock.calls.every(call => call.arguments[0] === 'same'))
+    assert.deepEqual(post.mock.calls.map(call => call.arguments[1]), ['same', 'same', 'third', 'fourth'])
+    assert.deepEqual(post.mock.calls.map(call => call.arguments[2].replyToId), ['reply0', 'reply1', 'reply2', 'reply3'])
+    assert.deepEqual(client.getQueryData(chat.history.queryKey).map(row => row.id), ['1', '2', '3', '4'])
+  })
+}
+
+test('a failed text pauses later drafts through retry and discard without losing mentions or edits', async t => {
+  const client = createQueryClient()
+  const gate = Promise.withResolvers()
+  const post = t.mock.method(liveApi, 'send', async (_, content) => {
+    await gate.promise
+    if (content === 'first' && post.mock.callCount() === 1 || content === 'second') throw new Error('offline')
+    return { id: content, content, createdAt: new Date(post.mock.callCount() * 1000).toISOString() }
+  })
+  const chat = openChat('group:room', client, new Map())
+  chat.setDraft('first')
+  const first = chat.send()
+  chat.setDraft('second')
+  const second = chat.send()
+  chat.setDraft('  @Pat hello', { userId: 'pat', name: 'Pat', start: 2 })
+  const third = chat.send()
+  chat.setDraft('editing')
+  gate.resolve()
+  assert.equal(await first, false)
+  assert.equal(chat.controls().failedText.draft, 'first')
+  assert.equal(chat.controls().queued, 2)
+  assert.equal(await chat.send(), false)
+  assert.equal(await chat.retryText(), true)
+  assert.equal(await second, false)
+  assert.equal(chat.controls().failedText.draft, 'second')
+  assert.equal(chat.controls().queued, 1)
+  chat.discardText()
+  assert.equal(await third, true)
+  assert.deepEqual(post.mock.calls.map(call => call.arguments[1]), ['first', 'first', 'second', '@Pat hello'])
+  assert.deepEqual(post.mock.calls[3].arguments[2].mentions, [{ userId: 'pat', name: 'Pat', start: 0 }])
+  assert.equal(chat.draft(), 'editing')
+  assert.equal(chat.controls().queued, 0)
+})
+
+for (const reset of [false, true]) {
+  test('abandoning a chat stops pending writes after ' + (reset ? 'cache reset' : 'account teardown'), async t => {
+    const client = createQueryClient()
+    const gate = Promise.withResolvers()
+    const started = Promise.withResolvers()
+    const post = t.mock.method(liveApi, 'directSend', () => { started.resolve(); return gate.promise })
+    const chat = openChat('direct:peer', client, new Map())
+    client.setQueryData(chat.history.queryKey, [])
+    chat.setDraft('first')
+    const first = chat.send()
+    chat.setDraft('second')
+    const second = chat.send()
+    await started.promise
+    if (reset) client.clear()
+    else chat.discard()
+    gate.resolve({ id, content: 'first' })
+    assert.deepEqual(await Promise.all([first, second]), [false, false])
+    assert.equal(post.mock.callCount(), 1)
+    assert.equal(chat.deleted, true)
+    assert.equal(chat.controls().queued, 0)
+    assert.equal((client.getQueryData(chat.history.queryKey) ?? []).length, 0)
+  })
+}
