@@ -330,11 +330,7 @@ export function Screen({
               <span className="size-[2.1cqw] rounded-circle bg-(--hardware-red-stripe)" />
             ) : status === 'loading' ? '…' : status === 'error' ? '!' : '▶'}
           </span>
-          {spoken ? (
-            <span className="min-w-0 flex-1 truncate" title={song.artist || undefined}>
-              {song.artist}
-            </span>
-          ) : <SongTitle key={song.file} title={song.title} artist={song.artist} />}
+          {spoken ? <span className="flex-1" /> : <SongTitle key={song.file} title={song.title} artist={song.artist} />}
           <span className="w-[32%] shrink-0 rounded-full h-[1.8cqw] bg-(--hardware-steel-face) overflow-hidden">
             <span className="block h-full bg-(--hardware-ivory)" style={{ width: progress * 100 + '%' }} />
           </span>
