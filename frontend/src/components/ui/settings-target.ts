@@ -1,1 +1,1 @@
-export const settingsTarget = 'handheld:[min-block-size:clamp(2rem,8dvh,2.75rem)] handheld:min-w-[min(2.75rem,10cqw)]'
+export const settingsTarget = 'handheld:rounded-none handheld:min-h-11 handheld:min-w-11'

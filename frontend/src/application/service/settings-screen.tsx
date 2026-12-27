@@ -16,8 +16,8 @@ import { MenuRow, SelectionLabel, ServiceKey, ServiceMenu } from './selection-la
 import { SystemPanel } from './system-panel'
 import { About } from './about'
 import { wallpaperThumbnails } from '../wallpapers'
-const accountControls = `account-controls grid grid-cols-1 gap-[2.4cqw] [--pitch:.26cqw] overflow-y-auto [scrollbar-width:thin]
-  [scrollbar-color:var(--amber)_transparent] [&_button]:[--pitch:.31cqw] [&_button:disabled]:opacity-50
+const accountControls = `account-controls handheld:pt-[1.5cqw] handheld:overscroll-contain grid grid-cols-1 gap-[2.4cqw] [--pitch:.26cqw] overflow-y-auto [scrollbar-width:thin]
+  [scrollbar-color:var(--amber)_transparent] [&_button]:[--pitch:.31cqw] handheld:pointer-coarse:[&_button]:[--pitch:inherit] [&_button:disabled]:opacity-50
   [&>.account-actions]:pt-[2cqw] [&>.account-actions]:[border-top:.23cqw_dotted]`
 
 const settingsGallery = 'settings-gallery grid grid-cols-2 auto-rows-[10.5cqw] gap-[1.8cqw] max-h-[40cqw] p-[1cqw] overflow-y-auto overscroll-contain [scroll-padding:1cqw]'
@@ -122,7 +122,8 @@ export function SettingsScreen({ state, inert }: { state: ReturnType<typeof useS
           <TabsList aria-label="Settings" data-variant="screen">
             {navigation.tabs.map((item) => (
               <TabsTab key={item.id} value={item.id} aria-label={item.label}>
-                <SelectionLabel selected={item.id === tab.id}>{item.label}</SelectionLabel>
+                <span className="handheld:pointer-coarse:hidden"><SelectionLabel selected={item.id === tab.id}>{item.label}</SelectionLabel></span>
+                <span className="hidden handheld:pointer-coarse:flex"><GlyphText emphasis={item.id === tab.id ? 'peak' : 'normal'}>{item.label.toUpperCase()}</GlyphText></span>
               </TabsTab>
             ))}
           </TabsList>

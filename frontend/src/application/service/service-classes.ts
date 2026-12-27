@@ -10,7 +10,7 @@ export const metalFrame = `
 
 export const metal = `${metalFrame} [background:var(--face)] [box-shadow:var(--depth)] rounded-[1cqw]`
 
-export const tubeFrame = 'metal tube-frame grid [@container(aspect-ratio_>_3/2)]:[&[data-finish]_.tube-content]:max-w-[148cqh]'
+export const tubeFrame = 'metal tube-frame grid [@container(aspect-ratio_>_3/2)]:[&[data-finish]_.tube-content]:max-w-[var(--tube-width,148cqh)] handheld:pointer-coarse:[--tube-width:none]'
 
 export const tubeCenter = 'tube-center grid grid-cols-[56%_44%] items-center min-h-0 rig-wide:grid-cols-[58%_42%]'
 

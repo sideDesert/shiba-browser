@@ -41,10 +41,12 @@ const Pattern = memo(function Pattern({ index }: { index: number }) {
 
 function DisplayTest({ panel }: { panel: Ref<HTMLDivElement> }) {
   const [index, setIndex] = useState(0)
-  return <div className="system-test grid grid-rows-[minmax(0,1fr)_auto] justify-items-center py-[3cqw] gap-[2cqw] [--pitch:.32cqw] [&>svg]:w-full [&>svg]:h-full" ref={panel}>
-    <svg viewBox="0 0 120 64" aria-hidden="true">
-      <Pattern index={index} />
-    </svg>
+  return <div className="system-test min-h-0 grid grid-rows-[minmax(0,1fr)_auto] justify-items-center py-[3cqw] gap-[2cqw] [--pitch:.32cqw]" ref={panel}>
+    <div className="relative size-full">
+      <svg className="absolute inset-0 size-full" viewBox="0 0 120 64" aria-hidden="true">
+        <Pattern index={index} />
+      </svg>
+    </div>
     <div className="system-patterns flex w-full justify-between" role="group" aria-label={test.label}>
       {test.contents.map((label, i) => <ServiceKey key={label}
         aria-label={label} aria-pressed={index === i} onClick={() => setIndex(i)}>
@@ -102,7 +104,7 @@ export function SystemPanel({ testing, open, panel }: {
     <figure className="system-readout max-h-full grid-rows-[minmax(0,1fr)_auto] mr-[6cqw] grid gap-[2cqw] justify-items-center [--pitch:.3cqw]">
       <audio ref={player} src={chime} preload="auto" onPlaying={() => setStatus('PLAYING')} onPause={() => setStatus('')} />
       <Speaker />
-      <figcaption aria-live="polite"><GlyphText>{status || 'HIBARI / SHIBA II'}</GlyphText></figcaption>
+      <figcaption className={status ? undefined : 'handheld:pointer-coarse:hidden'} aria-live="polite"><GlyphText>{status || 'HIBARI / SHIBA II'}</GlyphText></figcaption>
     </figure>
     <ServiceMenu title={system.label}>
       <div className={`${settingsList} system-list [&&_button[aria-pressed=true]]:before:hidden`} ref={panel}>

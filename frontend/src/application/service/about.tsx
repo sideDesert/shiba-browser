@@ -49,7 +49,7 @@ export function About({ manual: reading, open, panel }: {
   const [index, setIndex] = useState(0)
   const turn = (step: number) => setIndex(current => (current + step + pages.length) % pages.length)
   return <div ref={panel} className={`
-    ${tubeCenter} service-about [&_.tube-menu:has(.manual-pager)]:h-full [--pitch:.3cqw] [&_:is(button,a)>svg]:w-[3.8cqw] [&_:is(button,a)>svg]:h-auto`} onKeyDown={event => {
+    ${tubeCenter} service-about handheld:[&_.schematic_foreignObject]:hidden [&_.tube-menu:has(.manual-pager)]:h-full [--pitch:.3cqw] [&_:is(button,a)>svg]:w-[3.8cqw] [&_:is(button,a)>svg]:h-auto`} onKeyDown={event => {
     if (!reading || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
     event.preventDefault()
     turn(event.key === 'ArrowLeft' ? -1 : 1)
@@ -61,7 +61,7 @@ export function About({ manual: reading, open, panel }: {
     </figure>}
     <ServiceMenu title={reading ? manual.label : 'About'}>
       {reading ? <>
-        <div key={index} className="manual-copy grid gap-[1.8cqw] py-[1.5cqw] [--pitch:.265cqw] overflow-y-auto content-start [&_p]:flex [&_p]:flex-wrap [&_p]:gap-[1.05cqw_1.25cqw]" aria-live="polite">
+        <div key={index} className="manual-copy grid handheld:overscroll-contain gap-[1.8cqw] py-[1.5cqw] [--pitch:.265cqw] overflow-y-auto content-start [&_p]:flex [&_p]:flex-wrap [&_p]:gap-[1.05cqw_1.25cqw]" aria-live="polite">
           <GlyphText emphasis="peak">{manual.contents[index].toUpperCase()}</GlyphText>
           {pages[index].map(line => <p key={line} aria-label={line}>
             {line.split(' ').map((word, i) => <GlyphText key={i}>{word}</GlyphText>)}
@@ -72,7 +72,7 @@ export function About({ manual: reading, open, panel }: {
             <GlyphText>{'0' + (index + 1) + ' / 0' + pages.length}</GlyphText>
           </Stepper>
         </div>
-      </> : <div className="about-record handheld:overflow-y-auto [&_button>.glyph-text:first-child]:[--pitch:.5cqw] [&_button>svg]:[grid-area:1/2/3/3] grid gap-[2.4cqw] py-[1.5cqw]">
+      </> : <div className="about-record handheld:overflow-y-auto handheld:overscroll-contain handheld:gap-[1.5cqw] [&_button>.glyph-text:first-child]:[--pitch:.5cqw] [&_button>svg]:[grid-area:1/2/3/3] grid gap-[2.4cqw] py-[1.5cqw]">
         <ServiceKey aria-label="Shiba II household manual" onClick={open}>
           <GlyphText emphasis="peak">SHIBA II</GlyphText>
           <GlyphText>HOUSEHOLD MANUAL</GlyphText>

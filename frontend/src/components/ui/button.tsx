@@ -3,7 +3,7 @@ import { Button as SDKButton } from '@ui-sdk/react/button'
 import type { ComponentProps } from 'react'
 
 type ButtonProps = Omit<ComponentProps<typeof SDKButton>, 'className' | 'size'> & {
-  size?: 'latch' | 'display' | 'hardware' | 'row' | 'settings' | 'video' | 'video-tile'
+  size?: 'latch' | 'display' | 'hardware' | 'row' | 'instrument' | 'settings' | 'video' | 'video-tile'
   tone?: 'danger'
   className?: string
 }
@@ -41,15 +41,21 @@ const latch = `screen-latch absolute inset-x-0 -bottom-(--space-8) w-full h-(--s
   pointer-coarse:[&::after]:[inset:0_0_calc(-1_*_var(--space-12))]
   pointer-coarse:[.hibari-startup:has(.aqua-window:not([hidden]))_&[aria-expanded=false]::after]:-bottom-1.5`
 
+const touchArea = `pointer-coarse:after:absolute pointer-coarse:after:size-11
+  pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:-translate-1/2`
+
 const sizes = {
-  hardware: 'appearance-none border-0 p-0 min-w-0 min-h-0 w-max h-max [background:transparent] outline-none [box-shadow:none] transform-none',
+  hardware: `appearance-none border-0 p-0 min-w-0 min-h-0 w-max h-max [background:transparent] outline-none [box-shadow:none] transform-none
+    pointer-coarse:[.capacitor_&]:min-w-11 pointer-coarse:[.capacitor_&]:min-h-11 pointer-coarse:[.capacitor_&]:items-center
+    pointer-coarse:[.capacitor_&]:-ml-2.5 pointer-coarse:[.capacitor_&]:pl-2.5 pointer-coarse:[.capacitor_&]:rounded-none
+    pointer-coarse:[.capacitor_&]:before:hidden pointer-coarse:[.capacitor_&]:z-1`,
   display,
   latch,
   row: 'h-auto p-0 [font:inherit] pointer-coarse:[.aq-unit_&]:min-h-11 pointer-coarse:[.aq-unit_&]:min-w-11',
+  instrument: 'h-auto p-0 [font:inherit] ' + touchArea,
   settings: 'h-auto p-0 [font:inherit] ' + settingsTarget,
   video: videoButton + ' size-[28px] handheld:size-11',
-  'video-tile': videoButton + ` relative size-(--space-24) pointer-coarse:after:absolute pointer-coarse:after:size-11
-    pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:-translate-1/2`,
+  'video-tile': videoButton + ' relative size-(--space-24) ' + touchArea,
 }
 
 export function Button({ size, tone, className, ...props }: ButtonProps) {

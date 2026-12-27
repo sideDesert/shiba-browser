@@ -1,3 +1,4 @@
+import { smallSettingsTests } from './small-settings.mjs'
 import { observeShutter } from './shutter-observer.mjs'
 import { photoTests } from './chat-images.mjs'
 import { loungeSoundTests } from './lounge-sound.mjs'
@@ -394,6 +395,7 @@ test('Lounge keeps the composer visible through phone rotation', async t => {
 
 chatKeyboardTests(session)
 loungeSoundTests(session)
+smallSettingsTests(session)
 
 test('iOS shows installation steps only in a browser tab', async t => {
   const { page, button } = await session(t, true)

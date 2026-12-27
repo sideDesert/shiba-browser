@@ -169,9 +169,9 @@ export function CrystalCreature({ active, powered, paused }: { active: boolean; 
           w-[calc(340/894*100%)] [mask-image:radial-gradient(ellipse_closest-side,var(--dark)_86%,transparent)]" aria-hidden="true" ref={video} src={motion} muted loop playsInline preload="none" />
         <div className="crystal-face absolute [inset:2%_12%_43%_13%] grid">
           <Button
-            size="row"
+            size="instrument"
             inert={!active}
-            className="crystal-tap not-focus-visible:crystal-shot overflow-hidden pointer-events-auto cursor-pointer touch-none select-none border-0 bg-transparent"
+            className="crystal-tap relative pointer-fine:not-focus-visible:crystal-shot pointer-events-auto cursor-pointer touch-none select-none border-0 bg-transparent"
             aria-label="Wake the crystal creature"
             onPointerDown={(event) => {
               if (!event.isPrimary || event.button !== 0 || pointer.current !== null) return

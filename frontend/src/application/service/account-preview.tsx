@@ -168,7 +168,7 @@ export function AccountControls({ account, active, onExit }: { account: Account;
         {draft.portrait && <Action disabled={busy} run={() => edit({ ...draft, portrait: undefined })}>Remove</Action>}
       </div>
     </div>}
-    <div className="account-feedback grid min-h-[3cqw] content-start gap-[1cqw]">
+    <div className="account-feedback grid handheld:empty:hidden min-h-[3cqw] content-start gap-[1cqw]">
       {dirty && <Action disabled={busy || !draft.name.trim()} run={() => void account.commit()}>Save changes</Action>}
       {notice && <ScreenMessage>{notice}</ScreenMessage>}
     </div>
