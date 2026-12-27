@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { useQueryClient } from '@tanstack/react-query'
 import { UserPlusIcon, FullScreenIcon, MicrophoneIcon, MicrophoneOffIcon, MinimizeIcon, MonitorIcon, VideocameraIcon, VideocameraOffIcon, VolumeLoudIcon } from '@solar-icons/react/linear'
 import { toast } from '../../../components/ui/toast'
+import { Button } from '../../../components/ui/button'
 import { watchBrowserSize } from '../../../features/browser/resize'
 import { MobileKeyboard } from '../../../features/browser/mobile-keyboard'
 import type { TouchTap } from '../../../features/browser/use-control-pad'
@@ -88,7 +89,7 @@ export function useLiveScreening({ room, inviteDirect, background, onLeave, onSt
         pressed={microphone} label={microphone ? 'Mute mic' : 'Unmute mic'} onClick={() => call.toggleDevice('microphone')}>
         <Mic size={16} />
       </CallButton>
-      <CallButton disabled={!connected} pressed={state.camera}
+      <CallButton disabled={!connected} data-camera pressed={state.camera}
         label={state.camera ? 'Turn camera off' : 'Turn camera on'} onClick={() => call.toggleDevice('camera')}>
         <Camera size={16} />
       </CallButton>
@@ -109,7 +110,8 @@ export function useLiveScreening({ room, inviteDirect, background, onLeave, onSt
       <TheatreLayout playing={watching} fullscreen={fullscreen} title={room ? room.name : ''}
         stage={<div ref={setStage} className={aqua.browser + ' relative grid place-items-center overflow-hidden [container-type:size] has-[+.aq-float-area:not([inert])]:[--inset-x:0%]'}>
           {video && <Video track={video} label="Shared browser video" controlled onInput={send} onTouchTap={openKeyboard} />}
-          {watching && (!video || browser.stopping || phase === 'reconnecting') &&
+          {watching && !video && browser.starting && phase === 'connected' && <BrowserLoading />}
+          {watching && (!video || browser.stopping || phase === 'reconnecting') && !(browser.starting && !video && phase === 'connected') &&
             <span className={aqua.keyFeedback} role="status">{phase === 'reconnecting' ? 'Reconnecting…' : connectedStageStatus(state)}</span>}
         </div>}
         controls={<>
@@ -171,4 +173,23 @@ function Fullscreen({ fullscreen, setFullscreen }: { fullscreen: boolean; setFul
   return <RailButton ref={ref} label={fullscreen ? 'Exit fullscreen' : 'Expand browser stream'} onClick={expand}>
     <Icon size={18} />
   </RailButton>
+}
+
+const waitingQuestions = [
+  'What are we watching first?',
+  'Which movie deserves a sequel?',
+  'What is your ultimate comfort watch?',
+  'Who would play you in a movie?',
+  'What is the best snack for a watch party?',
+]
+
+function BrowserLoading() {
+  const [question, setQuestion] = useState(0)
+  return <div className="flex max-w-[min(90%,32rem)] flex-col items-center gap-(--space-16) text-center text-(--lounge-video-ink)">
+    <p role="status" className="m-0 opacity-70">Starting the shared browser…</p>
+    <div aria-hidden className="text-(--lounge-gold) text-3xl">✦ ✦ ✦</div>
+    <p className="m-0 text-sm uppercase tracking-widest text-(--lounge-gold)">While we tune in</p>
+    <p className="m-0 text-xl">{waitingQuestions[question]}</p>
+    <Button size="display" onClick={() => setQuestion((question + 1) % waitingQuestions.length)}>Next question →</Button>
+  </div>
 }

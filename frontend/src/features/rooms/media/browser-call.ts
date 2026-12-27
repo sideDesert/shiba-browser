@@ -119,7 +119,7 @@ export class BrowserCall extends Session<Snapshot> {
     clearTimeout(this.commandTimer)
     if (next.browserCommand === 'awaiting-stream') this.commandTimer = setTimeout(() => this.update({
       browserCommand: 'idle', error: 'The shared browser did not connect. Try starting it again.',
-    }), 60_000)
+    }), 180_000)
     if (next.browserCommand === 'awaiting-departure') this.commandTimer = setTimeout(() => this.update({
       browserCommand: 'idle', error: 'The browser is still connected. Try stopping it again.',
     }), 30_000)
