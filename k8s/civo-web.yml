@@ -36,6 +36,8 @@ spec:
             - secretRef:
                 name: shiba-image-storage
                 optional: true
+            - secretRef:
+                name: shiba-radio-storage
           env:
             - name: SHIBA_API_URL
               value: http://shiba-backend:8080

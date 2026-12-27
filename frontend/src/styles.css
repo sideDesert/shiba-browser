@@ -1852,6 +1852,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     --acrylic-tint: color-mix(in srgb, var(--hardware-ink), transparent var(--glass-amount));
   }
   & .desktop-dock { @apply z-1 flex-none; }
+  &[data-position=Bottom]:has([data-app=Radio]:not([hidden])) .desktop-dock { @apply z-3; }
   @variant handheld { & .desktop-dock { @apply transform-gpu; } }
   & .dock-base { width: min(100%, var(--dock-length)); }
   & .preview-stage { @apply min-h-0 min-w-0 flex-1 overflow-visible; }

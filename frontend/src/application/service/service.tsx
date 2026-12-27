@@ -16,7 +16,7 @@ import { DesktopDock, type DockApp } from '../desktop-dock'
 import { moveBetweenControls } from './settings-keys'
 import type { AccountSource } from './account-preview'
 import { useSettings } from './use-settings'
-import { previewStage, AppWindow, radio } from '../app-window'
+import { previewStage, AppWindow } from '../app-window'
 import { preloadPanel, Rig } from './rig'
 
 export type LoungeProps = Notifications & {
@@ -45,7 +45,7 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
   const active = stack.active
   const [region, setRegion] = useState(0)
   const statuses = {
-    Radio: { text: import.meta.env.VITE_RADIO_BASE_URL ? radio.maker : radio.caption + '  ' + radio.title },
+    Radio: { text: 'Meridian Acoustics' },
     Settings: { text: state.tabLabel },
     Sidedesert: { text: 'Terminal' },
     Lounge: undefined,
@@ -123,11 +123,11 @@ export function Console({ initialApp, lounge, loungeDock, appStatus, account, on
     if (openLounge) showLounge()
   }, [openLounge])
   const dockPosition = value('position')
-  const adaptDock = power && active === 'Lounge' && dockPosition === 'Bottom' && value('auto-hide') !== 'On'
+  const adaptDock = power && (active === 'Radio' || active === 'Lounge') && dockPosition === 'Bottom' && value('auto-hide') !== 'On'
   const visible = power && !moving && active === 'Lounge'
   useLayoutEffect(() => {
     const front = shutter.current && shutter.current.querySelector<HTMLElement>('.sv-front')
-    if (front && power && active === 'Lounge') return watchLoungeDock(front, adaptDock)
+    if (front && power && (active === 'Lounge' || adaptDock)) return watchLoungeDock(front, adaptDock, active === 'Radio')
   }, [active, adaptDock, power, shutter])
   useEffect(() => { if (onLoungeVisible) onLoungeVisible(visible) }, [onLoungeVisible, visible])
   function playChime() {

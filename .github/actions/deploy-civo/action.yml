@@ -53,6 +53,15 @@ runs:
                 - name: frontend
                   image: $IMAGE
                   env:
+                    - name: SHIBA_RADIO_ACCOUNT
+                      valueFrom:
+                        secretKeyRef: {name: shiba-radio-storage, key: SHIBA_RADIO_ACCOUNT}
+                    - name: SHIBA_RADIO_ACCESS_KEY
+                      valueFrom:
+                        secretKeyRef: {name: shiba-radio-storage, key: SHIBA_RADIO_ACCESS_KEY}
+                    - name: SHIBA_RADIO_SECRET_KEY
+                      valueFrom:
+                        secretKeyRef: {name: shiba-radio-storage, key: SHIBA_RADIO_SECRET_KEY}
                     - name: SHIBA_PUBLIC_ORIGIN
                       value: https://shibabrowser.xyz
         EOF

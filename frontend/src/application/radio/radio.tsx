@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { observeSize } from '../../lib/observe-size'
 import { Dial, playCue, type Key } from './dial'
 import { Case, Reels, Speaker, TapeLabel } from './hardware'
 import { StationPrint } from './print'
@@ -154,14 +155,39 @@ export function useReceiver(station = 0, region = station === 2 ? 4 : 0) {
   }
 }
 
-export function Radio({ initial = 0, region = initial === 2 ? 4 : 0, active = true }: {
-  initial?: number; region?: number; active?: boolean
+export function Radio({ initial = 0, region = initial === 2 ? 4 : 0, active = true, onClose }: {
+  initial?: number; region?: number; active?: boolean; onClose?: () => void
 }) {
   const receiver = useReceiver(initial, region)
+  const shell = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const device = shell.current
+    const stage = device && device.parentElement
+    const surface = stage && stage.closest<HTMLElement>('[data-drag-surface]')
+    if (!device || !stage || !surface) return
+    const measure = () => {
+      const area = surface.getBoundingClientRect()
+      const bounds = stage.getBoundingClientRect()
+      device.style.setProperty('--left-edge', (area.left - bounds.left - device.offsetLeft) + 'px')
+      device.style.setProperty('--top-edge', (area.top - bounds.top - device.offsetTop) + 'px')
+      device.style.setProperty('--right-edge', (area.right - bounds.left - device.offsetLeft - device.offsetWidth) + 'px')
+      device.style.setProperty('--bottom-edge', (area.bottom - bounds.top - device.offsetTop - device.offsetHeight) + 'px')
+    }
+    measure()
+    return observeSize(measure, device, stage, surface)
+  }, [])
+  const drag = useRef<{ id: number; x: number; y: number } | null>(null)
   useEffect(() => {
     if (!active) return
     function keydown(e: KeyboardEvent) {
       const focus = e.target
+      const dock = focus instanceof HTMLElement && focus.closest('.desktop-dock [aria-label="Radio"]')
+      if (e.key === 'Escape' && !receiver.screen.menu && onClose && !e.defaultPrevented &&
+          (dock || focus === document.body || (focus instanceof HTMLElement && focus.closest('[data-app="Radio"]')))) {
+        e.preventDefault()
+        onClose()
+        return
+      }
       if (focus instanceof HTMLElement && focus !== document.body && !focus.closest('[aria-label="Meridian Acoustics MR 071"]')) return
       if (
         e.metaKey ||
@@ -182,15 +208,37 @@ export function Radio({ initial = 0, region = initial === 2 ? 4 : 0, active = tr
     }
     document.addEventListener('keydown', keydown)
     return () => document.removeEventListener('keydown', keydown)
-  }, [receiver, active])
+  }, [receiver, active, onClose])
   return (
     <div
-      className="w-[min(100cqw,clamp(286px,55.5cqh,444px))] select-none [container-type:inline-size]"
+      ref={shell}
+      className={`pointer-events-auto w-[min(100cqw,55.5cqh,444px)] select-none [container-type:inline-size] ${onClose ? 'touch-none cursor-grab active:cursor-grabbing' : ''}`}
+      onPointerDown={event => {
+        if (!onClose || !event.isPrimary || event.button !== 0 || drag.current) return
+        if (event.target instanceof Element && event.target.closest('button,[data-dial],[data-radio-screen]')) return
+        const device = event.currentTarget
+        const box = device.getBoundingClientRect()
+        device.setPointerCapture(event.pointerId)
+        drag.current = { id: event.pointerId, x: event.clientX - box.left, y: event.clientY - box.top }
+      }}
+      onPointerMove={event => {
+        const start = drag.current
+        const device = event.currentTarget
+        const parent = device.parentElement
+        if (!parent || !start || start.id !== event.pointerId) return
+        const bounds = parent.getBoundingClientRect()
+        const x = event.clientX - start.x - bounds.left - device.offsetLeft
+        const y = event.clientY - start.y - bounds.top - device.offsetTop
+        device.style.translate = `clamp(var(--left-edge), ${x}px, var(--right-edge)) clamp(var(--top-edge), ${y}px, var(--bottom-edge))`
+      }}
+      onLostPointerCapture={event => {
+        if (drag.current && drag.current.id === event.pointerId) drag.current = null
+      }}
       aria-label="Meridian Acoustics MR 071"
     >
       <Case>
         <StationPrint band={receiver.band} position={receiver.position} />
-        <div className="absolute left-[7.65%] top-[6.9%] w-[84.7%]">
+        <div data-radio-screen="" className="absolute left-[7.65%] top-[6.9%] w-[84.7%]">
           <Screen {...receiver.screen} />
         </div>
         <div className="absolute top-[53%] left-[25.7%] w-[48.6%]">

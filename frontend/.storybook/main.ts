@@ -8,7 +8,11 @@ const radioOnly = process.env.SHIBA_PRIVATE_RADIO === '1'
 
 export default {
   typescript: { reactDocgen: false },
-  staticDirs: radioOnly ? [] : [{ from: '../public/assets/brand', to: '/assets/brand' }, { from: '../public/assets/prototypes/cinema', to: '/assets/prototypes/cinema' }],
+  staticDirs: [
+    { from: '../public/studio', to: '/studio' },
+    { from: '../public/assets/brand', to: '/assets/brand' },
+    ...(radioOnly ? [] : [{ from: '../public/assets/prototypes/cinema', to: '/assets/prototypes/cinema' }]),
+  ],
   stories: radioOnly ? ['../stories/radio.stories.tsx'] : ['../stories/**/*.stories.tsx'],
   framework: {
     name: '@storybook/react-vite',

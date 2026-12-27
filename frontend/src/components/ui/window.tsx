@@ -18,8 +18,6 @@ const deskWindowClasses = `desk-window absolute left-[6%] top-[8%] w-[min(78%,44
   has-[>.window-grip:focus-visible]:outline-offset-2 has-[>.window-grip:focus-visible]:[outline:2px_solid_var(--focus-ring)]
   data-[window-size=wide]:[&:not([data-zoom=true],[data-positioned])]:h-[min(82%,360px)]
   data-[window-size=wide]:[&:not([data-zoom=true],[data-positioned])]:w-[min(88%,520px)]
-  data-[window-size=receiver]:[&:not([data-zoom=true],[data-positioned])]:h-[min(84%,calc(800px_+_var(--window-titlebar-height)))]
-  data-[window-size=receiver]:[&:not([data-zoom=true],[data-positioned])]:w-[min(88%,444px)]
   [.sv-front[data-title=Slim]_&]:[--window-titlebar-height:var(--space-24)]
   text-(--text) rounded-md [&[hidden]]:hidden [&>.os-tooltip-host>.desk-window-title]:h-full`
 
@@ -70,7 +68,7 @@ type WindowProps = {
   children: ReactNode
 } & (
   | { variant: 'standard'; className: string; onDragRestore: () => void }
-  | { variant: 'hibari' | 'sidedesert'; onClose: () => void; onMinimize: () => void; actions?: ReactNode; size?: 'receiver' }
+  | { variant: 'hibari' | 'sidedesert'; onClose: () => void; onMinimize: () => void; actions?: ReactNode }
 )
 
 export function Window(props: WindowProps) {
@@ -91,7 +89,7 @@ export function Window(props: WindowProps) {
   return <parts.Root onDragRestore={standard ? props.onDragRestore : undefined} data-window-variant={variant}
     title={title} maximized={maximized} minWidth={minWidth} minHeight={minHeight}
     className={deskWindowClasses + ' acrylic' + (standard ? ' ' + props.className : '')}
-    data-window-size={props.variant === 'standard' ? undefined : props.size ?? 'wide'} data-app={title} data-focused={active} data-zoom={maximized}
+    data-window-size={standard ? undefined : 'wide'} data-app={title} data-focused={active} data-zoom={maximized}
     hidden={hidden} style={{ zIndex }} aria-label={title + ' window'} onFocusCapture={focus} onPointerDownCapture={focus}>
     {standard ? <>{handle}{children}</> : <>
       <OsTooltipRail placement="window" trackClassName={variant === 'sidedesert' ? sidedesertDisplayClasses : undefined}>

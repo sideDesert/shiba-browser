@@ -37,7 +37,7 @@ export function watchConsoleViewport(room: HTMLElement, viewport: VisualViewport
   }
 }
 
-export function watchLoungeDock(front: HTMLElement, adaptDock: boolean) {
+export function watchLoungeDock(front: HTMLElement, adaptDock: boolean, radio: boolean) {
   function fitDock() {
     if (!adaptDock) return
     const height = front.clientHeight
@@ -45,6 +45,7 @@ export function watchLoungeDock(front: HTMLElement, adaptDock: boolean) {
     if (front.dataset.position !== position) front.dataset.position = position
   }
   fitDock()
+  if (radio) return observeSize(fitDock, front)
   const screen = front.querySelector<HTMLElement>('.aqua-window')
   const stage = screen && screen.parentElement
   if (!screen || !stage) return

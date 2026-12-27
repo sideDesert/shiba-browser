@@ -1,0 +1,420 @@
+{
+  "hosts": {
+    "Ellis Vale": {
+      "file": "studio/Ellis.mp3",
+      "title": "रात के दो बज रहे हैं। और अभी अभी एक ख़त आया है। लिखा है, भाई, ये सड़क वापस शहर कब जाएगी? देखो यार, मैं तो खुद तीन साल से यहीं बैठा हूँ।",
+      "artist": "Ellis Vale",
+      "durationMs": 16450
+    },
+    "Miki Arai": {
+      "file": "studio/Miki.mp3",
+      "title": "船の上から、赤いちょうちんが見えますか？ あそこ、映画館なんですよ。 いちばん前の席、私が取っておきました。",
+      "artist": "Miki Arai",
+      "durationMs": 10970
+    },
+    "Frankie Bloom": {
+      "file": "studio/Frankie.mp3",
+      "title": "Now, June Holiday tells me she went to the movies alone last night. Honey, I sold you two tickets. Two.",
+      "artist": "Frankie Bloom",
+      "durationMs": 10320
+    },
+    "Nell Mercer": {
+      "file": "studio/Nell.mp3",
+      "title": "Continental. Nell Mercer, riding with you. Hey, to the kid on the last bus with that tape… I played it twice. Your sister laughing at the end? Leave that in. That's my favorite part.",
+      "artist": "Nell Mercer",
+      "durationMs": 16450
+    },
+    "Vincent Bell": {
+      "file": "studio/Vincent.mp3",
+      "title": "Good evening from the roof of the Meridian Hotel. This is Vincent Bell.",
+      "artist": "Vincent Bell",
+      "durationMs": 4770
+    }
+  },
+  "ads": {
+    "Continental Botanical Family Calling Plan": {
+      "file": "studio/001.mp3",
+      "title": "母に電話で、もういい色かな？って聞いたら、お鍋に受話器を近づけてって。あら、火を弱めなさい！ コンチネンタル・ボタニカルの家族通話。"
+    },
+    "Kumo Laundry Quilt Service": {
+      "file": "studio/002.mp3",
+      "title": "東口の踏切で、お布団をお預かり。二月だって、お日さまの匂いでお返しします。クモクリーニング。"
+    },
+    "Nami Radio Repair Loan Service": {
+      "file": "studio/003.mp3",
+      "title": "ラジオの修理中に、好きな番組が始まっちゃう？ いつもの局、教えてください。そこに合わせて、一台お貸しします。ナミラジオです！"
+    },
+    "Tidewell Commuter Flask": {
+      "file": "studio/004.mp3",
+      "title": "銀色の電車の窓の下、あの小さな棚にぴったり。タイドウェルの水筒です。やっと、測ってくれた人がいたんですね。"
+    },
+    "April Records Listening Booth": {
+      "file": "studio/005.mp3",
+      "title": "ベルウェザー駅のエイプリルレコード。新しい試聴室は二人用。カーテンを閉めても大丈夫。発車前に駅長さんがノックします。"
+    },
+    "Bellweather Electric Harborbell": {
+      "file": "studio/006.mp3",
+      "title": "最終の船が遅れたら、伊藤さんは先に寝ます。起きて待ってるのは、炊飯器のハーバーベル。ベルウェザー電気。"
+    },
+    "Gullwing Balcony Laundry Rack": {
+      "file": "studio/007.mp3",
+      "title": "港のシーツに潮風を。ガルウィングの物干しなら、お客さんが来たら、ベランダの壁にぺたんとたためます。"
+    },
+    "Meridian Acoustics MR 071": {
+      "file": "studio/008.mp3",
+      "title": "切符売り場のオレンジのラジオ、欲しいって？ メリディアンのエムアール、ゼロナナイチ。あそこのは売ってくれませんよ。"
+    },
+    "Sumi’s Ferry Rice Balls": {
+      "file": "studio/009.mp3",
+      "title": "三番桟橋、スミのおむすび。船で食べるおむすびは、紙を二枚重ねて包みます。二枚目は、おひざにどうぞ。"
+    },
+    "Tomoshibi Lounge": {
+      "file": "studio/010.mp3",
+      "title": "船、乗り遅れた？ 映画にはまだ間に合います。シバでラウンジを開いてね。席、取ってあります。港のトモシビ。"
+    },
+    "Kogane Optical Twin View": {
+      "file": "studio/012.mp3",
+      "title": "結婚写真に影が二つ？ お好きな方を残せます。コガネのツインビュー。エイプリル山の役所の前で実演中。"
+    },
+    "Harbor Hen Summit Socks": {
+      "file": "studio/013.mp3",
+      "title": "エイプリル山に登ると足が冷える？ ハーバーヘンの厚手の毛糸の靴下、試してみて。おすすめは、さくらんぼの赤。"
+    },
+    "Moonpool Chart Torch": {
+      "file": "studio/014.mp3",
+      "title": "ムーンプールの赤いフィルターを通して、見上げても、小さな星までちゃんと見えます。"
+    },
+    "Morrow Observatory Icebox": {
+      "file": "studio/015.mp3",
+      "title": "遠くの砂利道を走る荷車の振動まで拾う望遠鏡。その隣で、モローの冷蔵庫は、静かに雪の夢を見ています。"
+    },
+    "Sunfin Survey Rice Tin": {
+      "file": "studio/016.mp3",
+      "title": "西の観測所に行くなら、サンフィンのお弁当箱。小さな中ぶたを外してみて。お漬物の汁、ご飯についてないでしょ？"
+    },
+    "Oriole Motor Company Survey Shade": {
+      "file": "studio/017.mp3",
+      "title": "観測所にとめたオリオールの車には、折りたたみの日よけがついてます。裏返すと、食堂までの地図です。"
+    },
+    "Kogane Contact Prints": {
+      "file": "studio/018.mp3",
+      "title": "調査隊のみんなに、写真を一枚ずつ。撮った人には、フィルムをまるごと。西の観測所、コガネの写真窓口へ。"
+    },
+    "Dune Star Canvas Water Bag": {
+      "file": "studio/019.mp3",
+      "title": "調査用のトラックの外に、デューンスターの水袋をつるしてください。西の観測所の乾いた風が、水を冷やしてくれます。"
+    },
+    "Pearl Street Canteen Apron": {
+      "file": "studio/020.mp3",
+      "title": "観測所の食堂でおなじみ、パールストリートのエプロン。ポケットには鉛筆が三本。それから、みんなのわがままが入ります。"
+    },
+    "Last Turn Coffee Thermos Refill": {
+      "file": "studio/021.mp3",
+      "title": "Thirty-five cents fills your thermos at Last Turn by the Bellweather depot. They brew a fresh pot every hour."
+    },
+    "Mercy Street Tape Deck Rescue": {
+      "file": "studio/022.mp3",
+      "title": "“Can you save the tape?” We hear that more than “Can you save the machine?” Mercy Street Radio Repair, Bellweather. Yes to both."
+    },
+    "Hibari Motorworks Shiba": {
+      "file": "studio/023.mp3",
+      "title": "During the cup final, eleven garages stopped answering the phone. See what brought Bellweather together. Shiba, the home computer from Hibari Motorworks."
+    },
+    "Dove Laundry Stage Press": {
+      "file": "studio/024.mp3",
+      "title": "Bring your stage shirt to Dove Laundry opposite the Bellweather Pavilion. They’ll press it while you finish your sandwich."
+    },
+    "Clover Cab Band Fare": {
+      "file": "studio/025.mp3",
+      "title": "One fare for the whole band inside Bellweather. Tell Clover Cab if it’s an upright bass. We send the car with the roof straps."
+    },
+    "Lowbell Deck Boots": {
+      "file": "studio/026.mp3",
+      "title": "Kick them off with both hands full of Clementine groceries."
+    },
+    "Tomoshibi Pocket Projector": {
+      "file": "studio/027.mp3",
+      "title": "Point it at the sail on the way home. Your holiday pictures, twelve feet tall. Tomoshibi Pocket Projectors at the harbour chandlery."
+    },
+    "Aunt Ludo’s Pepper Bun": {
+      "file": "studio/028.mp3",
+      "title": "Taking the Clementine ferry? Aunt Ludo splits a warm pepper bun and slips a little butter right down the middle."
+    },
+    "Minnow Dynamo Bicycle Lamp": {
+      "file": "studio/029.mp3",
+      "title": "Clip a Minnow lamp to your handlebars. It stays lit while you wait for the Clementine drawbridge to come down."
+    },
+    "Meridian Soft Wharf Headphones": {
+      "file": "studio/030.mp3",
+      "title": "Your downstairs neighbour takes the first ferry out. You’re still working out that bass part. Meridian Soft Wharf headphones. Two satisfied customers."
+    },
+    "April Glass Chart Magnifier": {
+      "file": "studio/031.mp3",
+      "title": "April Glass makes a little folding magnifier for those tiny figures in the observatory circular. Fits behind your bus pass."
+    },
+    "Vela Airlines Summit Six": {
+      "file": "studio/032.mp3",
+      "title": "Five trips up Mount April on Vela and the sixth is ours. Keep the little maps. Each one shows a different season."
+    },
+    "Continental Botanical Window Seat": {
+      "file": "studio/034.mp3",
+      "title": "Have the telephone moved to the sunny side of April House. Continental Botanical will train a branch right up to your window."
+    },
+    "Dome Bakery Scallion Pair": {
+      "file": "studio/035.mp3",
+      "title": "Dome Bakery wraps two warm scallion buns together in wax paper. Pick yours up at the observatory’s east gate."
+    },
+    "Mesa Spring Bench Cushion": {
+      "file": "studio/036.mp3",
+      "title": "The survey bus has forty seats and forty-one Mesa Spring cushions. Ask the driver what he’s sitting on."
+    },
+    "Morrow Pocket Frost": {
+      "file": "studio/037.mp3",
+      "title": "Leave a glass of water in the Array sun. Drop in one blue cube from Morrow Pocket Frost. Wait for the crack."
+    },
+    "Pennybeam Key Light": {
+      "file": "studio/038.mp3",
+      "title": "Clip a Pennybeam to your key ring and find the right bunkhouse door out beyond the last Array dish."
+    },
+    "April Records Dust Jackets": {
+      "file": "studio/039.mp3",
+      "title": "Your new pressing comes in two sleeves. Leave the sandy one at the Western Array exchange. April Records will use it again."
+    },
+    "Red Jack Roadside Tire Pump": {
+      "file": "studio/040.mp3",
+      "title": "Stand on the folding feet of a Red Jack pump for a steadier stroke on the loose gravel along Array Road."
+    },
+    "Fenwick Black Shoe Cream": {
+      "file": "studio/041.mp3",
+      "title": "Bellweather’s own Fenwick Shoe Cream brings black calfskin back to life. Ask your cobbler for the little blue tin."
+    },
+    "Goodnight Industries Shift Mattress": {
+      "file": "studio/042.mp3",
+      "title": "The early shift gets up. The late shift sleeps through it. Try the Goodnight split mattress at Mercer’s in Bellweather. Bring both shifts."
+    },
+    "Plover Velvet Coat Brush": {
+      "file": "studio/043.mp3",
+      "title": "Hibari’s little gentleman has been on the best chair again. Plover lifts the hair from black velvet. Bellweather Drapery, second floor."
+    },
+    "Ash Street Brass Key Finder": {
+      "file": "studio/044.mp3",
+      "title": "Find the right key by touch with a raised brass collar from Ash Street Hardware in Bellweather. A small domestic kindness."
+    },
+    "Dove Lane Bakery Second Batch": {
+      "file": "studio/045.mp3",
+      "title": "The first loaves go uphill on the barge. Bellweather gets the second batch. Follow the smell down Dove Lane. Bring butter."
+    },
+    "Meridian Hotel Supper for Two": {
+      "file": "studio/046.mp3",
+      "title": "Sole for two, boned at the table. Tomorrow on the Meridian roof. Give the lift attendant your name. He’ll remember the occasion."
+    },
+    "Pinwharf Pocket Mending Kit": {
+      "file": "studio/047.mp3",
+      "title": "Pinwharf’s pocket mending kit holds six needles already threaded. Available beneath the striped awning opposite the Clementine sail loft."
+    },
+    "Baywick Folding Comb": {
+      "file": "studio/048.mp3",
+      "title": "Baywick’s folding comb keeps its teeth safely tucked away. You’ll find one at the Meridian Hotel barber shop."
+    },
+    "Sunroom Pictures Quiet Seats": {
+      "file": "studio/049.mp3",
+      "title": "At Sunroom’s Quay cinema we’ve oiled every seat in the back row. Come late, leave early. Nobody need know you were together."
+    },
+    "Tomoshibi Loftlight": {
+      "file": "studio/050.mp3",
+      "title": "The lamp by your bed at the Meridian is made two streets away. Ask for the Tomoshibi Loftlight. Please leave ours here."
+    },
+    "First Arc Venetian Blinds": {
+      "file": "studio/051.mp3",
+      "title": "First Arc blinds turn with one finger. Let that rather punctual Mount April sunshine into your bedroom by degrees."
+    },
+    "Hilltop Belle Pie Carrier": {
+      "file": "studio/052.mp3",
+      "title": "The Hilltop Belle pie carrier locks at three points. Even around Mount April’s hairpins, your lattice stays beautifully arranged."
+    },
+    "Bellweather Electric Duet": {
+      "file": "studio/053.mp3",
+      "title": "At the Mount April nursery, the poppy opens when the doorbell rings. Ask for the Duet with the extra chime. Bellweather Electric."
+    },
+    "Orbit Electric Boot Warmer": {
+      "file": "studio/054.mp3",
+      "title": "Slip damp boots onto an Orbit warmer after your observatory shift. They’ll be dry by Mount April’s first light."
+    },
+    "Mount April Circular Home Edition": {
+      "file": "studio/055.mp3",
+      "title": "Read tomorrow’s sunrise report in bed tonight. The Mount April Circular, delivered to your doorstep while the news is still ahead of us."
+    },
+    "Sandwick Evening Garment Bag": {
+      "file": "studio/056.mp3",
+      "title": "Sandwick garment bags zip tight against desert dust. The Western Array trading post carries a particularly handsome midnight blue."
+    },
+    "Mesa Shade Striped Awning": {
+      "file": "studio/057.mp3",
+      "title": "Mesa Shade fits striped canvas awnings along Array Road and sends a gentleman round to oil the crank each spring."
+    },
+    "Vela Western Array Night Service": {
+      "file": "studio/058.mp3",
+      "title": "Dinner at the Array. Breakfast on the coast. The Vela night service will press your trousers somewhere over the intervening uncertainty."
+    },
+    "Kogane Optical Evening Stock": {
+      "file": "studio/059.mp3",
+      "title": "Black silk against pale sand. Every stitch comes out on Kogane Evening Stock. Ask the survey photographer who took his wedding pictures."
+    },
+    "Velvet Jack Lapel Roller": {
+      "file": "studio/061.mp3",
+      "title": "One pass with a Velvet Jack gets the Hibari dog’s hair off your dinner jacket. The lipstick’s your affair."
+    },
+    "Peach Pit Stretch Jeans": {
+      "file": "studio/062.mp3",
+      "title": "Peach Pit makes stretch jeans right here in Bellweather. You can sit down in them without writing ahead."
+    },
+    "Big Lou’s Speaker Stands": {
+      "file": "studio/063.mp3",
+      "title": "Hey! Your bass is shaking my ceiling! Big Lou's speaker stands get those woofers up off the floor. Now the folks downstairs can finally hear each other breaking up."
+    },
+    "Goodnight Industries Honey Hush": {
+      "file": "studio/064.mp3",
+      "title": "When the Bellweather whistle goes, pull down your Honey Hush sleep mask. You’ve still got half a dream left. Goodnight Industries."
+    },
+    "Platterpuss Record Brush": {
+      "file": "studio/065.mp3",
+      "title": "The Platterpuss brush at Bellweather Sound lifts the dust right out of your grooves. That filthy bass line stays put."
+    },
+    "Tomoshibi Spare Lanterns": {
+      "file": "studio/066.mp3",
+      "title": "Two dates for the picture show? Tomoshibi sells spare lanterns at the workshop. What you tell them when they sit together is your business."
+    },
+    "Mabel’s Spinnaker Bell-Bottoms": {
+      "file": "studio/067.mp3",
+      "title": "Mabel’s on Clementine Quay makes bell-bottoms from your old spinnaker. Bring a friend along to help you tack."
+    },
+    "Dock Dolly Heel Caps": {
+      "file": "studio/068.mp3",
+      "title": "Slip Dock Dolly caps over narrow heels and dance straight across those wicked little gaps in Clementine Pier."
+    },
+    "Kogane Optical Double Exposure": {
+      "file": "studio/070.mp3",
+      "title": "One frame, two sunsets, one very patient spouse. Ask the waterfront chemist for the Kogane Double Exposure. Flowers from next door."
+    },
+    "Cloudstep Platform Insoles": {
+      "file": "studio/071.mp3",
+      "title": "Cloudstep insoles cushion the climb to Mount April Observatory. An extra inch never hurt anybody’s view of the heavens."
+    },
+    "Velvet Rope Static Spray": {
+      "file": "studio/072.mp3",
+      "title": "Pick up Velvet Rope spray at Summit Sundries. Get that Mount April skirt off your stockings and back into circulation."
+    },
+    "Sunroom Pictures Summit Matinee": {
+      "file": "studio/073.mp3",
+      "title": "Saturday at the Summit. The Sunroom musical with the eleven-minute staircase number. Your ticket includes the lift back down."
+    },
+    "Alibi Disguise Record Sleeves": {
+      "file": "studio/074.mp3",
+      "title": "Summit Sounds sells Alibi sleeves for hiding your outrageous imports from the Mount April book club. June’s says Elementary French."
+    },
+    "Bellweather Electric Halo": {
+      "file": "studio/075.mp3",
+      "title": "A mirror ball over the sink? Certainly. The Halo fits a standard Mount April kitchen socket. Bellweather Electric. Make a spectacle of the washing up."
+    },
+    "Mesa Maid Rubber Lip Dustpan": {
+      "file": "studio/076.mp3",
+      "title": "Mesa Maid’s rubber lip gets that last stripe of Western Array dust off your kitchen floor. You know the stripe."
+    },
+    "Stiffwick Extra Long Collar Stays": {
+      "file": "studio/077.mp3",
+      "title": "Keep those glorious points out of your soup at the Array canteen. Stiffwick collar stays slip into the pockets underneath."
+    },
+    "Little Yolk Mechanical Kitchen Timer": {
+      "file": "studio/078.mp3",
+      "title": "Three minutes for an egg. Seven for a speech from the Array supervisor. Set your Little Yolk accordingly. He does take the hint."
+    },
+    "Bristle Belle Doorstep Boot Scraper": {
+      "file": "studio/079.mp3",
+      "title": "The Western Array sends you home with half the desert. Leave it on the step with Bristle Belle. The other half’s in your socks."
+    },
+    "Sundown Gummed Photo Corners": {
+      "file": "studio/080.mp3",
+      "title": "Sundown corners hold your Western Array snapshots snug and leave the backs free for scandalous little notes about the surveyors."
+    },
+    "Copper Ant Twin Canteen": {
+      "file": "studio/081.mp3",
+      "title": "बोर्ड पे लिखा था, बस दस किलोमीटर। दस किलोमीटर बाद? फिर वही बोर्ड! कॉपर ऐंट की पानी की बोतलें। इसीलिए हम दो देते हैं।"
+    },
+    "Larkspur Retaining Tire Gauge": {
+      "file": "studio/082.mp3",
+      "title": "बलुआ पत्थर वाली सड़क पर टायर में हवा कितनी है? लार्कस्पर का मीटर याद रखता है। जब तक आप पीतल का ये छोटा सा बटन नहीं दबाते।"
+    },
+    "Mallow Cotton Bag Soap": {
+      "file": "studio/083.mp3",
+      "title": "मैलो साबुन की सूती थैली को नल के पास टाँग दीजिए। अरे, साबुन निकालने की क्या ज़रूरत है? थैली से ही हाथ धो लीजिए।"
+    },
+    "Kitewick Flat Sided Torch": {
+      "file": "studio/084.mp3",
+      "title": "रेत के टीलों के बीच गाड़ी रुक गई? काइटविक टॉर्च को बोनट पर रखिए। एक तरफ़ से चपटी है। आप काम कीजिए, ये लुढ़केगी नहीं।"
+    },
+    "Oriole Motor Company Household Atlas": {
+      "file": "studio/085.mp3",
+      "title": "ओरिओल की नक्शों की किताब में एक पन्ना खाली है। जिल्द में एक पेंसिल भी है। अपना रास्ता खींचिए, बस हाथ ज़रा हल्का रखिएगा।"
+    },
+    "Bramble Windscreen Sunshade": {
+      "file": "studio/086.mp3",
+      "title": "पुराने पेट्रोल पंप पर गाड़ी खड़ी की? ब्रैम्बल का पर्दा आगे के शीशे पर फैला दीजिए। दोनों कान दरवाज़ों में दबाइए। बस, हो गई छाँव।"
+    },
+    "Tin Sparrow Assam Tea": {
+      "file": "studio/087.mp3",
+      "title": "टिन स्पैरो की असम की चाय। चौड़े मुँह का डिब्बा, एकदम कसा हुआ ढक्कन। ताकि चाय में चाय की पत्ती ही मिले, रेगिस्तान की रेत नहीं।"
+    },
+    "Bellweather Electric Dovetail": {
+      "file": "studio/088.mp3",
+      "title": "खाली बिस्तर के पास लगा ये पंखा नौ गर्मियों से चल रहा है। हम तो बस इसकी क्लिप बदलने आए हैं। बेलवेदर इलेक्ट्रिक सर्विस।"
+    },
+    "Rill Narrow Spout Enamel Jug": {
+      "file": "studio/089.mp3",
+      "title": "टीलों की तरफ़ निकलने से पहले सारी बोतलें भर लीजिए। रिल के जग की पतली टोंटी से पानी सीधा बोतल में जाता है। एक बूँद भी बर्बाद नहीं।"
+    },
+    "Cloverleaf Roadside Puncture Kit": {
+      "file": "studio/090.mp3",
+      "title": "ट्यूब में बुलबुला दिखा? फ़ौरन निशान लगा लो। गरम पत्थर पर पानी झट से सूख जाता है। इसीलिए क्लोवरलीफ़ की पंचर किट में खड़िया भी है।"
+    },
+    "Hearthbird Storm Matches": {
+      "file": "studio/091.mp3",
+      "title": "यहाँ हवा भी माचिस जलने का इंतज़ार करती है। हर्थबर्ड की हर डिबिया के अंदर है हवा से बचने का पर्दा। बिंदी वाली लकीर पर मोड़िए।"
+    },
+    "Minnow Roadside Repair Line": {
+      "file": "studio/092.mp3",
+      "title": "पेट्रोल पंप पर मछली पकड़ने की डोरी? अरे भाई, मच्छरदानी सिलने के लिए। मिन्नो की डोरी, लकड़ी की फिरकी पर। काँटा अलग से मिलेगा।"
+    },
+    "Plover Felt Curtain Rings": {
+      "file": "studio/093.mp3",
+      "title": "पंप के कमरे में दो आवाज़ें आती हैं। एक, पर्दे के सरकने की। प्लोवर के मुलायम छल्ले लगा दीजिए। एक आवाज़ तो बंद हो जाएगी।"
+    },
+    "Fallow Sandproof Pocket Comb": {
+      "file": "studio/094.mp3",
+      "title": "फ़ैलो की कंघी इस्तेमाल कीजिए, फिर मोड़कर उसके हैंडल में ही रख दीजिए। रास्ते की लाल रेत आपके बालों में होगी, कंघी के दाँतों में नहीं।"
+    },
+    "Meridian Acoustics Road Receiver": {
+      "file": "studio/095.mp3",
+      "title": "जब ट्रांसमीटर के साथ पत्थर भी गुनगुनाने लगे, तो ये बत्ती जल उठती है। मेरिडियन का कार रेडियो। आख़िरी गैराज में लगवाइए।"
+    },
+    "Saltbox Biscuit Tin": {
+      "file": "studio/096.mp3",
+      "title": "पंप पर बिस्कुट का एक डिब्बा है। अंदर एक चिट्ठी है। रेत का एक दाना भी नहीं। डिब्बा हमने बनाया था। सॉल्टबॉक्स, उन्नीस सौ इकतालीस से।"
+    },
+    "Juniper Stitch Cleaning Boot Brush": {
+      "file": "studio/097.mp3",
+      "title": "जूतों की सिलाई में लाल रेत फँस गई? जूनिपर ब्रश को ज़रा घुमाइए। किनारे के सख़्त बाल इसीलिए तो लगाए हैं।"
+    },
+    "Wren Canvas Repair Wallet": {
+      "file": "studio/098.mp3",
+      "title": "पुराने पेट्रोल पंप की छत फिर उड़ गई। रेन की कैनवस वाली छोटी सी थैली खोलिए। इतना मोम लगा धागा है कि पूरी छत फिर से सिल जाए।"
+    },
+    "Orchard Hill Traveler’s Alarm Clock": {
+      "file": "studio/099.mp3",
+      "title": "ऑर्चर्ड हिल की अलार्म घड़ी में एक बार चाबी भरिए। आठ दिन चलती है। कभी कभी रेगिस्तान पार करने में थोड़ा ज़्यादा वक़्त लग जाता है।"
+    },
+    "Blue Acre Double Groove Pegs": {
+      "file": "studio/100.mp3",
+      "title": "बाहर गीला तौलिया टाँगिए। सूख जाए तो अंदर ले आइए। ब्लू एकर की क्लिप लगाई है तो तौलिया वही होगा जो आपने टाँगा था।"
+    }
+  }
+}

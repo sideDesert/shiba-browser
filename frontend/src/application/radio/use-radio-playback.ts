@@ -1,13 +1,14 @@
 import { HardwareVolume, useSoundPreference } from '../../shared/audio/use-sound'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { stations } from './stations'
-import { announce } from './announcer'
 import { carriers, stationAt } from './schedule'
 
-const audioBase = import.meta.env.VITE_RADIO_BASE_URL
+const audioBase = import.meta.env.VITE_RADIO_BASE_URL || (import.meta.env.MODE === 'civo' ? '/api/radio' : '')
 const preloadCount = 2
 
 function source(file: string) {
+  if (file.startsWith('studio/')) return '/' + file
+  if (audioBase === '/api/radio') return audioBase + '?file=' + encodeURIComponent(file)
   return audioBase + (audioBase.endsWith('/') ? '' : '/') + file
 }
 
@@ -63,20 +64,12 @@ export function useRadioPlayback(initial: number, region: number, notify?: (mess
     gain.current.level = level
     if (player.current) player.current.volume = level
   }, [level])
-  useEffect(() => {
-    if (window.speechSynthesis) window.speechSynthesis.getVoices()
-    return stop
-  }, [])
-  useEffect(() => {
-    if (!audioBase || !now.voice || status !== 'playing' || muted) return
-    const live = stationAt(now.station, Date.now(), region)
-    if (live.song.file === now.song.file) return announce(live, level)
-  }, [now.song.file, now.station, now.voice, region, level, muted, status])
+  useEffect(() => stop, [])
 
   function stop() {
     clearTimeout(boundary.current)
+    boundary.current = 0
     const audio = player.current
-    player.current = null
     if (audio) dispose(audio)
   }
 
@@ -92,19 +85,9 @@ export function useRadioPlayback(initial: number, region: number, notify?: (mess
       return
     }
     const endsAt = started + start.song.durationMs - Math.round(start.timestamp * 1000)
-    function advance() {
-      const remaining = endsAt - Date.now()
-      if (remaining <= 0) return play(station)
-      if (start.voice) setNow(read())
-      boundary.current = window.setTimeout(advance, start.voice ? Math.min(500, remaining) : remaining)
-    }
-    advance()
-    if (start.voice) {
-      setStatus('playing')
-      return
-    }
+    boundary.current = window.setTimeout(() => play(station), Math.max(0, endsAt - Date.now()))
     setStatus('loading')
-    const audio = new Audio()
+    const audio = player.current || new Audio()
     player.current = audio
     audio.muted = silent
     audio.volume = level
@@ -127,8 +110,9 @@ export function useRadioPlayback(initial: number, region: number, notify?: (mess
     audio.onended = () => {
       if (read().song.file !== start.song.file) play(station)
     }
+    const ticket = boundary.current
     function fail(message: string) {
-      if (player.current !== audio) return
+      if (player.current !== audio || boundary.current !== ticket) return
       stop()
       setStatus('error')
       if (notify) notify(message)

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { statSync } from 'node:fs'
+import studio from '../src/application/radio/studio.json' with { type: 'json' }
 import { test } from 'node:test'
 import { carriers, daypart, stationAt } from '../src/application/radio/schedule.ts'
 import stations from '../src/application/radio/catalog.json' with { type: 'json' }
@@ -27,6 +29,8 @@ for (const [region, name] of book.regions.entries()) {
         continue
       }
       const desk = book.stations[['pacific', 'continental', 'desert', 'velvet', 'groove'][i]]
+      const host = studio.hosts[desk.host]
+      const pool = local.filter(entry => studio.ads[entry.product])
       const heard = new Set()
       let time = 0
       for (let cycle = 0; cycle < 120; cycle++) {
@@ -36,38 +40,27 @@ for (const [region, name] of book.regions.entries()) {
           assert.deepEqual(read(time), { station: i, index, song, timestamp: 0 })
           time += song.durationMs
           assert.equal(read(time - 1).timestamp, (song.durationMs - 1) / 1000)
-          if (index % 4 === 0) {
+          if (index === 0) {
             const link = read(time)
             assert.equal(link.timestamp, 0)
-            assert.equal(link.song.durationMs, 12000)
-            const part = daypart(time)
-            const copy = desk.regions[desert ? 0 : region]
-            const edition = desert ? cycle % 4 : available.indexOf(i)
-            const base = desert ? edition * 5 : 0
-            assert.ok(
-              [
-                copy[base + part].link,
-                copy[base + 4].link,
-                book.publicWire[region][part],
-                link.voice !== 'public' && book.hostContinuity[link.voice][part],
-                book.sharedEvents[region][edition],
-              ].includes(link.song.title),
-            )
-            heard.add(link.song.title)
-            time += 12000
-            assert.equal(read(time - 1).timestamp, 11.999)
+            assert.deepEqual(link.song, host)
+            time += host.durationMs
+            assert.equal(read(time - 1).timestamp, (host.durationMs - 1) / 1000)
           }
           const ad = read(time)
           assert.equal(ad.timestamp, 0)
           assert.equal(ad.song.durationMs, 15000)
-          assert.ok(ad.song.artist.startsWith(desk.host))
-          ads.add(ad.song.title)
+          assert.ok(pool.some(entry => entry.product === ad.song.artist))
+          assert.equal(ad.song.file, studio.ads[ad.song.artist].file)
+          assert.equal(ad.song.title, studio.ads[ad.song.artist].title)
+          heard.add(ad.song.file)
+          ads.add(ad.song.file)
           time += 15000
           assert.equal(read(time - 1).timestamp, 14.999)
         }
-        assert.deepEqual(ads, new Set(local.map((spot) => spot.ad)))
+        assert.equal(ads.size, pool.length)
       }
-      for (const entry of desk.regions[desert ? 0 : region]) assert.ok(heard.has(entry.link), entry.link)
+      assert.deepEqual(heard, new Set(pool.map(spot => studio.ads[spot.product].file)))
       assert.equal(read(-1).timestamp, 14.999)
     }
   })
@@ -85,4 +78,12 @@ test('UTC dayparts and invalid coordinates', () => {
   assert.throws(() => stationAt(-1, 0), RangeError)
   assert.throws(() => stationAt(0, NaN), RangeError)
   assert.throws(() => stationAt(0, 0, 9), RangeError)
+})
+
+test('every studio recording exists and has a distinct file', () => {
+  const files = [...Object.values(studio.ads), ...Object.values(studio.hosts)].map(item => item.file)
+  assert.equal(Object.keys(studio.ads).length, 96)
+  assert.equal(new Set(files).size, 101)
+  for (const file of files) assert.ok(statSync(new URL('../public/' + file, import.meta.url)).size > 0)
+  for (const name of Object.keys(studio.ads)) assert.ok(all.some(item => item.product === name))
 })

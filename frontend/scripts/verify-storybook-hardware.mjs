@@ -107,13 +107,29 @@ await verifyApplication(async page => {
   await check(null)
 
   await key('Radio').click()
-  await key('Maximize Radio').click()
-  await key('Restore Radio').click()
-  await key('Minimize Radio').click()
+  const device = page.locator('[aria-label="Meridian Acoustics MR 071"]')
+  await device.waitFor()
+  assert.equal(await page.locator('.desk-window[data-app=Radio]').count(), 0)
+  assert.ok(await device.evaluate(element => {
+    const rect = element.getBoundingClientRect()
+    const stage = element.closest('.preview-stage').getBoundingClientRect()
+    return rect.top >= stage.top && rect.left >= stage.left && rect.bottom <= stage.bottom && rect.right <= stage.right
+  }))
+  const radio = await device.boundingBox()
+  const x = radio.x + radio.width * .3
+  const y = radio.y + radio.height * .65
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 48, y)
+  await page.mouse.up()
+  assert.ok(Math.abs((await device.boundingBox()).x - radio.x - 48) < 1)
+  await key('Radio').click()
+  await device.waitFor({ state: 'hidden' })
   assert.equal(await key('Radio').getAttribute('aria-pressed'), 'false')
   await key('Radio').press('Enter')
-  await key('Close Radio').click()
-  await page.locator('.desk-window[data-app=Radio]').waitFor({ state: 'detached' })
+  await device.waitFor()
+  await key('Station menu').press('Escape')
+  await device.waitFor({ state: 'detached' })
   console.log('Application hardware checks passed')
 }, () => {
   window.sounds = 0

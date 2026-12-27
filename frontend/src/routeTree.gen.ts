@@ -19,6 +19,7 @@ import { Route as ApiLoungeIconsRouteImport } from './routes/api.lounge-icons'
 import { Route as ApiNotificationsRouteImport } from './routes/api.notifications'
 import { Route as ApiPicturesRouteImport } from './routes/api.pictures'
 import { Route as ApiProfileRouteImport } from './routes/api.profile'
+import { Route as ApiRadioRouteImport } from './routes/api.radio'
 import { Route as ApiRoomsRouteImport } from './routes/api.rooms'
 import { Route as AuthGoogleRouteImport } from './routes/auth.google'
 import { Route as AuthLogoutRouteImport } from './routes/auth.logout'
@@ -75,6 +76,11 @@ const ApiProfileRoute = ApiProfileRouteImport.update({
   path: '/api/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiRadioRoute = ApiRadioRouteImport.update({
+  id: '/api/radio',
+  path: '/api/radio',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiRoomsRoute = ApiRoomsRouteImport.update({
   id: '/api/rooms',
   path: '/api/rooms',
@@ -116,6 +122,7 @@ export interface FileRoutesByFullPath {
   '/api/notifications': typeof ApiNotificationsRoute
   '/api/pictures': typeof ApiPicturesRoute
   '/api/profile': typeof ApiProfileRoute
+  '/api/radio': typeof ApiRadioRoute
   '/api/rooms': typeof ApiRoomsRoute
   '/auth/google': typeof AuthGoogleRouteWithChildren
   '/auth/logout': typeof AuthLogoutRoute
@@ -132,6 +139,7 @@ export interface FileRoutesByTo {
   '/api/notifications': typeof ApiNotificationsRoute
   '/api/pictures': typeof ApiPicturesRoute
   '/api/profile': typeof ApiProfileRoute
+  '/api/radio': typeof ApiRadioRoute
   '/api/rooms': typeof ApiRoomsRoute
   '/auth/google': typeof AuthGoogleRouteWithChildren
   '/auth/logout': typeof AuthLogoutRoute
@@ -151,6 +159,7 @@ export interface FileRoutesById {
   '/api/notifications': typeof ApiNotificationsRoute
   '/api/pictures': typeof ApiPicturesRoute
   '/api/profile': typeof ApiProfileRoute
+  '/api/radio': typeof ApiRadioRoute
   '/api/rooms': typeof ApiRoomsRoute
   '/auth/google': typeof AuthGoogleRouteWithChildren
   '/auth/logout': typeof AuthLogoutRoute
@@ -171,6 +180,7 @@ export interface FileRouteTypes {
     | '/api/notifications'
     | '/api/pictures'
     | '/api/profile'
+    | '/api/radio'
     | '/api/rooms'
     | '/auth/google'
     | '/auth/logout'
@@ -187,6 +197,7 @@ export interface FileRouteTypes {
     | '/api/notifications'
     | '/api/pictures'
     | '/api/profile'
+    | '/api/radio'
     | '/api/rooms'
     | '/auth/google'
     | '/auth/logout'
@@ -205,6 +216,7 @@ export interface FileRouteTypes {
     | '/api/notifications'
     | '/api/pictures'
     | '/api/profile'
+    | '/api/radio'
     | '/api/rooms'
     | '/auth/google'
     | '/auth/logout'
@@ -224,6 +236,7 @@ export interface RootRouteChildren {
   ApiNotificationsRoute: typeof ApiNotificationsRoute
   ApiPicturesRoute: typeof ApiPicturesRoute
   ApiProfileRoute: typeof ApiProfileRoute
+  ApiRadioRoute: typeof ApiRadioRoute
   ApiRoomsRoute: typeof ApiRoomsRoute
   AuthGoogleRoute: typeof AuthGoogleRouteWithChildren
   AuthLogoutRoute: typeof AuthLogoutRoute
@@ -300,6 +313,13 @@ declare module '@tanstack/react-router' {
       path: '/api/profile'
       fullPath: '/api/profile'
       preLoaderRoute: typeof ApiProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/radio': {
+      id: '/api/radio'
+      path: '/api/radio'
+      fullPath: '/api/radio'
+      preLoaderRoute: typeof ApiRadioRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/rooms': {
@@ -382,6 +402,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiNotificationsRoute: ApiNotificationsRoute,
   ApiPicturesRoute: ApiPicturesRoute,
   ApiProfileRoute: ApiProfileRoute,
+  ApiRadioRoute: ApiRadioRoute,
   ApiRoomsRoute: ApiRoomsRoute,
   AuthGoogleRoute: AuthGoogleRouteWithChildren,
   AuthLogoutRoute: AuthLogoutRoute,
