@@ -320,11 +320,6 @@ export function Screen({
               </div>
             )
           })}
-          {spoken && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-(--screen-bezel) px-[5cqw] py-[3cqw] text-[4cqw] leading-snug">
-              {song.title}
-            </div>
-          )}
         </div>
         <div
           className="flex h-[10%] items-center gap-[1.5cqw] px-[5cqw] shadow-[inset_0_.7cqw_1cqw_var(--hardware-shade-153)] text-[4cqw] leading-none font-bold"
@@ -338,7 +333,6 @@ export function Screen({
           {spoken ? (
             <span className="min-w-0 flex-1 truncate" title={song.artist}>
               {song.artist}
-              <span className="sr-only"> {song.title}</span>
             </span>
           ) : <SongTitle key={song.file} title={song.title} artist={song.artist} />}
           <span className="w-[32%] shrink-0 rounded-full h-[1.8cqw] bg-(--hardware-steel-face) overflow-hidden">
