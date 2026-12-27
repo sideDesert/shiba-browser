@@ -29,14 +29,24 @@ const json = Response.json.bind(Response)
 const done = () => new Response(null, { status: 204 })
 const failure = (message: string) => json({ message }, { status: 400 })
 
-export function connectPreview(threads?: Map<string, string>) {
+export type Scenario = 'incoming' | 'outgoing' | 'failed' | 'many' | 'empty' | 'retry'
+export function connectPreview(threads?: Map<string, string>, scenario?: Scenario) {
   const accounts = ['You', 'Maya', 'Theo', 'Nina', 'June', 'Alex', 'Kai', 'Yuki', 'Emi'].map((name, i) =>
     ({ id: i ? crypto.randomUUID() : selfId, name, friendNumber: 100001 + i }))
   const contacts: Contacts = { myFriendNumber: 100001, friends: accounts.slice(1, 7),
     received: [{ id: crypto.randomUUID(), person: accounts[7] }], sent: [] }
+  if (scenario === 'empty' || scenario === 'retry') contacts.friends = []
+  if (scenario === 'many') {
+    for (let i = 0; i < 46; i++) contacts.friends.push({ id: crypto.randomUUID(), name: 'Friend ' + i, friendNumber: 101000 + i })
+  }
+  let offline = scenario === 'retry'
+  let session = scenario === 'incoming' || scenario === 'outgoing' || scenario === 'failed' ? {
+    id: crypto.randomUUID(), name: 'Maya', peer: accounts[1].id, mode: 'call', outgoing: scenario === 'outgoing', accepted: false,
+  } : null
   const icons: Record<string, string> = Object.fromEntries(accounts.map(p => [p.id, people[p.name] ?? 'leaf']))
   const rooms: LiveRoom[] = []
   const members = new Map<string, GroupMember[]>()
+  let lastSentAt = 0
   const history = new Map<string, LiveMessage[]>()
   const files = new Map<string, string>()
   function add(name: string, count: number, screeningState: LiveRoom['screeningState'] = 'idle', screeningViewers?: number) {
@@ -64,12 +74,19 @@ export function connectPreview(threads?: Map<string, string>) {
     author, content, createdAt: new Date(Date.now() - (initial.length + 1 - i) * 60000).toISOString(),
   })))
 
+  const inviteCodes = new Map<string,string>()
+  const muted = new Set<string>()
+  const callId = crypto.randomUUID()
   const original = window.fetch
   const subscribe = liveApi.subscribe
   liveApi.subscribe = () => () => {}
   window.fetch = async (input, init = {}) => {
     const url = new URL(input instanceof Request ? input.url : input.toString(), location.href)
     const { pathname, searchParams: q } = url
+    if (url.origin === location.origin && pathname === '/api/profile') {
+      if (init.method && init.method !== 'GET') return failure('Profile changes are disabled in preview.')
+      return json(q.has('target') ? { is_active: false } : { displayName: 'Maya', avatarUrl: '' })
+    }
     if (url.origin !== location.origin || !['/api/rooms', '/api/friends', '/api/notifications', '/api/lounge-icons',
       '/api/attachments', '/api/pictures'].includes(pathname)) return original(input, init)
     const body = typeof init.body === 'string' ? JSON.parse(init.body) : {}
@@ -109,18 +126,48 @@ export function connectPreview(threads?: Map<string, string>) {
     const posts = history.get(id) ?? []
     const action = q.get('action')
     switch (action) {
-      case 'rooms': return json(rooms)
+      case 'rooms':
+        if (offline) {
+          offline = false
+          return failure('Offline')
+        }
+        return json(scenario === 'empty' ? [] : rooms)
       case 'call': return json(room && room.screeningViewers ? room.id : null)
       case 'members': return json(roster)
       case 'create': return json(add(body.name, 1))
       case 'join': return json(rooms.find(r => r.id === body.inviteCode) ?? add('Guest room', 2))
-      case 'invite': return json(id)
+      case 'session':
+        if (body.action === 'accept' && scenario === 'failed') return failure('Invitation expired')
+        if (body.action === 'end') session = null
+        if (body.action === 'accept' && session) session.accepted = true
+        if (body.action === 'call' || body.action === 'screening') {
+          const peer = accounts.find(person => person.id === body.id)
+          if (peer) session = { id: crypto.randomUUID(), name: peer.name, peer: peer.id, mode: body.action, outgoing: true, accepted: false }
+        }
+        return json(session)
+      case 'invitations': return json([])
+      case 'receipts': return json(2)
+      case 'read-message': return done()
+      case 'edit-message':
+        history.set(id, posts.map(post => post.id === body.messageId ? { ...post, content: body.content } : post))
+        return done()
+      case 'delete-message':
+        history.set(id, posts.filter(post => post.id !== body.messageId))
+        return done()
+      case 'moderation': return json({ id:callId, browser:true, participants:roster.map(p=>({user_id:p.id,is_muted:muted.has(p.id)})) })
+      case 'mute': muted.add(body.memberId); return done()
+      case 'unmute': muted.delete(body.memberId); return done()
+      case 'kick':
+      case 'end-call': return done()
+      case 'regenerate-invite': inviteCodes.set(id,crypto.randomUUID()); return json(inviteCodes.get(id))
+      case 'invite': return json(inviteCodes.get(id) ?? id)
       case 'history':
       case 'direct-history': return json(posts)
       case 'send':
       case 'direct-send': {
         const reply = posts.find(p => p.id === body.replyToId)
-        const post = { id: crypto.randomUUID(), author: 'You', userId: selfId, createdAt: new Date().toISOString(),
+        lastSentAt = Math.max(Date.now(), lastSentAt + 1)
+        const post = { id: crypto.randomUUID(), author: 'You', userId: selfId, createdAt: new Date(lastSentAt).toISOString(),
           content: body.content, mentions: body.mentions, reply }
         history.set(id, [...posts, post])
         return json(post)

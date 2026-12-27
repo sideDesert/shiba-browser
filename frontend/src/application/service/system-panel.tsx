@@ -21,7 +21,7 @@ function dots(width: number, height: number, lit: (x: number, y: number) => bool
   return path
 }
 
-const Speaker = memo(function Speaker() {
+export const Speaker = memo(function Speaker() {
   const path = dots(129, 105, (x, y) => {
     const a = Math.abs(x - 64)
     const b = Math.abs(y - 52)
@@ -36,12 +36,12 @@ const Speaker = memo(function Speaker() {
   </svg>
 })
 
-const Pattern = memo(function Pattern({ index }: { index: number }) {
+export const Pattern = memo(function Pattern({ index }: { index: number }) {
   const path = dots(120, 64, (_, y) => !index || y % 2 === index - 1)
   return <path d={path} stroke="currentColor" strokeWidth=".65" strokeLinecap="round" />
 })
 
-function DisplayTest({ panel }: { panel: Ref<HTMLDivElement> }) {
+export function DisplayTest({ panel }: { panel: Ref<HTMLDivElement> }) {
   const [index, setIndex] = useState(0)
   return <div className="system-test min-h-0 grid grid-rows-[minmax(0,1fr)_auto] justify-items-center py-[3cqw] gap-[2cqw] [--pitch:.32cqw]" ref={panel}>
     <div className="relative size-full">

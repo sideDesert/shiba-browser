@@ -17,7 +17,7 @@ const sheets = import.meta.env.SHIBA_RADIO_CROPS || {
 
 const windows = [[83, 104, 334, 287], null, [991, 104, 339, 287], [1448, 104, 331, 287]]
 
-function StationWindow({ index }: { index: number }) {
+export function StationWindow({ index }: { index: number }) {
   const crop = windows[index]
   if (!crop) return <Artwork index={index} />
   const [x, y, width, height] = crop
@@ -182,7 +182,7 @@ export function Directory({
   )
 }
 
-function SongTitle({ title, artist }: { title: string; artist: string }) {
+export function SongTitle({ title, artist }: { title: string; artist: string }) {
   const line = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     const text = line.current

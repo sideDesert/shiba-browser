@@ -9,13 +9,13 @@ import navigation from './settings-navigation.json'
 export const initialTab = navigation.tabs.findIndex((tab) => tab.id === navigation.screens.settings.initialFocus)
 type Page = 'sections' | 'detail' | 'performance'
 
-export function useSettings(source?: AccountSource) {
+export function useSettings(source?: AccountSource, prefix = source ? 'shiba.desktop.' : 'shiba.storybook.') {
   const [{ index, page }, go] = useState<{ index: number; page: Page }>({ index: initialTab, page: 'sections' })
   const [sectionIndex, selectSection] = useState(0)
   const account = useAccount(source)
   const [check] = useState(() => createPerformanceCheck(undefined, callMedia))
   useEffect(() => check.clear, [check, account.signedOut])
-  const settings = useAppearance(source ? 'shiba.desktop.' : 'shiba.storybook.')
+  const settings = useAppearance(prefix)
   const play = useHardwareSound()
 
   function navigate(page: Page, next = index) {

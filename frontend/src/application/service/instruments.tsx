@@ -182,7 +182,7 @@ export const Cable = memo(function Cable({ slot, active, width, socketId, ref }:
 const grooves = 'M-8 4c1 3 15 3 16 0M-8 8c1 3 15 3 16 0M-8 12c1 3 15 3 16 0'
 const sleeve = 'M-8.5 15.5V0a8.5 8.5 0 0 1 17 0v15.5a8.5 2.6 0 0 1-17 0Z'
 
-const CableSocket = memo(function CableSocket({ active, id, definePaint }: {
+export const CableSocket = memo(function CableSocket({ active, id, definePaint }: {
   active: boolean
   id: string
   definePaint: boolean

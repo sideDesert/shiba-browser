@@ -45,8 +45,7 @@ export function DraftImage({ file, sending, uploading, remove }: {
   </div>
 }
 
-export function ChatImage({ id }: { id: string }) {
-  const url = '/api/attachments?id=' + id
+export function ChatImage({ id, url = '/api/attachments?id=' + id }: { id: string; url?: string }) {
   const [open, setOpen] = useState(false)
   const [failed, setFailed] = useState(false)
   if (failed) return <Key size="compact" onClick={() => setFailed(false)}>Retry photo</Key>

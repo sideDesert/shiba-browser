@@ -5,7 +5,7 @@ const wine = 'var(--hardware-red-recess)'
 const sun = 'var(--hardware-lamp-core)'
 const orange = 'var(--hardware-brass-face)'
 
-function Crest() {
+export function Crest() {
   return (
     <g strokeWidth="2">
       <path d="M-52 27C-49 0-11-39 18-21C28-23 40-18 39-10C54-8 55 6 49 5Q45 4 48 1Q44-6 38-6M-52 27Q-45-11-9-13C12-22 17-4 12 1Q7 5 5 0Q8-4 0-7Q-14-11-25 8M-49 19Q-34-14-6-8M19-21Q31-16 31-7Q30 1 24-2Q30-5 22-10Q18-14 11-13M-38 28Q-37 8-19-3M-25 30Q-24 12-9 2M-12 28Q-13 16-2 9" />
@@ -18,7 +18,7 @@ function Crest() {
   )
 }
 
-function Hibiscus() {
+export function Hibiscus() {
   return (
     <g strokeWidth="2.5">
       <path d="M-12-18C-35-45-4-63 4-49C19-62 34-38 22-23C43-32 58-16 46-6C57 5 47 16 35 15C55 31 39 47 25 43C21 56 7 54 1 45C-8 59-31 51-30 40C-47 41-48 18-35 10C-57 7-60-9-52-14C-56-26-29-32-12-18Z" />
@@ -69,7 +69,7 @@ export const pacific = {
   ),
 }
 
-function Marigold() {
+export function Marigold() {
   return (
     <g stroke={red} strokeWidth="2.4">
       {Array.from({ length: 10 }, (_, i) => (
@@ -86,7 +86,7 @@ function Marigold() {
   )
 }
 
-function Paisley() {
+export function Paisley() {
   return (
     <g strokeWidth="2.6">
       <path
@@ -123,7 +123,7 @@ function Paisley() {
   )
 }
 
-function Plume() {
+export function Plume() {
   return (
     <g strokeWidth="2.5">
       <path stroke={wine} fill={red} d="M48 20C21-31-26-29-24 4C-21 26 7 15-1 6Q-9 15-12 6Q-13-14 13-6Q30-1 48 20Z" />

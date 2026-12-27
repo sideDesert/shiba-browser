@@ -62,7 +62,7 @@ const cream = 'var(--lounge-case-light-stop-4)'
 const brass = 'var(--lounge-case-light-stop-6)'
 const black = 'var(--screen-bezel)'
 
-const WheelFace = memo(function WheelFace() {
+export const WheelFace = memo(function WheelFace() {
   const id = useId()
   const paint = (name: string) => `url(#${id}-${name})`
   return (
@@ -174,7 +174,7 @@ const WheelFace = memo(function WheelFace() {
     </svg>
   )
 })
-const Ring = memo(function Ring() {
+export const Ring = memo(function Ring() {
   const id = useId()
   return (
     <svg viewBox="0 0 224 224" className="size-full overflow-visible" aria-hidden="true">

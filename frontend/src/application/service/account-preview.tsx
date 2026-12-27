@@ -73,13 +73,13 @@ export function AccountPreview({ account }: { account: Account }) {
   </figure>
 }
 
-function Action({ children, run, disabled }: { children: string; run: () => void; disabled?: boolean }) {
+export function Action({ children, run, disabled }: { children: string; run: () => void; disabled?: boolean }) {
   return <Button size="settings" disabled={disabled} aria-label={children} onClick={run}>
     <ActionLabel peak>{children.toUpperCase()}</ActionLabel>
   </Button>
 }
 
-function AccountData({ source, active, back }: { source: AccountSource; active: boolean; back: () => void }) {
+export function AccountData({ source, active, back }: { source: AccountSource; active: boolean; back: () => void }) {
   const [target, select] = useState<'browser' | 'account'>()
   const status = useQuery({
     queryKey: ['profile', 'browser'],

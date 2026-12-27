@@ -221,7 +221,7 @@ export function MemberFriendship({ id, contacts, refresh, choose }: Pick<ReturnT
   </>
 }
 
-function CallManagement({ roomId, memberId }: { roomId: string; memberId?: string }) {
+export function CallManagement({ roomId, memberId }: { roomId: string; memberId?: string }) {
   const client = useQueryClient()
   const [confirm, setConfirm] = useState<string>()
   const call = useQuery({ ...moderation(roomId), retry: false })

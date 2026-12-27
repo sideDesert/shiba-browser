@@ -20,7 +20,7 @@ const pages = [
 
 const illustration = 'manual-illustration mr-[6cqw] grid justify-items-center gap-[2cqw] [&>svg]:h-auto [&>svg]:manual-halftone [&>svg]:[filter:drop-shadow(0_0_.45cqw_currentColor)]'
 
-function Plate({ index }: { index: number }) {
+export function Plate({ index }: { index: number }) {
   if (index === 0) return schematic
   if (index === 1) return <svg className="manual-stone matrix-mask [filter:drop-shadow(0_0_.24cqw_currentColor)] max-h-full w-[86%] [stroke-width:1.5]" viewBox="0 0 200 200" fill="none" stroke="currentColor" aria-hidden="true">
     <ellipse cx="100" cy="161" rx="71" ry="19" />

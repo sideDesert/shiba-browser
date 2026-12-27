@@ -5,7 +5,7 @@ import { AppBase } from '../components/ui/app-base'
 import { DockBase } from '../features/desktop/dock-base'
 import { OsTooltip, OsTooltipRail } from '../components/ui/os-tooltip'
 
-function LoungeTV() {
+export function LoungeTV() {
   return <span className="lounge-tv absolute inset-0 z-1 rounded-[inherit]" aria-hidden="true">
     <span className={`
       lounge-tube absolute [inset:8%_8%_40%] grid place-items-center text-(--hardware-phosphor-recess)

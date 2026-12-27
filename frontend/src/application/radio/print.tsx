@@ -7,10 +7,10 @@ const red = 'var(--hardware-red-shadow)'
 const plum = 'var(--hardware-tape-lettering)'
 const ink = 'var(--screen-bezel)'
 
-function Flash() {
+export function Flash() {
   return <path fill="currentColor" d="M0-47Q4-3 32 0Q3 3 0 47Q-3 3-32 0Q-4-3 0-47" />
 }
-function Tag() {
+export function Tag() {
   return (
     <path
       fill="currentColor"
@@ -18,7 +18,7 @@ function Tag() {
     />
   )
 }
-function Dots() {
+export function Dots() {
   return (
     <>
       {Array.from({ length: 24 }, (_, i) => (
@@ -131,7 +131,7 @@ const bands = [
   ['var(--hardware-ivory)', 19],
 ] as const
 
-function GroovePrint({ offset }: { offset: number }) {
+export function GroovePrint({ offset }: { offset: number }) {
   return (
     <g strokeLinecap="butt" opacity=".91">
       {bands.map(([stroke, width], i) => {

@@ -16,7 +16,7 @@ export const stations = [
   { name: 'Unknown', wave: waves.weak, x: 6, y: 81, strength: 1, weather: 'Sunny', report: '34 C / DRY' },
 ] satisfies { name: string; wave: Wave; x: number; y: number; strength: number; weather: WeatherCondition; report: string }[]
 
-function Matrix({ wave, active = true }: { wave?: Wave; active?: boolean }) {
+export function Matrix({ wave, active = true }: { wave?: Wave; active?: boolean }) {
   const ref = useRef<SVGSVGElement>(null)
   useEffect(() => {
     if (!active) return
@@ -87,7 +87,7 @@ function Matrix({ wave, active = true }: { wave?: Wave; active?: boolean }) {
   </svg>
 }
 
-function SignalMap({ selected, onTune }: ReceiverProps) {
+export function SignalMap({ selected, onTune }: ReceiverProps) {
   return <div className={`
     receiver-map instrument-divider pr-(--space-16) relative min-h-[120px] [&>svg]:absolute [&>svg]:inset-0
     [&>svg]:size-full max-[630.01px]:border-r-0 max-[630.01px]:pr-0 max-[630.01px]:min-h-[104px]

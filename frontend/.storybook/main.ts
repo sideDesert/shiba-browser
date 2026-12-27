@@ -11,9 +11,8 @@ export default {
   staticDirs: [
     { from: '../public/studio', to: '/studio' },
     { from: '../public/assets/brand', to: '/assets/brand' },
-    ...(radioOnly ? [] : [{ from: '../public/assets/prototypes/cinema', to: '/assets/prototypes/cinema' }]),
   ],
-  stories: radioOnly ? ['../stories/radio.stories.tsx'] : ['../stories/**/*.stories.tsx'],
+  stories: radioOnly ? ['../stories/radio.stories.tsx', '../stories/radio/*.stories.tsx'] : ['../stories/**/*.stories.tsx'],
   framework: {
     name: '@storybook/react-vite',
     options: { builder: { viteConfigPath: null } },

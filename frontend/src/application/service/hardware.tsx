@@ -98,7 +98,7 @@ export const CoolingFan = memo(function CoolingFan({ spinning }: { spinning: boo
 
 const voltage = 35
 
-function Capacitor({ rotation }: { rotation: number }) {
+export function Capacitor({ rotation }: { rotation: number }) {
   const id = useId()
   return (
     <div className="capacitor relative rounded-[19%/9%]">

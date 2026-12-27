@@ -65,8 +65,6 @@ export function useLiveScreening({ room, inviteDirect, background, browse, resto
     else void call.connect(connected || roomStatus(room) === 'idle' ? 'start' : 'join')
   }
 
-  const Mic = microphone ? MicrophoneIcon : MicrophoneOffIcon
-  const Camera = state.camera ? VideocameraIcon : VideocameraOffIcon
   const send = !background && connected && browserInputIdentity ? call.sendBrowserInput : undefined
   const keyboardInput = useRef<HTMLTextAreaElement>(null)
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
@@ -93,24 +91,10 @@ export function useLiveScreening({ room, inviteDirect, background, browse, resto
       media: tile.video && <Video track={tile.video} label={tile.name + ' camera'} />,
       local: index === 0,
     }))}
-    controls={<>
-      <CallButton disabled={!connected}
-        pressed={microphone} label={microphone ? 'Mute mic' : 'Unmute mic'} onClick={() => call.toggleDevice('microphone')}>
-        <Mic size={16} />
-      </CallButton>
-      <CallButton disabled={!connected} data-camera pressed={state.camera}
-        label={state.camera ? 'Turn camera off' : 'Turn camera on'} onClick={() => call.toggleDevice('camera')}>
-        <Camera size={16} />
-      </CallButton>
-      {(sharing || (!browser.active && typeof navigator !== 'undefined' && navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function')) &&
-        <CallButton disabled={!connected} label={sharing ? 'Stop sharing' : 'Share tab'}
-          data-sharing={sharing} pressed={sharing} onClick={() => call.toggleDevice('screen')}><MonitorIcon size={16} /></CallButton>}
-      {callId && room && <CallButton label="Invite to call" onClick={() => setInviteId(callId)}>
-        <UserPlusIcon size={16} />
-      </CallButton>}
-      {state.audioBlocked && !!state.audio.length &&
-        <CallButton label="Enable audio" onClick={call.enableAudio}><VolumeLoudIcon size={16} /></CallButton>}
-    </>}
+    controls={<CallControls connected={connected} microphone={microphone} camera={state.camera}
+      sharing={sharing} browserActive={browser.active} audioBlocked={state.audioBlocked && !!state.audio.length}
+      toggleDevice={call.toggleDevice} enableAudio={call.enableAudio}
+      invite={callId && room ? () => setInviteId(callId) : undefined} />}
   />
 
   function screen(thread: ReactNode) {
@@ -139,7 +123,35 @@ export function useLiveScreening({ room, inviteDirect, background, browse, resto
   return { ...(floating && { floating }), invitation, watching, streaming: !!video, inCall, dock, screen, start, busy: inCall && !connected, callSize: connected ? state.cameras.length : undefined }
 }
 
-function Session({ call, children }: { call: BrowserCall; children: ReactNode }) {
+export function CallControls({ connected, microphone, camera, sharing, audioBlocked, browserActive, toggleDevice, enableAudio, invite }: {
+  connected: boolean; microphone: boolean; camera: boolean; sharing: boolean; audioBlocked: boolean; browserActive: boolean
+  toggleDevice: (device: 'microphone' | 'camera' | 'screen') => void
+  enableAudio: () => void
+  invite?: () => void
+}) {
+  const Mic = microphone ? MicrophoneIcon : MicrophoneOffIcon
+  const Camera = camera ? VideocameraIcon : VideocameraOffIcon
+  return <>
+    <CallButton disabled={!connected}
+      pressed={microphone} label={microphone ? 'Mute mic' : 'Unmute mic'} onClick={() => toggleDevice('microphone')}>
+      <Mic size={16} />
+    </CallButton>
+    <CallButton disabled={!connected} data-camera pressed={camera}
+      label={camera ? 'Turn camera off' : 'Turn camera on'} onClick={() => toggleDevice('camera')}>
+      <Camera size={16} />
+    </CallButton>
+    {(sharing || (!browserActive && typeof navigator !== 'undefined' && navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function')) &&
+      <CallButton disabled={!connected} label={sharing ? 'Stop sharing' : 'Share tab'}
+        data-sharing={sharing} pressed={sharing} onClick={() => toggleDevice('screen')}><MonitorIcon size={16} /></CallButton>}
+    {invite && <CallButton label="Invite to call" onClick={invite}>
+      <UserPlusIcon size={16} />
+    </CallButton>}
+    {audioBlocked &&
+      <CallButton label="Enable audio" onClick={enableAudio}><VolumeLoudIcon size={16} /></CallButton>}
+  </>
+}
+
+export function Session({ call, children }: { call: BrowserCall; children: ReactNode }) {
   useEffect(() => {
     const stop = call.watch()
     callMedia.add(call.getSnapshot)
@@ -151,7 +163,7 @@ function Session({ call, children }: { call: BrowserCall; children: ReactNode })
   return children
 }
 
-function Fullscreen({ fullscreen, setFullscreen }: { fullscreen: boolean; setFullscreen: (value: boolean) => void }) {
+export function Fullscreen({ fullscreen, setFullscreen }: { fullscreen: boolean; setFullscreen: (value: boolean) => void }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const pane = ref.current && ref.current.closest<HTMLElement>('.aq-unit')
@@ -202,7 +214,7 @@ const waitingQuestions = [
   'What is the best snack for a watch party?',
 ]
 
-function BrowserLoading() {
+export function BrowserLoading() {
   const [question, setQuestion] = useState(0)
   return <div className="flex max-w-[min(90%,32rem)] flex-col items-center gap-(--space-16) text-center text-(--lounge-video-ink)">
     <p role="status" className="m-0 opacity-70">Starting the shared browser…</p>

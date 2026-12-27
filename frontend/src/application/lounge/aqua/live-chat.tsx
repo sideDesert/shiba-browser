@@ -38,7 +38,7 @@ function keepDraftFocus(input: ThreadProps['input']) {
   return { onPointerDown: keep, onMouseDown: keep }
 }
 
-const Message = memo(function Message({ message, previous, icon, acceptCall, input, userId, setReply, roomId }: ThreadProps & {
+export const Message = memo(function Message({ message, previous, icon, acceptCall, input, userId, setReply, roomId }: ThreadProps & {
   message: LiveMessage; previous?: string; icon: IconName
 }) {
   const [expanded, setExpanded] = useState(false)
@@ -72,7 +72,7 @@ const Message = memo(function Message({ message, previous, icon, acceptCall, inp
   </div>
 })
 
-const History = memo(function History({ messages, ...thread }: ThreadProps & { messages: LiveMessage[] }) {
+export const History = memo(function History({ messages, ...thread }: ThreadProps & { messages: LiveMessage[] }) {
   const { icon } = useIdentity(messages.map(m => m.userId))
   return messages.map((message, index) => <Message key={message.id} {...thread}
     message={message} previous={index ? messages[index - 1].createdAt : undefined} icon={icon(message.userId)} />)
@@ -179,7 +179,7 @@ async function submitDraft(input: ComposerProps['input'], follow: ComposerProps[
   if (await send() && (!following || follow.get().following)) follow.scrollToBottom()
 }
 
-function Composer({ children, ...props }: ComposerProps & { children: ReactNode }) {
+export function Composer({ children, ...props }: ComposerProps & { children: ReactNode }) {
   const { session, input, follow } = props
   return <form className={aqua.compose + ' relative'} onSubmit={event => {
     event.preventDefault()
@@ -279,7 +279,7 @@ function DraftField({ session, input, chat, picker, cancel }: Pick<ComposerProps
     }} />
 }
 
-function MessageOptions({ roomId, message, own, close, input }: {
+export function MessageOptions({ roomId, message, own, close, input }: {
   input: ThreadProps['input']
   roomId: string; message: LiveMessage; own: boolean; close: () => void
 }) {

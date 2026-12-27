@@ -29,7 +29,7 @@ export function CallButton({ label, children, tile, disabled, pressed, onClick, 
     aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick} {...disclosure}>{children}</Button>
 }
 
-function Camera({ person, pinned, pin, visible, toggle, status, pending, covered }: {
+export function Camera({ person, pinned, pin, visible, toggle, status, pending, covered }: {
   status?: string; pending: boolean; covered: boolean
   person: Participant; pinned: boolean; pin: () => void; visible: boolean; toggle: () => void
 }) {

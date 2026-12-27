@@ -27,7 +27,7 @@ export function preloadPanel() {
 const sections = navigation.tabs.map(tab => tab.label)
 type DialDrag = { id: number; gesture: ReturnType<typeof startDial> }
 
-function RotarySelector({ active, index, select }: { active: boolean; index: number; select: (position: number) => void }) {
+export function RotarySelector({ active, index, select }: { active: boolean; index: number; select: (position: number) => void }) {
   const knob = useRef<HTMLInputElement>(null)
   const drag = useRef<DialDrag | null>(null)
   const knurl = useRef<HTMLDivElement>(null)

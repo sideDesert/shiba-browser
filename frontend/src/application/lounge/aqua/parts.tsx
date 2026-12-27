@@ -43,7 +43,7 @@ function observeMotion(update: () => void) {
   return () => media.removeEventListener('change', update)
 }
 
-const LoungeBadge = memo(function LoungeBadge() {
+export const LoungeBadge = memo(function LoungeBadge() {
   const motion = useSyncExternalStore(observeMotion, () => matchMedia(orbitMotion).matches, () => true)
   const id = useId()
   const canvas = useRef<HTMLCanvasElement>(null)

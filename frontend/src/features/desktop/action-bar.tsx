@@ -29,7 +29,7 @@ export type Notifications = {
 }
 type Panel = 'wifi' | 'notifications' | 'power'
 
-const Readout = memo(function Readout({ title, text, format, condition }: {
+export const Readout = memo(function Readout({ title, text, format, condition }: {
   title: string
   text?: string
   format: 12 | 24
