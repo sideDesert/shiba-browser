@@ -47,9 +47,9 @@ for (const [region, name] of book.regions.entries()) {
           const ad = read(time)
           assert.equal(ad.timestamp, 0)
           assert.equal(ad.song.durationMs, 15000)
-          assert.ok(pool.some(entry => entry.product === ad.song.artist))
-          assert.equal(ad.song.file, studio.ads[ad.song.artist].file)
-          assert.equal(ad.song.title, studio.ads[ad.song.artist].title)
+          assert.ok(pool.some(entry => studio.ads[entry.product].file === ad.song.file))
+          assert.equal(ad.song.artist, '')
+          assert.equal(ad.song.title, '')
           heard.add(ad.song.file)
           ads.add(ad.song.file)
           time += 15000

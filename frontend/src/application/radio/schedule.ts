@@ -24,7 +24,7 @@ const sponsors = desks.map(id =>
   book.stations[id].regions.map(entries =>
     entries.flatMap(({ product }) => {
       const spot = studio.ads[product as keyof typeof studio.ads]
-      return spot ? [{ ...spot, artist: product, durationMs: adMs }] : []
+      return spot ? [{ file: spot.file, title: '', artist: '', durationMs: adMs }] : []
     }),
   ),
 )

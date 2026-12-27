@@ -331,7 +331,7 @@ export function Screen({
             ) : status === 'loading' ? '…' : status === 'error' ? '!' : '▶'}
           </span>
           {spoken ? (
-            <span className="min-w-0 flex-1 truncate" title={song.artist}>
+            <span className="min-w-0 flex-1 truncate" title={song.artist || undefined}>
               {song.artist}
             </span>
           ) : <SongTitle key={song.file} title={song.title} artist={song.artist} />}
