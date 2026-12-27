@@ -26,6 +26,7 @@ export function useRadioPlayback(initial: number, region: number, notify?: (mess
   const [status, setStatus] = useState<Status>(audioBase ? 'paused' : 'playing')
   const player = useRef<HTMLAudioElement | null>(null)
   const boundary = useRef(0)
+  const progressRef = useRef<HTMLSpanElement>(null)
   const gain = useRef({ muted: false, level: 0 })
   const [muted, setMuted] = useState(false)
   const [volume, setVolume] = useState(60)
@@ -92,10 +93,15 @@ export function useRadioPlayback(initial: number, region: number, notify?: (mess
     audio.muted = silent
     audio.volume = level
     audio.src = source(start.song.file)
+    function paintProgress() {
+      const bar = progressRef.current
+      if (bar) bar.style.width = audio.currentTime * 100000 / start.song.durationMs + '%'
+    }
     function sync() {
       const live = read()
       if (live.song.file !== start.song.file) return play(station)
       if (Math.abs(audio.currentTime - live.timestamp) > 0.35) audio.currentTime = live.timestamp
+      paintProgress()
       setNow(live)
     }
     audio.onloadedmetadata = sync
@@ -105,7 +111,7 @@ export function useRadioPlayback(initial: number, region: number, notify?: (mess
     }
     audio.onwaiting = () => setStatus('loading')
     audio.ontimeupdate = () => {
-      if (!audio.paused && !audio.seeking) setNow({ ...start, timestamp: audio.currentTime })
+      if (!audio.paused && !audio.seeking) paintProgress()
     }
     audio.onended = () => {
       if (read().song.file !== start.song.file) play(station)
@@ -134,6 +140,7 @@ export function useRadioPlayback(initial: number, region: number, notify?: (mess
     status,
     elapsed: now.timestamp,
     duration: now.song.durationMs / 1000,
+    progressRef,
     volume,
     setVolume,
     play,

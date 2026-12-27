@@ -110,7 +110,15 @@ export function Console({ initialApp, lounge, loungeDock, floatingScreening, app
 
   useEffect(() => {
     const room = root.current
-    if (room && window.visualViewport) return watchConsoleViewport(room, window.visualViewport)
+    if (!room) return
+    const visibility = () => room.toggleAttribute('data-page-hidden', document.hidden)
+    visibility()
+    document.addEventListener('visibilitychange', visibility)
+    const unwatch = window.visualViewport && watchConsoleViewport(room, window.visualViewport)
+    return () => {
+      document.removeEventListener('visibilitychange', visibility)
+      if (unwatch) unwatch()
+    }
   }, [])
   useEffect(() => {
     if (open) warmReturn()

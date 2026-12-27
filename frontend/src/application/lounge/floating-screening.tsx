@@ -127,7 +127,7 @@ export function FloatingScreening({ title, restore, children }: { title: string;
             <FullScreenIcon size={14} />
           </Button>
         </div>
-        <div className="aspect-[8/5] overflow-hidden bg-(--lounge-video) [&_video]:size-full [&_video]:object-contain">{children}</div>
+        <div className="aspect-[8/5] overflow-hidden bg-(--lounge-video) [&_video]:pointer-events-none [&_video]:size-full [&_video]:object-contain">{children}</div>
       </div>
       {Object.entries(corners).map(([id, position]) =>
         <span key={id} aria-hidden data-corner={id} className={'absolute size-(--space-12) pointer-coarse:hidden ' + position} />)}

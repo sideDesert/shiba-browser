@@ -36,7 +36,7 @@ export function useReceiver(station = 0, region = station === 2 ? 4 : 0) {
     setNotice(message)
     messageTimer.current = window.setTimeout(() => setNotice(''), 1500)
   }
-  const { tuned, song, status, duration, elapsed, volume, setVolume, play, muted, toggleSound } = useRadioPlayback(band[initial], region, flash)
+  const { tuned, song, status, duration, elapsed, progressRef, volume, setVolume, play, muted, toggleSound } = useRadioPlayback(band[initial], region, flash)
   const current = band.indexOf(tuned)
 
   const playing = status === 'playing'
@@ -143,6 +143,7 @@ export function useReceiver(station = 0, region = station === 2 ? 4 : 0) {
       volume,
       status,
       menu,
+      progressRef,
       progress: duration ? elapsed / duration : 0,
       notice,
       onTurn: turn,

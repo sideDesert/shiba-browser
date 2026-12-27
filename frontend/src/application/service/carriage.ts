@@ -147,6 +147,7 @@ export function useCarriage(requested: boolean, loaded: boolean, power: boolean,
     }
     let frame = requestAnimationFrame(update)
     slide.onfinish = () => {
+      beam(stop + crtMs)
       setMotion(destination)
       if (open && !quiet) lock()
     }

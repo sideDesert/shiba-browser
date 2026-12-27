@@ -183,3 +183,15 @@ test('moderation and membership changes reach the room until access is revoked',
   assert.equal(socket.readyState, 3)
   assert.equal(await response.text(), 'retry: 3000\n\ndata: ready\n\ndata: browser\n\ndata: membership\n\ndata: room-deleted\n\n')
 })
+
+test('a socket batch refreshes each changed resource once and revocation still closes immediately', async t => {
+  const { socket, response } = stream(t)
+  socket.open()
+  const batch = (...events) => socket.onmessage({
+    data: events.map(type => JSON.stringify({ type, data: { chatroom_id: 'room' } })).join('\n'),
+  })
+  batch('subscribed', 'message_new', 'participant_joined', 'message_edit', 'participant_left', 'message_delete')
+  batch('message_new', 'access_revoked', 'membership_changed')
+  assert.equal(socket.readyState, 3)
+  assert.equal(await response.text(), 'retry: 3000\n\ndata: ready\n\ndata: messages\n\ndata: browser\n\ndata: messages\n\ndata: room-deleted\n\n')
+})

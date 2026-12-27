@@ -1,7 +1,7 @@
 import { Session } from '../../../lib/session'
 import { z } from 'zod'
 import { pictureError } from '../../../shared/picture'
-import { type QueryClient, replaceEqualDeep, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type Query, type QueryClient, replaceEqualDeep, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext, useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
 import { liveApi, type LiveMessage } from '../live-api'
 import type { Mention } from '../room-contracts'
@@ -23,6 +23,7 @@ type ChatState = Composer & {
     | { phase: 'failed'; file: File; issue: string }
 }
 
+const historyPollInterval = 5000
 const emptyHistory: LiveMessage[] = []
 const groupHistoryKey = (id: string) => ['room', id, 'history'] as const
 
@@ -108,6 +109,21 @@ export function openChat(key: ChatKey, client: QueryClient, drafts: DraftSession
   return drafts.get(key) ?? new ChatSession(client, key, drafts)
 }
 
+function composerControls(state: ChatState, previous?: ComposerControls) {
+  const { delivery, connection, attachment, failedText, reply } = state
+  const { canSend, tooLong } = validateDraft(state, 'file' in attachment)
+  const enabled = canSend && connection !== 'deleted' && !failedText && attachment.phase !== 'invalid' && attachment.phase !== 'uploading'
+  const sending = delivery === 'sending'
+  const sendError = typeof delivery === 'object' ? delivery.error : undefined
+  if (previous && previous.attachment === attachment && previous.failedText === failedText && previous.reply === reply &&
+    previous.canSend === enabled && previous.tooLong === tooLong && previous.sending === sending && previous.sendError === sendError) return previous
+  return { attachment, failedText, reply, canSend: enabled, tooLong, sending, sendError }
+}
+
+type ComposerControls = Pick<ChatState, 'attachment' | 'failedText' | 'reply'> & {
+  canSend: boolean; tooLong: boolean; sending: boolean; sendError?: string
+}
+
 class ChatSession extends Session<ChatState> {
   readonly history
   readonly roomId
@@ -123,13 +139,18 @@ class ChatSession extends Session<ChatState> {
     this.history = group ? groupHistory(client, target, liveApi.history) : directHistory(client, target, liveApi.directHistory)
   }
 
+  private subscribed = false
   private editVersion = 0
+  private buttons = composerControls(initial)
+  controls = () => this.buttons
+  draft = () => this.state.draft
   snapshot = this.getSnapshot
   connection = () => this.state.connection
   get deleted() { return this.state.connection === 'deleted' }
 
   protected transition(next: ChatState) {
     if (this.deleted) return false
+    this.buttons = composerControls(next, this.buttons)
     const { connection, draft, reply, delivery, attachment } = next
     const empty = !draft && !reply && !next.failedText && delivery !== 'sending' && !('file' in attachment)
     if (connection !== 'deleted' && (connection !== 'detached' || !empty)) this.drafts.set(this.key, this)
@@ -148,35 +169,65 @@ class ChatSession extends Session<ChatState> {
     const detach = () => { this.update({ connection: 'detached' }) }
     const { client, target, history: { queryKey } } = this
     if (!this.roomId) return detach
-    let refreshState: 'idle' | 'queued' | 'closed' = 'idle'
-    const closed = () => refreshState === 'closed' || this.deleted
-    async function refresh() {
-      if (refreshState !== 'idle') return
-      refreshState = 'queued'
-      const pending = client.getQueryCache().find({ queryKey })
-      if (pending && pending.promise) await pending.promise.catch(() => {})
-      if (closed()) return
-      refreshState = 'idle'
-      void client.invalidateQueries({ queryKey })
+    let opening = !this.subscribed
+    this.subscribed = true
+    let detached = false
+    const closed = () => detached || this.deleted
+    const cache = client.getQueryCache()
+    const queued = new Map<Query, ReturnType<typeof setTimeout>>()
+    function clear(query: Query) {
+      clearTimeout(queued.get(query))
+      queued.delete(query)
+    }
+    function refresh(query: Query) {
+      clear(query)
+      if (closed() || cache.get(query.queryHash) !== query) return
+      if (query.state.fetchStatus === 'fetching' && query.state.data === undefined && query.isActive()) void query.cancel({ revert: true })
+      void client.invalidateQueries({ queryKey: query.queryKey, exact: true })
+    }
+    function invalidate(key: readonly string[], event: 'ready' | 'browser' | 'membership' | 'messages') {
+      for (const query of cache.findAll({ queryKey: key })) {
+        const pending = query.state.fetchStatus === 'fetching' && query.promise
+        const immediate = event === 'browser' || (event === 'ready' && (!opening || query.state.data !== undefined))
+        if (!pending || immediate) {
+          refresh(query)
+          continue
+        }
+        if (queued.has(query)) continue
+        const catchUp = () => {
+          if (queued.get(query) !== deadline) return
+          if (query.state.fetchStatus === 'fetching' && query.promise !== pending) clear(query)
+          else refresh(query)
+        }
+        const deadline = setTimeout(catchUp, historyPollInterval)
+        queued.set(query, deadline)
+        void pending.then(catchUp, catchUp)
+      }
     }
     const stop = liveApi.subscribe(target, change => {
       if (closed()) return
       if (change === 'room-deleted') {
         this.discard()
+        client.removeQueries({ queryKey: ['room', target] })
         return onDeleted && onDeleted()
       }
-      if (change === 'offline') return this.update({ connection: 'polling' })
-      if (change === 'ready') this.update({ connection: 'connected' })
-      if (change === 'messages' || change === 'ready') void refresh()
-      if (change === 'browser' || change === 'ready') {
-        void client.invalidateQueries({ queryKey: activeCall(target).queryKey })
-        void client.invalidateQueries({ queryKey: moderation(target).queryKey })
+      if (change === 'offline') {
+        opening = false
+        return this.update({ connection: 'polling' })
       }
-      if (change === 'membership' || change === 'ready') void client.invalidateQueries({ queryKey: roomMembers(target).queryKey })
-      void client.invalidateQueries({ queryKey: change === 'messages' ? ['notifications'] : roomList.queryKey })
+      if (change === 'ready') this.update({ connection: 'connected' })
+      if (change === 'messages' || change === 'ready') invalidate(queryKey, change)
+      if (change === 'browser' || change === 'ready') {
+        invalidate(activeCall(target).queryKey, 'browser')
+        invalidate(moderation(target).queryKey, 'browser')
+      }
+      if (change === 'membership' || change === 'ready') invalidate(roomMembers(target).queryKey, change)
+      invalidate(change === 'messages' ? ['notifications'] : roomList.queryKey, change)
+      if (change === 'ready') opening = false
     })
     return () => {
-      refreshState = 'closed'
+      detached = true
+      for (const query of queued.keys()) clear(query)
       stop()
       detach()
     }
@@ -281,7 +332,7 @@ export function useRoomChat(key: ChatKey, drafts: DraftSessions, onDeleted?: (id
   const history = useQuery({
     ...options,
     enabled: activity === 'live' && !deleted,
-    refetchInterval: status === 'polling' ? 5000 : false,
+    refetchInterval: status === 'polling' ? historyPollInterval : false,
   })
   const reportDeletion = useEffectEvent(() => { if (onDeleted && roomId) onDeleted(roomId) })
   useEffect(() => {
@@ -297,17 +348,9 @@ export function useRoomChat(key: ChatKey, drafts: DraftSessions, onDeleted?: (id
 export type RoomChat = ReturnType<typeof useRoomChat>
 
 export function useComposer(session: RoomChat['session']) {
-  const { subscribe, snapshot, roomId, send, retryText, discardText, pick, setReply, setDraft } = session
-  const state = useSyncExternalStore(subscribe, snapshot, snapshot)
-  const { delivery, connection, ...composer } = state
-  const { attachment, failedText } = composer
-  const { canSend, tooLong } = validateDraft(state, 'file' in attachment)
-  return {
-    ...composer, canSend: canSend && connection !== 'deleted' && !failedText && attachment.phase !== 'invalid' && attachment.phase !== 'uploading',
-    tooLong, sending: delivery === 'sending',
-    sendError: typeof delivery === 'object' ? delivery.error : undefined,
-    roomId, send, retryText, discardText, pick, setReply, setDraft,
-  }
+  const { subscribe, controls, retryText, discardText, pick, setReply } = session
+  const state = useSyncExternalStore(subscribe, controls, controls)
+  return { ...state, retryText, discardText, pick, setReply }
 }
 
 export function useMessageActions(roomId: string, id: string, own: boolean, content: string, close: () => void) {

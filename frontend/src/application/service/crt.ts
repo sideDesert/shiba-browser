@@ -41,27 +41,36 @@ export function animateCRT(panel: HTMLElement, open: boolean, closedAt: number) 
   return animations
 }
 
-function glowSurface(canvas: HTMLCanvasElement) {
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return null
-  const scale = Math.min(2, devicePixelRatio)
+export function phosphor(canvas: HTMLCanvasElement) {
   const w = canvas.clientWidth
   const h = canvas.clientHeight
-  canvas.width = w * scale
-  canvas.height = h * scale
-  ctx.scale(scale, scale)
-  return { ctx, w, h, style: getComputedStyle(canvas) }
-}
-
-export function phosphor(canvas: HTMLCanvasElement) {
-  const surface = glowSurface(canvas)
-  if (!surface) return () => {}
-  const { ctx, w, h, style } = surface
-  ctx.translate(w / 2, h / 2)
-  ctx.globalCompositeOperation = 'lighter'
+  const scale = Math.min(2, devicePixelRatio)
+  const style = getComputedStyle(canvas)
   const white = style.getPropertyValue('--shine').trim()
   const warm = style.getPropertyValue('--hardware-ivory').trim()
+  if (canvas.width) canvas.width = 0
+  let paint: ((time: number) => void) | undefined
+  return (time: number) => {
+    if (time <= 184 || time >= crtMs) {
+      if (paint) canvas.width = 0
+      paint = undefined
+      return
+    }
+    if (!paint) {
+      const ctx = canvas.getContext('2d')
+      if (!ctx || !w || !h) return
+      canvas.height = h * scale
+      canvas.width = w * scale
+      ctx.scale(scale, scale)
+      ctx.translate(w / 2, h / 2)
+      ctx.globalCompositeOperation = 'lighter'
+      paint = beamPainter(ctx, w, h, white, warm)
+    }
+    paint(time)
+  }
+}
 
+function beamPainter(ctx: CanvasRenderingContext2D, w: number, h: number, white: string, warm: string) {
   const layers = [
     { radius: 5, decay: 5, intensity: 1.1, color: white },
     { radius: 16, decay: 10, intensity: .54, color: warm },
@@ -81,8 +90,7 @@ export function phosphor(canvas: HTMLCanvasElement) {
   let lit = false
   return (time: number) => {
     if (lit) ctx.clearRect(-w / 2, -h / 2, w, h)
-    lit = time > 184 && time < crtMs
-    if (!lit) return
+    lit = true
     const ignition = Math.min(1, (time - 184) / 32)
     const focus = Math.exp(-Math.max(0, 298 - time) / 11 - Math.max(0, time - 298) / 49)
     const fade = Math.min(1, (crtMs - time) / 42)

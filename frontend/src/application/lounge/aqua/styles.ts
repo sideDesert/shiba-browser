@@ -74,7 +74,7 @@ export const aqua = {
   empty: "grid min-h-full place-items-center p-(--space-em-75) text-center",
   content: `aq-content flex-1 min-h-0 overflow-auto rounded-(--radius-relative-60) aqua-scroll
     [&:has(>.aq-chat)]:overflow-clip`,
-  log: `aq-log aqua-scroll p-(--space-em-85) overflow-auto overscroll-contain will-change-transform pointer-fine:[contain:paint]
+  log: `aq-log aqua-scroll p-(--space-em-85) overflow-auto overscroll-contain will-change-transform pointer-fine:[contain:strict]
     text-[length:max(var(--type-control),1em)] [&_em]:text-[length:var(--type-label)] [&_em]:ml-[2.2em]
     [&_em]:text-(--lounge-muted) @max-[840px]/aqua:px-(--space-em-48)`,
   list: `aq-list aqua-scroll flex flex-col items-stretch p-[var(--space-em-45)_var(--space-em-75)] font-medium
@@ -99,7 +99,7 @@ export const aqua = {
   chat: "aq-chat h-full grid grid-rows-[minmax(0,1fr)_auto]",
   date: `aq-date text-[length:var(--type-label)] flex items-center gap-(--space-em-60) text-(--lounge-muted)
     justify-center min-h-[3.4cqh]`,
-  line: `aq-line [&_time]:text-[length:var(--type-label)] [&_time]:text-(--lounge-muted) [&_time]:ml-auto
+  line: `aq-line pointer-fine:[contain:layout_style] [&_time]:text-[length:var(--type-label)] [&_time]:text-(--lounge-muted) [&_time]:ml-auto
     [.aqua-window:has(>.window-grip:active)_&]:[content-visibility:auto]
     [contain-intrinsic-block-size:auto_calc(2*var(--space-22))] [overflow-clip-margin:var(--space-6)]
     [@container_aqua_(height_<_700px)]:min-h-[1.6em] [&_time]:whitespace-nowrap flex items-center gap-(--space-em-68) min-h-[clamp(1.6em,3.2cqh,2em)]

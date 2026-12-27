@@ -16,9 +16,15 @@ export function link(gl: WebGL2RenderingContext, source: string, vertex?: string
     attach(
       gl.VERTEX_SHADER,
       vertex ?? `#version 300 es
+  uniform vec2 resolution;
+  const vec2 crown[6] = vec2[6](
+    vec2(0., .40), vec2(.10, .29), vec2(.64, 0.),
+    vec2(1., .33), vec2(1., 1.), vec2(0., 1.)
+  );
   void main() {
-    vec2 p = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.);
-    gl_Position = vec4(p, 0., 1.);
+    vec2 p = crown[gl_VertexID];
+    if (p.y < 1.) p.y -= 4. / resolution.y;
+    gl_Position = vec4(p.x * 2. - 1., 1. - p.y * 2., 0., 1.);
   }`,
     )
     attach(gl.FRAGMENT_SHADER, source)

@@ -1,8 +1,8 @@
 import { Gradient } from '../../shared/gradient'
-import { observeSize } from '../../lib/observe-size'
+import { meterScale } from './meter-scale'
 import { metalFrame } from './service-classes'
 import { GlyphText } from '../../components/ui/glyph-text'
-import { memo, useId, useLayoutEffect, useRef, useState } from 'react'
+import { memo, type Ref, useId, useState } from 'react'
 
 const schematicLabels = [[18, 34], [258, 25], [256, 109], [14, 122], [12, 244], [265, 237], [270, 360]]
 
@@ -59,6 +59,7 @@ export const schematic = (
 
 export const Meter = memo(function Meter({ index }: { index: number }) {
   const id = useId()
+  const [{ scale, redline }] = useState(meterScale)
   const [stain, grain, print, hub] = ['stain', 'grain', 'print', 'hub'].map(name => id + name)
   return (
     <div className={`meter p-[5%_8%] grid min-h-0 rig-wide:p-0 ${metalFrame} rounded-[1cqw]`} aria-hidden="true">
@@ -100,13 +101,11 @@ export const Meter = memo(function Meter({ index }: { index: number }) {
         <g filter={`url(#${print})`} opacity=".95">
           <path d="M23 63A138 138 0 0 1 217 63" stroke="currentColor" fill="none" />
           <path d="M185 38A138 138 0 0 1 217 63" stroke="var(--hardware-red-shadow)" strokeWidth="3" fill="none" />
-          {Array.from({ length: 41 }, (_, i) => (
-            <g key={i} transform={`rotate(${i * 2.25 - 45} 120 161)`}>
-              <path d={`M120 23v-${i % 5 ? 4 : 9}`} stroke={i > 34 ? 'var(--hardware-red-shadow)' : 'currentColor'} />
-              {i % 10 === 0 && (
-                <text className="scale-number" x="120" y="12" textAnchor="middle" fontSize="12">{8 + i / 5}</text>
-              )}
-            </g>
+          <path d={scale} stroke="currentColor" />
+          <path d={redline} stroke="var(--hardware-red-shadow)" />
+          {[0, 10, 20, 30, 40].map(i => (
+            <text key={i} transform={`rotate(${i * 2.25 - 45} 120 161)`}
+              className="scale-number" x="120" y="12" textAnchor="middle" fontSize="12">{8 + i / 5}</text>
           ))}
           <g textAnchor="middle">
             <text lang="ja" x="120" y="61" fontSize="11">バッテリ電圧</text>
@@ -134,28 +133,22 @@ export const Meter = memo(function Meter({ index }: { index: number }) {
   )
 })
 
-export const Cable = memo(function Cable({ slot, active }: { slot: number; active: boolean }) {
+export const Cable = memo(function Cable({ slot, active, width, socketId, ref }: {
+  socketId: string
+  slot: number
+  active: boolean
+  width: number
+  ref?: Ref<SVGSVGElement>
+}) {
   const id = useId()
   const color = ['hibari-red', 'screen-phosphor', 'lamp', 'signal-blue'][slot]
   const bend = 72 + slot * 20
-  const cable = useRef<SVGSVGElement>(null)
-  const [width, setWidth] = useState(1000)
-
-  useLayoutEffect(() => {
-    const wire = cable.current!
-    const socket = wire.parentElement!
-    const resize = () => {
-      const diameter = socket.clientWidth
-      if (diameter) setWidth(Math.max(1000, (wire.clientWidth * 34) / diameter))
-    }
-    return observeSize(resize, wire, socket)
-  }, [])
-
   const end = width * (0.39 - slot * 0.064)
+  const path = `M${width} 4 V10 Q${width} ${bend} ${width - 76 - slot * 37} ${bend} H${end + 80} Q${end} ${bend} ${end} 200`
   return (
     <>
       <svg
-        ref={cable}
+        ref={ref}
         className="cable absolute top-1/2 right-1/2 w-[100cqw] max-w-none h-[33cqh] overflow-visible pointer-events-none rig-compact:w-[133cqw] rig-compact:h-[16cqh]"
         style={{ color: `var(--${color})` }}
         data-active={active}
@@ -169,29 +162,34 @@ export const Cable = memo(function Cable({ slot, active }: { slot: number; activ
             <path d="M.7 3.3L3.3 .7M0 0L1.3 1.3M2.7 2.7L4 4" stroke="var(--dark)" strokeWidth="2.1" opacity=".24" />
             <path d="M.55 3L3 .55M0 .25L1.1 1.35M2.65 2.9L3.75 4" stroke="color-mix(in srgb, currentColor 55%, var(--shell))" strokeWidth=".7" opacity=".25" />
           </pattern>
-          <path id={id} d={`M${width} 4 V10 Q${width} ${bend} ${width - 76 - slot * 37} ${bend} H${end + 80} Q${end} ${bend} ${end} 200`} />
         </defs>
         <g fill="none">
-          <use href={'#' + id} stroke="var(--dark)" strokeWidth="18" />
+          <path d={path} stroke="var(--dark)" strokeWidth="18" />
           {[[15, 0, .09], [13, -.55, .16], [11, -1.2, .24], [8, -2, .35]].map(([weight, offset, opacity]) =>
-            <use key={weight} href={'#' + id} stroke="currentColor" strokeWidth={weight} x={offset} y={offset} opacity={opacity} />)}
-          <use href={'#' + id} stroke="var(--shell)" strokeWidth="8" x="-1.6" y="-1.6" opacity=".09" />
-          <use href={'#' + id} stroke={`url(#${id}-braid)`} strokeWidth="15" />
-          <use href={'#' + id} stroke="var(--shell)" strokeWidth="5.5" x="-2" y="-2" opacity=".085" />
-          <use href={'#' + id} stroke="var(--shell)" strokeWidth="3" x="-2.3" y="-2.3" opacity=".075" />
-          <use href={'#' + id} stroke="var(--dark)" strokeWidth="4" x="5" y="5" opacity=".28" />
+            <path key={weight} d={path} stroke="currentColor" strokeWidth={weight} transform={`translate(${offset} ${offset})`} opacity={opacity} />)}
+          <path d={path} stroke="var(--shell)" strokeWidth="8" transform="translate(-1.6 -1.6)" opacity=".09" />
+          <path d={path} stroke={`url(#${id}-braid)`} strokeWidth="15" />
+          <path d={path} stroke="var(--shell)" strokeWidth="5.5" transform="translate(-2 -2)" opacity=".085" />
+          <path d={path} stroke="var(--shell)" strokeWidth="3" transform="translate(-2.3 -2.3)" opacity=".075" />
+          <path d={path} stroke="var(--dark)" strokeWidth="4" transform="translate(5 5)" opacity=".28" />
         </g>
       </svg>
-      <CableSocket active={active} />
+      <CableSocket active={active} id={socketId} definePaint={slot === 0} />
     </>
   )
 })
 
-function CableSocket({ active }: { active: boolean }) {
-  const id = useId()
+const grooves = 'M-8 4c1 3 15 3 16 0M-8 8c1 3 15 3 16 0M-8 12c1 3 15 3 16 0'
+const sleeve = 'M-8.5 15.5V0a8.5 8.5 0 0 1 17 0v15.5a8.5 2.6 0 0 1-17 0Z'
+
+const CableSocket = memo(function CableSocket({ active, id, definePaint }: {
+  active: boolean
+  id: string
+  definePaint: boolean
+}) {
   return (
     <svg className="cable-socket absolute inset-0 size-full overflow-visible pointer-events-none" viewBox="-17 -17 34 34" aria-hidden="true">
-      <defs>
+      {definePaint && <defs>
         <Gradient id={id + '-shadow'} vertical stops={[[0, 'var(--dark)', .85], [1, 'var(--dark)', 0]]} />
         <Gradient id={id + '-socket'} radial stops={[
           [.4, 'var(--shell)'], [.51, 'var(--hardware-brass-glint)'], [.59, 'var(--hardware-brass-highlight)'],
@@ -209,22 +207,18 @@ function CableSocket({ active }: { active: boolean }) {
           [0, 'var(--steel)'], [.06, 'var(--ink)'], [.2, 'var(--steel)'], [.36, 'var(--rim)'],
           [.47, 'var(--edge)'], [.68, 'var(--steel)'], [.9, 'var(--dark)'], [1, 'var(--steel)'],
         ]} />
-        <path id={id + '-groove'} d="M-8 0C-7 3 7 3 8 0" />
-        <path id={id + '-sleeve'} d="M-8.5 15.5V0a8.5 8.5 0 0 1 17 0v15.5a8.5 2.6 0 0 1-17 0Z" />
-      </defs>
+      </defs>}
       {active && <circle cx="0" cy="0" r="15" fill={`url(#${id}-socket)`} />}
       <rect x="-8" y="17" width="16" height="6" fill={`url(#${id}-shadow)`} />
-      <use href={'#' + id + '-sleeve'} fill={`url(#${id}-boot)`}
+      <path d={sleeve} fill={`url(#${id}-boot)`}
         stroke={active ? `url(#${id}-edge)` : 'var(--dark)'} strokeWidth=".65" />
-      {[4, 8, 12].map((y) => (
-        <g key={y} fill="none" transform={`translate(0 ${y})`}>
-          <use href={'#' + id + '-groove'} stroke="var(--dark)" strokeWidth="1.35" opacity=".48" />
-          <use href={'#' + id + '-groove'} stroke="var(--dark)" strokeWidth=".7" />
-          <use href={'#' + id + '-groove'} y=".75" stroke={`url(#${id}-boot)`} strokeWidth=".55" />
-        </g>
-      ))}
-      {active && <use href={'#' + id + '-sleeve'} fill="none" stroke={`url(#${id}-edge)`}
+      <g fill="none">
+        <path d={grooves} stroke="var(--dark)" strokeWidth="1.35" opacity=".48" />
+        <path d={grooves} stroke="var(--dark)" strokeWidth=".7" />
+        <path d={grooves} transform="translate(0 .75)" stroke={`url(#${id}-boot)`} strokeWidth=".55" />
+      </g>
+      {active && <path d={sleeve} fill="none" stroke={`url(#${id}-edge)`}
         strokeWidth="3" filter={`url(#${id}-reflection)`} opacity=".8" />}
     </svg>
   )
-}
+})

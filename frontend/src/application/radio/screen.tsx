@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type PointerEvent } from 'react'
+import { useEffect, useId, useRef, type PointerEvent, type Ref } from 'react'
 import type { Status } from './use-radio-playback'
 import { Button } from '../../components/ui/button'
 import { DirectoryTitle } from './directory-title'
@@ -10,19 +10,25 @@ import covers from './stations.png'
 import groove from './groove.png'
 import editions from './editions.png'
 
+const sheets = import.meta.env.SHIBA_RADIO_CROPS || {
+  editions: { width: 1860, height: 846 },
+  groove: { left: 0, top: 0, width: 1684, height: 934 },
+}
+
 const windows = [[83, 104, 334, 287], null, [991, 104, 339, 287], [1448, 104, 331, 287]]
 
 function StationWindow({ index }: { index: number }) {
   const crop = windows[index]
   if (!crop) return <Artwork index={index} />
   const [x, y, width, height] = crop
+  const sheet = sheets.editions
   return (
     <div
       className="size-full bg-no-repeat"
       style={{
         backgroundImage: 'url(' + editions + ')',
-        backgroundSize: `${(1860 / width) * 100}% ${(846 / height) * 100}%`,
-        backgroundPosition: `${(x / (1860 - width)) * 100}% ${(y / (846 - height)) * 100}%`,
+        backgroundSize: `${(sheet.width / width) * 100}% ${(sheet.height / height) * 100}%`,
+        backgroundPosition: `${(x / (sheet.width - width)) * 100}% ${(y / (sheet.height - height)) * 100}%`,
       }}
     />
   )
@@ -30,9 +36,10 @@ function StationWindow({ index }: { index: number }) {
 
 export function Artwork({ index }: { index: number }) {
   if (index === 4) {
+    const { left, top, width, height } = sheets.groove
     return (
       <svg className="size-full" viewBox="142 102 353 322" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        <image href={groove} width="1684" height="934" />
+        <image href={groove} x={left} y={top} width={width} height={height} />
       </svg>
     )
   }
@@ -225,6 +232,7 @@ type ScreenProps = {
   song: (typeof stations)[number]['songs'][number]
   status: Status
   progress: number
+  progressRef: Ref<HTMLSpanElement>
   notice: string
   menu: boolean
   onSelect: (i: number) => void
@@ -240,6 +248,7 @@ export function Screen({
   song,
   status,
   progress,
+  progressRef,
   notice,
   menu,
   onSelect,
@@ -332,7 +341,7 @@ export function Screen({
           </span>
           {spoken ? <span className="flex-1" /> : <SongTitle key={song.file} title={song.title} artist={song.artist} />}
           <span className="w-[32%] shrink-0 rounded-full h-[1.8cqw] bg-(--hardware-steel-face) overflow-hidden">
-            <span className="block h-full bg-(--hardware-ivory)" style={{ width: progress * 100 + '%' }} />
+            <span ref={progressRef} className="block h-full bg-(--hardware-ivory)" style={{ width: progress * 100 + '%' }} />
           </span>
         </div>
         {notice && (

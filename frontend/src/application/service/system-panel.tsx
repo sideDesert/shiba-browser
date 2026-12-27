@@ -1,6 +1,8 @@
 import { settingsList, tubeCenter } from './service-classes'
 import { type Ref, memo, useContext, useEffect, useRef, useState } from 'react'
 import navigation from './settings-navigation.json'
+import { PerformancePanel } from './settings-performance'
+import type { useSettings } from './use-settings'
 import { GlyphText } from '../../components/ui/glyph-text'
 import { matrixDot } from '../../components/ui/matrix-path'
 import { HardwareVolume, soundEnabled, useHardwareSound, useSoundPreference } from '../../shared/audio/use-sound'
@@ -9,7 +11,7 @@ import { MenuRow, SelectionLabel, ServiceKey, ServiceMenu } from './selection-la
 
 const system = navigation.tabs.find(tab => tab.id === 'system')!
 const [startup, dial, preview] = system.contents!
-const test = system.subsections[0]
+const [test, performanceCheck] = system.subsections
 
 function dots(width: number, height: number, lit: (x: number, y: number) => boolean) {
   let path = ''
@@ -56,9 +58,10 @@ function DisplayTest({ panel }: { panel: Ref<HTMLDivElement> }) {
   </div>
 }
 
-export function SystemPanel({ testing, open, panel }: {
-  testing: boolean; open: () => void; panel: Ref<HTMLDivElement>
+export function SystemPanel({ state, panel }: {
+  state: ReturnType<typeof useSettings>; panel: Ref<HTMLDivElement>
 }) {
+  const testing = state.page !== 'sections'
   const [ignition, setIgnition] = useSoundPreference('startup')
   const [clicks, setClicks] = useSoundPreference('dial')
   const [current, setCurrent] = useState(startup)
@@ -78,6 +81,7 @@ export function SystemPanel({ testing, open, panel }: {
     return () => { if (audio) audio.pause() }
   }, [testing])
 
+  if (state.page === 'performance') return <PerformancePanel check={state.check} panel={panel} />
   if (testing) return <DisplayTest panel={panel} />
 
   function listen() {
@@ -97,7 +101,8 @@ export function SystemPanel({ testing, open, panel }: {
       if (!clicks) play('bakelite')
     } },
     { label: preview, run: listen },
-    { label: test.label, run: () => { setStatus(''); open() } },
+    { label: test.label, run: () => { setStatus(''); state.navigate('detail') } },
+    { label: performanceCheck.label, run: () => { setStatus(''); state.navigate('performance') } },
   ]
 
   return <div className={tubeCenter}>

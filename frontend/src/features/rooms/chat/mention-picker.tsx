@@ -2,18 +2,20 @@ import { ChatImage, imageAt } from './chat-image'
 import { mentionOptions, mentionTerm } from './mentions'
 import { useQuery } from '@tanstack/react-query'
 import { roomMembers } from '../room-queries'
-import { useId, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useId, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Row } from '../../../application/lounge/aqua/parts'
 import { useIdentity } from '../../lounge/identity'
 import type { GroupMember, LiveMessage } from '../room-contracts'
-import type { useComposer } from './room-chat'
+import type { RoomChat } from './room-chat'
 
-export function useMentionPicker(chat: ReturnType<typeof useComposer>, composer: RefObject<HTMLTextAreaElement | HTMLInputElement | null>, ownId?: string) {
+export function useMentionPicker(chat: RoomChat['session'], composer: RefObject<HTMLTextAreaElement | HTMLInputElement | null>, ownId?: string) {
   const id = useId()
   const [picker, setPicker] = useState<{ caret: number; index: number }>()
   const dismiss = () => setPicker(undefined)
-  const term = picker && chat.roomId ? mentionTerm(chat.draft, picker.caret) : undefined
-  const active = term !== undefined && chat.mentions.length < 32
+  const read = () => picker ? chat.snapshot() : undefined
+  const state = useSyncExternalStore(chat.subscribe, read, read)
+  const term = picker && state && state.mentions.length < 32 ? mentionTerm(state.draft, picker.caret) : undefined
+  const active = term !== undefined
   const { data: members, isError: failed } = useQuery({
     ...roomMembers(chat.roomId ?? ''), enabled: active && !!chat.roomId, subscribed: active,
   })
@@ -28,11 +30,11 @@ export function useMentionPicker(chat: ReturnType<typeof useComposer>, composer:
     setPicker({ caret: input.selectionStart, index: 0 })
   }
   function choose(person: GroupMember) {
-    if (!picker || term === undefined) return
+    if (!picker || !state || term === undefined) return
     const { caret } = picker
     const start = caret - term.length - 1
-    const before = chat.draft.slice(0, start) + '@' + person.name + ' '
-    chat.setDraft(before + chat.draft.slice(caret), { start, userId: person.id, name: person.name })
+    const before = state.draft.slice(0, start) + '@' + person.name + ' '
+    chat.setDraft(before + state.draft.slice(caret), { start, userId: person.id, name: person.name })
     dismiss()
     if (composer.current) composer.current.focus({ preventScroll: true })
     requestAnimationFrame(() => { if (composer.current) composer.current.setSelectionRange(before.length, before.length) })

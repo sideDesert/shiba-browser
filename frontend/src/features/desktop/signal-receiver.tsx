@@ -24,8 +24,10 @@ function Matrix({ wave, active = true }: { wave?: Wave; active?: boolean }) {
     const [background, foreground] = svg.children
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
     let timer: number | undefined
+    let time = 0
     const redraw = () => {
       clearInterval(timer)
+      if (wave && document.hidden) return
       const pitch = parseFloat(getComputedStyle(svg).getPropertyValue('--pitch'))
       const width = Math.max(2, Math.floor(svg.clientWidth / pitch))
       const height = Math.max(2, Math.floor(svg.clientHeight / pitch))
@@ -43,7 +45,6 @@ function Matrix({ wave, active = true }: { wave?: Wave; active?: boolean }) {
         for (let x = 0; x < width; x += step) grid += matrixDot(x, y)
       }
       background.setAttribute('d', grid)
-      let time = 0
       const draw = () => {
         let trace = ''
         let previous = 0
@@ -66,11 +67,15 @@ function Matrix({ wave, active = true }: { wave?: Wave; active?: boolean }) {
       if (!motion.matches) timer = window.setInterval(draw, 100)
     }
     const stopObserving = observeSize(redraw, svg)
-    if (wave) motion.addEventListener('change', redraw)
+    if (wave) {
+      motion.addEventListener('change', redraw)
+      document.addEventListener('visibilitychange', redraw)
+    }
     return () => {
       stopObserving()
       clearInterval(timer)
       motion.removeEventListener('change', redraw)
+      document.removeEventListener('visibilitychange', redraw)
     }
   }, [wave, active])
   return <svg ref={ref} className={wave ? `

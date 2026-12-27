@@ -181,7 +181,7 @@ test('an SFU startup failure can be distinguished from an API outage', async t =
   assert.equal(issue.message.includes('private endpoint'), false)
 })
 
-test('room events subscribe upstream with server-held credentials and forward only room invalidations', async t => {
+test('room events subscribe upstream with server-held credentials and forward unique room invalidations per frame', async t => {
   backend(t, (path) => {
     assert.equal(path, roomPath)
     return Response.json(rawRoom)
@@ -223,7 +223,13 @@ test('room events subscribe upstream with server-held credentials and forward on
     ].join('\n') })
     assert.equal(await next(), 'data: ready\n\n')
     assert.equal(await next(), 'data: messages\n\n')
-    for (let i = 0; i < 3; i++) assert.equal(await next(), 'data: browser\n\n')
+    assert.equal(await next(), 'data: browser\n\n')
+    socket.onmessage({ data: [
+      frame('message_new', { chatroom_id: room, message: rawMessage }),
+      frame('screening_changed', { chatroom_id: room }),
+    ].join('\n') })
+    assert.equal(await next(), 'data: messages\n\n')
+    assert.equal(await next(), 'data: browser\n\n')
   } finally {
     await reader.cancel()
   }

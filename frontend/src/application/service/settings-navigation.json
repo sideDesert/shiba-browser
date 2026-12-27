@@ -171,6 +171,12 @@
           "id": "display-test",
           "label": "Display test",
           "contents": ["All dots", "Odd rows", "Even rows"]
+        },
+        {
+          "number": "04.2",
+          "id": "performance",
+          "label": "Performance",
+          "contents": ["Start check", "Stop check", "Copy summary", "Clear"]
         }
       ]
     }

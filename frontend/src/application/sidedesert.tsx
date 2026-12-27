@@ -113,9 +113,16 @@ export const Sidedesert = memo(function Sidedesert({ startAtNight = false, activ
     const target = night ? root : input.current
     if (target) target.focus({ preventScroll: true })
     let timer: number
+    let deadline = Date.now() + 60_000
     function reset() {
+      deadline = Date.now() + 60_000
+    }
+    function schedule() {
       window.clearTimeout(timer)
-      if (!night) timer = window.setTimeout(() => setNight(true), 60_000)
+      if (document.hidden) return
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) setNight(true)
+      else timer = window.setTimeout(schedule, remaining)
     }
     function activity(event: Event) {
       if (night) {
@@ -132,13 +139,17 @@ export const Sidedesert = memo(function Sidedesert({ startAtNight = false, activ
       activity(event)
     }
     if (title) title.addEventListener('keydown', wake)
-    reset()
+    if (!night) {
+      schedule()
+      document.addEventListener('visibilitychange', schedule)
+      root.addEventListener('pointermove', reset)
+    }
     root.addEventListener('keydown', activity, true)
     root.addEventListener('pointerdown', activity)
-    if (!night) root.addEventListener('pointermove', reset)
     root.addEventListener('wheel', activity)
     return () => {
       window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', schedule)
       if (title) title.removeEventListener('keydown', wake)
       root.removeEventListener('keydown', activity, true)
       root.removeEventListener('pointerdown', activity)

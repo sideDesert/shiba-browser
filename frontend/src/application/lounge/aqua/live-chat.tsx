@@ -166,16 +166,34 @@ export const LiveChat = memo(function LiveChat({ source, userId, drafts, onDelet
   </div>
 })
 
-function Composer({ session, input, userId, follow, children }: {
+type ComposerProps = {
   session: RoomChat['session']
   input: ThreadProps['input']
   userId?: string
   follow: ReturnType<typeof createChatScroll>
-  children: ReactNode
-}) {
+}
+
+async function submitDraft(input: ComposerProps['input'], follow: ComposerProps['follow'], send: RoomChat['session']['send']) {
+  if (input.current) input.current.focus({ preventScroll: true })
+  const following = follow.get().following
+  if (await send() && (!following || follow.get().following)) follow.scrollToBottom()
+}
+
+function Composer({ children, ...props }: ComposerProps & { children: ReactNode }) {
+  const { session, input, follow } = props
+  return <form className={aqua.compose + ' relative'} onSubmit={event => {
+    event.preventDefault()
+    if (session.controls().canSend) void submitDraft(input, follow, session.send)
+  }}>
+    {children}
+    <DraftControls {...props} />
+  </form>
+}
+
+const DraftControls = memo(function DraftControls({ session, input, userId, follow }: ComposerProps) {
   const chat = useComposer(session)
   const retainFocus = keepDraftFocus(input)
-  const picker = useMentionPicker(chat, input, userId)
+  const picker = useMentionPicker(session, input, userId)
   const pickerFile = useRef<HTMLInputElement>(null)
   const { attachment } = chat
   const file = 'file' in attachment ? attachment.file : undefined
@@ -185,17 +203,8 @@ function Composer({ session, input, userId, follow, children }: {
     chat.setReply()
     if (input.current) input.current.focus({ preventScroll: true })
   }
-  async function submit(send = chat.send) {
-    if (input.current) input.current.focus({ preventScroll: true })
-    const following = follow.get().following
-    if (await send() && (!following || follow.get().following)) follow.scrollToBottom()
-  }
   const error = chat.tooLong ? file ? 'Shorten your caption to send this photo.' : 'Shorten your message to 4,000 UTF-8 bytes.' : chat.sendError
-  return <form className={aqua.compose + ' relative'} onSubmit={event => {
-    event.preventDefault()
-    if (chat.canSend) void submit()
-  }}>
-    {children}
+  return <>
     {file && <DraftImage file={file} uploading={uploading} sending={chat.sending} remove={() => chat.pick()} />}
     {issue && <div className="col-span-full flex items-center justify-between gap-1" role="alert">
       {issue}
@@ -206,7 +215,7 @@ function Composer({ session, input, userId, follow, children }: {
       <div role="alert" className="min-w-0 flex-1 max-h-[3lh] overflow-auto whitespace-pre-wrap wrap-anywhere">
         {chat.failedText.error} “{chat.failedText.draft}”
       </div>
-      <Key size="compact" aria-label="Retry message" {...retainFocus} onClick={() => void submit(chat.retryText)}>Retry</Key>
+      <Key size="compact" aria-label="Retry message" {...retainFocus} onClick={() => void submitDraft(input, follow, chat.retryText)}>Retry</Key>
       <Key size="compact" aria-label="Discard message" {...retainFocus} onClick={() => {
         chat.discardText()
         if (input.current) input.current.focus({ preventScroll: true })
@@ -222,33 +231,46 @@ function Composer({ session, input, userId, follow, children }: {
       </div>}
     </Reveal>
     {picker.popup}
-    <Input ref={input} aria-label="Message" placeholder={file ? 'Add a caption…' : chat.sending ? 'Sending message…' : 'Write a message…'} {...compactField} data-field-size="message"
-      value={chat.draft} onValueChange={value => { chat.setDraft(value); picker.update(value) }}
-      onPaste={(event: React.ClipboardEvent<HTMLInputElement>) => {
-        const image = Array.from(event.clipboardData.files).find(file => file.type.startsWith('image/'))
-        if (!image || chat.sending || chat.failedText) return
-        event.preventDefault()
-        chat.pick(image)
-      }}
-      onClick={() => picker.update(chat.draft)} onBlur={picker.dismiss} aria-controls={picker.controls}
-      aria-activedescendant={picker.selected} aria-invalid={chat.tooLong || undefined}
-      onKeyDown={(event: React.KeyboardEvent<HTMLInputElement>) => {
-        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || picker.keyDown(event)) return
-        if (event.key === 'Escape' && chat.reply) {
-          event.preventDefault()
-          event.stopPropagation()
-          cancel()
-        }
-      }} />
+    <DraftField session={session} input={input} chat={chat} picker={picker} cancel={cancel} />
     <PictureFile ref={pickerFile} onFile={chat.pick} />
     <Key size="icon" aria-label="Attach image" disabled={uploading || chat.sending || !!chat.failedText}
       onClick={() => { if (pickerFile.current) pickerFile.current.click() }}>
       <PaperclipIcon size={18} aria-hidden />
     </Key>
     <Key primary type="submit" aria-label="Send" {...retainFocus} aria-busy={chat.sending || undefined} disabled={!chat.canSend}>
-      {chat.sending ? <span className="relative"><span className="invisible">Send</span><span className="absolute inset-0">…</span></span> : 'Send'}
+      <span className="relative">
+        <span className={chat.sending ? 'invisible' : undefined}>Send</span>
+        <span className={chat.sending ? 'absolute inset-0' : 'absolute inset-0 invisible'}>…</span>
+      </span>
     </Key>
-  </form>
+  </>
+})
+
+function DraftField({ session, input, chat, picker, cancel }: Pick<ComposerProps, 'session' | 'input'> & {
+  chat: ReturnType<typeof useComposer>
+  picker: ReturnType<typeof useMentionPicker>
+  cancel: () => void
+}) {
+  const draft = useSyncExternalStore(session.subscribe, session.draft, session.draft)
+  const file = 'file' in chat.attachment
+  return <Input ref={input} aria-label="Message" placeholder={file ? 'Add a caption…' : chat.sending ? 'Sending message…' : 'Write a message…'} {...compactField} data-field-size="message"
+    value={draft} onValueChange={value => { session.setDraft(value); picker.update(value) }}
+    onPaste={(event: React.ClipboardEvent<HTMLInputElement>) => {
+      const image = Array.from(event.clipboardData.files).find(file => file.type.startsWith('image/'))
+      if (!image || chat.sending || chat.failedText) return
+      event.preventDefault()
+      chat.pick(image)
+    }}
+    onClick={() => picker.update(draft)} onBlur={picker.dismiss} aria-controls={picker.controls}
+    aria-activedescendant={picker.selected} aria-invalid={chat.tooLong || undefined}
+    onKeyDown={(event: React.KeyboardEvent<HTMLInputElement>) => {
+      if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || picker.keyDown(event)) return
+      if (event.key === 'Escape' && chat.reply) {
+        event.preventDefault()
+        event.stopPropagation()
+        cancel()
+      }
+    }} />
 }
 
 function MessageOptions({ roomId, message, own, close }: {

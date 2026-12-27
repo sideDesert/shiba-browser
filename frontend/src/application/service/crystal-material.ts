@@ -332,7 +332,7 @@ function configure(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement, stone:
       gl.uniform1f(time, world.time)
       gl.uniform1f(power, strength)
       gl.uniform2f(hit, target.x / 100, target.y / 100)
-      gl.drawArrays(gl.TRIANGLES, 0, 3)
+      gl.drawArrays(gl.TRIANGLE_FAN, 0, 6)
       gl.useProgram(grains)
       gl.uniform1f(grainSize, Math.max(1.6, w * 0.007))
       const particles = world.particles

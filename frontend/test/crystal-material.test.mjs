@@ -458,3 +458,18 @@ test('without a bitmap renderer the original WebGL canvas presents directly', t 
   assert.equal(callbacks.size, 0)
   owner.release()
 })
+
+test('the raymarch covers the entire crystal clip with extra texels above the crown', t => {
+  const { gl, gpu } = surface(t)
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+  const polygon = css.split('@utility crystal-shot')[1].split('polygon(')[1].split(')')[0]
+  const points = polygon.split(',').map(pair => pair.trim().split(' ').map(percent => parseFloat(percent) / 100))
+  const vertex = gl.shaderSource.mock.calls.map(call => call.arguments[1]).find(source => source.includes('gl_VertexID'))
+  const crown = vertex.split('const vec2 crown[6] = vec2[6](')[1].split(');')[0]
+  const geometry = crown.split('vec2(').slice(1).map(pair => pair.split(')')[0].split(',').map(Number))
+  assert.deepEqual(geometry, points)
+  assert.ok(vertex.includes('p.y < 1.) p.y -= 4. / resolution.y'))
+  gpu.renderer().draw(new CrystalInterior(), { readyState: 0 }, eye, 0, false)
+  assert.deepEqual(gl.drawArrays.mock.calls[0].arguments, [gl.TRIANGLE_FAN, 0, points.length])
+  gpu.dispose()
+})

@@ -1,7 +1,8 @@
 import { Gradient } from '../../../shared/gradient'
 import type { RoomStatus } from '../../../features/rooms/room-contracts'
 import { aqua } from './styles'
-import { memo, useSyncExternalStore, useId, useState, type ComponentProps, type ReactNode, type Ref } from 'react'
+import { animateOrbit, orbit } from './orbit'
+import { memo, useEffect, useRef, useSyncExternalStore, useId, useState, type ComponentProps, type ReactNode, type Ref } from 'react'
 import { AltArrowDownIcon } from '@solar-icons/react/linear'
 import { matrixDot, matrixPath } from '../../../components/ui/matrix-path'
 import { GlyphScreen } from '../../../components/ui/glyph-screen'
@@ -21,12 +22,7 @@ export function Action(props: ComponentProps<typeof Button>) {
   return <Button type="button" {...props} size="row" />
 }
 
-const orbit = [...new Set(Array.from({ length: 240 }, (_, i) => {
-  const angle = i / 240 * Math.PI * 2 - 1.1
-  const x = 12 * Math.cos(angle)
-  const y = 2.6 * Math.sin(angle)
-  return matrixDot(14 + Math.round(x + 0.4 * y), 8 + Math.round(y - 0.4 * x))
-}))]
+const orbitPaths = orbit.map(({ x, y }) => matrixDot(x, y))
 
 const planet = Array.from({ length: 7 }, (_, radius) => {
   const cells = Array(29).fill(0)
@@ -48,19 +44,31 @@ function observeMotion(update: () => void) {
 }
 
 const LoungeBadge = memo(function LoungeBadge() {
-  const animateOrbit = useSyncExternalStore(observeMotion, () => matchMedia(orbitMotion).matches, () => true)
+  const motion = useSyncExternalStore(observeMotion, () => matchMedia(orbitMotion).matches, () => true)
   const id = useId()
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [fallback, setFallback] = useState(false)
+  useEffect(() => {
+    if (!canvas.current) return
+    const context = canvas.current.getContext('2d')
+    if (!context) return setFallback(true)
+    return animateOrbit(context)
+  }, [motion])
   return (
     <div className={aqua.display}>
       <GlyphScreen size="lounge" density="fine" grid={false} reflection={false}>
         <div className={aqua.phosphor} style={{ filter: `url(#${id}-curve)` }}>
-          <svg viewBox="0 0 31 17" aria-hidden stroke="currentColor" strokeLinecap="round" strokeWidth=".84">
-            {planet.map((d, i) => <path key={d} d={d} className={i === 6 ? aqua.planet : aqua.seed}
-              style={{ animationDelay: i * 100 + 'ms' }} />)}
-            {!animateOrbit ? <path d={orbit.join('')} className={aqua.orbit} /> : orbit.map((d, i) => <path key={d} d={d} className={aqua.orbit}
-              style={{ animationDelay: 0.6 + i / orbit.length * 4 + 's' }} />)}
-            <path className={aqua.star} transform="translate(26 0)" d={matrixPath([4, 4, 31, 4, 4])} />
-          </svg>
+          <div className="aq-matrix" aria-hidden>
+            <svg className="absolute inset-0 size-full" viewBox="0 0 31 17" stroke="currentColor" strokeLinecap="round" strokeWidth=".84">
+              {planet.map((d, i) => <path key={d} d={d} className={i === 6 ? aqua.planet : aqua.seed}
+                style={{ animationDelay: i * 100 + 'ms' }} />)}
+              {!motion ? <path d={orbitPaths.join('')} className={aqua.orbit} /> : fallback && orbitPaths.map((d, i) => (
+                <path key={d} d={d} className={aqua.orbit} style={{ animationDelay: 0.6 + i / orbit.length * 4 + 's' }} />
+              ))}
+              <path className={aqua.star} transform="translate(26 0)" d={matrixPath([4, 4, 31, 4, 4])} />
+            </svg>
+            {motion && !fallback && <canvas className="aq-orbit absolute inset-0 size-full object-contain" ref={canvas} width={248} height={136} />}
+          </div>
           <GlyphText>TOMOSHIBI</GlyphText>
         </div>
         <svg className={aqua.glass} viewBox="0 0 150 112" preserveAspectRatio="none" aria-hidden>

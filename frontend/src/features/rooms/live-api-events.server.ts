@@ -47,6 +47,7 @@ export function roomEventStream(roomId: string, access: string, signal: AbortSig
       socket.onmessage = ({ data }) => {
         if (phase === 'closed' || typeof data !== 'string') return
         try {
+          const sent = new Set<string>()
           for (const line of data.split('\n')) {
             const event = JSON.parse(line)
             if (event.type === 'error') return close()
@@ -57,7 +58,10 @@ export function roomEventStream(roomId: string, access: string, signal: AbortSig
               write('data: ready\n\n')
             } else if (phase === 'live') {
               const frame = topics.get(event.type)
-              if (frame) write(frame)
+              if (frame && !sent.has(frame)) {
+                sent.add(frame)
+                write(frame)
+              }
               if (event.type === 'chatroom_deleted' || event.type === 'access_revoked') return close()
             }
           }

@@ -3,6 +3,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { styleSources, routeStyles } from './scripts/route-styles'
+import { radioArt } from './scripts/radio-art'
 import { pcmPlugin } from './scripts/pcm'
 import { nitro } from 'nitro/vite'
 import { cp } from 'node:fs/promises'
@@ -29,6 +30,7 @@ export default defineConfig(({ command, mode }) => {
         },
       },
       pcmPlugin,
+      radioArt(),
       styleSources,
       tailwindcss(),
       routeStyles,

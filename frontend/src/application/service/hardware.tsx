@@ -2,7 +2,8 @@ import { Gradient } from '../../shared/gradient'
 import { metal } from './service-classes'
 import { Screw } from '../../features/desktop/screw'
 import { FanArc } from './fan-arc'
-import { memo, useId } from 'react'
+import { memo, useId, useLayoutEffect, useRef, useState } from 'react'
+import { observeSize } from '../../lib/observe-size'
 import { useAnalogButtonSound } from '../../components/ui/analog-button'
 import { Button } from '../../components/ui/button'
 import { Cable } from './instruments'
@@ -24,11 +25,6 @@ export const CoolingFan = memo(function CoolingFan({ spinning }: { spinning: boo
           <clipPath id={id + '-intake'}>
             <circle cx="60" cy="60" r="53.5" />
           </clipPath>
-          <Gradient id={id} gradientUnits="userSpaceOnUse" cx="93" cy="41" r="53" radial stops={[
-            [.5, 'var(--dark)'], [.58, 'var(--ink)'], [.72, 'var(--steel)'],
-            [.84, 'color-mix(in srgb, var(--edge) 62%, var(--steel))'], [.94, 'var(--steel)'], [1, 'var(--ink)'],
-          ]} />
-          <Gradient id={`${id}-shade`} fx=".32" fy=".22" radial stops={[[0, 'var(--dark)', 0], [.8, 'var(--dark)', .46], [1, 'var(--dark)', .95]]} />
         </defs>
         <circle cx="60" cy="60" r="55" fill="var(--dark)" stroke="var(--ink)" strokeWidth="2" />
         {spinning && (
@@ -36,18 +32,29 @@ export const CoolingFan = memo(function CoolingFan({ spinning }: { spinning: boo
             <FanArc />
           </g>
         )}
-        <g className="motion-safe:data-[spinning=true]:[animation:fan_860ms_linear_infinite] origin-[60px_60px]" data-spinning={spinning}>
-          {Array.from({ length: 7 }, (_, i) => (
-            <g key={i} transform={`rotate(${(i * 360) / 7} 60 60)`}>
-              <path d="M54 48Q33 29 47 11Q62 4 82 14Q62 21 65 47Z" fill={`url(#${id})`} />
-              <path
-                d="M54 48Q33 29 47 11Q62 4 82 14Q62 5.5 47.6 11.6Q34 29 54 48"
-                fill="var(--rim)"
-                opacity=".48"
-              />
-            </g>
-          ))}
-        </g>
+      </svg>
+      <svg viewBox="0 0 120 120" className="absolute inset-0 motion-safe:data-[spinning=true]:[animation:fan_860ms_linear_infinite]" data-spinning={spinning}>
+        <defs>
+          <Gradient id={id} gradientUnits="userSpaceOnUse" cx="93" cy="41" r="53" radial stops={[
+            [.5, 'var(--dark)'], [.58, 'var(--ink)'], [.72, 'var(--steel)'],
+            [.84, 'color-mix(in srgb, var(--edge) 62%, var(--steel))'], [.94, 'var(--steel)'], [1, 'var(--ink)'],
+          ]} />
+        </defs>
+        {Array.from({ length: 7 }, (_, i) => (
+          <g key={i} transform={`rotate(${(i * 360) / 7} 60 60)`}>
+            <path d="M54 48Q33 29 47 11Q62 4 82 14Q62 21 65 47Z" fill={`url(#${id})`} />
+            <path
+              d="M54 48Q33 29 47 11Q62 4 82 14Q62 5.5 47.6 11.6Q34 29 54 48"
+              fill="var(--rim)"
+              opacity=".48"
+            />
+          </g>
+        ))}
+      </svg>
+      <svg viewBox="0 0 120 120" className="absolute inset-0">
+        <defs>
+          <Gradient id={`${id}-shade`} fx=".32" fy=".22" radial stops={[[0, 'var(--dark)', 0], [.8, 'var(--dark)', .46], [1, 'var(--dark)', .95]]} />
+        </defs>
         <circle cx="60" cy="60" r="53.5" fill={`url(#${id}-shade)`} />
         <g className="grille" fill="none" strokeLinecap="round">
           <defs>
@@ -145,6 +152,20 @@ export const Capacitors = memo(function Capacitors() {
 })
 
 export const WireBank = memo(function WireBank({ index }: { index: number }) {
+  const socketId = useId()
+  const cable = useRef<SVGSVGElement>(null)
+  const [width, setWidth] = useState(1000)
+
+  useLayoutEffect(() => {
+    const wire = cable.current!
+    const socket = wire.parentElement!
+    const resize = () => {
+      const diameter = socket.clientWidth
+      if (diameter) setWidth(Math.max(1000, (wire.clientWidth * 34) / diameter))
+    }
+    return observeSize(resize, wire, socket)
+  }, [])
+
   return (
     <div className={`jacks flex justify-evenly p-[1.1cqh_2.1cqw] text-center text-[length:var(--type-scale-75)] rig-compact:text-[length:var(--type-scale-63)] rig-compact:pt-[1.8cqh] ${metal}`}>
       {['CPU', 'ROM', 'I-O', 'ECU'].map((name, i) => (
@@ -153,7 +174,7 @@ export const WireBank = memo(function WireBank({ index }: { index: number }) {
             J{i + 1}/{name}
           </span>
           <i>
-            <Cable slot={i} active={index === i} />
+            <Cable socketId={socketId} ref={i === 0 ? cable : undefined} width={width} slot={i} active={index === i} />
           </i>
         </div>
       ))}

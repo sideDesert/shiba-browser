@@ -1266,6 +1266,8 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 }
 
 @utility cooler {
+  isolation: isolate;
+  contain: layout paint;
   box-shadow: inset 0 1px 1px var(--fan-edge), inset 0 -2px 3px var(--dark), 0 0.6cqw 1cqw var(--dark);
   --fan-edge: color-mix(in srgb, var(--dark) 72%, var(--shine));
   --fan-face: color-mix(in srgb, var(--dark) 86%, var(--shine));
@@ -1562,7 +1564,8 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     @apply invisible;
   }
   &[data-open=true] .sv-front { @apply opacity-0; }
-  &[data-open=true]:not([data-moving]) .sv-front :is(.aq-orbit, .sd-night pre, .sd-meteor) {
+  &[data-page-hidden] :is(.aq-phosphor *, .sd-night > *, .cooler [data-spinning]),
+  &[data-open=true]:not([data-moving]) .sv-front :is(.aq-phosphor *, .sd-night > *) {
     animation-play-state: paused;
   }
   @variant handheld { &:not([data-closing]) .sv-bloom { @apply hidden; } }
@@ -2380,13 +2383,13 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   box-shadow: inset 0 0 8px var(--screen-glass);
   background: radial-gradient(ellipse, transparent 54%, var(--window-shade) 86%), radial-gradient(circle, var(--screen-dormant) 20%, transparent 47%) center / 3px 3px, radial-gradient(ellipse, var(--tomoshibi-glow), var(--screen-glass) 70%);
   & > .glyph-text { @apply absolute bottom-[14%]; width: min(86%, 145cqh); }
-  & > svg {
+  & > .aq-matrix {
     @apply absolute size-[96%];
     filter: brightness(1.24) drop-shadow(0 0 1px currentColor) drop-shadow(0 0 var(--bloom) currentColor);
   }
-  & > svg:not(:only-child) { transform: translateY(-16%) scale(.64); }
+  & > .aq-matrix:not(:only-child) { transform: translateY(-16%) scale(.64); }
   @variant motion-safe {
-    & > svg:not(:only-child) { animation: aq-zoom-out 500ms 4.6s steps(5, end) backwards; }
+    & > .aq-matrix:not(:only-child) { animation: aq-zoom-out 500ms 4.6s steps(5, end) backwards; }
   }
 }
 

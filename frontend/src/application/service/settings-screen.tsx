@@ -36,10 +36,10 @@ export function SettingsScreen({ state, inert }: { state: ReturnType<typeof useS
   const backButton = useRef<HTMLButtonElement>(null)
   const rows = appearance.subsections
   const section = rows[sectionIndex]
-  const detail = page === 'detail'
+  const detail = page !== 'sections'
   const view = tab.id !== 'appearance' ? tab.id : !detail ? 'sections' : section.id === 'wallpaper' ? 'gallery' : 'controls'
   const gallery = view === 'gallery'
-  const active = tab.id === 'appearance' ? section : view === 'system' && detail ? tab.subsections[0] : tab
+  const active = tab.id === 'appearance' ? section : view === 'system' && detail ? tab.subsections[page === 'performance' ? 1 : 0] : tab
   const { prompt } = account
   const back = () => prompt ? account.clear() : navigate('sections')
 
@@ -65,7 +65,7 @@ export function SettingsScreen({ state, inert }: { state: ReturnType<typeof useS
 
   function content() {
     const open = () => navigate('detail')
-    if (view === 'system') return <SystemPanel testing={detail} open={open} panel={panel} />
+    if (view === 'system') return <SystemPanel state={state} panel={panel} />
     if (view === 'about') return <About manual={detail} open={open} panel={panel} />
     const layout = view === 'account' ? accountControls : gallery ? settingsGallery : view === 'controls' ? pictureControls : settingsList
     const shuffle = () => setPicture((picture + 1 + Math.floor(Math.random() * (pictures.length - 1))) % pictures.length)
@@ -111,7 +111,7 @@ export function SettingsScreen({ state, inert }: { state: ReturnType<typeof useS
         <Tabs
           inert={inert}
           className="tube-content absolute [inset:8%_6%] grid grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] text-(--amber) font-normal pointer-coarse:will-change-transform"
-          data-page={page}
+          data-page={detail ? 'detail' : 'sections'}
           value={tab.id}
           activation="automatic"
           onValueChange={(id, event) => {

@@ -1,16 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { soundEnabled, useHardwareSound } from '../../shared/audio/use-sound'
 import { useAccount, type AccountSource } from './account-preview'
+import { createPerformanceCheck } from './performance-check'
 import { useAppearance } from './appearance-preview'
 import navigation from './settings-navigation.json'
 
 export const initialTab = navigation.tabs.findIndex((tab) => tab.id === navigation.screens.settings.initialFocus)
-type Page = 'sections' | 'detail'
+type Page = 'sections' | 'detail' | 'performance'
 
 export function useSettings(source?: AccountSource) {
   const [{ index, page }, go] = useState<{ index: number; page: Page }>({ index: initialTab, page: 'sections' })
   const [sectionIndex, selectSection] = useState(0)
   const account = useAccount(source)
+  const [check] = useState(createPerformanceCheck)
+  useEffect(() => check.clear, [check, account.signedOut])
   const settings = useAppearance(source ? 'shiba.desktop.' : 'shiba.storybook.')
   const play = useHardwareSound()
 
@@ -25,5 +28,5 @@ export function useSettings(source?: AccountSource) {
     if (account.dirty) account.dispatch({ type: 'leave', destination: next })
     else navigate('sections', next)
   }
-  return { index, tabLabel: navigation.tabs[index].label, select, settings, account, page, navigate, sectionIndex, selectSection }
+  return { index, tabLabel: navigation.tabs[index].label, select, settings, account, check, page, navigate, sectionIndex, selectSection }
 }

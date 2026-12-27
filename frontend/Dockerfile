@@ -5,7 +5,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY vite.config.ts tsconfig.json tsconfig.build.json ./
-COPY scripts/pcm.ts scripts/route-styles.ts ./scripts/
+COPY scripts/pcm.ts scripts/route-styles.ts scripts/radio-art.ts ./scripts/
 COPY public/ ./public/
 COPY src/ ./src/
 ARG VITE_RADIO_BASE_URL
