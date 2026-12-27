@@ -245,6 +245,8 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
 
   await call.startBrowser()
   t.mock.timers.tick(60_000)
+  assert.equal(call.getSnapshot().browserCommand, 'awaiting-stream')
+  t.mock.timers.tick(120_000)
   assert.equal(call.getSnapshot().browserCommand, 'idle')
   assert.ok(call.getSnapshot().error.includes('did not connect'))
 

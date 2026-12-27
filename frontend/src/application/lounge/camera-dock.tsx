@@ -22,6 +22,7 @@ export function CallButton({ label, children, tile, disabled, pressed, onClick, 
   'aria-controls'?: string
   tone?: 'danger'
   'data-sharing'?: boolean
+  'data-camera'?: boolean
 }) {
   return <Button type="button" size={tile ? 'video-tile' : 'video'} title={label}
     aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick} {...disclosure}>{children}</Button>
