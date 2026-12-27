@@ -1,7 +1,7 @@
 type Report = 'ready' | 'loading' | 'running' | 'failed' | string[]
 
 export function createPerformanceCheck(load = () => import('./performance-sample'),
-  voices?: typeof import('../../features/rooms/media/voice-tracks').voiceTracks) {
+  calls?: typeof import('../../features/rooms/media/call-media').callMedia) {
   let report: Report = 'ready'
   let active: { finish: () => void; cancel: () => void } | undefined
   let generation = 0
@@ -29,7 +29,7 @@ export function createPerformanceCheck(load = () => import('./performance-sample
         active = samplePerformance(lines => {
           active = undefined
           if (run === generation) update(lines)
-        }, undefined, voices)
+        }, undefined, calls)
         update('running')
       } catch {
         if (run === generation) update('failed')

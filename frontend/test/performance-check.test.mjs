@@ -125,11 +125,8 @@ test('dormant check does no work, coalesces starts, and refuses late work after 
 })
 
 test('voice checks count only in-window microphone deltas and ignore delayed or unavailable statistics', async () => {
-  const { host, callbacks, clean } = device()
-  const mic = {}, shared = {}
-  const lookup = new WeakMap()
-  const elements = host.document.getElementsByTagName
-  host.document.getElementsByTagName = tag => tag === 'audio' ? [mic, shared] : elements(tag)
+  const { host, callbacks, clean, frame } = device()
+  const audio = []
   const first = Promise.withResolvers()
   const reports = []
   const reads = []
@@ -143,18 +140,20 @@ test('voice checks count only in-window microphone deltas and ignore delayed or 
     first.promise, [row(110, 4, 5, .015)], new Error('receiver closed'),
     [row(2, 0, 0, .99)], [row(20, 1, 1, .004)], late.promise,
   ]
-  lookup.set(mic, { async getRTCStatsReport() {
+  audio.push({ voice: true, track: { async getRTCStatsReport() {
     reads.push(1)
     const sample = samples.shift()
     if (sample instanceof Error) throw sample
     return sample
-  } })
-  const { finish } = samplePerformance(lines => reports.push(lines), host, lookup)
+  } } })
+  const calls = new Set([() => ({ audio, cameras: [] })])
+  const { finish } = samplePerformance(lines => reports.push(lines), host, calls)
   callbacks.get('video')()
   assert.equal(reads.length, 1)
   first.resolve([row(100, 2, 3, .1)])
   await new Promise(resolve => setImmediate(resolve))
   for (let i = 0; i < 5; i++) {
+    frame(1100 + 1000 * i)
     callbacks.get('video')()
     await new Promise(resolve => setImmediate(resolve))
   }
@@ -163,7 +162,143 @@ test('voice checks count only in-window microphone deltas and ignore delayed or 
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(reports.length, 1)
   assert.deepEqual(reports[0].filter(line => line.startsWith('VOICE')), [
-    'VOICE LOST 3 OF 31', 'VOICE JITTER MAX 15 MS', 'VOICE CONCEALMENTS 3',
+    'VOICE LOST 3 OF 31', 'VOICE JITTER MAX 15 MS', 'VOICE CONCEALMENTS 3', 'VOICE LAST EVENT BY 4 S',
   ])
   clean()
+})
+
+const settle = () => new Promise(resolve => setImmediate(resolve))
+
+test('call diagnostics separate voice, program, preview-independent simulcast send and remote decode', async () => {
+  const { host, callbacks, clean, frame } = device()
+  const data = []
+  let tick = 0
+  const track = (isLocal, kind, layers) => ({
+    isLocal,
+    get name() { assert.fail('read media name') },
+    async getRTCStatsReport() {
+      return layers.map(layer => ({
+        type: isLocal ? 'outbound-rtp' : 'inbound-rtp', kind, ...layer(tick),
+        get id() { assert.fail('read row ID') },
+        get trackIdentifier() { assert.fail('read track identity') },
+        get audioLevel() { assert.fail('read audio level') },
+      }))
+    },
+  })
+  const voice = track(false, 'audio', [n => ({
+    packetsReceived: 100 + 45 * n, packetsLost: n, concealmentEvents: n, concealedSamples: 500 + 300 * n, jitter: .01,
+  })])
+  const program = track(false, 'audio', [n => ({
+    packetsReceived: 90 + 50 * n, packetsLost: 0, concealmentEvents: 0, concealedSamples: 0, jitter: .002,
+  })])
+  const local = track(true, 'video', [
+    n => ({ framesSent: 10 * n, framesEncoded: 10 * n, totalEncodeTime: .02 * n, framesPerSecond: 10, frameWidth: 320, qualityLimitationReason: 'cpu' }),
+    n => ({ framesSent: 5 * n, framesEncoded: 5 * n, totalEncodeTime: .04 * n, framesPerSecond: 5, frameWidth: 640, qualityLimitationReason: 'none' }),
+    () => ({ framesSent: 10, framesEncoded: 10, totalEncodeTime: .1, framesPerSecond: 0, frameWidth: 1280, qualityLimitationReason: 'none' }),
+  ])
+  const camera = track(false, 'video', [n => ({
+    framesDecoded: 10 * n, framesDropped: 1, totalDecodeTime: .02 * n, frameWidth: 320, framesPerSecond: 10,
+  })])
+  const screen = track(false, 'video', [n => ({
+    framesDecoded: 25 * n, framesDropped: 2 * n, totalDecodeTime: .15 * n, frameWidth: 1920, framesPerSecond: 25,
+  })])
+  const calls = new Set([() => ({
+    cameras: [{ video: local }, { video: camera }, { video: camera }], video: screen,
+    audio: [{ track: voice, voice: true }, { track: program, voice: false }],
+  })])
+  const run = samplePerformance(lines => data.push(...lines), host, calls)
+  await settle()
+  for (tick = 1; tick <= 2; tick++) {
+    frame(tick * 1000 + 100)
+    callbacks.get('video')()
+    await settle()
+  }
+  run.finish()
+  clean()
+  assert.deepEqual(data.slice(data.indexOf('VOICE LOST 2 OF 92')), [
+    'VOICE LOST 2 OF 92', 'VOICE JITTER MAX 10 MS', 'VOICE CONCEALMENTS 2', 'VOICE CONCEALED SAMPLES 600', 'VOICE LAST EVENT BY 2 S',
+    'PROGRAM LOST 0 OF 100', 'PROGRAM JITTER MAX 2 MS', 'PROGRAM CONCEALMENTS 0', 'PROGRAM CONCEALED SAMPLES 0',
+    'CAMERA SENT 30', 'CAMERA ENCODE MAX 640 PX', 'CAMERA ENCODE AVG 4 MS', 'CAMERA CPU LIMIT 2 OF 2', 'CAMERA NET LIMIT 0 OF 2',
+    'CAMERA DECODED 20', 'CAMERA DROPS 0', 'CAMERA DECODE MAX 320 PX', 'CAMERA DECODE AVG 2 MS',
+    'SCREEN DECODED 50', 'SCREEN DROPS 4', 'SCREEN DECODE MAX 1920 PX', 'SCREEN DECODE AVG 6 MS',
+  ])
+  assert.ok(data.every(line => [...line].every(c => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ./'.includes(c))))
+})
+
+test('call diagnostics skip late media after replacement, leave and unmount', async () => {
+  const { host, callbacks, clean } = device()
+  const calls = new Set()
+  const data = []
+  const run = samplePerformance(lines => data.push(...lines), host, calls)
+  for (const end of ['replace', 'leave', 'unmount']) {
+    const delayed = Promise.withResolvers()
+    let reads = 0
+    const state = { audio: [], cameras: [], video: {
+      async getRTCStatsReport() {
+        return ++reads === 1 ? [{ type: 'inbound-rtp', kind: 'video', framesDecoded: 42 }] : delayed.promise
+      },
+    } }
+    const current = () => state
+    calls.add(current)
+    callbacks.get('video')()
+    await settle()
+    callbacks.get('video')()
+    if (end === 'replace') state.video = { async getRTCStatsReport() {} }
+    if (end === 'leave') state.video = undefined
+    if (end === 'unmount') calls.delete(current)
+    delayed.resolve([{ type: 'inbound-rtp', kind: 'video', framesDecoded: 96 }])
+    await settle()
+    calls.clear()
+  }
+  run.finish()
+  clean()
+  assert.ok(!data.some(line => line.startsWith('SCREEN')))
+})
+
+test('large calls bound track polling, preserve program coverage and disclose partial results', async () => {
+  const { host, clean, callbacks } = device()
+  let count = 0
+  const audio = Array.from({ length: 50 }, () => ({
+    voice: true, track: { async getRTCStatsReport() { count++ } },
+  }))
+  audio.push({ voice: false, track: { async getRTCStatsReport() {
+    return [{ type: 'inbound-rtp', kind: 'audio', packetsReceived: ++count, packetsLost: 0 }]
+  } } })
+  const data = []
+  const run = samplePerformance(lines => data.push(...lines), host, new Set([() => ({ audio, cameras: [] })]))
+  await settle()
+  callbacks.get('video')()
+  await settle()
+  run.finish()
+  clean()
+  assert.equal(count, 20)
+  assert.ok(data.includes('PROGRAM LOST 0 OF 10'))
+  assert.ok(data.includes('CALL TRACK SAMPLE LIMITED'))
+})
+
+test('mute resets the baseline and a late concealment uses report arrival time', async () => {
+  const { host, callbacks, frame, clean } = device()
+  const data = []
+  const late = Promise.withResolvers()
+  const row = (packetsReceived, concealmentEvents) => [{ type: 'inbound-rtp', kind: 'audio', packetsReceived, packetsLost: 0, concealmentEvents }]
+  const samples = [row(10, 1), row(90, 8), late.promise]
+  const mic = { voice: true, track: { async getRTCStatsReport() { return samples.shift() } } }
+  const state = { audio: [mic], cameras: [] }
+  const run = samplePerformance(lines => data.push(...lines), host, new Set([() => state]))
+  await settle()
+  state.audio = []
+  callbacks.get('video')()
+  state.audio = [mic]
+  callbacks.get('video')()
+  await settle()
+  frame(3100)
+  callbacks.get('video')()
+  frame(3450)
+  late.resolve(row(106, 9))
+  await settle()
+  run.finish()
+  clean()
+  assert.ok(data.includes('VOICE LOST 0 OF 16'))
+  assert.ok(data.includes('VOICE CONCEALMENTS 1'))
+  assert.ok(data.includes('VOICE LAST EVENT BY 4 S'))
 })

@@ -29,8 +29,8 @@ export function CallButton({ label, children, tile, disabled, pressed, onClick, 
     aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick} {...disclosure}>{children}</Button>
 }
 
-function Camera({ person, pinned, pin, visible, toggle, status, pending }: {
-  status?: string; pending: boolean
+function Camera({ person, pinned, pin, visible, toggle, status, pending, covered }: {
+  status?: string; pending: boolean; covered: boolean
   person: Participant; pinned: boolean; pin: () => void; visible: boolean; toggle: () => void
 }) {
   const { name, local, media } = person
@@ -38,7 +38,7 @@ function Camera({ person, pinned, pin, visible, toggle, status, pending }: {
   const Toggle = visible ? VideocameraOffIcon : VideocameraIcon
   const label = (visible ? 'Hide ' : 'Show ') + name + ' video'
   return <li className={camera.cameraTile} aria-label={name} data-pinned={pinned || undefined}>
-    {(visible && media) || <VideocameraOffIcon size={24} />}
+    {(visible && !covered && media) || <VideocameraOffIcon size={24} />}
     <span title={name}>{pinned && <PinIcon size={14} aria-hidden />}<span className="truncate" role={status ? 'status' : undefined}>{status || name}</span></span>
     <div className={camera.cameraActions} hidden={pending}>
       <CallButton tile pressed={pinned} label={(pinned ? 'Unpin ' : 'Pin ') + name} onClick={pin}>
@@ -189,7 +189,7 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
           <ul ref={list} className="data-scroll-pin:[&>li[data-pinned]]:relative!" tabIndex={0} aria-label="Participant videos">
             {tiles.map(person => <Camera key={person.id} person={person}
               pending={!participants.length} status={person.local ? status : undefined}
-              visible={visible(person) && speaker !== person}
+              visible={visible(person)} covered={!!fullscreenStage}
               toggle={() => setHidden(ids => ids.includes(person.id) ? ids.filter(id => id !== person.id) : [...ids, person.id])}
               pinned={pinned === person.id}
               pin={() => {

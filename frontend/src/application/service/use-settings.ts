@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { soundEnabled, useHardwareSound } from '../../shared/audio/use-sound'
 import { useAccount, type AccountSource } from './account-preview'
-import { voiceTracks } from '../../features/rooms/media/voice-tracks'
+import { callMedia } from '../../features/rooms/media/call-media'
 import { createPerformanceCheck } from './performance-check'
 import { useAppearance } from './appearance-preview'
 import navigation from './settings-navigation.json'
@@ -13,7 +13,7 @@ export function useSettings(source?: AccountSource) {
   const [{ index, page }, go] = useState<{ index: number; page: Page }>({ index: initialTab, page: 'sections' })
   const [sectionIndex, selectSection] = useState(0)
   const account = useAccount(source)
-  const [check] = useState(() => createPerformanceCheck(undefined, voiceTracks))
+  const [check] = useState(() => createPerformanceCheck(undefined, callMedia))
   useEffect(() => check.clear, [check, account.signedOut])
   const settings = useAppearance(source ? 'shiba.desktop.' : 'shiba.storybook.')
   const play = useHardwareSound()

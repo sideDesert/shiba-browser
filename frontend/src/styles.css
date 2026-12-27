@@ -2572,6 +2572,9 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
       animation: aq-camera-in calc(var(--duration-picker) + var(--duration-control)) ease-in-out both;
       --camera-bottom: 0px;
       --camera-offset: calc(-1 * var(--camera-width));
+      @media (min-width:1024px) and (pointer:fine) {
+        &:not([inert]):not([data-floating]) > .dock-base { backdrop-filter: none; }
+      }
     }
     .sv-workspace:has(.aqua-window) > &[inert] { animation-name: aq-camera-out; }
     @media (max-width:600px) and (orientation:portrait) {

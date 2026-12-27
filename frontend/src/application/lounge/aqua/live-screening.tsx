@@ -11,6 +11,7 @@ import { InviteToCall } from '../../../features/rooms/call-invite'
 import { roomStatus } from '../../../features/rooms/room-contracts'
 import type { LiveRoom } from '../../../features/rooms/live-api'
 import { BrowserCall, browserControls, connectedStageStatus } from '../../../features/rooms/media/browser-call'
+import { callMedia } from '../../../features/rooms/media/call-media'
 import { Audio, Video } from '../../../features/rooms/media/tracks'
 import { useSound } from '../../../shared/audio/use-sound'
 import { CallButton, CameraDock } from '../camera-dock'
@@ -114,7 +115,7 @@ export function useLiveScreening({ room, inviteDirect, background, browse, resto
 
   function screen(thread: ReactNode) {
     return <Session call={call}>
-      {state.audio.map(({ id, track, voice }) => <Audio key={id} track={track} voice={voice} />)}
+      {state.audio.map(({ id, track }) => <Audio key={id} track={track} />)}
       <TheatreLayout playing={watching} fullscreen={fullscreen} title={room ? room.name : ''}
         stage={<div ref={setStage} className={aqua.browser + ' relative grid place-items-center overflow-hidden [container-type:size] has-[+.aq-float-area:not([inert])]:[--inset-x:0%]'}>
           {watching && video && browse && !fullscreen && <div className="absolute top-(--space-8) left-(--space-8) z-1">
@@ -139,7 +140,14 @@ export function useLiveScreening({ room, inviteDirect, background, browse, resto
 }
 
 function Session({ call, children }: { call: BrowserCall; children: ReactNode }) {
-  useEffect(() => call.watch(), [call])
+  useEffect(() => {
+    const stop = call.watch()
+    callMedia.add(call.getSnapshot)
+    return () => {
+      callMedia.delete(call.getSnapshot)
+      if (stop) stop()
+    }
+  }, [call])
   return children
 }
 

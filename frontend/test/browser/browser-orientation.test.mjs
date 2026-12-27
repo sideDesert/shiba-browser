@@ -32,13 +32,19 @@ const fixture = `
   window.leaves = 0
   BrowserCall.prototype.watch = function () {
     window.changeCall = changes => this.update(changes)
+    window.attachedVideos = new Set()
     const video = {
       attach(el) {
+        window.attachedVideos.add(el)
         Object.defineProperties(el, { videoWidth: { configurable: true, value: 1920 }, videoHeight: { configurable: true, value: 1080 } })
       },
-      detach() {},
+      detach(el) { window.attachedVideos.delete(el) },
     }
     const cameras = [{ id: 'local', name: 'You', video }, { id: 'maya', name: 'Maya', video }]
+    window.setMayaCamera = enabled => {
+      cameras[1].video = enabled ? video : undefined
+      this.update({ cameras: [...cameras] })
+    }
     if (full) {
       cameras.push(...Array.from({length: 6}, (_, i) => ({ id: 'guest' + i, name: 'Guest ' + i, video })))
       cameras[1].name = 'Maya with a long display name'
@@ -76,6 +82,13 @@ async function open(t, browserType, options = {}) {
   const page = await load(t, browserType, { ...options, reducedMotion: 'reduce' }, 8000)
   await page.locator('[data-screening=true] .aq-browser video').waitFor()
   return page
+}
+
+async function checkVideoAttachments(page, dockVideos, stageVideos) {
+  await page.waitForFunction(expected => window.attachedVideos.size === expected &&
+    [...window.attachedVideos].every(video => video.isConnected), dockVideos + stageVideos)
+  assert.equal(await page.locator('.camera-dock video').count(), dockVideos)
+  assert.equal(await page.locator('.aq-browser video').count(), stageVideos)
 }
 
 test('shared browser stays unobstructed and maps taps across mobile rotation', async t => {
@@ -178,6 +191,7 @@ test('fullscreen options accept one edge tap over the stream, including with the
       const options = button('Video options')
       await button('Expand browser stream').tap()
       await options.waitFor()
+      await checkVideoAttachments(page, 0, 2)
       for (const [width, height] of [[320, 568], [844, 390], [390, 844]]) {
         await page.setViewportSize({ width, height })
         await checkTouchTarget(options)
@@ -197,6 +211,7 @@ test('fullscreen options accept one edge tap over the stream, including with the
       await options.tap()
       await button('Exit fullscreen').tap()
       await button('Expand browser stream').waitFor()
+      await checkVideoAttachments(page, 2, 1)
       assert.deepEqual(await page.evaluate(() => inputs), [])
     })
   }
@@ -238,6 +253,7 @@ test('participant video resizes in the dock, clamps on rotation and keeps its si
   await button('Pin You').tap()
   await button('Expand browser stream').tap()
   await camera.getByLabel('You camera').waitFor()
+  await checkVideoAttachments(page, 0, 2)
   const full = await camera.boundingBox()
   await pinch(camera, [37, 27, 19, 10, 6])
   assert.ok((await camera.boundingBox()).width < full.width / 2)
@@ -246,6 +262,7 @@ test('participant video resizes in the dock, clamps on rotation and keeps its si
   await button('Video options').tap()
   await button('Exit fullscreen').tap()
   await button('Expand browser stream').waitFor()
+  await checkVideoAttachments(page, 8, 1)
   assert.ok(Math.abs((await tile.boundingBox()).width - big.width) < 1)
   await pinch(tile, [37, 27, 19, 10, 6])
   assert.ok(Math.abs((await tile.boundingBox()).width - small.width) < 1)
@@ -258,6 +275,13 @@ test('native fullscreen keeps a draggable camera and restores the dock on exit',
   await page.getByRole('button', { name: 'Expand browser stream' }).click()
   await page.waitForFunction(() => document.fullscreenElement)
   await camera.waitFor()
+  await checkVideoAttachments(page, 0, 2)
+  await page.evaluate(() => window.setMayaCamera(false))
+  await page.locator('.aq-unit video[aria-label="You camera"]').waitFor()
+  await checkVideoAttachments(page, 0, 2)
+  await page.evaluate(() => window.setMayaCamera(true))
+  await camera.waitFor()
+  await checkVideoAttachments(page, 0, 2)
   const options = page.getByRole('button', { name: 'Video options' })
   assert.deepEqual(await page.locator('.aq-browser').boundingBox(), await page.locator('.aq-unit').boundingBox())
   await options.click()
@@ -271,6 +295,7 @@ test('native fullscreen keeps a draggable camera and restores the dock on exit',
   assert.ok((await camera.boundingBox()).x < before.x - 80)
   await page.evaluate(() => document.exitFullscreen())
   await camera.waitFor({ state: 'detached' })
+  await checkVideoAttachments(page, 2, 1)
   const restored = page.locator('.camera-dock video[aria-label="Maya camera"]')
   await restored.hover()
   await page.getByRole('button', { name: 'Hide Maya video' }).click()
@@ -460,6 +485,22 @@ test('mobile keyboard keeps the shared page stable and restores the stage on nat
   }
   await page.setViewportSize({ width: 852, height: 393 })
   await page.waitForFunction(() => sizes.some(size => size.width > size.height))
+})
+
+test('camera glass follows the dock clip and keeps reduced-motion tiles visible', async t => {
+  const load = await serveFixture(t, 'screening', fixture, '<main></main>', ['src/application/service/service.tsx'])
+  const page = await load(t, chromium, { viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' }, 15000)
+  const dock = page.locator('.camera-dock > .dock-base')
+  const glass = () => dock.evaluate(el => getComputedStyle(el).backdropFilter)
+  const tile = dock.locator('.camera-tile').first()
+  await tile.hover({ trial: true })
+  assert.ok((await glass()).includes('blur('))
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await tile.hover({ trial: true })
+  assert.equal(await glass(), 'none')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await tile.hover({ trial: true })
+  assert.ok((await glass()).includes('blur('))
 })
 
 test('camera dock reaches both edges and stays at the right edge on resize', async t => {
