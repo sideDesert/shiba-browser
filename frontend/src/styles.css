@@ -1974,6 +1974,10 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     --acrylic-tint: color-mix(in srgb, var(--hardware-ink), transparent var(--glass-amount));
   }
   & .desktop-dock { @apply z-1 flex-none; }
+  &:not([data-hide]) .desktop-dock {
+    @apply pointer-events-none;
+    & .dock-base { @apply pointer-events-auto; }
+  }
   &[data-position=Bottom]:has([data-app=Radio]:not([hidden])) .desktop-dock { @apply z-3; }
   @variant handheld { & .desktop-dock { @apply transform-gpu; } }
   & .dock-base { width: min(100%, var(--dock-length)); }

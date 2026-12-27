@@ -19,9 +19,6 @@ for (const [region, name] of book.regions.entries()) {
     const desert = region === 4
     const available = desert ? [2] : [0, 1, 3, 4]
     assert.deepEqual(carriers(region), available)
-    const local = available.flatMap(
-      (i) => book.stations[['pacific', 'continental', 'desert', 'velvet', 'groove'][i]].regions[desert ? 0 : region],
-    )
     for (const [i, { songs }] of stations.entries()) {
       const read = (ms) => stationAt(i, ms, region)
       if (!available.includes(i)) {
@@ -30,7 +27,7 @@ for (const [region, name] of book.regions.entries()) {
       }
       const desk = book.stations[['pacific', 'continental', 'desert', 'velvet', 'groove'][i]]
       const host = studio.hosts[desk.host]
-      const pool = local.filter(entry => studio.ads[entry.product])
+      const pool = desk.regions[desert ? 0 : region].filter(entry => studio.ads[entry.product])
       const heard = new Set()
       let time = 0
       for (let cycle = 0; cycle < 120; cycle++) {

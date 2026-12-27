@@ -20,9 +20,9 @@ const hosts = desks.map(id => studio.hosts[book.stations[id].host as keyof typeo
 const cycles = stations.map(({ songs }, station) =>
   songs.reduce((sum, song) => sum + song.durationMs + adMs, hosts[station].durationMs),
 )
-const sponsors = networks.map((_, region) =>
-  carriers(region).flatMap(i =>
-    book.stations[desks[i]].regions[region === 4 ? 0 : region].flatMap(({ product }) => {
+const sponsors = desks.map(id =>
+  book.stations[id].regions.map(entries =>
+    entries.flatMap(({ product }) => {
       const spot = studio.ads[product as keyof typeof studio.ads]
       return spot ? [{ ...spot, artist: product, durationMs: adMs }] : []
     }),
@@ -45,7 +45,7 @@ export function stationAt(station: number, utcMs: number, region = station === 2
       offset -= host.durationMs
     }
     if (offset < adMs) {
-      const pool = sponsors[region]
+      const pool = sponsors[station][region === 4 ? 0 : region]
       const shift = daypart(cycle * duration) * 5 + cycle * 3 + station * 7
       const spot = pool[mod(index * 7 + shift, pool.length)]
       return { station, index, voice: desks[station], song: spot, timestamp: offset / 1000 }
