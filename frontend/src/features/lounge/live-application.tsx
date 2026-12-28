@@ -411,7 +411,7 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
       const roomsOnly = view === 'Rooms'
       const results = (roomsOnly ? roomRows : [...roomRows, ...friendRows]).filter(p => matches(p.name))
       return <>
-        {results.length ? <div className="grid min-w-0 pointer-coarse:gap-y-0.5"><Rows entries={results} {...selection} /></div>
+        {results.length ? <div className="grid min-w-0"><Rows entries={results} {...selection} /></div>
           : <SheetEmpty icon={roomsOnly ? 'rooms' : 'friends'}>{searching
             ? roomsOnly ? 'No matching rooms.' : 'No matching conversations.'
             : roomsOnly ? 'No rooms yet' : 'No conversations yet'}</SheetEmpty>}
@@ -425,7 +425,7 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
             <Key onClick={() => show('Create room')}>Create room</Key>
             <Key onClick={() => show('Join room')}>Join room</Key>
           </SheetActions>
-        </> : <div className="grid min-w-0 pointer-coarse:gap-y-0.5 border-t border-(--rim) pt-(--space-em-50)">
+        </> : <div className="grid min-w-0 border-t border-(--rim) pt-(--space-em-50)">
           <SheetLink icon="friends" open={() => show('Friends')}>Find friends</SheetLink>
           <SheetLink icon="rooms" open={() => show('Rooms')}>Rooms</SheetLink>
           {key && <SheetLink icon="file" open={() => dispatch({ type: 'search', key })}>Search this chat</SheetLink>}
@@ -467,7 +467,7 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
             <Panel title="Requests"><Requests items={pending} open={details} /></Panel>
           </>}
         </aside>
-        <Panel center title={name}>{!call.watching && thread}</Panel>
+        <Panel center title={name} selection={selected}>{!call.watching && thread}</Panel>
         <aside ref={mountSidebar} className={aqua.stack}>
           {sidebar && <>
             <Panel title={'Members (' + count + ')'}>{roster.isError && room

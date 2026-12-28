@@ -2367,7 +2367,16 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     @apply min-h-0 w-full gap-(--space-em-75) p-(--space-em-100) wrap-anywhere overscroll-contain;
     --muted: var(--lounge-muted);
     & > * { flex-shrink: 0; }
-    @media (pointer: coarse) { row-gap: var(--space-4); padding-block: var(--space-6); }
+    @media (pointer: coarse) {
+      row-gap: var(--space-4);
+      padding-block: var(--space-6);
+      &:has([data-field-size=search], .aq-row) {
+        @apply text-(length:--text-base);
+      }
+      &:has([data-field-size=search]),
+      &:has([data-field-size=search]) :is(form, section),
+      & section:has(> button > .aq-row) { row-gap: 0; }
+    }
     margin-bottom: 0.6em;
     background: var(--raised);
     border: 1px solid var(--rim);

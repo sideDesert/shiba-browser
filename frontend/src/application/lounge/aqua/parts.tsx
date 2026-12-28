@@ -138,10 +138,11 @@ export function BrowserStop({ stop }: { stop: () => void }) {
   return <RailButton tone="danger" label="Stop Browser" onClick={stop}>Stop Browser</RailButton>
 }
 
-type PanelProps = { title: string; folder?: ReactNode; children: ReactNode; center?: boolean }
+type PanelProps = { title: string; folder?: ReactNode; children: ReactNode; center?: boolean; selection?: object }
 
-export function Panel({ title, folder, children, center = false }: PanelProps) {
+export function Panel({ title, folder, children, center = false, selection }: PanelProps) {
   const [expanded, set] = useState(true)
+  useEffect(() => set(true), [selection])
   const Container = folder ? 'div' : 'section'
   return <Container className={folder ? aqua.folder : aqua.panel + ' shiba-faceplate'}
     data-center={folder ? undefined : center} data-folded={folder ? undefined : !expanded}>

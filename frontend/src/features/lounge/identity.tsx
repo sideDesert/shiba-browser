@@ -57,7 +57,7 @@ export function IconPicker({ id }: { id: string }) {
     {failed && <p role="alert">Couldn’t load your icon.</p>}
     {change.isPending && <p role="status">Saving…</p>}
     {change.error && <p role="alert">{change.error.message}</p>}
-    <div className="grid min-w-0 gap-1">
+    <div className="grid min-w-0 pointer-fine:gap-1">
       <Row name="Automatic" icon={automatic(id)} active={!saved[id]} click={() => choose('')} />
       {choices.map(value => <Row key={value} name={icons[value]} icon={value}
         active={saved[id] === value} click={() => choose(value)} />)}

@@ -21,7 +21,7 @@ export const aqua = {
     @max-[535px]/aqua:grid-cols-[17%_repeat(4,minmax(0,1fr))_23%]
     pointer-coarse:@max-[310px]/aqua:[&&]:grid-cols-[16%_repeat(4,45px)_minmax(0,1fr)]`,
   body: `aq-body aqua-brushed grid grid-cols-[23.5%_minmax(0,1fr)_26.5%] [--aq-gap:clamp(4px,0.5cqw,9px)]
-    gap-(--aq-gap) min-h-0 p-(--aq-gap) [--panel-cap:calc(clamp(22px,4.1cqh,38px)_+_2px)] pointer-coarse:[--panel-cap:var(--toolbar-touch-height)]
+    gap-(--aq-gap) min-h-0 p-(--aq-gap) [--panel-cap:calc(clamp(22px,4.1cqh,38px)_+_2px)] pointer-coarse:[&&]:[--panel-cap:var(--toolbar-touch-height)]
     aqua-narrow:data-[watch=false]:grid-cols-[31%_minmax(0,1fr)] aqua-narrow:[&_aside:last-child]:hidden
     @max-[535px]/aqua:[&&[data-watch=false]]:grid-cols-1 @max-[535px]/aqua:[&_aside]:hidden
     [@container_aqua_(height_<_340px)]:[&&[data-watch=false]]:grid-cols-1
