@@ -107,6 +107,7 @@ export class BrowserCall extends Session<Snapshot> {
   private room?: Room
   private callId?: string
   private admission?: Promise<Awaited<ReturnType<typeof liveApi.joinCall>> | undefined>
+  private cancelRetry?: () => void
   private commandTimer?: ReturnType<typeof setTimeout>
   private clipboardCopy?: Copy
   private editableFields?: { sender: string; expires: number; snapshot: EditableFields }
@@ -167,6 +168,7 @@ export class BrowserCall extends Session<Snapshot> {
     const generation = ++this.generation
     const { room, callId, roomId, admission } = this
     this.room = this.callId = undefined
+    if (this.cancelRetry) this.cancelRetry()
     this.changing.clear()
     clearTimeout(this.commandTimer)
     if (this.clipboardCopy) this.clipboardCopy.finish()
@@ -235,7 +237,9 @@ export class BrowserCall extends Session<Snapshot> {
       if (action === 'join' && error instanceof LiveApiError && error.code === 'no_active_call') {
         return this.ended(id, generation, 'This screening has ended.')
       }
-      await this.leave(message(error, 'Could not reach LiveKit. Check the public SFU address and ICE connectivity.'))
+      await this.leave(message(error, this.callId
+        ? 'Could not reach LiveKit. Check the public SFU address and ICE connectivity.'
+        : 'Could not open the call. Check your connection and try again.'))
     }
   }
 
@@ -252,8 +256,9 @@ export class BrowserCall extends Session<Snapshot> {
     this.update({ phase: 'idle', error })
   }
 
-  private async attach(room: Room, { RoomEvent: events, Track, DisconnectReason }: typeof import('livekit-client'),
+  private async attach(room: Room, sdk: typeof import('livekit-client'),
     { url, token, browserPod }: Awaited<ReturnType<typeof liveApi.joinCall>>) {
+    const { RoomEvent: events, Track, DisconnectReason, ConnectionError, ConnectionErrorReason: reason } = sdk
     const refresh = (phase = this.state.phase) => {
       if (this.room === room) this.update({ phase, ...readMedia(room, Track.Source, browserPod) })
     }
@@ -302,7 +307,23 @@ export class BrowserCall extends Session<Snapshot> {
           else if (typeof reply.error === 'string') copy.finish(undefined, reply.error)
         } catch {}
       })
-    await room.connect(url, token)
+    try {
+      await room.connect(url, token)
+    } catch (error) {
+      if (this.room !== room || !(error instanceof ConnectionError) ||
+        ![reason.ServerUnreachable, reason.Timeout, reason.WebSocket, reason.InternalError].includes(error.reason)) throw error
+      await new Promise<void>(resolve => {
+        const resume = () => {
+          clearTimeout(timer)
+          this.cancelRetry = undefined
+          resolve()
+        }
+        const timer = setTimeout(resume, 500)
+        this.cancelRetry = resume
+      })
+      if (this.room !== room) return
+      await room.connect(url, token)
+    }
     connected()
   }
 

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { DisconnectReason, RoomEvent } from 'livekit-client'
 import { createServer } from 'vite'
 
-test('stopping stays pending until the shared browser leaves LiveKit', async t => {
+async function offlineCall(t) {
   const vite = await createServer({
     configFile: false, ssr: { noExternal: ['livekit-client'] },
     server: { middlewareMode: true, ws: false, watch: null },
@@ -12,6 +12,7 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
       resolveId: id => id === 'livekit-client' ? '\0offline-room' : null,
       load: id => id === '\0offline-room' ? `
         import { EventEmitter } from 'node:events'
+        export { ConnectionError, ConnectionErrorReason } from '${import.meta.resolve('livekit-client')}'
         export const RoomEvent = ${JSON.stringify(RoomEvent)}
         export const DisconnectReason = ${JSON.stringify(DisconnectReason)}
         export const Track = { Source: { Microphone: 'microphone' } }
@@ -26,10 +27,133 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
   })
   t.after(() => vite.close())
   const { BrowserCall, connectedStageStatus } = await vite.ssrLoadModule('/src/features/rooms/media/browser-call.ts')
-  const { liveApi } = await vite.ssrLoadModule('/src/features/rooms/live-api.ts')
+  const { liveApi, LiveApiError } = await vite.ssrLoadModule('/src/features/rooms/live-api.ts')
   const { createQueryClient } = await vite.ssrLoadModule('/src/lib/query.ts')
+  const { Room, ConnectionError } = await vite.ssrLoadModule('\0offline-room')
+  return { BrowserCall, connectedStageStatus, liveApi, LiveApiError, createQueryClient, Room, ConnectionError }
+}
+
+test('screening starts with one admission through cold and warm media connections', async t => {
+  const { BrowserCall, liveApi, LiveApiError, createQueryClient, Room, ConnectionError } = await offlineCall(t)
+  const credentials = { callId: 'call', url: 'wss://example.test', token: 'token' }
+  function setup(t, fail) {
+    const call = new BrowserCall(createQueryClient(), 'room', () => {})
+    const admit = t.mock.method(liveApi, 'startCall', async () => credentials)
+    const leave = t.mock.method(liveApi, 'leaveCall', async () => {})
+    const start = t.mock.method(liveApi, 'startBrowser', async () => {})
+    const disconnect = t.mock.method(Room.prototype, 'disconnect')
+    const connect = t.mock.method(Room.prototype, 'connect', async function () {
+      const error = fail()
+      if (error) {
+        this.emit(RoomEvent.Disconnected, DisconnectReason.UNKNOWN_REASON)
+        throw error
+      }
+    })
+    return { call, connect, disconnect, admit, start, leave }
+  }
+  for (const failure of [null, ConnectionError.timeout('signal'), ConnectionError.internal('could not establish PC connection')]) {
+    await t.test(failure ? failure.message : 'warm', async t => {
+      let cold = true
+      const { call, connect, disconnect, admit, start, leave } = setup(t, () => {
+        if (!cold) return
+        cold = false
+        return failure
+      })
+      const pending = call.connect('start')
+      await call.connect('start')
+      await pending
+      t.after(() => call.leave())
+      assert.equal(call.connectedCallId, 'call')
+      assert.equal(call.getSnapshot().error, '')
+      assert.equal(admit.mock.callCount(), 1)
+      assert.equal(connect.mock.callCount(), failure ? 2 : 1)
+      const room = connect.mock.calls[0].this
+      for (const attempt of connect.mock.calls) {
+        assert.equal(attempt.this, room)
+        assert.deepEqual(attempt.arguments, [credentials.url, credentials.token])
+      }
+      assert.equal(room.listenerCount(RoomEvent.Disconnected), 1)
+      assert.equal(start.mock.callCount(), 1)
+      assert.deepEqual(start.mock.calls[0].arguments, ['room', 'call'])
+      assert.equal(call.getSnapshot().browserCommand, 'awaiting-stream')
+      const videoTrack = {}
+      const pod = { identity: 'browser-alice-test', videoTrackPublications: new Map([['screen', { videoTrack }]]), audioTrackPublications: new Map() }
+      room.remoteParticipants.set(pod.identity, pod)
+      room.emit(RoomEvent.ParticipantConnected, pod)
+      assert.equal(call.getSnapshot().browserCommand, 'idle')
+      assert.equal(call.getSnapshot().video, videoTrack)
+      assert.equal(leave.mock.callCount(), 0)
+      await call.leave()
+      assert.equal(disconnect.mock.callCount(), 1)
+      assert.equal(leave.mock.callCount(), 1)
+      assert.equal(room.listenerCount(RoomEvent.Disconnected), 0)
+    })
+  }
+  for (const [error, attempts] of [[ConnectionError.websocket('offline'), 2], [ConnectionError.notAllowed('denied', 403), 1]]) {
+    await t.test(error.message, async t => {
+      const { call, connect, disconnect, admit, start, leave } = setup(t, () => error)
+      await call.connect('start')
+      assert.equal(call.getSnapshot().phase, 'idle')
+      assert.ok(call.getSnapshot().error.includes('LiveKit'))
+      assert.equal(admit.mock.callCount(), 1)
+      assert.equal(connect.mock.callCount(), attempts)
+      assert.equal(disconnect.mock.callCount(), 1)
+      assert.equal(start.mock.callCount(), 0)
+      assert.equal(leave.mock.callCount(), 1)
+    })
+  }
+  await t.test('admission failures surface without creating a media session', async t => {
+    const { call, connect, admit, start, leave } = setup(t, () => {})
+    admit.mock.mockImplementationOnce(async () => { throw new LiveApiError(503, 'sfu_unavailable', 'SFU unavailable') })
+    await call.connect('start')
+    assert.equal(call.getSnapshot().error, 'SFU unavailable')
+    assert.equal(admit.mock.callCount(), 1)
+    assert.equal(connect.mock.callCount(), 0)
+    assert.equal(start.mock.callCount(), 0)
+    assert.equal(leave.mock.callCount(), 0)
+  })
+  await t.test('cancel during backoff releases the admission and never starts a browser', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const { call, connect, disconnect, start, leave } = setup(t, () => ConnectionError.serverUnreachable('network'))
+    const pending = call.connect('start')
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(connect.mock.callCount(), 1)
+    assert.equal(call.getSnapshot().phase, 'connecting')
+    await call.leave()
+    await pending
+    t.mock.timers.tick(30_000)
+    assert.equal(connect.mock.callCount(), 1)
+    assert.equal(disconnect.mock.callCount(), 1)
+    assert.equal(start.mock.callCount(), 0)
+    assert.equal(leave.mock.callCount(), 1)
+    assert.equal(call.getSnapshot().phase, 'idle')
+    assert.equal(call.getSnapshot().error, '')
+  })
+  await t.test('a late media connection cannot revive a cancelled screening', async t => {
+    const { call, connect, disconnect, start, leave } = setup(t, () => {})
+    const retry = Promise.withResolvers()
+    const ready = Promise.withResolvers()
+    connect.mock.mockImplementationOnce(async () => { throw ConnectionError.timeout('signal') })
+    connect.mock.mockImplementationOnce(() => {
+      retry.resolve()
+      return ready.promise
+    }, 1)
+    const pending = call.connect('start')
+    await retry.promise
+    await call.leave()
+    ready.resolve()
+    await pending
+    assert.equal(connect.mock.callCount(), 2)
+    assert.equal(disconnect.mock.callCount(), 1)
+    assert.equal(start.mock.callCount(), 0)
+    assert.equal(leave.mock.callCount(), 1)
+    assert.equal(call.getSnapshot().phase, 'idle')
+  })
+})
+
+test('stopping stays pending until the shared browser leaves LiveKit', async t => {
+  const { BrowserCall, connectedStageStatus, liveApi, createQueryClient, Room } = await offlineCall(t)
   const browser = { identity: 'browser-alice-test', videoTrackPublications: new Map(), audioTrackPublications: new Map() }
-  const { Room } = await vite.ssrLoadModule('\0offline-room')
   let room
   t.mock.method(Room.prototype, 'connect', async function () {
     room = this
