@@ -13,13 +13,14 @@ export const windowGeometry = definePrimitive({
   api: context => {
     const element = () => context.element('root')
     let gesture: { phase: 'idle' | 'moving' | 'resizing' } | { phase: 'restore'; start: PointerEvent } = { phase: 'idle' }
+    const stageBounds = (stage: HTMLElement) => ({ left: 0, top: 0, right: stage.clientWidth, bottom: stage.clientHeight })
     const measureBounds = () => {
       const root = element()
       const stage = root && root.parentElement
       if (!stage) return { left: 0, top: 0, right: 0, bottom: 0 }
       const surface = stage.closest<HTMLElement>('[data-drag-surface]')
       if (!surface || !stage.parentElement || (gesture.phase !== 'resizing' && getComputedStyle(root).getPropertyValue('--window-bounds').trim() === 'stage')) {
-        return { left: 0, top: 0, right: stage.clientWidth, bottom: stage.clientHeight }
+        return stageBounds(stage)
       }
       const workspace = stage.parentElement.getBoundingClientRect()
       const area = surface.getBoundingClientRect()
@@ -42,16 +43,27 @@ export const windowGeometry = definePrimitive({
         height: Math.min(bottom - top, context.options().minHeight),
       }
     }
-    function fit(box: ResizeBox): ResizeBox {
-      const { left, top, right, bottom } = bounds()
+    function fit(box: ResizeBox, area = bounds()): ResizeBox {
+      const { left, top, right, bottom } = area
       const width = Math.min(right - left, Math.max(context.options().minWidth, box.width))
       const height = Math.min(bottom - top, Math.max(context.options().minHeight, box.height))
       return { width, height, x: Math.max(left, Math.min(box.x, right - width)), y: Math.max(top, Math.min(box.y, bottom - height)) }
     }
+    let preferred: { box: ResizeBox; insideStage: boolean } | undefined
+    function place(box: ResizeBox) {
+      const next = fit(box)
+      const root = element()
+      if (root && root.dataset.windowVariant === 'standard' && root.parentElement) {
+        const { right, bottom } = stageBounds(root.parentElement)
+        const insideStage = next.x >= 0 && next.y >= 0 && next.x + next.width <= right && next.y + next.height <= bottom
+        preferred = { box: next, insideStage }
+      }
+      context.store.set({ box: next })
+    }
     const resize = createResize(context, {
       boxes: state => state.box ? { frame: state.box } : {} as Record<string, ResizeBox>,
       draft: 'draft',
-      set: boxes => { context.store.set({ box: fit(boxes.frame) }); return true },
+      set: boxes => { place(boxes.frame); return true },
       min: minimum, bounds,
       largeStep: () => 16,
       disabled: () => context.options().maximized,
@@ -61,7 +73,7 @@ export const windowGeometry = definePrimitive({
       const el = element()
       if (!el || context.options().maximized || !el.offsetWidth) return false
       if (!context.store.get().box) {
-        context.store.set({ box: fit({ x: el.offsetLeft, y: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight }) })
+        place({ x: el.offsetLeft, y: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight })
       }
       return true
     }
@@ -94,10 +106,10 @@ export const windowGeometry = definePrimitive({
         }
         const restored = handle.getBoundingClientRect()
         const box = context.store.get().box!
-        context.store.set({ box: fit({ ...box,
+        place({ ...box,
           x: box.x + start.clientX - restored.left - restored.width * anchorX,
           y: box.y + start.clientY - restored.top - anchorY,
-        }) })
+        })
         resize.pointerdown(start, 'frame', 'move', handle)
       },
       release(event: PointerEvent) {
@@ -119,7 +131,7 @@ export const windowGeometry = definePrimitive({
           dragBounds = undefined
           const box = context.store.get().box
           if (!box || !parent.clientWidth || !parent.clientHeight) return
-          const next = fit(box)
+          const next = preferred ? fit(preferred.box, preferred.insideStage ? stageBounds(parent) : bounds()) : fit(box)
           if (next.x !== box.x || next.y !== box.y || next.width !== box.width || next.height !== box.height) {
             context.store.set({ box: next })
           }
