@@ -98,3 +98,45 @@ test('mobile Lounge stand follows the monitor through drag, restore and resize i
   await page.waitForFunction(() => document.querySelector('.aqua-window').offsetWidth <= innerWidth)
   await checkStand(page)
 })
+
+test('Lounge dock clears the composer before the next hit test after a resize', async t => {
+  const fixture = { ...reset(), accepted: true }
+  const origin = await startSocialPreview(() => fixture)
+  t.after(stopSocialPreview)
+  const page = await testPage(t, { viewport: { width: 1280, height: 800 } })
+  await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
+  await page.goto(origin)
+  await page.getByRole('button', { name: 'Lounge', exact: true }).click()
+  const input = page.getByRole('textbox', { name: 'Message', exact: true })
+  await input.waitFor()
+  const grip = page.getByRole('button', { name: 'Resize Lounge from bottom right' })
+  const rect = await grip.boundingBox()
+  const x = rect.x + rect.width / 2
+  const y = rect.y + rect.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x - 210, y - 110)
+  await page.mouse.up()
+  await page.waitForFunction(() => document.querySelector('.sv-front').style.getPropertyValue('--dock-y'))
+  const hits = await grip.evaluate(handle => {
+    const frame = handle.parentElement
+    const dock = document.querySelector('.desktop-dock .dock-base')
+    const field = frame.querySelector('.aq-compose input[aria-label="Message"]')
+    const height = frame.offsetHeight
+    const width = frame.offsetWidth
+    return [1, 0].map(step => {
+      frame.style.width = width + step * 210 + 'px'
+      frame.style.height = height + step * 110 + 'px'
+      handle.dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: true }))
+      const box = field.getBoundingClientRect()
+      const monitor = frame.getBoundingClientRect()
+      const base = dock.getBoundingClientRect()
+      return {
+        clear: base.top >= monitor.bottom,
+        centered: Math.abs(base.left + base.width / 2 - monitor.left - monitor.width / 2) <= 1,
+        editable: document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === field,
+      }
+    })
+  })
+  for (const hit of hits) assert.deepEqual(hit, { clear: true, centered: true, editable: true })
+})

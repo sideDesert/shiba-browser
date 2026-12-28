@@ -66,6 +66,18 @@ export function watchLoungeDock(front: HTMLElement, adaptDock: boolean, radio: b
     front.style.setProperty('--dock-x', x + 'px')
     front.style.setProperty('--dock-y', (bottom + height * .02 - height) + 'px')
   }
+  const finishDrag = (event: PointerEvent) => {
+    const handle = event.target instanceof Element && event.target.closest('.window-grip, .window-move')
+    if (!handle || handle.parentElement !== screen) return
+    cancelAnimationFrame(frame)
+    follow()
+    const dock = front.querySelector('.desktop-dock > .os-tooltip-host')
+    if (!dock) return
+    for (const animation of dock.getAnimations()) {
+      if (animation instanceof CSSTransition && animation.transitionProperty === 'translate') animation.finish()
+    }
+  }
+  screen.addEventListener('lostpointercapture', finishDrag)
   const position = new MutationObserver(() => {
     if (!frame) frame = requestAnimationFrame(follow)
   })
@@ -77,6 +89,7 @@ export function watchLoungeDock(front: HTMLElement, adaptDock: boolean, radio: b
   }, front, stage, screen)
   return () => {
     cancelAnimationFrame(frame)
+    screen.removeEventListener('lostpointercapture', finishDrag)
     position.disconnect()
     stopObserving()
     reset()
