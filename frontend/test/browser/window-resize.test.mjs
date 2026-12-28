@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { devices } from 'playwright-core'
+import { devices, webkit } from 'playwright-core'
 import { testPage } from './fixture.mjs'
 import { reset, startSocialPreview, stopSocialPreview } from './social-preview.mjs'
 import { checkTouchTarget } from './touch-target.mjs'
@@ -36,4 +36,65 @@ test('Lounge resizes by touch from the bottom right without stealing Send', asyn
   assert.ok(Math.abs(after.width - before.width + 50) <= 1)
   await grip.press('Shift+ArrowRight')
   assert.equal((await frame.boundingBox()).width, after.width + 16)
+})
+
+async function checkStand(page) {
+  const result = await page.evaluate(() => {
+    const workspace = document.querySelector('.sv-workspace')
+    const stand = getComputedStyle(workspace, '::after')
+    const monitor = workspace.querySelector('.aqua-window').getBoundingClientRect()
+    const dock = document.querySelector('.desktop-dock .dock-base').getBoundingClientRect()
+    const stage = workspace.getBoundingClientRect()
+    const center = stage.left + parseFloat(stand.left) + parseFloat(stand.getPropertyValue('--dock-x'))
+    const foot = stage.bottom - parseFloat(stand.bottom) + parseFloat(stand.getPropertyValue('--dock-y'))
+    return {
+      monitorGap: foot - parseFloat(stand.height) - monitor.bottom,
+      dockGap: dock.top - foot,
+      monitorOffset: monitor.left + monitor.width / 2 - center,
+      dockOffset: dock.left + dock.width / 2 - center,
+    }
+  })
+  assert.ok(result.monitorGap <= 0 && result.monitorGap >= -2, JSON.stringify(result))
+  assert.ok(result.dockGap <= 0 && result.dockGap >= -3, JSON.stringify(result))
+  assert.ok(Math.abs(result.monitorOffset) <= 0.5 && Math.abs(result.dockOffset) <= 0.5, JSON.stringify(result))
+}
+
+test('mobile Lounge stand follows the monitor through drag, restore and resize in WebKit', async t => {
+  const fixture = { ...reset(), accepted: true }
+  const origin = await startSocialPreview(() => fixture)
+  t.after(stopSocialPreview)
+  const page = await testPage(t, {
+    ...devices['iPhone 15'], viewport: { width: 402, height: 874 }, deviceScaleFactor: 1, reducedMotion: 'reduce',
+  }, webkit)
+  await page.context().addCookies([{ name: 'shiba_access', value: 'test-session', url: origin, httpOnly: true }])
+  await page.goto(origin, { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'Lounge', exact: true }).tap()
+  const frame = page.locator('.aqua-window')
+  const handle = frame.locator('.window-move')
+  await page.getByRole('textbox', { name: 'Message' }).waitFor()
+  await checkStand(page)
+  const before = await frame.boundingBox()
+  const bar = await handle.boundingBox()
+  const x = bar.x + bar.width / 2
+  const y = bar.y + bar.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 8, y - 11)
+  await page.mouse.up()
+  const positioned = () => page.waitForFunction(() => document.querySelector('.sv-front').style.getPropertyValue('--dock-x'))
+  await positioned()
+  const moved = await frame.boundingBox()
+  assert.ok(moved.x > before.x && moved.y < before.y)
+  await checkStand(page)
+  await handle.dblclick()
+  await page.locator('.aqua-window[data-zoom=true]').waitFor()
+  await handle.dblclick()
+  await positioned()
+  await checkStand(page)
+  await page.getByRole('button', { name: 'Resize Lounge from bottom right' }).press('Shift+ArrowUp')
+  await page.waitForFunction(height => document.querySelector('.aqua-window').offsetHeight < height, moved.height)
+  await checkStand(page)
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.waitForFunction(() => document.querySelector('.aqua-window').offsetWidth <= innerWidth)
+  await checkStand(page)
 })
