@@ -321,6 +321,35 @@ test('native fullscreen keeps a draggable camera and restores the dock on exit',
   assert.equal(await camera.count(), 0)
 })
 
+test('desktop fallback restores the same camera after a popover closes and reopens', async t => {
+  const load = await serveFixture(t, 'screening', fixture, '<main></main>', ['src/application/service/service.tsx'])
+  for (const engine of [webkit, chromium]) {
+    await t.test(engine.name(), async t => {
+      const page = await load(t, engine, { viewport: { width: 320, height: 568 },
+        isMobile: true, hasTouch: true, reducedMotion: 'reduce' }, 15000)
+      await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { value: false }))
+      const button = name => page.getByRole('button', { name, exact: true })
+      const expand = button('Expand browser stream')
+      await expand.waitFor()
+      const peer = await page.locator('.camera-dock video[aria-label="Maya with a long display name camera"]').elementHandle()
+      for (const dismiss of ['browser', 'menu']) {
+        await expand.tap()
+        const options = button('Video options')
+        await options.waitFor()
+        assert.ok(await peer.evaluate(el => el.attachments === 1 && el.closest('.aq-unit:popover-open') !== null))
+        await options.tap()
+        await button('Room chat').tap()
+        await button('Close room chat').tap()
+        if (dismiss === 'browser') await page.locator('.aq-unit').evaluate(el => el.hidePopover())
+        else await button('Exit fullscreen').tap()
+        await expand.waitFor()
+        assert.ok(await peer.evaluate(el => el.attachments === 1 && el.closest('.camera-dock') !== null))
+        assert.deepEqual(await page.evaluate(() => inputs), [])
+      }
+    })
+  }
+})
+
 test('iPhone can enlarge and pinch the stream, and the console slider sets media gain', async t => {
   const load = await serveFixture(t, 'screening', fixture, '<main></main>', ['src/application/service/service.tsx'])
   const page = await load(t, webkit, {

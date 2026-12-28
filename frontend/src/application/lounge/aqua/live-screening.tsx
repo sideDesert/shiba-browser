@@ -163,14 +163,24 @@ export function Session({ call, children }: { call: BrowserCall; children: React
   return children
 }
 
+function isExpanded(pane: HTMLElement) {
+  return pane.hasAttribute('popover') && pane.matches(':popover-open')
+}
+
 export function Fullscreen({ fullscreen, setFullscreen }: { fullscreen: boolean; setFullscreen: (value: boolean) => void }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const pane = ref.current && ref.current.closest<HTMLElement>('.aq-unit')
     if (!pane) return
-    const change = () => setFullscreen(document.fullscreenElement === pane || pane.hasAttribute('popover'))
+    const change = () => {
+      const open = isExpanded(pane)
+      if (!open) pane.removeAttribute('popover')
+      setFullscreen(document.fullscreenElement === pane || open)
+    }
+    pane.addEventListener('toggle', change)
     document.addEventListener('fullscreenchange', change)
     return () => {
+      pane.removeEventListener('toggle', change)
       document.removeEventListener('fullscreenchange', change)
       setFullscreen(false)
       if (document.fullscreenElement === pane) void document.exitFullscreen().catch(() => {})
@@ -181,7 +191,7 @@ export function Fullscreen({ fullscreen, setFullscreen }: { fullscreen: boolean;
     const pane = ref.current && ref.current.closest<HTMLElement>('.aq-unit')
     if (!pane) return
     if (document.fullscreenElement === pane) return document.exitFullscreen()
-    if (pane.hasAttribute('popover')) {
+    if (isExpanded(pane)) {
       pane.removeAttribute('popover')
       setFullscreen(false)
       return
@@ -195,7 +205,6 @@ export function Fullscreen({ fullscreen, setFullscreen }: { fullscreen: boolean;
     if (typeof pane.showPopover === 'function') {
       pane.setAttribute('popover', 'manual')
       pane.showPopover()
-      setFullscreen(true)
       return
     }
     toast.error('Fullscreen is unavailable here.')
