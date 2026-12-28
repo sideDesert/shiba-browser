@@ -2291,7 +2291,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   & > button:focus-visible .aq-heading svg { @apply outline-offset-1; outline: 2px solid var(--field-focus); }
   & > button:hover .aq-heading svg { color: var(--field-focus); }
   &[data-center=true] { @apply h-full; align-self: start; }
-  &[data-center=true] .aq-heading { @apply justify-center px-(--space-em-150); }
+  &[data-center=true] .aq-heading { @apply justify-center px-(--space-em-150) pointer-coarse:px-(--space-em-300); }
   &[data-center=true] .aq-heading svg { @apply absolute left-[0.55em]; }
   &[data-center=true][data-folded=true] { height: var(--panel-cap); }
   &[data-folded=true] > .aq-content { @apply overflow-clip; }

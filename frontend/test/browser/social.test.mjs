@@ -1,3 +1,4 @@
+import { loungeNavigationTests } from './lounge-navigation.mjs'
 import { smallSettingsTests } from './small-settings.mjs'
 import { observeShutter } from './shutter-observer.mjs'
 import { photoTests } from './chat-images.mjs'
@@ -73,38 +74,6 @@ test('phone Appearance steppers stay inside separate rows and Reset is reachable
     await settings.locator('.picture-actions button').tap()
     await settings.getByRole('button', { name: 'Back', exact: true }).tap()
   }
-})
-
-test('folded phone chat keeps a full touch target and opens the selected conversation', async t => {
-  const { page, open, button, input } = await session(t, true)
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.setViewportSize({ width: 402, height: 874 })
-  await open()
-  const title = button('Film club')
-  await title.tap()
-  assert.equal(await title.getAttribute('aria-expanded'), 'false')
-  await checkTouchTarget(title)
-  await page.setViewportSize({ width: 320, height: 568 })
-  await checkTouchTarget(title)
-  await title.tap()
-  await checkTouchTarget(input)
-  await title.tap()
-  await button('New Chat').tap()
-  const dialog = page.getByRole('dialog')
-  const current = dialog.getByRole('button', { name: 'Film club', exact: true })
-  const next = dialog.getByRole('button', { name: 'Aya', exact: true })
-  await checkTouchTarget(current)
-  await checkTouchTarget(next)
-  assert.equal(await current.getAttribute('aria-pressed'), 'true')
-  assert.equal(await current.evaluate(el => getComputedStyle(el).fontSize), '16px')
-  const search = await dialog.locator('label').first().boundingBox()
-  const first = await current.boundingBox()
-  const second = await next.boundingBox()
-  assert.ok(Math.abs(first.y - search.y - search.height) < 1)
-  assert.ok(Math.abs(second.y - first.y - first.height) < 1)
-  await next.tap()
-  await button('Aya').waitFor()
-  await checkTouchTarget(input)
 })
 
 test('Lounge keeps adjacent iPhone targets separate and field padding tappable', async t => {
@@ -427,6 +396,7 @@ test('Lounge keeps the composer visible through phone rotation', async t => {
 
 chatKeyboardTests(session)
 loungeSoundTests(session)
+loungeNavigationTests(session)
 smallSettingsTests(session)
 
 test('iOS shows installation steps only in a browser tab', async t => {
