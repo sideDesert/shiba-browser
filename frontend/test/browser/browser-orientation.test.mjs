@@ -36,6 +36,7 @@ const fixture = `
     const video = {
       attach(el) {
         window.attachedVideos.add(el)
+        el.attachments = (el.attachments || 0) + 1
         Object.defineProperties(el, { videoWidth: { configurable: true, value: 1920 }, videoHeight: { configurable: true, value: 1080 } })
       },
       detach(el) { window.attachedVideos.delete(el) },
@@ -189,9 +190,11 @@ test('fullscreen options accept one edge tap over the stream, including with the
       if (engine === webkit) await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { value: false }))
       const button = name => page.getByRole('button', { name, exact: true })
       const options = button('Video options')
+      const peer = await page.locator('.camera-dock video[aria-label="Maya camera"]').elementHandle()
       await button('Expand browser stream').tap()
       await options.waitFor()
       await checkVideoAttachments(page, 0, 2)
+      assert.ok(await peer.evaluate(el => el.attachments === 1 && el.closest('.aq-browser') !== null))
       for (const [width, height] of [[320, 568], [844, 390], [390, 844]]) {
         await page.setViewportSize({ width, height })
         await checkTouchTarget(options)
@@ -212,6 +215,7 @@ test('fullscreen options accept one edge tap over the stream, including with the
       await button('Exit fullscreen').tap()
       await button('Expand browser stream').waitFor()
       await checkVideoAttachments(page, 2, 1)
+      assert.ok(await peer.evaluate(el => el.attachments === 1 && el.closest('.camera-dock') !== null))
       assert.deepEqual(await page.evaluate(() => inputs), [])
     })
   }
@@ -250,10 +254,12 @@ test('participant video resizes in the dock, clamps on rotation and keeps its si
     assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.y + bounds.height <= height)
   }
   await button('Hide call controls').tap()
+  const self = await page.locator('.camera-dock video[aria-label="You camera"]').elementHandle()
   await button('Pin You').tap()
   await button('Expand browser stream').tap()
   await camera.getByLabel('You camera').waitFor()
   await checkVideoAttachments(page, 0, 2)
+  assert.ok(await self.evaluate(el => el.attachments === 1 && el.closest('.aq-browser') !== null))
   const full = await camera.boundingBox()
   await pinch(camera, [37, 27, 19, 10, 6])
   assert.ok((await camera.boundingBox()).width < full.width / 2)
@@ -263,6 +269,7 @@ test('participant video resizes in the dock, clamps on rotation and keeps its si
   await button('Exit fullscreen').tap()
   await button('Expand browser stream').waitFor()
   await checkVideoAttachments(page, 8, 1)
+  assert.ok(await self.evaluate(el => el.attachments === 1 && el.closest('.camera-dock') !== null))
   assert.ok(Math.abs((await tile.boundingBox()).width - big.width) < 1)
   await pinch(tile, [37, 27, 19, 10, 6])
   assert.ok(Math.abs((await tile.boundingBox()).width - small.width) < 1)
@@ -272,6 +279,15 @@ test('participant video resizes in the dock, clamps on rotation and keeps its si
 test('native fullscreen keeps a draggable camera and restores the dock on exit', async t => {
   const page = await open(t, chromium)
   const camera = page.locator('.aq-unit video[aria-label="Maya camera"]')
+  await page.getByRole('button', { name: 'Room chat' }).click()
+  await page.getByRole('button', { name: 'Close room chat' }).click()
+  const stage = page.locator('.aq-browser')
+  const hits = await stage.evaluate(element => {
+    const { left, top, right, bottom } = element.getBoundingClientRect()
+    const hit = (x, y) => element.contains(document.elementFromPoint(x, y))
+    return [hit(left + 1, top + 1), hit(right - 1, bottom - 1), hit(left + 18, top + 18)]
+  })
+  assert.deepEqual(hits, [false, false, true])
   await page.getByRole('button', { name: 'Expand browser stream' }).click()
   await page.waitForFunction(() => document.fullscreenElement)
   await camera.waitFor()
@@ -293,6 +309,7 @@ test('native fullscreen keeps a draggable camera and restores the dock on exit',
   await page.mouse.move(before.x - 70, before.y - 70)
   await page.mouse.up()
   assert.ok((await camera.boundingBox()).x < before.x - 80)
+  assert.deepEqual(await page.evaluate(() => inputs), [])
   await page.evaluate(() => document.exitFullscreen())
   await camera.waitFor({ state: 'detached' })
   await checkVideoAttachments(page, 2, 1)

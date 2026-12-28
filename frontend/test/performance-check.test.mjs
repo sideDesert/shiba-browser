@@ -225,6 +225,37 @@ test('call diagnostics separate voice, program, preview-independent simulcast se
   assert.ok(data.every(line => [...line].every(c => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ./'.includes(c))))
 })
 
+test('audio diagnostics distinguish silent concealment, buffering and a shared playout device', async () => {
+  const { host, callbacks, clean } = device()
+  const data = []
+  let tick = 0
+  const receiver = () => ({
+    isLocal: false,
+    async getRTCStatsReport() {
+      return [
+        { type: 'inbound-rtp', kind: 'audio', packetsReceived: 50 * tick, concealedSamples: 480 * tick,
+          silentConcealedSamples: 120 * tick, jitterBufferDelay: 7200 * tick, jitterBufferEmittedCount: 48000 * tick },
+        { type: 'media-playout', synthesizedSamplesDuration: .3 + .01 * tick, get id() { assert.fail('device identity') } },
+      ]
+    },
+  })
+  const audio = [true, false, true].map(voice => ({ track: receiver(), voice }))
+  const calls = new Set([() => ({ cameras: [], audio })])
+  const run = samplePerformance(lines => data.push(...lines), host, calls)
+  await settle()
+  tick++
+  callbacks.get('video')()
+  await settle()
+  run.finish()
+  clean()
+  assert.ok(data.includes('VOICE CONCEALED SAMPLES 960'))
+  assert.ok(data.includes('VOICE SILENT CONCEALED SAMPLES 240'))
+  assert.ok(data.includes('PROGRAM SILENT CONCEALED SAMPLES 120'))
+  assert.ok(data.includes('VOICE BUFFER AVG 150 MS'))
+  assert.ok(data.includes('PROGRAM BUFFER AVG 150 MS'))
+  assert.deepEqual(data.filter(line => line.startsWith('PLAYOUT')), ['PLAYOUT FILL 10 MS'])
+})
+
 test('call diagnostics skip late media after replacement, leave and unmount', async () => {
   const { host, callbacks, clean } = device()
   const calls = new Set()

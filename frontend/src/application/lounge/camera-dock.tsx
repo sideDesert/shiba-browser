@@ -5,7 +5,7 @@ import { Speaker } from './speaker'
 import { observeSize } from '../../lib/observe-size'
 import { cameraBounds, dragSurface, usePanelDrag } from './panel-drag'
 import { camera } from './camera-styles'
-import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, type RefObject, useId, useLayoutEffect, useRef, useState } from 'react'
 import { AltArrowDownIcon, AltArrowUpIcon, EndCallIcon, MaximizeIcon, PinIcon, PinOffIcon, VideocameraIcon, VideocameraOffIcon } from '@solar-icons/react/linear'
 import { DockBase } from '../../features/desktop/dock-base'
 import { Button } from '../../components/ui/button'
@@ -29,7 +29,26 @@ export function CallButton({ label, children, tile, disabled, pressed, onClick, 
     aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick} {...disclosure}>{children}</Button>
 }
 
-export function Camera({ person, pinned, pin, visible, toggle, status, pending, covered }: {
+type CameraSlot = RefObject<HTMLDivElement | null>
+
+function CameraFeed({ destination, children }: { destination?: CameraSlot; children: ReactNode }) {
+  const home = useRef<HTMLDivElement>(null)
+  const [surface] = useState(() => {
+    if (typeof document === 'undefined') return null
+    const node = document.createElement('div')
+    node.style.display = 'contents'
+    return node
+  })
+  useLayoutEffect(() => {
+    const slot = (destination && destination.current) || home.current
+    if (surface && slot && surface.parentNode !== slot) slot.appendChild(surface)
+  })
+  useLayoutEffect(() => () => { if (surface) surface.remove() }, [surface])
+  return <div ref={home} style={{ display: 'contents' }}>{surface ? createPortal(children, surface) : children}</div>
+}
+
+export function Camera({ person, pinned, pin, visible, toggle, status, pending, covered, destination }: {
+  destination?: CameraSlot
   status?: string; pending: boolean; covered: boolean
   person: Participant; pinned: boolean; pin: () => void; visible: boolean; toggle: () => void
 }) {
@@ -38,7 +57,9 @@ export function Camera({ person, pinned, pin, visible, toggle, status, pending, 
   const Toggle = visible ? VideocameraOffIcon : VideocameraIcon
   const label = (visible ? 'Hide ' : 'Show ') + name + ' video'
   return <li className={camera.cameraTile} aria-label={name} data-pinned={pinned || undefined}>
-    {(visible && !covered && media) || <VideocameraOffIcon size={24} />}
+    {visible && (!covered || destination) && media
+      ? <CameraFeed destination={destination}>{media}</CameraFeed>
+      : <VideocameraOffIcon size={24} />}
     <span title={name}>{pinned && <PinIcon size={14} aria-hidden />}<span className="truncate" role={status ? 'status' : undefined}>{status || name}</span></span>
     <div className={camera.cameraActions} hidden={pending}>
       <CallButton tile pressed={pinned} label={(pinned ? 'Unpin ' : 'Pin ') + name} onClick={pin}>
@@ -157,6 +178,7 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
   const visible = (person: Participant) => person.local || !hidden.includes(person.id)
   const videos = fullscreenStage ? participants.filter(person => person.media && visible(person)) : []
   const speaker = videos.find(person => person.id === pinned) ?? videos.find(person => !person.local) ?? videos[0]
+  const fullscreenCamera = useRef<HTMLDivElement>(null)
   const controlsId = useId()
   const list = useRef<HTMLUListElement>(null)
   const size = useCameraSize(list, present, pinned)
@@ -174,7 +196,7 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
     {fullscreenStage && speaker && createPortal(
       <Speaker share={size.share} onResize={size.resize}>
         <li className={camera.cameraTile + ' w-full!'}>
-          {speaker.media}
+          <div ref={fullscreenCamera} style={{ display: 'contents', pointerEvents: 'none' }} />
           <span>{speaker.name}</span>
         </li>
       </Speaker>, fullscreenStage)}
@@ -190,6 +212,7 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
             {tiles.map(person => <Camera key={person.id} person={person}
               pending={!participants.length} status={person.local ? status : undefined}
               visible={visible(person)} covered={!!fullscreenStage}
+              destination={speaker === person ? fullscreenCamera : undefined}
               toggle={() => setHidden(ids => ids.includes(person.id) ? ids.filter(id => id !== person.id) : [...ids, person.id])}
               pinned={pinned === person.id}
               pin={() => {

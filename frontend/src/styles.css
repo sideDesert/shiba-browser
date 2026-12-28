@@ -2270,16 +2270,16 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   }
   & .aq-body { grid-area: 3 / 1; }
   & :is(.aq-mark, .aq-rail) { grid-area: 4 / 1; }
-  &[data-screening=true] :is(.aq-viewport, .aq-bar) { --aq-screen-progress: 1; }
+  &[data-screening=true] :is(.aq-theatre, .aq-bar) { --aq-screen-progress: 1; }
   @variant motion-safe {
     --bezel-lead: var(--duration-tooltip-extend);
     --bezel-travel: calc(var(--duration-notice) + var(--duration-control));
     --controls-in: calc(var(--bezel-travel) - var(--duration-tooltip-retract));
-    & .aq-bar { transition: --aq-screen-progress var(--bezel-travel) var(--ease-bezel); }
+    & :is(.aq-theatre, .aq-bar) { transition: --aq-screen-progress var(--bezel-travel) var(--ease-bezel); }
     &[data-screening=true] .aq-viewport::after {
       transition: opacity var(--duration-tooltip-retract) ease-out calc(var(--bezel-lead) + var(--bezel-travel));
     }
-    &[data-screening=true] :is(.aq-viewport, .aq-bar) { transition-delay: var(--bezel-lead); }
+    &[data-screening=true] :is(.aq-theatre, .aq-bar) { transition-delay: var(--bezel-lead); }
   }
 }
 
@@ -2500,6 +2500,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 }
 
 @utility aq-viewport {
+  --aq-screen-progress: inherit;
   --bottom: calc(var(--remaining) * var(--aq-footer) + var(--aq-screen-progress) * (var(--rail-bottom) - var(--space-2)));
   --corner: calc(var(--aq-screen-progress) * (var(--screen-radius) + var(--space-2)));
   --remaining: calc(1 - var(--aq-screen-progress));
@@ -2510,11 +2511,48 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   &::after {
     @apply pointer-events-none decoration rounded-(--screen-radius);
     inset: var(--aq-bezel) var(--aq-bezel) var(--rail-bottom);
-    box-shadow: 0 0 0 var(--space-1) var(--lounge-seam), 0 1px 0 var(--space-2) var(--lounge-case-highlight), 0 -1px 0 var(--space-2) var(--lounge-case-shadow);
+    --aq-rim-shadow: 0 0 0 var(--space-1) var(--lounge-seam), 0 1px 0 var(--space-2) var(--lounge-case-highlight), 0 -1px 0 var(--space-2) var(--lounge-case-shadow);
+    box-shadow: var(--aq-rim-shadow);
   }
   & > .aq-body { @apply h-full; }
+  @media (min-width: 1024px) and (pointer: fine) {
+    @supports (clip-path: shape(evenodd from 0 0, move to 0 0, arc by 1px 1px of 1px cw, close)) {
+      @container style(--aq-screen-progress: 1) {
+        .aq-unit:not(:fullscreen, :popover-open) &:has(.aq-browser video) {
+          isolation: isolate;
+          background: none;
+          clip-path: none;
+          pointer-events: none;
+          & > .aq-body { pointer-events: auto; border-radius: 0; }
+          &::before {
+            @apply decoration inset-0 z-1 pointer-events-auto;
+            --screen-edge: var(--aq-bezel);
+            --top: var(--aq-bezel);
+            --bottom: var(--rail-bottom);
+            --corner: var(--screen-radius);
+            --right: calc(100% - var(--screen-edge));
+            --base: calc(100% - var(--bottom));
+            --back: calc(-1 * var(--corner));
+            background: var(--lounge-case-grain), var(--lounge-case);
+            clip-path: shape(evenodd from var(--screen-edge) var(--top),
+              hline to var(--right), vline to var(--base), hline to var(--screen-edge), close,
+              move to calc(var(--screen-edge) + var(--corner)) var(--top),
+              hline to calc(var(--right) - var(--corner)), arc by var(--corner) var(--corner) of var(--corner) cw,
+              vline to calc(var(--base) - var(--corner)), arc by var(--back) var(--corner) of var(--corner) cw,
+              hline to calc(var(--screen-edge) + var(--corner)), arc by var(--back) var(--back) of var(--corner) cw,
+              vline to calc(var(--top) + var(--corner)), arc by var(--corner) var(--back) of var(--corner) cw, close);
+          }
+          &::after {
+            z-index: 2;
+            clip-path: inset(calc(-1 * var(--space-2)) round var(--corner));
+            box-shadow: var(--aq-rim-shadow), 0 0 0 var(--screen-radius) var(--lounge-video);
+          }
+        }
+      }
+    }
+  }
+
   @variant motion-safe {
-    transition: --aq-screen-progress var(--bezel-travel) var(--ease-bezel);
     & > .aq-body {
       transition: opacity calc(var(--duration-picker) + var(--duration-tooltip-retract)) ease-out var(--duration-preview);
     }

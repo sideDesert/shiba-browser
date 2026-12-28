@@ -6,7 +6,7 @@ function heap(clock: Performance) {
 type Calls = typeof import('../../features/rooms/media/call-media').callMedia
 type Track = import('livekit-client').Track
 type Group = 'VOICE' | 'PROGRAM' | 'CAMERA' | 'SCREEN'
-type Counter = 'received' | 'lost' | 'events' | 'samples' | 'frames' | 'processed' | 'time' | 'drops'
+type Counter = 'received' | 'lost' | 'events' | 'samples' | 'silent' | 'delay' | 'emitted' | 'fill' | 'frames' | 'processed' | 'time' | 'drops'
 type Counts = Partial<Record<Counter, number>>
 type Totals = Counts & { jitter?: number; lastEvent?: number; checks?: number; cpu?: number; network?: number; width?: number }
 
@@ -14,16 +14,25 @@ function add(counts: Counts, key: Counter, value: number | undefined) {
   if (value !== undefined && Number.isFinite(value)) counts[key] = (counts[key] ?? 0) + value
 }
 
-function summarize(report: RTCStatsReport, audio: boolean, sending: boolean) {
+function summarize(report: RTCStatsReport, audio: boolean, sending: boolean, playout: boolean) {
   const counts: Counts = {}
   let jitter = -1, width = 0, hasReason = false, cpu = false, network = false
   report.forEach(row => {
+    if (playout && row.type === 'media-playout') {
+      add(counts, 'fill', row.synthesizedSamplesDuration)
+      return
+    }
     if (row.type !== (sending ? 'outbound-rtp' : 'inbound-rtp') || row.kind !== (audio ? 'audio' : 'video')) return
     if (audio) {
       add(counts, 'received', row.packetsReceived)
       add(counts, 'lost', row.packetsLost)
       add(counts, 'events', row.concealmentEvents)
       add(counts, 'samples', row.concealedSamples)
+      add(counts, 'silent', row.silentConcealedSamples)
+      if (Number.isFinite(row.jitterBufferDelay) && Number.isFinite(row.jitterBufferEmittedCount)) {
+        add(counts, 'delay', row.jitterBufferDelay)
+        add(counts, 'emitted', row.jitterBufferEmittedCount)
+      }
       if (Number.isFinite(row.jitter)) jitter = Math.max(jitter, Math.round(row.jitter * 1000))
       return
     }
@@ -53,7 +62,7 @@ function mediaQuality(seconds: () => number) {
   let partial = false
   let checked = false
 
-  async function read(track: Track, group: Group, valid: () => boolean) {
+  async function read(track: Track, group: Group, playout: boolean, valid: () => boolean) {
     if (pending.has(track)) return
     const sample: { counts?: Counts } = active.get(track) ?? {}
     active.set(track, sample)
@@ -65,7 +74,7 @@ function mediaQuality(seconds: () => number) {
       const audio = group === 'VOICE' || group === 'PROGRAM'
       const totals = group === 'VOICE' ? voice : group === 'PROGRAM' ? program :
         group === 'CAMERA' ? (sending ? cameraOut : cameraIn) : (sending ? screenOut : screenIn)
-      const { counts, jitter, width, hasReason, cpu, network } = summarize(report, audio, sending)
+      const { counts, jitter, width, hasReason, cpu, network } = summarize(report, audio, sending, playout)
       const before = sample.counts
       sample.counts = counts
       if (!before) return
@@ -94,6 +103,7 @@ function mediaQuality(seconds: () => number) {
 
   function poll(calls: Calls, signal: AbortSignal) {
     const polled = new Set<Track>()
+    let playoutSampled = false
     for (const snapshot of calls) {
       const { audio, cameras, video } = snapshot()
       function sample(track: Track | undefined, group: Group) {
@@ -103,7 +113,9 @@ function mediaQuality(seconds: () => number) {
           return
         }
         polled.add(track)
-        void read(track, group, () => {
+        const playout = group === 'VOICE' && !playoutSampled
+        if (playout) playoutSampled = true
+        void read(track, group, playout, () => {
           if (signal.aborted || !calls.has(snapshot)) return false
           const current = snapshot()
           if (group === 'SCREEN') return current.video === track
@@ -133,6 +145,8 @@ function mediaQuality(seconds: () => number) {
       if (t.jitter !== undefined) lines.push(label + ' JITTER MAX ' + t.jitter + ' MS')
       if (t.events !== undefined) lines.push(label + ' CONCEALMENTS ' + t.events)
       if (t.samples !== undefined) lines.push(label + ' CONCEALED SAMPLES ' + t.samples)
+      if (t.silent !== undefined) lines.push(label + ' SILENT CONCEALED SAMPLES ' + t.silent)
+      if (t.delay !== undefined && t.emitted) lines.push(label + ' BUFFER AVG ' + Math.round(t.delay * 1000 / t.emitted) + ' MS')
       if (t.lastEvent !== undefined) lines.push(label + ' LAST EVENT BY ' + t.lastEvent + ' S')
     }
     function picture(label: string, t: Totals, sending: boolean) {
@@ -150,6 +164,7 @@ function mediaQuality(seconds: () => number) {
     const initial = lines.length
     sound('VOICE', voice)
     sound('PROGRAM', program)
+    if (voice.fill !== undefined) lines.push('PLAYOUT FILL ' + Math.round(voice.fill * 1000) + ' MS')
     picture('CAMERA', cameraOut, true)
     picture('CAMERA', cameraIn, false)
     picture('SCREEN', screenOut, true)
