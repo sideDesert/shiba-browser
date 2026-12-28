@@ -3,7 +3,7 @@ import { observeSize } from '../../lib/observe-size'
 import { cameraRange, cameraShare, cameraWidth } from './camera-size'
 
 function limits() {
-  return typeof window === 'undefined' ? cameraRange(1280, 800) : cameraRange(window.innerWidth, window.innerHeight)
+  return typeof window === 'undefined' ? cameraRange(1280, 800) : cameraRange(window.innerWidth, window.innerHeight, matchMedia('(any-pointer: coarse)').matches)
 }
 
 export function useCameraSize(list: RefObject<HTMLUListElement | null>, present: boolean, pinned?: string) {
@@ -19,7 +19,7 @@ export function useCameraSize(list: RefObject<HTMLUListElement | null>, present:
       grip.current = null
       pinching.current = false
       const next = limits()
-      setRange(old => old.min === next.min && old.max === next.max && old.initial === next.initial ? old : next)
+      setRange(old => old.handheld === next.handheld && old.portrait === next.portrait && old.min === next.min && old.max === next.max && old.initial === next.initial ? old : next)
     }
     update()
     window.addEventListener('resize', update)
@@ -39,16 +39,18 @@ export function useCameraSize(list: RefObject<HTMLUListElement | null>, present:
 
   useLayoutEffect(() => {
     if (!list.current) return
-    const roster = list.current
+    const panel = list.current.closest<HTMLElement>('.camera-dock')!
     let scale = 0
     function span(touches: TouchList) {
       const [a, b] = touches
       return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
     }
     function start(event: TouchEvent) {
-      if (event.touches.length !== 2 || Array.from(event.touches).some(t => !roster.contains(t.target as Node))) return
-      const target = range.portrait ? roster.firstElementChild! : roster.closest('.camera-dock')!
-      scale = target.getBoundingClientRect().width / Math.max(1, span(event.touches))
+      if (panel.hasAttribute('data-revealed')) return
+      if (event.touches.length !== 2 || Array.from(event.touches).some(t => !panel.contains(t.target as Node))) return
+      const style = getComputedStyle(panel)
+      const current = parseFloat(style.getPropertyValue(range.portrait || range.handheld ? '--camera-tile-width' : '--camera-width'))
+      scale = current / Math.max(1, span(event.touches))
       pinching.current = true
       if (event.cancelable) event.preventDefault()
     }
@@ -60,16 +62,16 @@ export function useCameraSize(list: RefObject<HTMLUListElement | null>, present:
     function end(event: TouchEvent) {
       if (!event.touches.length) pinching.current = false
     }
-    roster.addEventListener('touchstart', start, { passive: false })
-    roster.addEventListener('touchmove', move, { passive: false })
-    roster.addEventListener('touchend', end)
-    roster.addEventListener('touchcancel', end)
+    panel.addEventListener('touchstart', start, { passive: false })
+    panel.addEventListener('touchmove', move, { passive: false })
+    panel.addEventListener('touchend', end)
+    panel.addEventListener('touchcancel', end)
     return () => {
       pinching.current = false
-      roster.removeEventListener('touchstart', start)
-      roster.removeEventListener('touchmove', move)
-      roster.removeEventListener('touchend', end)
-      roster.removeEventListener('touchcancel', end)
+      panel.removeEventListener('touchstart', start)
+      panel.removeEventListener('touchmove', move)
+      panel.removeEventListener('touchend', end)
+      panel.removeEventListener('touchcancel', end)
     }
   }, [list, present, range])
 
@@ -100,6 +102,9 @@ export function useCameraSize(list: RefObject<HTMLUListElement | null>, present:
       resize(cameraShare(range, next))
     },
   }
-  const style = { [range.portrait ? '--camera-tile-width' : '--camera-width']: width + 'px' } as CSSProperties
-  return { handle, style, pinching, share, resize }
+  const style = (range.handheld ? {
+    '--camera-tile-width': width + 'px',
+    '--camera-width': width * (range.portrait ? 2 : 1) + 74 + 'px',
+  } : { [range.portrait ? '--camera-tile-width' : '--camera-width']: width + 'px' }) as CSSProperties
+  return { handle, style, pinching, share, resize, handheld: range.handheld }
 }

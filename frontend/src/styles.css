@@ -1587,7 +1587,16 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   &[data-occluded]:has(:is(.browser-rail-keys textarea, .aq-float input, .aq-compose input):focus) {
     @apply top-(--visible-top) h-(--visible-height) grid-rows-1;
     & .sv-front { @apply overflow-clip; }
-    & :is(.sv-fixed, .camera-dock ul) { @apply hidden; }
+    & .sv-fixed { @apply hidden; }
+    & .camera-dock:has(.camera-visibility) {
+      @apply absolute top-(--space-6) right-(--space-6) z-3 w-fit max-w-[94%] p-0;
+      & .camera-visibility { @apply flex; }
+      & :is(.camera-toggle, .camera-controls), &:not([data-revealed]) ul { @apply hidden; }
+      & ul { @apply flex-row touch-pan-x; }
+      & .camera-tile {
+        width: min(160px, max(98px, calc(var(--visible-height) * .45 * var(--camera-ratio, 1.6))));
+      }
+    }
   }
   &[data-open=true] .sv-shutter { transform: translateX(100%); }
 }
@@ -2605,6 +2614,18 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     background: var(--button-overlay-default-background);
     @apply pointer-events-auto flex aspect-auto h-auto max-h-full w-full min-w-0 cursor-grab flex-col rounded-(--radius-hardware-24) p-(--space-10);
   }
+  &[data-handheld] {
+    @apply w-fit p-0;
+    max-width: min(94%, var(--camera-width));
+    & .camera-tile {
+      width: min(var(--camera-tile-width), max(98px, calc(var(--camera-limit, 60dvh) * var(--camera-ratio, 1.6))));
+      aspect-ratio: var(--camera-ratio, 1.6);
+    }
+    & .camera-actions { @apply top-(--space-12) right-(--space-12); }
+    & .camera-tile > span, & .camera-toggle { @apply touch-none; }
+    & ul { @apply items-center; }
+    & .dock-base { @apply touch-none; }
+  }
   & .camera-controls { @apply touch-none; }
   & ul {
     @apply flex min-h-0 flex-col overflow-y-auto touch-pan-y overscroll-contain gap-(--space-9) rounded-(--radius-hardware-14);
@@ -2637,6 +2658,12 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 }
 
 @utility camera-tile {
+  @variant handheld {
+    .aq-float-slot & {
+      aspect-ratio: var(--camera-ratio, 1.6);
+      max-width: calc(85cqh * var(--camera-ratio, 1.6));
+    }
+  }
   & :is(video, canvas) { @apply absolute h-full w-full object-cover; }
   &::after {
     @apply pointer-events-none decoration inset-0;

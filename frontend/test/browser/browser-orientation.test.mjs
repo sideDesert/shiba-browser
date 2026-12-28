@@ -1,3 +1,4 @@
+import { checkFeeds, checkCameraToggle, checkResizedKeyboard, checkPanelDrag, pinchPanel } from './participant-videos.mjs'
 import { checkChatKeyboard } from './chat-keyboard.mjs'
 import { checkTouchTarget } from './touch-target.mjs'
 import assert from 'node:assert/strict'
@@ -223,36 +224,41 @@ test('fullscreen options accept one edge tap over the stream, including with the
 
 test('participant video resizes in the dock, clamps on rotation and keeps its size across fullscreen', async t => {
   const load = await serveFixture(t, 'screening', fixture, '<main></main>', ['src/application/service/service.tsx'])
-  const page = await load(t, chromium, { viewport: { width: 320, height: 568 },
+  const page = await load(t, chromium, { viewport: { width: 402, height: 874 },
     isMobile: true, hasTouch: true, reducedMotion: 'reduce' }, 15000)
   const button = name => page.getByRole('button', { name, exact: true })
   const tile = page.locator('.camera-dock li').first()
   const camera = page.locator('.aq-unit .camera-tile')
   const cdp = await page.context().newCDPSession(page)
-  async function pinch(target, gaps) {
-    const box = await target.boundingBox()
-    for (const [i, gap] of gaps.entries()) {
-      await cdp.send('Input.dispatchTouchEvent', { type: i ? 'touchMove' : 'touchStart',
-        touchPoints: [-1, 1].map((side, id) => ({
-          x: box.x + box.width * .42 + side * gap, y: box.y + box.height * .67, id,
-        })) })
-    }
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-  }
-  await button('Show call controls').tap()
+  const pinch = (target, gaps) => pinchPanel(page, cdp, target, gaps)
+  const panel = page.locator('.camera-dock > .dock-base')
+  await tile.waitFor()
+  await checkFeeds(page)
   const small = await tile.boundingBox()
+  const start = await panel.boundingBox()
+  await pinch(tile, [20, 24, 28])
+  const middle = await tile.boundingBox()
+  await checkResizedKeyboard(page, panel)
   await pinch(tile, [9, 15, 23, 33, 48])
   const big = await tile.boundingBox()
-  assert.ok(big.width > small.width * 1.6)
-  assert.ok(Math.abs(big.width / big.height - 1.6) < .01)
-  for (const [width, height] of [[568, 320], [390, 844], [320, 568]]) {
+  assert.ok(middle.width > small.width + 5 && big.width > middle.width + 5, JSON.stringify({ small, middle, big }))
+  assert.ok(big.width > small.width * 1.6 && big.width >= 402 * .7)
+  const enlarged = await panel.boundingBox()
+  assert.ok(enlarged.height > start.height + 40 && enlarged.width >= 402 * .9, JSON.stringify({ start, enlarged }))
+  const feed = await tile.locator('video').boundingBox()
+  assert.ok(Math.abs(feed.width - big.width) < 1 && Math.abs(feed.width / feed.height - 16 / 9) < .01)
+  await button('Show call controls').tap()
+  for (const [width, height] of [[568, 320], [390, 844], [320, 568], [402, 874]]) {
     await page.setViewportSize({ width, height })
-    await checkTouchTarget(button('Resize participant videos'))
+    assert.equal(await button('Resize participant videos').isVisible(), false)
     await checkTouchTarget(button('Leave call'))
-    const bounds = await tile.boundingBox()
-    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.y + bounds.height <= height)
+    await checkTouchTarget(button('Mute mic'))
+    const bounds = await panel.boundingBox()
+    assert.ok(bounds.x >= -1 && bounds.y >= -1 && bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= height + 1,
+      JSON.stringify({ width, height, bounds }))
   }
+  await button('Mute mic').tap()
+  await button('Unmute mic').tap()
   await button('Hide call controls').tap()
   const self = await page.locator('.camera-dock video[aria-label="You camera"]').elementHandle()
   await button('Pin You').tap()
@@ -272,7 +278,8 @@ test('participant video resizes in the dock, clamps on rotation and keeps its si
   assert.ok(await self.evaluate(el => el.attachments === 1 && el.closest('.camera-dock') !== null))
   assert.ok(Math.abs((await tile.boundingBox()).width - big.width) < 1)
   await pinch(tile, [37, 27, 19, 10, 6])
-  assert.ok(Math.abs((await tile.boundingBox()).width - small.width) < 1)
+  assert.ok((await tile.boundingBox()).width <= small.width + 1)
+  await checkPanelDrag(page, cdp, panel, tile)
   assert.deepEqual(await page.evaluate(() => [inputs, leaves]), [[], 0])
 })
 
@@ -434,7 +441,8 @@ test('screening keeps controls and floating chat usable over bright video', asyn
     [webkit, devices['iPhone 15'], [[393, 852], [852, 393], [320, 568], [568, 320]]],
     [webkit, devices['iPad Pro 11'], [[834, 1194], [1194, 834]]],
   ]) {
-    const page = await load(t, engine, { ...options, deviceScaleFactor: 1, reducedMotion: 'reduce' }, 15000)
+    const [width, height] = sizes[0]
+    const page = await load(t, engine, { ...options, viewport: { width, height }, deviceScaleFactor: 1, reducedMotion: 'reduce' }, 15000)
     await page.route('**/api/lounge-icons*', route => route.fulfill({ json: {} }))
     const tile = page.locator('.camera-tile').first()
     await tile.waitFor()
@@ -448,6 +456,10 @@ test('screening keeps controls and floating chat usable over bright video', asyn
       if (await showControls.isVisible()) await showControls.click()
       await chat.click()
       await page.locator('.aq-float .aq-bubble').waitFor()
+      await page.waitForFunction(() => {
+        const rail = document.querySelector('.aq-rail')
+        return rail.offsetHeight === parseFloat(getComputedStyle(rail).getPropertyValue('--aq-rail-height'))
+      })
       const bounds = await page.evaluate(() => {
         const rect = selector => document.querySelector(selector).getBoundingClientRect()
         const rail = rect('.aq-rail'), panel = rect('.aq-float'), input = rect('.aq-compose')
@@ -496,9 +508,11 @@ test('mobile keyboard keeps the shared page stable and restores the stage on nat
   const load = await serveFixture(t, 'screening', fixture, '<main></main>', [
     'src/application/lounge/aqua/live-chat.tsx', 'src/application/service/service.tsx',
   ])
-  const page = await load(t, webkit, { ...devices['iPhone 15'], reducedMotion: 'reduce' }, 12000)
+  const page = await load(t, webkit, { ...devices['iPhone 15'], viewport: { width: 402, height: 874 }, reducedMotion: 'reduce' }, 12000)
   await page.waitForFunction(() => window.sizes && window.sizes.length)
   const stage = page.locator('.aq-browser')
+  const panel = page.locator('.camera-dock > .dock-base')
+  const panelBefore = await panel.boundingBox()
   const initial = await stage.boundingBox()
   const keyboard = page.getByLabel('Shared browser keyboard')
   const viewport = height => page.evaluate(height => {
@@ -515,18 +529,22 @@ test('mobile keyboard keeps the shared page stable and restores the stage on nat
   for (const blur of [false, true]) {
     await stage.locator('video').tap()
     await page.getByRole('button', { name: 'Hide keyboard' }).waitFor()
-    await viewport(480)
+    await viewport(415)
     await page.waitForTimeout(400)
     const smaller = await stage.boundingBox()
     assert.ok(smaller.height < initial.height)
     const video = await stage.locator('video').boundingBox()
     assert.ok(video.y >= smaller.y - 1 && video.y + video.height <= smaller.y + smaller.height + 1)
     assert.deepEqual(await page.evaluate(() => sizes), [])
+    await checkCameraToggle(page, keyboard, panel)
+    await checkVideoAttachments(page, 8, 1)
     if (blur) await keyboard.blur()
     await viewport(0)
     await page.getByRole('button', { name: 'Show keyboard' }).waitFor()
     await page.waitForTimeout(350)
     assert.deepEqual(await stage.boundingBox(), initial)
+    assert.deepEqual(await panel.boundingBox(), panelBefore)
+    assert.ok(await panel.locator('video').evaluateAll(videos => videos.every(el => el.attachments === 1 && el.clientWidth > 0)))
     assert.deepEqual(await page.evaluate(() => sizes), [])
   }
   await page.setViewportSize({ width: 852, height: 393 })

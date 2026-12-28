@@ -5,7 +5,7 @@ import { Speaker } from './speaker'
 import { observeSize } from '../../lib/observe-size'
 import { cameraBounds, dragSurface, usePanelDrag } from './panel-drag'
 import { camera } from './camera-styles'
-import { type ReactNode, type RefObject, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { AltArrowDownIcon, AltArrowUpIcon, EndCallIcon, MaximizeIcon, PinIcon, PinOffIcon, VideocameraIcon, VideocameraOffIcon } from '@solar-icons/react/linear'
 import { DockBase } from '../../features/desktop/dock-base'
 import { Button } from '../../components/ui/button'
@@ -44,6 +44,26 @@ function CameraFeed({ destination, children }: { destination?: CameraSlot; child
     if (surface && slot && surface.parentNode !== slot) slot.appendChild(surface)
   })
   useLayoutEffect(() => () => { if (surface) surface.remove() }, [surface])
+  useEffect(() => {
+    const video = surface && surface.querySelector('video')
+    const tile = surface && surface.closest<HTMLElement>('.camera-tile')
+    if (!video || !tile) return
+    const measure = () => {
+      const { videoWidth, videoHeight } = video
+      if (videoWidth && videoHeight) tile.style.setProperty('--camera-ratio', String(videoWidth / videoHeight))
+      else tile.style.removeProperty('--camera-ratio')
+    }
+    measure()
+    video.addEventListener('loadedmetadata', measure)
+    video.addEventListener('resize', measure)
+    video.addEventListener('emptied', measure)
+    return () => {
+      tile.style.removeProperty('--camera-ratio')
+      video.removeEventListener('loadedmetadata', measure)
+      video.removeEventListener('resize', measure)
+      video.removeEventListener('emptied', measure)
+    }
+  }, [surface, destination, children])
   return <div ref={home} style={{ display: 'contents' }}>{surface ? createPortal(children, surface) : children}</div>
 }
 
@@ -125,6 +145,7 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
 }) {
   const sound = useLoungeSound()
   const dock = useRef<HTMLElement>(null)
+  const visibility = useRef<HTMLDivElement>(null)
   const position = useRef<{ x: number; y: number } | null>(null)
   function placePanel(panel: HTMLElement) {
     if (!position.current) return
@@ -137,6 +158,7 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
     panel.style.translate = `${area.left - origin.left + x - panel.offsetLeft}px ${area.top - origin.top + y - panel.offsetTop}px`
   }
   const drag = usePanelDrag((next, panel) => {
+    if (visibility.current && visibility.current.offsetWidth) return
     position.current = next
     panel.dataset.floating = 'true'
     placePanel(panel)
@@ -144,6 +166,8 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
 
   const [presence, setPresence] = useState<'visible' | 'exiting' | 'hidden'>(open ? 'visible' : 'hidden')
   const [expanded, setExpanded] = useState(false)
+  const [revealed, setRevealed] = useState(false)
+  const rosterId = useId()
   const present = open || presence !== 'hidden'
   useLayoutEffect(() => {
     const el = dock.current
@@ -171,7 +195,18 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
       position.current = null
       return
     }
-    return observeSize(() => placePanel(panel), panel, panel.parentElement!, dragSurface(panel))
+    const toggle = visibility.current!
+    const workspace = panel.parentElement!
+    return observeSize(() => {
+      if (toggle.offsetWidth) {
+        panel.style.removeProperty('translate')
+        return
+      }
+      setRevealed(false)
+      const reserve = getComputedStyle(workspace).flexDirection === 'column' ? 160 : 0
+      panel.style.setProperty('--camera-limit', Math.max(108, workspace.clientHeight - reserve - 80) + 'px')
+      placePanel(panel)
+    }, panel, workspace, dragSurface(panel), toggle)
   }, [present])
   const [pinned, setPinned] = useState<string>()
   const [hidden, setHidden] = useState<string[]>([])
@@ -202,13 +237,11 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
       </Speaker>, fullscreenStage)}
     <aside ref={dock} inert={!open} className={camera.cameraDock + (expanded ? '' : ' ' + camera.cameraCompact)}
       aria-label="Participants" onClickCapture={sound} style={size.style} {...drag}
+      data-handheld={size.handheld || undefined} data-revealed={revealed || undefined}
       onPointerMove={event => { if (!size.pinching.current) drag.onPointerMove(event) }}>
       <DockBase>
-        <div tabIndex={-1} className={camera.cameraGrip + (expanded ? '' : ' handheld:mt-0 handheld:h-(--space-8)')}>
-          <span className="w-(--space-32) h-(--space-4) rounded-full bg-(--hardware-steel-glint)" />
-        </div>
         <div className={camera.cameraRoster}>
-          <ul ref={list} className="data-scroll-pin:[&>li[data-pinned]]:relative!" tabIndex={0} aria-label="Participant videos">
+          <ul id={rosterId} ref={list} className="data-scroll-pin:[&>li[data-pinned]]:relative!" tabIndex={0} aria-label="Participant videos">
             {tiles.map(person => <Camera key={person.id} person={person}
               pending={!participants.length} status={person.local ? status : undefined}
               visible={visible(person)} covered={!!fullscreenStage}
@@ -220,6 +253,12 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
                 if (list.current) list.current.scrollTo(0, 0)
               }} />)}
           </ul>
+          <div ref={visibility} className="camera-visibility hidden shrink-0 self-center" onMouseDown={event => event.preventDefault()}>
+            <CallButton aria-expanded={revealed} aria-controls={rosterId}
+              label={revealed ? 'Hide participant videos' : 'Show participant videos'} onClick={() => setRevealed(!revealed)}>
+              {revealed ? <VideocameraOffIcon size={20} /> : <VideocameraIcon size={20} />}
+            </CallButton>
+          </div>
           <div className={camera.cameraToggle}>
             <CallButton aria-expanded={expanded} aria-controls={controlsId}
               label={expanded ? 'Hide call controls' : 'Show call controls'} onClick={() => setExpanded(!expanded)}>
@@ -228,10 +267,10 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
           </div>
         </div>
         <div id={controlsId} className={camera.cameraControls + (expanded ? '' : ' handheld:any-pointer-coarse:hidden')}>
-          <Button size="video" aria-label="Resize participant videos" title="Resize participant videos"
+          {!size.handheld && <Button size="video" aria-label="Resize participant videos" title="Resize participant videos"
             className="touch-none cursor-ew-resize! [@media(max-width:600px)_and_(orientation:portrait)]:cursor-ns-resize!" {...size.handle}>
             <MaximizeIcon size={16} aria-hidden />
-          </Button>
+          </Button>}
           {controls}
           <CallButton label="Leave call" tone="danger" disabled={leaving} onClick={leave}>
             <EndCallIcon size={16} aria-hidden />
