@@ -61,6 +61,8 @@ function mediaQuality(seconds: () => number) {
   const cameraIn: Totals = {}, cameraOut: Totals = {}, screenIn: Totals = {}, screenOut: Totals = {}
   let partial = false
   let checked = false
+  let offset = 0
+  let lastPlayout: Counts | undefined
 
   async function read(track: Track, group: Group, playout: boolean, valid: () => boolean) {
     if (pending.has(track)) return
@@ -77,6 +79,10 @@ function mediaQuality(seconds: () => number) {
       const { counts, jitter, width, hasReason, cpu, network } = summarize(report, audio, sending, playout)
       const before = sample.counts
       sample.counts = counts
+      if (playout) {
+        if (before && before !== lastPlayout) delete before.fill
+        lastPlayout = counts
+      }
       if (!before) return
       const primary = audio ? 'received' : 'frames'
       const start = before[primary], end = counts[primary]
@@ -102,26 +108,26 @@ function mediaQuality(seconds: () => number) {
   }
 
   function poll(calls: Calls, signal: AbortSignal) {
-    const polled = new Set<Track>()
-    let playoutSampled = false
+    const present = new Set<Track>()
+    const reserved = new Set<Group>()
+    const rotating: (() => void)[] = []
     for (const snapshot of calls) {
       const { audio, cameras, video } = snapshot()
       function sample(track: Track | undefined, group: Group) {
-        if (!track || polled.has(track)) return
-        if (polled.size >= 10) {
-          partial = true
-          return
-        }
-        polled.add(track)
-        const playout = group === 'VOICE' && !playoutSampled
-        if (playout) playoutSampled = true
-        void read(track, group, playout, () => {
+        if (!track || present.has(track)) return
+        present.add(track)
+        const fixed = (group !== 'CAMERA' || track.isLocal) && !reserved.has(group)
+        const collect = () => void read(track, group, fixed && group === 'VOICE', () => {
           if (signal.aborted || !calls.has(snapshot)) return false
           const current = snapshot()
           if (group === 'SCREEN') return current.video === track
           if (group === 'CAMERA') return current.cameras.some(tile => tile.video === track)
           return current.audio.some(item => item.track === track && item.voice === (group === 'VOICE'))
         })
+        if (fixed) {
+          reserved.add(group)
+          collect()
+        } else rotating.push(collect)
       }
       sample(video, 'SCREEN')
       for (const item of audio) if (!item.voice) sample(item.track, 'PROGRAM')
@@ -131,8 +137,17 @@ function mediaQuality(seconds: () => number) {
         if (audio[i] && audio[i].voice) sample(audio[i].track, 'VOICE')
       }
     }
-    for (const track of active.keys()) if (!polled.has(track)) active.delete(track)
-    if (polled.size) checked = true
+    for (const track of active.keys()) if (!present.has(track)) active.delete(track)
+    const slots = 10 - reserved.size
+    if (rotating.length > slots) {
+      partial = true
+      for (let i = 0; i < slots; i++) rotating[(offset + i) % rotating.length]()
+      offset = (offset + slots) % rotating.length
+    } else {
+      offset = 0
+      for (const collect of rotating) collect()
+    }
+    if (present.size) checked = true
   }
 
   function append(lines: string[]) {

@@ -307,6 +307,93 @@ test('large calls bound track polling, preserve program coverage and disclose pa
   assert.ok(data.includes('CALL TRACK SAMPLE LIMITED'))
 })
 
+test('a 25-person sample covers later microphones and cameras without displacing shared tracks', async () => {
+  const { host, callbacks, frame, clean } = device()
+  const data = []
+  let tick = 0
+  let observed
+  const reads = []
+  function track(stats, isLocal = false) {
+    return {
+      isLocal, polls: 0,
+      async getRTCStatsReport() {
+        reads.push(this)
+        this.polls++
+        return stats()
+      },
+    }
+  }
+  const audio = Array.from({ length: 24 }, (_, index) => ({
+    voice: true,
+    track: track(() => {
+      const event = index === 23 && tick >= 14
+      if (event) observed ??= tick
+      return [
+        { type: 'inbound-rtp', kind: 'audio', packetsReceived: 50 * tick, concealmentEvents: event ? 1 : 0 },
+        { type: 'media-playout', synthesizedSamplesDuration: tick / 1000 },
+      ]
+    }),
+  }))
+  const program = track(() => [{ type: 'inbound-rtp', kind: 'audio', packetsReceived: tick, packetsLost: 0 }])
+  audio.unshift({ track: program, voice: false })
+  const cameras = Array.from({ length: 25 }, (_, index) => ({
+    video: index === 0
+      ? track(() => [{ type: 'outbound-rtp', kind: 'video', framesSent: tick }], true)
+      : track(() => [{ type: 'inbound-rtp', kind: 'video', framesDecoded: tick, framesDropped: index === 24 && tick >= 14 ? 3 : 0 }]),
+  }))
+  const video = track(() => [{ type: 'inbound-rtp', kind: 'video', framesDecoded: tick * 2 }])
+  const run = samplePerformance(lines => data.push(...lines), host, new Set([() => ({ video, audio, cameras })]))
+  for (; tick < 30; tick++) {
+    if (tick) {
+      reads.length = 0
+      frame(100 + tick * 1000)
+      callbacks.get('video')()
+    }
+    await settle()
+    assert.equal(reads.length, 10)
+    assert.equal(new Set(reads).size, 10)
+    for (const fixed of [video, program, audio[1].track, cameras[0].video]) assert.ok(reads.includes(fixed))
+  }
+  run.finish()
+  clean()
+  assert.ok(audio.every(item => item.track.polls >= 2))
+  assert.ok(cameras.every(item => item.video.polls >= 2))
+  assert.ok(data.includes('VOICE CONCEALMENTS 1'))
+  assert.ok(data.includes('VOICE LAST EVENT BY ' + observed + ' S'))
+  assert.ok(data.includes('CAMERA DROPS 3'))
+  assert.ok(data.includes('PLAYOUT FILL 29 MS'))
+  assert.ok(data.includes('PROGRAM LOST 0 OF 29'))
+  assert.ok(data.includes('CAMERA SENT 29'))
+  assert.ok(data.includes('SCREEN DECODED 58'))
+  assert.ok(data.includes('CALL TRACK SAMPLE LIMITED'))
+})
+
+test('changing voice order during rotation cannot double-count the shared output device', async () => {
+  const { host, callbacks, clean } = device()
+  let tick = 0
+  const voices = Array.from({ length: 30 }, () => ({
+    voice: true,
+    track: { async getRTCStatsReport() {
+      return [
+        { type: 'inbound-rtp', kind: 'audio', packetsReceived: 50 * tick },
+        { type: 'media-playout', synthesizedSamplesDuration: tick / 1000 },
+      ]
+    } },
+  }))
+  const state = { audio: voices, cameras: [] }
+  const data = []
+  const run = samplePerformance(lines => data.push(...lines), host, new Set([() => state]))
+  await settle()
+  for (tick = 1; tick <= 4; tick++) {
+    state.audio = tick < 3 ? [...voices.slice(1), voices[0]] : voices
+    callbacks.get('video')()
+    await settle()
+  }
+  run.finish()
+  clean()
+  assert.deepEqual(data.filter(line => line.startsWith('PLAYOUT')), ['PLAYOUT FILL 2 MS'])
+})
+
 test('mute resets the baseline and a late concealment uses report arrival time', async () => {
   const { host, callbacks, frame, clean } = device()
   const data = []
