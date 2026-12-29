@@ -7,8 +7,9 @@ import sys
 MAX_TABS = 3
 
 
-def enforce(events, send):
-    tabs = set()
+def enforce(events, send, tabs=None):
+    if tabs is None:
+        tabs = set()
     closing = set()
     send("Target.setDiscoverTargets", discover=True, filter=[{"type": "page"}])
     for event in events:
@@ -53,7 +54,18 @@ def monitor(reader, writer):
         command = {"id": sequence, "method": method, "params": params}
         print(json.dumps(command), end="\0", file=writer, flush=True)
 
-    enforce(messages(reader), send)
+    import threading
+    tabs = set()
+
+    def guard():
+        try:
+            from tab_guard import serve
+            serve(tabs)
+        except (ImportError, ValueError, OSError):
+            print("worker_event component=tab_guard reason=unavailable", file=sys.stderr, flush=True)
+
+    threading.Thread(target=guard, daemon=True).start()
+    enforce(messages(reader), send, tabs)
 
 
 if __name__ == "__main__":

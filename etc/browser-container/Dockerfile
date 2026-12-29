@@ -101,7 +101,7 @@ COPY --from=build /src/publisher/LICENSE /src/publisher/NOTICE /usr/local/share/
 COPY --chmod=755 resize-display /usr/local/bin/resize-display
 COPY --chmod=755 pointer-ready /usr/local/bin/pointer-ready
 COPY --chmod=755 entrypoint.sh /entrypoint.sh
-COPY editable-fields.py tab_limit.py profile_ready.py /usr/local/lib/shiba/
+COPY editable-fields.py tab_limit.py tab_guard.py profile_ready.py /usr/local/lib/shiba/
 
 RUN useradd --uid 1000 --create-home --user-group browser && mkdir /data && chown browser:browser /data
 ENV HOME=/home/browser

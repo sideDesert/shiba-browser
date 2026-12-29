@@ -47,8 +47,12 @@ var keyMap = map[string]string{
 }
 
 type XdotoolExecutor struct {
-	display   string
-	onTimeout func()
+	display               string
+	mouseX, mouseY, width int
+	possiblePopup         bool
+	suppressUp            int
+	ctrl, shift, alt      bool
+	onTimeout             func()
 }
 
 func NewXdotoolExecutor(display string) *XdotoolExecutor {
@@ -85,35 +89,42 @@ func (x *XdotoolExecutor) DisplaySize() (width, height int, err error) {
 	if _, err := fmt.Sscan(string(output), &width, &height); err != nil || width < 1 || height < 1 {
 		return 0, 0, fmt.Errorf("invalid X display dimensions: %q", output)
 	}
+	x.width = width
 	return width, height, nil
 }
 
 func (x *XdotoolExecutor) MouseMove(xPos, yPos int) error {
+	x.mouseX, x.mouseY = xPos, yPos
 	return x.run("mousemove", fmt.Sprintf("%d", xPos), fmt.Sprintf("%d", yPos))
 }
 
 func (x *XdotoolExecutor) ButtonAt(xPos, yPos, button int, action string) error {
-	return x.run("mousemove", fmt.Sprintf("%d", xPos), fmt.Sprintf("%d", yPos), action, fmt.Sprintf("%d", button))
+	x.mouseX, x.mouseY = xPos, yPos
+	return x.button(button, action, "mousemove", fmt.Sprint(xPos), fmt.Sprint(yPos))
 }
 
 func (x *XdotoolExecutor) MouseDown(button int) error {
-	return x.run("mousedown", fmt.Sprintf("%d", button))
+	return x.button(button, "mousedown")
 }
 
 func (x *XdotoolExecutor) MouseUp(button int) error {
-	return x.run("mouseup", fmt.Sprintf("%d", button))
+	return x.button(button, "mouseup")
 }
 
 func (x *XdotoolExecutor) Click(button int) error {
-	return x.run("click", fmt.Sprintf("%d", button))
+	return x.button(button, "click")
 }
 
 func (x *XdotoolExecutor) DoubleClick(button int) error {
-	return x.run("click", "--repeat", "2", "--delay", "50", fmt.Sprintf("%d", button))
+	if err := x.Click(button); err != nil {
+		return err
+	}
+	return x.Click(button)
 }
 
 // ScrollAt moves the pointer and emits signed wheel notches in one invocation.
 func (x *XdotoolExecutor) ScrollAt(xPos, yPos, notchesX, notchesY int) error {
+	x.mouseX, x.mouseY = xPos, yPos
 	args := []string{"mousemove", fmt.Sprint(xPos), fmt.Sprint(yPos)}
 	args = appendWheelClicks(args, notchesY, "4", "5")
 	args = appendWheelClicks(args, notchesX, "6", "7")
@@ -133,21 +144,61 @@ func appendWheelClicks(args []string, notches int, negativeButton, positiveButto
 }
 
 func (x *XdotoolExecutor) KeyDown(key string, modifiers []string) error {
-	keyStr := x.buildKeyString(key, modifiers)
-	return x.run("keydown", keyStr)
+	return x.key("keydown", key, modifiers)
 }
 
 func (x *XdotoolExecutor) KeyUp(key string, modifiers []string) error {
-	keyStr := x.buildKeyString(key, modifiers)
-	return x.run("keyup", keyStr)
+	return x.key("keyup", key, modifiers)
 }
 
 func (x *XdotoolExecutor) Key(key string, modifiers []string) error {
+	return x.key("key", key, modifiers)
+}
+
+func (x *XdotoolExecutor) key(command, key string, modifiers []string) error {
 	keyStr := x.buildKeyString(key, modifiers)
-	return x.run("key", keyStr)
+	if command != "key" {
+		switch x.buildKeyString(key, nil) {
+		case "ctrl":
+			x.ctrl = command == "keydown"
+		case "shift":
+			x.shift = command == "keydown"
+		case "alt":
+			x.alt = command == "keydown"
+		}
+	}
+	if command != "keyup" {
+		check := keyStr
+		if x.ctrl {
+			check = "ctrl+" + check
+		}
+		if x.shift {
+			check = "shift+" + check
+		}
+		if x.alt {
+			check = "alt+" + check
+		}
+		switch strings.ToLower(check) {
+		case "ctrl+shift+a", "shift+ctrl+a":
+			x.possiblePopup = true
+		case "escape":
+			x.possiblePopup = false
+		}
+		action := keyAction(check)
+		if action == "quit" || !x.allowAction(action, -1, -1) {
+			return nil
+		}
+		if action == "tab" || action == "window" {
+			command = "key"
+		}
+	}
+	return x.run(command, keyStr)
 }
 
 func (x *XdotoolExecutor) Type(text string) error {
+	if !x.allowAction(keyAction(text), -1, -1) {
+		return nil
+	}
 	return x.run("type", "--clearmodifiers", "--", text)
 }
 
