@@ -185,6 +185,12 @@ export async function checkFullscreenEdges(page) {
     assert.ok(Math.abs(start.width - box.width - 64) < 2, details)
     assert.ok(Math.abs(box.x - start.x - (1 + dx) * 32) < 2, details)
     assert.ok(Math.abs(box.y - start.y - (1 + dy) * 20) < 2, details)
+    if (side === 'w') {
+      await page.mouse.move(x + start.width, y)
+      await settle(page)
+      const minimum = await tile.boundingBox()
+      assert.ok(minimum.width >= 96 && minimum.width < start.width / 4, JSON.stringify(minimum))
+    }
     await page.mouse.move(x, y, { steps: 5 })
     await page.mouse.up()
     await settle(page)

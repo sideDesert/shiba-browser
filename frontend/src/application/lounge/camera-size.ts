@@ -22,4 +22,4 @@ export function cameraShare({ min, max }: { min: number; max: number }, width: n
   return Math.min(1, Math.max(0, (width - min) / Math.max(1, max - min)))
 }
 
-export const speakerRange = { min: 20, max: 64, initial: 23 }
+export const speakerRange = { min: 8, max: 64, initial: 23 }

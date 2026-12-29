@@ -24,7 +24,7 @@ test('an explicit participant size carries across rotation and fullscreen in bot
   const portrait = cameraRange(390, 844)
   const landscape = cameraRange(844, 390)
   assert.equal(cameraWidth(speakerRange), 23)
-  assert.equal(cameraWidth(speakerRange, cameraShare(portrait, 20)), 20)
+  assert.equal(cameraWidth(speakerRange, cameraShare(portrait, 20)), 8)
   assert.equal(cameraWidth(speakerRange, cameraShare(landscape, 800)), 64)
   const preference = cameraShare(portrait, 216)
   const full = cameraWidth(speakerRange, preference)

@@ -45,7 +45,7 @@ export function Speaker({ children, detached = false, share, onResize }: {
     onTouchEnd() { pinch.current = 0 },
     onTouchCancel() { pinch.current = 0 },
     onTouchStart: zoom, onTouchMove: zoom,
-    onDoubleClick() { resize(size > 25 ? 20 : 36) },
+    onDoubleClick() { resize(size > 25 ? speakerRange.min : 36) },
   }
   const location = { left: x, top: y, transform: 'translate(calc(-1 * ' + x + '), -' + y + ')' }
   if (detached) {
@@ -61,7 +61,7 @@ export function Speaker({ children, detached = false, share, onResize }: {
   }
   return <div className={aqua.floatArea}>
     <div ref={panel} {...events} className="aq-float-slot pointer-events-auto absolute cursor-grab active:cursor-grabbing touch-none"
-      style={{ width: 'min(100%, 85cqh, max(' + size * 5.5 + 'px, ' + size + 'cqw))', ...location }}>
+      style={{ width: 'min(100%, 85cqh, max(96px, ' + size * 5.5 + 'px, ' + size + 'cqw))', ...location }}>
       <ul>{children}</ul>
       {handles}
     </div>
