@@ -44,11 +44,9 @@ export class BrowserHealth {
   active(value: boolean) {
     if (value === this.checking) return
     this.checking = value
-    this.scheduled = this.trailing = false
-    this.nonce = ''
+    this.resetProbes()
     this.recovering = false
-    this.misses = this.unchanged = this.frames = 0
-    clearTimeout(this.nextCheck)
+    this.unchanged = this.frames = 0
     clearInterval(this.sample)
     this.refresh()
     if (!value) return
@@ -79,15 +77,19 @@ export class BrowserHealth {
     this.notify(problem)
   }
 
+  private resetProbes() {
+    clearTimeout(this.nextCheck)
+    this.scheduled = this.trailing = false
+    this.misses = 0
+    this.nonce = ''
+  }
+
   private rebind() {
     const binding = this.controls && this.controls.topic()
     if (binding === this.binding) return false
-    clearTimeout(this.nextCheck)
-    this.scheduled = this.trailing = false
+    this.resetProbes()
     this.binding = binding
     this.clock = undefined
-    this.misses = 0
-    this.nonce = ''
     this.refresh()
     this.probe()
     return true

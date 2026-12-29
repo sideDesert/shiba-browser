@@ -138,6 +138,27 @@ test('the active stage checks the current helper and presented frames independen
     assert.deepEqual(issues, [])
   })
 
+  await t.test('replacing a helper cancels queued checks and lets new input schedule its own', async t => {
+    const { call, tick, messages, echo, helper } = await setup(t)
+    echo(messages[0])
+    tick(500)
+    await call.sendBrowserInput(key)
+    helper.sid = 'NEXT'
+    tick(500)
+    const replacement = messages.at(-1)
+    assert.equal(replacement.topic, 'shiba.health.OWNER.NEXT')
+    echo(replacement)
+    tick(750)
+    assert.equal(messages.length, 3)
+
+    await call.sendBrowserInput(key)
+    tick(749)
+    assert.equal(messages.length, 4)
+    tick(1)
+    assert.equal(messages.length, 5)
+    assert.equal(messages.at(-1).topic, replacement.topic)
+  })
+
   await t.test('an in-place SID change renegotiates deadlines without a roster update', async t => {
     const { call, tick, messages, echo, issues, helper } = await setup(t)
     echo(messages[0])
