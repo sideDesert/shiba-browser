@@ -88,7 +88,7 @@ function readMedia(room: Room, source: typeof Track.Source, browserPod?: string)
   const legacy = browser && browser.length === 'browser-'.length + 36
   const controlsBrowser = Boolean(browser && me.identity &&
     (legacy ? browserPod === ownPod : browser.startsWith(ownPod + '-')))
-  const attempt = controlsBrowser && browser?.slice(ownPod.length + 1)
+  const attempt = controlsBrowser && browser && browser.slice(ownPod.length + 1)
   const browserInput = controlsBrowser && browserVideo ? room.remoteParticipants.get('input-' + browser) : undefined
   return {
     video: browserVideo ?? remoteScreen ?? local,
@@ -591,9 +591,7 @@ export class BrowserCall extends Session<Snapshot> {
         this.pendingAttempt = undefined
         const launched = await this.mutate(() => liveApi.startBrowser(roomId, callId))
         if (this.room === room) this.pendingAttempt = launched
-      } else {
-        await this.mutate(() => liveApi.stopBrowser(roomId, callId, attempt))
-      }
+      } else await this.mutate(() => liveApi.stopBrowser(roomId, callId, attempt))
     } catch (cause) {
       const exists = start && cause instanceof LiveApiError && cause.code === 'browser_exists'
       if (this.room !== room) return
@@ -611,7 +609,6 @@ export class BrowserCall extends Session<Snapshot> {
       }
     }
     if (this.room !== room) return
-    // The previous worker may have left and been replaced before Stop returned.
     const replaced = !start && attempt && this.state.browserOnline && this.state.browserAttempt !== attempt
     this.update({ browserCommand: start ? 'awaiting-stream' : replaced ? 'idle' : 'awaiting-departure' })
   }

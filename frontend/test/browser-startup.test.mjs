@@ -34,7 +34,7 @@ test('startup checks only run for the waiting owner and never automatically rest
     const { call, status, request, advance } = await launch(t)
     status.mock.mockImplementationOnce(async () => ({ callId: 'call', terminal: true, profileUnavailable: true }))
     await advance(6000)
-    assert.match(call.getSnapshot().error, /profile/)
+    assert.ok(call.getSnapshot().error.includes('profile'))
     assert.equal(call.canRetryBrowser(), true)
     await advance(180000)
     assert.equal(request.mock.callCount(), 1)
