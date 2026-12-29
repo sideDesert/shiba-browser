@@ -49,7 +49,7 @@ export function composer(reply) {
     },
     rules: [
       ['field.cy', 'send.cy'], ['attach.cy', 'send.cy'],
-      ...(reply ? [['cancel.cy', 'reply.cy']] : []),
+      ...(reply ? [['cancel.cy', 'reply.cy'], ['cancel.rightInset', 'cancel.bottomInset']] : []),
     ],
   }
 }

@@ -102,11 +102,10 @@ export const aqua = {
     [&_button_svg]:block [&_button:is(:hover,:focus-visible)]:text-(--field-focus)
     [@media_(hover:none)]:[&_button]:opacity-100 @max-[535px]/aqua:[&_time]:hidden
     @max-[535px]/aqua:m-[0.28em_0] pointer-coarse:[&&]:my-0 [@container_aqua_(height_<_525px)]:[&_.aq-icon]:w-[1.45em]`,
-  quote: `aq-quote text-[length:var(--type-scale-90)] p-[var(--space-em-20)_var(--space-em-60)]
+  quote: `aq-quote text-[length:var(--type-scale-90)] ps-(--space-em-60)
     rounded-(--radius-relative-65)
     [box-shadow:inset_0_1px_2px_var(--lounge-inset),0_1px_var(--lounge-highlight)]
-    py-(--space-4)
-    pe-(--space-4) gap-(--space-4) items-center text-(--lounge-quote) [background:var(--raised)] flex
+    py-(--space-4) pe-(--space-4) gap-(--space-4) items-center text-(--lounge-quote) [background:var(--raised)] flex
     justify-between col-span-full [&_span]:whitespace-nowrap [&_span]:overflow-hidden
     [&_span]:text-ellipsis`,
   compose: `aq-compose pointer-coarse:[&_input]:transform-gpu grid grid-cols-[minmax(0,1fr)_auto_auto] gap-(--space-em-45) items-center
