@@ -49,13 +49,18 @@ function getContext() {
   return context
 }
 
-let resuming: AudioContext | undefined
+let resuming: { audio: AudioContext; motor?: () => void } | undefined
 
 function resumeHardware(audio: AudioContext) {
   if (audio.state === 'running') return
-  resuming = audio
-  const clear = () => { if (resuming === audio) resuming = undefined }
-  void audio.resume().then(clear, clear)
+  const attempt = { audio, motor: resuming && resuming.audio === audio ? resuming.motor : undefined }
+  resuming = attempt
+  const finish = () => {
+    if (resuming !== attempt) return
+    resuming = undefined
+    if (audio === context && audio.state === 'running' && attempt.motor) attempt.motor()
+  }
+  void audio.resume().then(finish, finish)
 }
 
 let warmup: number | undefined
@@ -107,7 +112,13 @@ function playBuffer(context: AudioContext, sound: Sound, output: AudioNode = con
   const source = context.createBufferSource()
   source.buffer = buffer
   source.connect(output)
-  source.start(0, offset)
+  if (isMotor(sound) && context.state !== 'running' && resuming && resuming.audio === context) {
+    const requested = performance.now()
+    resuming.motor = () => {
+      const position = offset + (performance.now() - requested) / 1000
+      if (position < buffer.duration && !document.hidden && soundEnabled('all')) source.start(0, position)
+    }
+  } else source.start(0, offset)
   return source
 }
 
@@ -164,6 +175,7 @@ export function useSound(mode?: 'preview') {
       window.removeEventListener('keydown', activate, true)
       if (context) void context.close().catch(() => {})
       context = undefined
+      resuming = undefined
       buffers.clear()
     }
   }, [])
@@ -176,11 +188,10 @@ export function useHardwareSound() {
   useSound()
   const level = useContext(HardwareVolume)
   return (sound: HardwareSound | Recording, volume = level, offset = 0) => {
-    if (typeof sound === 'string' && isMotor(sound) && (!context || context.state !== 'running')) return
     if (!volume || !soundEnabled('all') || document.hidden || typeof AudioContext !== 'function') return
     try {
       const audio = getContext()
-      if (resuming !== audio) resumeHardware(audio)
+      if (!resuming || resuming.audio !== audio) resumeHardware(audio)
       const gain = audio.createGain()
       gain.gain.value = volume / 100
       gain.connect(audio.destination)

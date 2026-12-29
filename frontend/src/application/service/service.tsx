@@ -244,11 +244,11 @@ export function Console({ initialApp, lounge, loungeDock, floatingScreening, app
                       filter: brightness === '100%' && saturation === '100%' ? undefined : `brightness(${brightness}) saturate(${saturation})`,
                     }}
                   />
-                  <div inert={preparing} aria-hidden={preparing || undefined}
-                    className={`sv-workspace z-2 flex flex-1 min-w-0 min-h-0 pointer-coarse:transform-gpu
-                      [&[inert]]:-z-2 [&[inert]_.aq-display_*]:[animation-play-state:paused]
-                      [@media(max-width:600px)_and_(orientation:portrait)]:has-[.camera-dock]:flex-col`}>
-                    <HardwareVolume.Provider value={volume}>
+                  <HardwareVolume.Provider value={volume}>
+                    <div inert={preparing} aria-hidden={preparing || undefined}
+                      className={`sv-workspace z-2 flex flex-1 min-w-0 min-h-0 pointer-coarse:transform-gpu
+                        [&[inert]]:-z-2 [&[inert]_.aq-display_*]:[animation-play-state:paused]
+                        [@media(max-width:600px)_and_(orientation:portrait)]:has-[.camera-dock]:flex-col`}>
                       <div className={previewStage}>
                         <HandbookIcon open={() => stack.open('Handbook')} />
                         <ChatActivity.Provider value={preparing ? 'preparing' : visible ? 'live' : 'background'}>
@@ -257,9 +257,9 @@ export function Console({ initialApp, lounge, loungeDock, floatingScreening, app
                         </ChatActivity.Provider>
                       </div>
                       {stack.windows.some(entry => entry.id === 'Lounge' && !entry.minimized) && loungeDock}
-                    </HardwareVolume.Provider>
-                  </div>
-                  <DesktopDock stack={stack} factory={factory} />
+                    </div>
+                    <DesktopDock stack={stack} factory={factory} />
+                  </HardwareVolume.Provider>
                 </>
               )}
             </div>
