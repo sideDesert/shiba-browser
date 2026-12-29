@@ -42,7 +42,7 @@ export function animateOrbit(context: CanvasRenderingContext2D) {
   function sync() {
     if (disposed) return
     const paused = document.hidden || !visible ||
-      canvas.closest('[hidden], .aq-lobby[inert], .sv-workspace[inert], .service-console[data-open=true]:not([data-moving])')
+      canvas.closest('[hidden], .aq-lobby[inert], .aqua-window[inert], .service-console[data-open=true]:not([data-moving])')
     if (paused && frame) {
       cancelAnimationFrame(frame)
       frame = 0

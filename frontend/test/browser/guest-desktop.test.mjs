@@ -1,8 +1,22 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { devices, webkit } from 'playwright-core'
 import { testPage } from './fixture.mjs'
 import { reset, startSocialPreview, stopSocialPreview } from './social-preview.mjs'
 import { signIn } from '../../scripts/preview.mjs'
+
+test('Handbook reopens on a phone after Lounge preloads', async t => {
+  const origin = await startSocialPreview(reset)
+  t.after(stopSocialPreview)
+  const page = await testPage(t, devices['iPhone 15'], webkit)
+  page.setDefaultTimeout(6000)
+  const button = name => page.getByRole('button', { name, exact: true })
+  await page.goto(origin + '/welcome')
+  await button('Close Handbook').tap()
+  await page.locator('.aqua-window').waitFor({ state: 'attached' })
+  await button('Handbook').tap()
+  await button('Start tour').waitFor()
+})
 
 test('Handbook opens a guest Lounge and signing out returns to the guest desktop', async t => {
   const fixture = { ...reset(), accepted: true, profile: { email: 'fixture@example.com' } }

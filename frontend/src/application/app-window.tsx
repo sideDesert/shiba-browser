@@ -40,7 +40,10 @@ function toggleLoungeZoom(handle: HTMLElement, toggle: () => void) {
   zoom.onfinish = zoom.oncancel = done
 }
 
-export function AppWindow({ entry, stack, layer, lounge, account, onCloseLounge, powered, region }: { account?: AccountSource; onCloseLounge?: () => void; powered: boolean; region: number; lounge: ReactNode; entry: WindowEntry<DockApp>; stack: Stack; layer: number }) {
+export function AppWindow({ entry, stack, layer, lounge, account, onCloseLounge, powered, region, preparing }: {
+  account?: AccountSource; onCloseLounge?: () => void; powered: boolean; region: number; lounge: ReactNode
+  entry: WindowEntry<DockApp>; stack: Stack; layer: number; preparing: boolean
+}) {
   const { id, minimized, maximized } = entry
   const shared = {
     title: id, active: stack.active === id, hidden: minimized, maximized, zIndex: layer, onFocus: () => stack.open(id),
@@ -50,7 +53,7 @@ export function AppWindow({ entry, stack, layer, lounge, account, onCloseLounge,
     onMinimize={() => stack.minimize(id)} onClose={() => stack.close(id)}>
     <Handbook active={shared.active} hidden={minimized} launch={app => { stack.minimize(id); stack.open(app) }} />
   </Window>
-  if (id === 'Lounge') return <Window {...shared} variant="lounge" actions={account && <Profile account={account} />}
+  if (id === 'Lounge') return <Window {...shared} variant="lounge" inert={preparing} actions={account && <Profile account={account} />}
     onClose={() => { if (onCloseLounge) onCloseLounge(); stack.close(id) }} onMinimize={() => stack.minimize(id)}
     onDragRestore={() => flushSync(maximize)} onMaximize={event => toggleLoungeZoom(event.currentTarget, maximize)}>
     {lounge}

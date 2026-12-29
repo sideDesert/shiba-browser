@@ -67,6 +67,7 @@ type WindowProps = {
   active: boolean
   maximized: boolean
   hidden: boolean
+  inert?: boolean
   zIndex: number
   onFocus: () => void
   onMaximize: (event: React.MouseEvent<HTMLElement>) => void
@@ -97,6 +98,7 @@ export function Window(props: WindowProps) {
 
   return <parts.Root onDragRestore={props.onDragRestore} data-window-variant={variant}
     title={title} maximized={maximized} minWidth={minWidth} minHeight={minHeight}
+    inert={props.inert} aria-hidden={props.inert || undefined}
     className={deskWindowClasses + ' acrylic' + (lounge ? ' aqua-window' : '')}
     data-window-size={lounge ? undefined : title === 'Handbook' ? 'handbook' : 'wide'} data-app={title} data-focused={active} data-zoom={maximized}
     hidden={hidden} style={{ zIndex }} aria-label={title + ' window'} onFocusCapture={focus} onPointerDownCapture={focus}>

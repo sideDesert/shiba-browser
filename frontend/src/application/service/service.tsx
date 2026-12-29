@@ -234,7 +234,6 @@ export function Console({ initialApp, lounge, loungeDock, floatingScreening, app
             >
               {power && (
                 <>
-                  {preparing && <div className="absolute inset-0 -z-1 bg-ink" />}
                   <div
                     className="sv-paper absolute inset-0 [background:center/cover] -z-1"
                     style={{
@@ -245,15 +244,15 @@ export function Console({ initialApp, lounge, loungeDock, floatingScreening, app
                     }}
                   />
                   <HardwareVolume.Provider value={volume}>
-                    <div inert={preparing} aria-hidden={preparing || undefined}
-                      className={`sv-workspace z-2 flex flex-1 min-w-0 min-h-0 pointer-coarse:transform-gpu
-                        [&[inert]]:-z-2 [&[inert]_.aq-display_*]:[animation-play-state:paused]
+                    <div className={`sv-workspace z-2 flex flex-1 min-w-0 min-h-0 pointer-coarse:transform-gpu
+                        [&_.aqua-window[inert]]:opacity-0 [&_.aqua-window[inert]_.aq-display_*]:[animation-play-state:paused]
                         [@media(max-width:600px)_and_(orientation:portrait)]:has-[.camera-dock]:flex-col`}>
                       <div className={previewStage}>
                         <HandbookIcon open={() => stack.open('Handbook')} />
                         <ChatActivity.Provider value={preparing ? 'preparing' : visible ? 'live' : 'background'}>
                           {windows.map((entry, index) => entry.id !== 'Settings' &&
-                            <AppWindow account={account} onCloseLounge={onCloseLounge} region={region} powered={power} lounge={lounge} key={entry.id} entry={entry} layer={index + 1} stack={stack} />)}
+                            <AppWindow account={account} onCloseLounge={onCloseLounge} region={region} powered={power} lounge={lounge}
+                              key={entry.id} entry={entry} layer={index + 1} stack={stack} preparing={preparing} />)}
                         </ChatActivity.Provider>
                       </div>
                       {stack.windows.some(entry => entry.id === 'Lounge' && !entry.minimized) && loungeDock}
