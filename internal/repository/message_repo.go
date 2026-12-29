@@ -58,7 +58,7 @@ func (r *MessageRepository) Create(ctx context.Context, message *models.Message)
 		)
 		RETURNING id, is_edited, is_deleted, created_at, updated_at
 	`, message.ChatroomID, message.UserID, message.Content, message.ReplyToID, message.Mentions).Scan(
-		&message.ID, &message.IsEdited, &message.IsDeleted,
+		uuidColumn(&message.ID), &message.IsEdited, &message.IsDeleted,
 		&message.CreatedAt, &message.UpdatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -75,13 +75,15 @@ const messageContext = `m.mentions, (
 )`
 
 func (r *MessageRepository) GetByID(ctx context.Context, id uuid.UUID) (*models.Message, error) {
+	return scanMessage(r.pool.QueryRow(ctx, "SELECT "+messageColumns+" FROM chat_messages WHERE id = $1", id))
+}
+
+const messageColumns = "id, chatroom_id, user_id, content, is_edited, is_deleted, created_at, updated_at"
+
+func scanMessage(row pgx.Row) (*models.Message, error) {
 	message := &models.Message{}
-	err := r.pool.QueryRow(ctx, `
-		SELECT id, chatroom_id, user_id, content, is_edited, is_deleted, created_at, updated_at
-		FROM chat_messages
-		WHERE id = $1
-	`, id).Scan(
-		&message.ID, &message.ChatroomID, &message.UserID, &message.Content,
+	err := row.Scan(
+		uuidColumn(&message.ID), uuidColumn(&message.ChatroomID), uuidColumn(&message.UserID), &message.Content,
 		&message.IsEdited, &message.IsDeleted, &message.CreatedAt, &message.UpdatedAt,
 	)
 
@@ -97,7 +99,7 @@ func (r *MessageRepository) GetByID(ctx context.Context, id uuid.UUID) (*models.
 
 const messagesWithUser = `
 		SELECT m.id, m.chatroom_id, m.user_id, m.content, m.is_edited, m.is_deleted, m.created_at, m.updated_at, ` + messageContext + `,
-		       u.id, u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
+		       u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
 		FROM chat_messages m
 		JOIN users u ON u.id = m.user_id
 `
@@ -105,9 +107,9 @@ const messagesWithUser = `
 func scanMessageWithUser(row pgx.Row) (*models.Message, error) {
 	message := &models.Message{User: &models.User{}}
 	err := row.Scan(
-		&message.ID, &message.ChatroomID, &message.UserID, &message.Content,
+		uuidColumn(&message.ID), uuidColumn(&message.ChatroomID), uuidColumn(&message.UserID), &message.Content,
 		&message.IsEdited, &message.IsDeleted, &message.CreatedAt, &message.UpdatedAt,
-		&message.Mentions, &message.Reply, &message.User.ID, &message.User.GoogleID, &message.User.Email,
+		&message.Mentions, &message.Reply, &message.User.GoogleID, &message.User.Email,
 		&message.User.DisplayName, &message.User.AvatarURL,
 		&message.User.CreatedAt, &message.User.UpdatedAt,
 	)
@@ -118,6 +120,7 @@ func scanMessageWithUser(row pgx.Row) (*models.Message, error) {
 	if err != nil {
 		return nil, err
 	}
+	message.User.ID = message.UserID
 	return message, nil
 }
 
@@ -143,25 +146,11 @@ func (r *MessageRepository) GetMessages(ctx context.Context, chatroomID uuid.UUI
 }
 
 func (r *MessageRepository) Update(ctx context.Context, id uuid.UUID, content string) (*models.Message, error) {
-	message := &models.Message{}
-	err := r.pool.QueryRow(ctx, `
-		UPDATE chat_messages
-		SET content = $2, mentions = NULL, is_edited = true
-		WHERE id = $1 AND is_deleted = false
-		RETURNING id, chatroom_id, user_id, content, is_edited, is_deleted, created_at, updated_at
-	`, id, content).Scan(
-		&message.ID, &message.ChatroomID, &message.UserID, &message.Content,
-		&message.IsEdited, &message.IsDeleted, &message.CreatedAt, &message.UpdatedAt,
-	)
-
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrMessageNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	return message, nil
+	return scanMessage(r.pool.QueryRow(ctx, `
+  UPDATE chat_messages
+  SET content = $2, mentions = NULL, is_edited = true
+  WHERE id = $1 AND is_deleted = false
+  RETURNING `+messageColumns, id, content))
 }
 
 func (r *MessageRepository) SoftDelete(ctx context.Context, id uuid.UUID) error {
@@ -219,7 +208,7 @@ func (r *MessageRepository) MarkMultipleAsRead(ctx context.Context, messageIDs [
 func (r *MessageRepository) GetReadReceipts(ctx context.Context, messageID uuid.UUID) ([]*models.MessageReadReceipt, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT rr.id, rr.message_id, rr.user_id, rr.read_at,
-		       u.id, u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
+		       u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
 		FROM message_read_receipts rr
 		JOIN users u ON u.id = rr.user_id
 		WHERE rr.message_id = $1
@@ -231,11 +220,12 @@ func (r *MessageRepository) GetReadReceipts(ctx context.Context, messageID uuid.
 	return pgx.AppendRows([]*models.MessageReadReceipt(nil), rows, func(row pgx.CollectableRow) (*models.MessageReadReceipt, error) {
 		rr := &models.MessageReadReceipt{User: &models.User{}}
 		err := row.Scan(
-			&rr.ID, &rr.MessageID, &rr.UserID, &rr.ReadAt,
-			&rr.User.ID, &rr.User.GoogleID, &rr.User.Email,
+			uuidColumn(&rr.ID), uuidColumn(&rr.MessageID), uuidColumn(&rr.UserID), &rr.ReadAt,
+			&rr.User.GoogleID, &rr.User.Email,
 			&rr.User.DisplayName, &rr.User.AvatarURL,
 			&rr.User.CreatedAt, &rr.User.UpdatedAt,
 		)
+		rr.User.ID = rr.UserID
 		return rr, err
 	})
 }

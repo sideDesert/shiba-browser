@@ -3,6 +3,8 @@ package handler
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -55,5 +57,32 @@ func TestHistoryValidatorCoversAuthorizedRepresentation(t *testing.T) {
 	page[0].Name = "Updated"
 	if get("access", path, tag).Code != 200 {
 		t.Fatal("missed rename")
+	}
+}
+
+func TestRouteErrorBoundaries(t *testing.T) {
+	wrapped := fmt.Errorf("lookup: %w", missingMessage.cause)
+	for _, tc := range []struct {
+		name    string
+		respond func(http.ResponseWriter, error, ...failure) bool
+		err     error
+		rules   []failure
+		status  int
+		body    string
+	}{
+		{"exact", failed, missingMessage.cause, []failure{missingMessage}, 404, `{"error":"not_found","message":"message not found"}`},
+		{"wrapped message", failed, wrapped, []failure{missingMessage}, 500, `{"error":"internal_error","message":"lookup: message not found"}`},
+		{"wrapped call", callFailed, fmt.Errorf("lookup: %w", missingCall.cause), []failure{missingCall}, 404, `{"error":"call_not_found","message":"call not found"}`},
+		{"call precedence", callFailed, errors.Join(notCallMember.cause, noActiveCall.cause), []failure{noActiveCall, notCallMember}, 404, `{"error":"no_active_call","message":"no active call in this chatroom"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			if tc.respond(w, nil, tc.rules...) || w.Body.Len() > 0 || len(w.Header()) > 0 {
+				t.Fatal("success wrote an error")
+			}
+			if !tc.respond(w, tc.err, tc.rules...) || w.Code != tc.status || w.Body.String() != tc.body+"\n" {
+				t.Fatalf("got %d %s", w.Code, w.Body)
+			}
+		})
 	}
 }

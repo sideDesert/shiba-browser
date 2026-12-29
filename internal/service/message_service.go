@@ -25,13 +25,17 @@ func NewMessageService(
 	}
 }
 
-func (s *MessageService) SendMessage(ctx context.Context, chatroomID, userID uuid.UUID, input models.SendMessageInput) (*models.Message, error) {
-	isMember, err := s.chatroomRepo.IsMember(ctx, chatroomID, userID)
-	if err != nil {
-		return nil, err
+func (s *MessageService) requireMember(ctx context.Context, room, user uuid.UUID) error {
+	member, err := s.chatroomRepo.IsMember(ctx, room, user)
+	if err == nil && !member {
+		return repository.ErrMemberNotFound
 	}
-	if !isMember {
-		return nil, repository.ErrMemberNotFound
+	return err
+}
+
+func (s *MessageService) SendMessage(ctx context.Context, chatroomID, userID uuid.UUID, input models.SendMessageInput) (*models.Message, error) {
+	if err := s.requireMember(ctx, chatroomID, userID); err != nil {
+		return nil, err
 	}
 
 	message := &models.Message{
@@ -50,12 +54,8 @@ func (s *MessageService) SendMessage(ctx context.Context, chatroomID, userID uui
 }
 
 func (s *MessageService) GetMessages(ctx context.Context, chatroomID, userID uuid.UUID, limit int, cursor string) (*models.MessagePage, error) {
-	isMember, err := s.chatroomRepo.IsMember(ctx, chatroomID, userID)
-	if err != nil {
+	if err := s.requireMember(ctx, chatroomID, userID); err != nil {
 		return nil, err
-	}
-	if !isMember {
-		return nil, repository.ErrMemberNotFound
 	}
 
 	if limit <= 0 || limit > 100 {
@@ -76,13 +76,10 @@ func (s *MessageService) GetMessages(ctx context.Context, chatroomID, userID uui
 	}
 
 	hasMore := len(messages) > limit
+	var nextCursor string
 	if hasMore {
 		messages = messages[:limit]
-	}
-
-	var nextCursor string
-	if hasMore && len(messages) > 0 {
-		nextCursor = messages[len(messages)-1].CreatedAt.Format(time.RFC3339Nano)
+		nextCursor = messages[limit-1].CreatedAt.Format(time.RFC3339Nano)
 	}
 
 	return &models.MessagePage{
@@ -122,36 +119,24 @@ func (s *MessageService) DeleteMessage(ctx context.Context, messageID, userID uu
 	return s.messageRepo.SoftDelete(ctx, messageID)
 }
 
-func (s *MessageService) MarkAsRead(ctx context.Context, messageID, userID uuid.UUID) error {
+func (s *MessageService) requireReader(ctx context.Context, messageID, userID uuid.UUID) error {
 	message, err := s.messageRepo.GetByID(ctx, messageID)
 	if err != nil {
 		return err
 	}
+	return s.requireMember(ctx, message.ChatroomID, userID)
+}
 
-	isMember, err := s.chatroomRepo.IsMember(ctx, message.ChatroomID, userID)
-	if err != nil {
+func (s *MessageService) MarkAsRead(ctx context.Context, messageID, userID uuid.UUID) error {
+	if err := s.requireReader(ctx, messageID, userID); err != nil {
 		return err
 	}
-	if !isMember {
-		return repository.ErrMemberNotFound
-	}
-
 	return s.messageRepo.MarkAsRead(ctx, messageID, userID)
 }
 
 func (s *MessageService) GetReadReceipts(ctx context.Context, messageID, userID uuid.UUID) ([]*models.MessageReadReceipt, error) {
-	message, err := s.messageRepo.GetByID(ctx, messageID)
-	if err != nil {
+	if err := s.requireReader(ctx, messageID, userID); err != nil {
 		return nil, err
 	}
-
-	isMember, err := s.chatroomRepo.IsMember(ctx, message.ChatroomID, userID)
-	if err != nil {
-		return nil, err
-	}
-	if !isMember {
-		return nil, repository.ErrMemberNotFound
-	}
-
 	return s.messageRepo.GetReadReceipts(ctx, messageID)
 }

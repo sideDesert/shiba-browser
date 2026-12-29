@@ -29,6 +29,39 @@ func Error(w http.ResponseWriter, status int, err string, message string) {
 	})
 }
 
+type failure struct {
+	cause         error
+	status        int
+	code, message string
+}
+
+func failed(w http.ResponseWriter, err error, cases ...failure) bool {
+	if err == nil {
+		return false
+	}
+	for _, c := range cases {
+		if err == c.cause {
+			Error(w, c.status, c.code, c.message)
+			return true
+		}
+	}
+	Error(w, http.StatusInternalServerError, "internal_error", err.Error())
+	return true
+}
+
+func array[T any](items []T) []T {
+	if items == nil {
+		return []T{}
+	}
+	return items
+}
+
+func confirmation(w http.ResponseWriter, message string) {
+	JSON(w, http.StatusOK, struct {
+		Message string `json:"message"`
+	}{message})
+}
+
 func historyJSON(w http.ResponseWriter, r *http.Request, page any) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	// The frontend derives the initial validator from the full response.

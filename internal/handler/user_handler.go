@@ -18,12 +18,7 @@ func NewUserHandler(userService *service.UserService) *UserHandler {
 }
 
 func userResponse(w http.ResponseWriter, user *models.User, err error) {
-	if err != nil {
-		if err == repository.ErrUserNotFound {
-			Error(w, http.StatusNotFound, "not_found", "user not found")
-			return
-		}
-		Error(w, http.StatusInternalServerError, "internal_error", err.Error())
+	if failed(w, err, failure{repository.ErrUserNotFound, http.StatusNotFound, "not_found", "user not found"}) {
 		return
 	}
 
@@ -71,7 +66,8 @@ func (h *UserHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *UserHandler) Search(w http.ResponseWriter, r *http.Request) {
-	query := r.URL.Query().Get("q")
+	params := r.URL.Query()
+	query := params.Get("q")
 	if query == "" {
 		Error(w, http.StatusBadRequest, "missing_query", "search query 'q' is required")
 		return
@@ -82,21 +78,14 @@ func (h *UserHandler) Search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	limit := 20
-	if limitStr := r.URL.Query().Get("limit"); limitStr != "" {
-		if l, err := strconv.Atoi(limitStr); err == nil && l > 0 && l <= 50 {
-			limit = l
-		}
-	}
-
+	limit, _ := strconv.Atoi(params.Get("limit"))
 	users, err := h.userService.Search(r.Context(), query, limit)
-	if err != nil {
-		Error(w, http.StatusInternalServerError, "internal_error", err.Error())
+	if failed(w, err) {
 		return
 	}
 
-	JSON(w, http.StatusOK, map[string]interface{}{
-		"users": users,
-		"count": len(users),
-	})
+	JSON(w, http.StatusOK, struct {
+		Count int            `json:"count"`
+		Users []*models.User `json:"users"`
+	}{len(users), users})
 }

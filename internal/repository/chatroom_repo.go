@@ -321,7 +321,7 @@ func (r *ChatroomRepository) GetMember(ctx context.Context, chatroomID, userID u
 		FROM chatroom_members
 		WHERE chatroom_id = $1 AND user_id = $2
 	`, chatroomID, userID).Scan(
-		&member.ID, &member.ChatroomID, &member.UserID,
+		uuidColumn(&member.ID), uuidColumn(&member.ChatroomID), uuidColumn(&member.UserID),
 		&member.Role, &member.IsBanned, &member.JoinedAt,
 	)
 
@@ -338,7 +338,7 @@ func (r *ChatroomRepository) GetMember(ctx context.Context, chatroomID, userID u
 func (r *ChatroomRepository) GetMembers(ctx context.Context, chatroomID uuid.UUID) ([]*models.ChatroomMember, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT cm.id, cm.chatroom_id, cm.user_id, cm.role, cm.is_banned, cm.joined_at,
-		       u.id, u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
+		       u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
 		FROM chatroom_members cm
 		JOIN users u ON u.id = cm.user_id
 		WHERE cm.chatroom_id = $1 AND cm.is_banned = false
@@ -359,14 +359,15 @@ func (r *ChatroomRepository) GetMembers(ctx context.Context, chatroomID uuid.UUI
 	for rows.Next() {
 		m := &models.ChatroomMember{User: &models.User{}}
 		err := rows.Scan(
-			&m.ID, &m.ChatroomID, &m.UserID, &m.Role, &m.IsBanned, &m.JoinedAt,
-			&m.User.ID, &m.User.GoogleID, &m.User.Email,
+			uuidColumn(&m.ID), uuidColumn(&m.ChatroomID), uuidColumn(&m.UserID), &m.Role, &m.IsBanned, &m.JoinedAt,
+			&m.User.GoogleID, &m.User.Email,
 			&m.User.DisplayName, &m.User.AvatarURL,
 			&m.User.CreatedAt, &m.User.UpdatedAt,
 		)
 		if err != nil {
 			return nil, err
 		}
+		m.User.ID = m.UserID
 		members = append(members, m)
 	}
 

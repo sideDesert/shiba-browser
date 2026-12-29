@@ -65,7 +65,7 @@ func (r *DirectMessageRepository) History(ctx context.Context, user, peer uuid.U
 }
 
 func (m *DirectMessage) fields() []any {
-	return []any{&m.Reply, &m.ID, &m.UserID, &m.Author, &m.Content, &m.CreatedAt}
+	return []any{&m.Reply, uuidColumn(&m.ID), uuidColumn(&m.UserID), &m.Author, &m.Content, &m.CreatedAt}
 }
 
 func (r *DirectMessageRepository) Send(ctx context.Context, user, peer uuid.UUID, content string) (DirectMessage, error) {

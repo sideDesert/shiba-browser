@@ -61,3 +61,14 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, input any) bool {
 	}
 	return true
 }
+
+type resourceRoute func(http.ResponseWriter, *http.Request) (uuid.UUID, uuid.UUID, bool)
+
+func targetRoute(w http.ResponseWriter, r *http.Request, route resourceRoute) (uuid.UUID, uuid.UUID, uuid.UUID, bool) {
+	uid, id, ok := route(w, r)
+	if !ok {
+		return uuid.Nil, uuid.Nil, uuid.Nil, false
+	}
+	target, ok := routeID(w, r, "uid", "invalid_user_id", "invalid user ID format")
+	return uid, id, target, ok
+}

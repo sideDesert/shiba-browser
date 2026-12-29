@@ -13,6 +13,27 @@ import (
 	"shiba/internal/service"
 )
 
+var (
+	noActiveCall    = failure{repository.ErrCallNotFound, http.StatusNotFound, "no_active_call", "no active call in this chatroom"}
+	notCallMember   = failure{service.ErrNotChatroomMember, http.StatusForbidden, "not_member", "you are not a member of this chatroom"}
+	missingCall     = failure{repository.ErrCallNotFound, http.StatusNotFound, "call_not_found", "call not found"}
+	targetNotInCall = failure{repository.ErrNotInCall, http.StatusBadRequest, "not_in_call", "target user is not in this call"}
+)
+
+// Call services can wrap errors. Room and message routes match exact sentinels.
+func callFailed(w http.ResponseWriter, err error, cases ...failure) bool {
+	if err == nil {
+		return false
+	}
+	for _, c := range cases {
+		if errors.Is(err, c.cause) {
+			Error(w, c.status, c.code, c.message)
+			return true
+		}
+	}
+	return failed(w, err)
+}
+
 type CallHandler struct {
 	callService      *service.CallService
 	containerService *service.ContainerService
@@ -38,15 +59,7 @@ func (h *CallHandler) GetActiveCall(w http.ResponseWriter, r *http.Request) {
 	}
 
 	call, err := h.callService.GetScreening(r.Context(), chatroomID, uid)
-	if err != nil {
-		switch {
-		case errors.Is(err, repository.ErrCallNotFound):
-			Error(w, http.StatusNotFound, "no_active_call", "no active call in this chatroom")
-		case errors.Is(err, service.ErrNotChatroomMember):
-			Error(w, http.StatusForbidden, "not_member", "you are not a member of this chatroom")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if callFailed(w, err, noActiveCall, notCallMember) {
 		return
 	}
 
@@ -63,17 +76,11 @@ func (h *CallHandler) StartCall(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp, err := h.callService.StartCall(r.Context(), chatroomID, uid)
-	if err != nil {
-		switch {
-		case errors.Is(err, service.ErrCannotStartCall):
-			Error(w, http.StatusForbidden, "forbidden", "you cannot start a call in this room")
-		case errors.Is(err, service.ErrNotChatroomMember):
-			Error(w, http.StatusForbidden, "not_member", "you are not a member of this chatroom")
-		case errors.Is(err, repository.ErrCallAlreadyActive):
-			Error(w, http.StatusConflict, "call_exists", "a call is already active in this chatroom")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if callFailed(w, err,
+		failure{service.ErrCannotStartCall, http.StatusForbidden, "forbidden", "you cannot start a call in this room"},
+		notCallMember,
+		failure{repository.ErrCallAlreadyActive, http.StatusConflict, "call_exists", "a call is already active in this chatroom"},
+	) {
 		return
 	}
 
@@ -93,17 +100,7 @@ func (h *CallHandler) JoinCall(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp, err := h.callService.JoinCall(r.Context(), chatroomID, uid)
-	if err != nil {
-		switch {
-		case errors.Is(err, repository.ErrCallNotFound):
-			Error(w, http.StatusNotFound, "no_active_call", "no active call in this chatroom")
-		case errors.Is(err, service.ErrNotChatroomMember):
-			Error(w, http.StatusForbidden, "not_member", "you are not a member of this chatroom")
-		case errors.Is(err, repository.ErrUserBanned):
-			Error(w, http.StatusForbidden, "banned", "you are banned from this chatroom")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if callFailed(w, err, noActiveCall, notCallMember, roomBan) {
 		return
 	}
 
@@ -124,13 +121,7 @@ func (h *CallHandler) LeaveCall(w http.ResponseWriter, r *http.Request) {
 
 	// Get call ID before leaving for the event
 	call, err := h.callService.GetActiveCall(r.Context(), chatroomID, uid)
-	if err != nil {
-		switch {
-		case errors.Is(err, repository.ErrCallNotFound):
-			Error(w, http.StatusNotFound, "no_active_call", "no active call in this chatroom")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if callFailed(w, err, noActiveCall) {
 		return
 	}
 
@@ -141,21 +132,16 @@ func (h *CallHandler) LeaveCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = h.callService.LeaveCall(r.Context(), callID, uid)
-	if err != nil {
-		switch {
-		case errors.Is(err, repository.ErrCallNotFound):
-			Error(w, http.StatusNotFound, "no_active_call", "no active call in this chatroom")
-		case errors.Is(err, repository.ErrNotInCall):
-			Error(w, http.StatusBadRequest, "not_in_call", "you are not in this call")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if callFailed(w, err,
+		noActiveCall,
+		failure{repository.ErrNotInCall, http.StatusBadRequest, "not_in_call", "you are not in this call"},
+	) {
 		return
 	}
 
 	h.publisher.PublishParticipantLeft(chatroomID, callID, uid)
 
-	JSON(w, http.StatusOK, map[string]string{"message": "left call"})
+	confirmation(w, "left call")
 }
 
 func (h *CallHandler) EndCall(w http.ResponseWriter, r *http.Request) {
@@ -166,43 +152,27 @@ func (h *CallHandler) EndCall(w http.ResponseWriter, r *http.Request) {
 
 	// Get call before ending for the event
 	call, err := h.callService.GetActiveCall(r.Context(), chatroomID, uid)
-	if err != nil {
-		switch {
-		case errors.Is(err, repository.ErrCallNotFound):
-			Error(w, http.StatusNotFound, "no_active_call", "no active call in this chatroom")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if callFailed(w, err, noActiveCall) {
 		return
 	}
 
 	callID := call.ID
 
 	err = h.callService.EndCall(r.Context(), callID, uid)
-	if err != nil {
-		switch {
-		case errors.Is(err, repository.ErrCallNotFound):
-			Error(w, http.StatusNotFound, "no_active_call", "no active call in this chatroom")
-		case errors.Is(err, service.ErrCannotEndCall):
-			Error(w, http.StatusForbidden, "forbidden", "only admins can end the call")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if callFailed(w, err,
+		noActiveCall,
+		failure{service.ErrCannotEndCall, http.StatusForbidden, "forbidden", "only admins can end the call"},
+	) {
 		return
 	}
 
 	h.publisher.PublishCallEnded(chatroomID, callID)
 
-	JSON(w, http.StatusOK, map[string]string{"message": "call ended"})
+	confirmation(w, "call ended")
 }
 
 func (h *CallHandler) MuteParticipant(w http.ResponseWriter, r *http.Request) {
-	uid, callID, ok := callRoute(w, r)
-	if !ok {
-		return
-	}
-
-	targetUID, ok := routeID(w, r, "uid", "invalid_user_id", "invalid user ID format")
+	uid, callID, targetUID, ok := targetRoute(w, r, callRoute)
 	if !ok {
 		return
 	}
@@ -215,30 +185,17 @@ func (h *CallHandler) MuteParticipant(w http.ResponseWriter, r *http.Request) {
 	}
 
 	call, err := h.callService.GetCallByID(r.Context(), callID, uid)
-	if err != nil {
-		switch {
-		case errors.Is(err, repository.ErrCallNotFound):
-			Error(w, http.StatusNotFound, "call_not_found", "call not found")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if callFailed(w, err, missingCall) {
 		return
 	}
 
 	err = h.callService.MuteParticipant(r.Context(), callID, targetUID, uid, input.Muted)
-	if err != nil {
-		switch {
-		case errors.Is(err, repository.ErrCallNotFound):
-			Error(w, http.StatusNotFound, "call_not_found", "call not found")
-		case errors.Is(err, repository.ErrNotInCall):
-			Error(w, http.StatusBadRequest, "not_in_call", "target user is not in this call")
-		case errors.Is(err, service.ErrCannotMuteInCall):
-			Error(w, http.StatusForbidden, "forbidden", "insufficient permissions")
-		case errors.Is(err, service.ErrCannotMuteSelf):
-			Error(w, http.StatusBadRequest, "invalid_request", "cannot admin-mute yourself")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if callFailed(w, err,
+		missingCall,
+		targetNotInCall,
+		failure{service.ErrCannotMuteInCall, http.StatusForbidden, "forbidden", "insufficient permissions"},
+		failure{service.ErrCannotMuteSelf, http.StatusBadRequest, "invalid_request", "cannot admin-mute yourself"},
+	) {
 		return
 	}
 
@@ -248,49 +205,32 @@ func (h *CallHandler) MuteParticipant(w http.ResponseWriter, r *http.Request) {
 	if !input.Muted {
 		action = "unmuted"
 	}
-	JSON(w, http.StatusOK, map[string]string{"message": "participant " + action})
+	confirmation(w, "participant "+action)
 }
 
 func (h *CallHandler) KickFromCall(w http.ResponseWriter, r *http.Request) {
-	uid, callID, ok := callRoute(w, r)
-	if !ok {
-		return
-	}
-
-	targetUID, ok := routeID(w, r, "uid", "invalid_user_id", "invalid user ID format")
+	uid, callID, targetUID, ok := targetRoute(w, r, callRoute)
 	if !ok {
 		return
 	}
 
 	call, err := h.callService.GetCallByID(r.Context(), callID, uid)
-	if err != nil {
-		switch {
-		case errors.Is(err, repository.ErrCallNotFound):
-			Error(w, http.StatusNotFound, "call_not_found", "call not found")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if callFailed(w, err, missingCall) {
 		return
 	}
 
 	err = h.callService.KickFromCall(r.Context(), callID, targetUID, uid)
-	if err != nil {
-		switch {
-		case errors.Is(err, repository.ErrCallNotFound):
-			Error(w, http.StatusNotFound, "call_not_found", "call not found")
-		case errors.Is(err, repository.ErrNotInCall):
-			Error(w, http.StatusBadRequest, "not_in_call", "target user is not in this call")
-		case errors.Is(err, service.ErrCannotKickFromCall):
-			Error(w, http.StatusForbidden, "forbidden", "insufficient permissions")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if callFailed(w, err,
+		missingCall,
+		targetNotInCall,
+		failure{service.ErrCannotKickFromCall, http.StatusForbidden, "forbidden", "insufficient permissions"},
+	) {
 		return
 	}
 
 	h.publisher.PublishParticipantLeft(call.ChatroomID, callID, targetUID)
 
-	JSON(w, http.StatusOK, map[string]string{"message": "participant kicked"})
+	confirmation(w, "participant kicked")
 }
 
 // The frontend proxy times out after 10s. Leave room for bounded rollback
@@ -404,7 +344,7 @@ func (h *CallHandler) StopBrowser(w http.ResponseWriter, r *http.Request) {
 
 	h.publisher.PublishBrowserStopped(call.ChatroomID, callID)
 
-	JSON(w, http.StatusOK, map[string]string{"message": "browser stop requested"})
+	confirmation(w, "browser stop requested")
 }
 
 func (h *CallHandler) GetBrowserStatus(w http.ResponseWriter, r *http.Request) {
@@ -414,15 +354,7 @@ func (h *CallHandler) GetBrowserStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	status, err := h.containerService.GetBrowserStatus(r.Context(), callID, uid)
-	if err != nil {
-		switch {
-		case errors.Is(err, repository.ErrCallNotFound):
-			Error(w, http.StatusNotFound, "call_not_found", "call not found")
-		case errors.Is(err, service.ErrNotChatroomMember):
-			Error(w, http.StatusForbidden, "not_member", "you are not a member of this chatroom")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if callFailed(w, err, missingCall, notCallMember) {
 		return
 	}
 

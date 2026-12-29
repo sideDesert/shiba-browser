@@ -34,7 +34,13 @@ func (r *UserRepository) Create(ctx context.Context, user *models.User) error {
 		user.Email,
 		user.DisplayName,
 		user.AvatarURL,
-	).Scan(&user.ID, &user.FriendNumber, &user.CreatedAt, &user.UpdatedAt)
+	).Scan(uuidColumn(&user.ID), &user.FriendNumber, &user.CreatedAt, &user.UpdatedAt)
+}
+
+// Scan non-null PostgreSQL UUIDs as their 16 bytes. A google/uuid.Scanner
+// otherwise makes pgx format a string that the scanner immediately parses.
+func uuidColumn(id *uuid.UUID) *[16]byte {
+	return (*[16]byte)(id)
 }
 
 const userColumns = "id, friend_number, google_id, email, display_name, avatar_url, created_at, updated_at"
@@ -63,7 +69,7 @@ func (r *UserRepository) Update(ctx context.Context, id uuid.UUID, update *model
 func scanUser(row pgx.Row) (*models.User, error) {
 	user := &models.User{}
 	if err := row.Scan(
-		&user.ID, &user.FriendNumber, &user.GoogleID, &user.Email,
+		uuidColumn(&user.ID), &user.FriendNumber, &user.GoogleID, &user.Email,
 		&user.DisplayName, &user.AvatarURL, &user.CreatedAt, &user.UpdatedAt,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

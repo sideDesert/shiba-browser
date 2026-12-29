@@ -112,27 +112,28 @@ func setRoomPresence(room *models.Chatroom, count int, screen *livekit.Screen, e
 	}
 }
 
-func (s *ChatroomService) Update(ctx context.Context, chatroomID, userID uuid.UUID, input *models.UpdateChatroomInput) (*models.Chatroom, error) {
-	member, err := s.chatroomRepo.GetMember(ctx, chatroomID, userID)
+func (s *ChatroomService) requireRole(ctx context.Context, room, user uuid.UUID, allowed func(models.MemberRole) bool) error {
+	member, err := s.chatroomRepo.GetMember(ctx, room, user)
 	if err != nil {
-		return nil, err
+		return err
 	}
+	if member.IsBanned || !allowed(member.Role) {
+		return repository.ErrInsufficientRole
+	}
+	return nil
+}
 
-	if member.IsBanned || !member.Role.CanUpdateChatroom() {
-		return nil, repository.ErrInsufficientRole
+func (s *ChatroomService) Update(ctx context.Context, chatroomID, userID uuid.UUID, input *models.UpdateChatroomInput) (*models.Chatroom, error) {
+	if err := s.requireRole(ctx, chatroomID, userID, models.MemberRole.CanUpdateChatroom); err != nil {
+		return nil, err
 	}
 
 	return s.chatroomRepo.Update(ctx, chatroomID, input)
 }
 
 func (s *ChatroomService) Delete(ctx context.Context, chatroomID, userID uuid.UUID) error {
-	member, err := s.chatroomRepo.GetMember(ctx, chatroomID, userID)
-	if err != nil {
+	if err := s.requireRole(ctx, chatroomID, userID, models.MemberRole.CanDeleteChatroom); err != nil {
 		return err
-	}
-
-	if member.IsBanned || !member.Role.CanDeleteChatroom() {
-		return repository.ErrInsufficientRole
 	}
 
 	return s.chatroomRepo.Delete(ctx, chatroomID, userID)
@@ -169,13 +170,8 @@ func (s *ChatroomService) GetInviteCode(ctx context.Context, roomID, userID uuid
 }
 
 func (s *ChatroomService) RegenerateInviteCode(ctx context.Context, chatroomID, userID uuid.UUID) (string, error) {
-	member, err := s.chatroomRepo.GetMember(ctx, chatroomID, userID)
-	if err != nil {
+	if err := s.requireRole(ctx, chatroomID, userID, models.MemberRole.CanUpdateChatroom); err != nil {
 		return "", err
-	}
-
-	if member.IsBanned || !member.Role.CanUpdateChatroom() {
-		return "", repository.ErrInsufficientRole
 	}
 
 	return s.chatroomRepo.RegenerateInviteCode(ctx, chatroomID)

@@ -15,6 +15,13 @@ import (
 	"shiba/internal/service"
 )
 
+var (
+	missingRoom    = failure{repository.ErrChatroomNotFound, http.StatusNotFound, "not_found", "chatroom not found"}
+	roomBan        = failure{repository.ErrUserBanned, http.StatusForbidden, "banned", "you are banned from this chatroom"}
+	hiddenRoom     = failure{repository.ErrMemberNotFound, http.StatusNotFound, "not_found", "chatroom not found"}
+	roomPermission = failure{repository.ErrInsufficientRole, http.StatusForbidden, "forbidden", "insufficient permissions"}
+)
+
 type ChatroomHandler struct {
 	chatroomService *service.ChatroomService
 	publisher       *nats.Publisher
@@ -40,19 +47,14 @@ func (h *ChatroomHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 
 	chatrooms, err := h.chatroomService.GetUserChatrooms(r.Context(), uid)
-	if err != nil {
-		Error(w, http.StatusInternalServerError, "internal_error", err.Error())
+	if failed(w, err) {
 		return
 	}
 
-	if chatrooms == nil {
-		chatrooms = []*models.Chatroom{}
-	}
-
-	JSON(w, http.StatusOK, map[string]interface{}{
-		"chatrooms": chatrooms,
-		"count":     len(chatrooms),
-	})
+	JSON(w, http.StatusOK, struct {
+		Chatrooms []*models.Chatroom `json:"chatrooms"`
+		Count     int                `json:"count"`
+	}{array(chatrooms), len(chatrooms)})
 }
 
 func (h *ChatroomHandler) Create(w http.ResponseWriter, r *http.Request) {
@@ -77,8 +79,7 @@ func (h *ChatroomHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	chatroom, err := h.chatroomService.Create(r.Context(), &input, uid)
-	if err != nil {
-		Error(w, http.StatusInternalServerError, "internal_error", err.Error())
+	if failed(w, err) {
 		return
 	}
 
@@ -92,15 +93,7 @@ func (h *ChatroomHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 
 	chatroom, err := h.chatroomService.GetByID(r.Context(), chatroomID, uid)
-	if err != nil {
-		switch err {
-		case repository.ErrChatroomNotFound:
-			Error(w, http.StatusNotFound, "not_found", "chatroom not found")
-		case repository.ErrUserBanned:
-			Error(w, http.StatusForbidden, "banned", "you are banned from this chatroom")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if failed(w, err, missingRoom, roomBan) {
 		return
 	}
 
@@ -124,15 +117,7 @@ func (h *ChatroomHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	chatroom, err := h.chatroomService.Update(r.Context(), chatroomID, uid, &input)
-	if err != nil {
-		switch err {
-		case repository.ErrChatroomNotFound, repository.ErrMemberNotFound:
-			Error(w, http.StatusNotFound, "not_found", "chatroom not found")
-		case repository.ErrInsufficientRole:
-			Error(w, http.StatusForbidden, "forbidden", "insufficient permissions")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if failed(w, err, missingRoom, hiddenRoom, roomPermission) {
 		return
 	}
 
@@ -146,22 +131,18 @@ func (h *ChatroomHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err := h.chatroomService.Delete(r.Context(), chatroomID, uid)
-	if err != nil {
-		switch err {
-		case repository.ErrChatroomNotFound, repository.ErrMemberNotFound:
-			Error(w, http.StatusNotFound, "not_found", "chatroom not found")
-		case repository.ErrInsufficientRole:
-			Error(w, http.StatusForbidden, "forbidden", "only admins can delete the chatroom")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if failed(w, err,
+		missingRoom,
+		hiddenRoom,
+		failure{repository.ErrInsufficientRole, http.StatusForbidden, "forbidden", "only admins can delete the chatroom"},
+	) {
 		return
 	}
 
 	if h.publisher != nil {
 		h.publisher.PublishChatroomDeleted(chatroomID, "deleted by an admin")
 	}
-	JSON(w, http.StatusOK, map[string]string{"message": "chatroom deleted"})
+	confirmation(w, "chatroom deleted")
 }
 
 func (h *ChatroomHandler) Join(w http.ResponseWriter, r *http.Request) {
@@ -177,15 +158,10 @@ func (h *ChatroomHandler) Join(w http.ResponseWriter, r *http.Request) {
 	}
 
 	chatroom, err := h.chatroomService.JoinByInviteCode(r.Context(), code, uid)
-	if err != nil {
-		switch err {
-		case repository.ErrInvalidInviteCode:
-			Error(w, http.StatusNotFound, "invalid_code", "invalid invite code")
-		case repository.ErrUserBanned:
-			Error(w, http.StatusForbidden, "banned", "you are banned from this chatroom")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if failed(w, err,
+		failure{repository.ErrInvalidInviteCode, http.StatusNotFound, "invalid_code", "invalid invite code"},
+		roomBan,
+	) {
 		return
 	}
 
@@ -200,20 +176,15 @@ func (h *ChatroomHandler) Leave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err := h.chatroomService.Leave(r.Context(), chatroomID, uid)
-	if err != nil {
-		switch err {
-		case repository.ErrMemberNotFound:
-			Error(w, http.StatusNotFound, "not_found", "you are not a member")
-		case repository.ErrCannotLeaveMaster:
-			Error(w, http.StatusBadRequest, "cannot_leave", "Make another member an admin before leaving.")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if failed(w, err,
+		failure{repository.ErrMemberNotFound, http.StatusNotFound, "not_found", "you are not a member"},
+		failure{repository.ErrCannotLeaveMaster, http.StatusBadRequest, "cannot_leave", "Make another member an admin before leaving."},
+	) {
 		return
 	}
 
 	h.membershipChanged(chatroomID)
-	JSON(w, http.StatusOK, map[string]string{"message": "left chatroom"})
+	confirmation(w, "left chatroom")
 }
 
 func (h *ChatroomHandler) GetInvite(w http.ResponseWriter, r *http.Request) {
@@ -243,15 +214,7 @@ func (h *ChatroomHandler) RegenerateInvite(w http.ResponseWriter, r *http.Reques
 	}
 
 	code, err := h.chatroomService.RegenerateInviteCode(r.Context(), chatroomID, uid)
-	if err != nil {
-		switch err {
-		case repository.ErrMemberNotFound:
-			Error(w, http.StatusNotFound, "not_found", "chatroom not found")
-		case repository.ErrInsufficientRole:
-			Error(w, http.StatusForbidden, "forbidden", "insufficient permissions")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if failed(w, err, hiddenRoom, roomPermission) {
 		return
 	}
 
@@ -298,33 +261,20 @@ func (h *ChatroomHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 	}
 
 	members, err := h.chatroomService.GetMembers(r.Context(), chatroomID, uid)
-	if err != nil {
-		switch err {
-		case repository.ErrMemberNotFound:
-			Error(w, http.StatusNotFound, "not_found", "chatroom not found or you are not a member")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if failed(w, err,
+		failure{repository.ErrMemberNotFound, http.StatusNotFound, "not_found", "chatroom not found or you are not a member"},
+	) {
 		return
 	}
 
-	if members == nil {
-		members = []*models.ChatroomMember{}
-	}
-
-	JSON(w, http.StatusOK, map[string]interface{}{
-		"members": members,
-		"count":   len(members),
-	})
+	JSON(w, http.StatusOK, struct {
+		Count   int                      `json:"count"`
+		Members []*models.ChatroomMember `json:"members"`
+	}{len(members), array(members)})
 }
 
 func (h *ChatroomHandler) UpdateMemberRole(w http.ResponseWriter, r *http.Request) {
-	uid, chatroomID, ok := chatroomRoute(w, r)
-	if !ok {
-		return
-	}
-
-	targetUID, ok := routeID(w, r, "uid", "invalid_user_id", "invalid user ID format")
+	uid, chatroomID, targetUID, ok := targetRoute(w, r, chatroomRoute)
 	if !ok {
 		return
 	}
@@ -340,82 +290,37 @@ func (h *ChatroomHandler) UpdateMemberRole(w http.ResponseWriter, r *http.Reques
 	}
 
 	err := h.chatroomService.UpdateMemberRole(r.Context(), chatroomID, targetUID, uid, input.Role)
-	if err != nil {
-		switch err {
-		case repository.ErrMemberNotFound:
-			Error(w, http.StatusNotFound, "not_found", "member not found")
-		case repository.ErrInsufficientRole:
-			Error(w, http.StatusForbidden, "forbidden", "insufficient permissions")
-		case repository.ErrCannotRemoveMaster:
-			Error(w, http.StatusBadRequest, "invalid_request", "cannot demote the last admin")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
-		return
-	}
-
-	h.membershipChanged(chatroomID)
-	JSON(w, http.StatusOK, map[string]string{"message": "role updated"})
+	h.memberResult(w, chatroomID, err, "cannot demote the last admin", "role updated")
 }
 
 func (h *ChatroomHandler) KickMember(w http.ResponseWriter, r *http.Request) {
-	uid, chatroomID, ok := chatroomRoute(w, r)
+	uid, room, target, ok := targetRoute(w, r, chatroomRoute)
 	if !ok {
 		return
 	}
-
-	targetUID, ok := routeID(w, r, "uid", "invalid_user_id", "invalid user ID format")
-	if !ok {
-		return
-	}
-
-	err := h.chatroomService.KickMember(r.Context(), chatroomID, targetUID, uid)
-	if err != nil {
-		switch err {
-		case repository.ErrMemberNotFound:
-			Error(w, http.StatusNotFound, "not_found", "member not found")
-		case repository.ErrInsufficientRole:
-			Error(w, http.StatusForbidden, "forbidden", "insufficient permissions")
-		case repository.ErrCannotRemoveMaster:
-			Error(w, http.StatusBadRequest, "invalid_request", "cannot remove the last admin")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
-		return
-	}
-
-	h.membershipChanged(chatroomID)
-	JSON(w, http.StatusOK, map[string]string{"message": "member kicked"})
+	err := h.chatroomService.KickMember(r.Context(), room, target, uid)
+	h.memberResult(w, room, err, "cannot remove the last admin", "member kicked")
 }
 
 func (h *ChatroomHandler) BanMember(w http.ResponseWriter, r *http.Request) {
-	uid, chatroomID, ok := chatroomRoute(w, r)
+	uid, room, target, ok := targetRoute(w, r, chatroomRoute)
 	if !ok {
 		return
 	}
+	err := h.chatroomService.BanMember(r.Context(), room, target, uid)
+	h.memberResult(w, room, err, "cannot ban the last admin", "member banned")
+}
 
-	targetUID, ok := routeID(w, r, "uid", "invalid_user_id", "invalid user ID format")
-	if !ok {
+func (h *ChatroomHandler) memberResult(w http.ResponseWriter, room uuid.UUID, err error, denied, success string) {
+	if failed(w, err,
+		failure{repository.ErrMemberNotFound, http.StatusNotFound, "not_found", "member not found"},
+		roomPermission,
+		failure{repository.ErrCannotRemoveMaster, http.StatusBadRequest, "invalid_request", denied},
+	) {
 		return
 	}
-
-	err := h.chatroomService.BanMember(r.Context(), chatroomID, targetUID, uid)
-	if err != nil {
-		switch err {
-		case repository.ErrMemberNotFound:
-			Error(w, http.StatusNotFound, "not_found", "member not found")
-		case repository.ErrInsufficientRole:
-			Error(w, http.StatusForbidden, "forbidden", "insufficient permissions")
-		case repository.ErrCannotRemoveMaster:
-			Error(w, http.StatusBadRequest, "invalid_request", "cannot ban the last admin")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
-		return
-	}
-
-	h.membershipChanged(chatroomID)
-	JSON(w, http.StatusOK, map[string]string{"message": "member banned"})
+	h.membershipChanged(room)
+	confirmation(w, success)
 }
 
 func (h *ChatroomHandler) LeaveWithReconciliation(w http.ResponseWriter, r *http.Request) {

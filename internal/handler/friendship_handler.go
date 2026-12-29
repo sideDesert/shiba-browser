@@ -26,19 +26,14 @@ func (h *FriendshipHandler) ListFriends(w http.ResponseWriter, r *http.Request) 
 	}
 
 	friends, err := h.friendshipService.GetFriends(r.Context(), id)
-	if err != nil {
-		Error(w, http.StatusInternalServerError, "internal_error", err.Error())
+	if failed(w, err) {
 		return
 	}
 
-	if friends == nil {
-		friends = []*models.Friendship{}
-	}
-
-	JSON(w, http.StatusOK, map[string]interface{}{
-		"friends": friends,
-		"count":   len(friends),
-	})
+	JSON(w, http.StatusOK, struct {
+		Count   int                  `json:"count"`
+		Friends []*models.Friendship `json:"friends"`
+	}{len(friends), array(friends)})
 }
 
 func (h *FriendshipHandler) SendRequest(w http.ResponseWriter, r *http.Request) {
@@ -58,19 +53,12 @@ func (h *FriendshipHandler) SendRequest(w http.ResponseWriter, r *http.Request) 
 	}
 
 	request, err := h.friendshipService.SendFriendRequest(r.Context(), fromID, input.ToUserID)
-	if err != nil {
-		switch err {
-		case repository.ErrCannotFriendSelf:
-			Error(w, http.StatusBadRequest, "invalid_request", "cannot send friend request to yourself")
-		case repository.ErrAlreadyFriends:
-			Error(w, http.StatusConflict, "already_friends", "you are already friends with this user")
-		case repository.ErrRequestAlreadyExists:
-			Error(w, http.StatusConflict, "request_exists", "a pending friend request already exists")
-		case repository.ErrUserNotFound:
-			Error(w, http.StatusNotFound, "user_not_found", "user not found")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if failed(w, err,
+		failure{repository.ErrCannotFriendSelf, http.StatusBadRequest, "invalid_request", "cannot send friend request to yourself"},
+		failure{repository.ErrAlreadyFriends, http.StatusConflict, "already_friends", "you are already friends with this user"},
+		failure{repository.ErrRequestAlreadyExists, http.StatusConflict, "request_exists", "a pending friend request already exists"},
+		failure{repository.ErrUserNotFound, http.StatusNotFound, "user_not_found", "user not found"},
+	) {
 		return
 	}
 
@@ -84,22 +72,14 @@ func (h *FriendshipHandler) ListPendingRequests(w http.ResponseWriter, r *http.R
 	}
 
 	received, sent, err := h.friendshipService.GetPendingRequests(r.Context(), id)
-	if err != nil {
-		Error(w, http.StatusInternalServerError, "internal_error", err.Error())
+	if failed(w, err) {
 		return
 	}
 
-	if received == nil {
-		received = []*models.FriendRequest{}
-	}
-	if sent == nil {
-		sent = []*models.FriendRequest{}
-	}
-
-	JSON(w, http.StatusOK, map[string]interface{}{
-		"received": received,
-		"sent":     sent,
-	})
+	JSON(w, http.StatusOK, struct {
+		Received []*models.FriendRequest `json:"received"`
+		Sent     []*models.FriendRequest `json:"sent"`
+	}{array(received), array(sent)})
 }
 
 func (h *FriendshipHandler) AcceptRequest(w http.ResponseWriter, r *http.Request) {
@@ -121,16 +101,11 @@ func (h *FriendshipHandler) changeRequest(w http.ResponseWriter, r *http.Request
 	}
 
 	err := apply(r.Context(), requestID, uid)
-	if err != nil {
-		if err == repository.ErrFriendRequestNotFound {
-			Error(w, http.StatusNotFound, "not_found", "friend request not found")
-			return
-		}
-		Error(w, http.StatusInternalServerError, "internal_error", err.Error())
+	if failed(w, err, failure{repository.ErrFriendRequestNotFound, http.StatusNotFound, "not_found", "friend request not found"}) {
 		return
 	}
 
-	JSON(w, http.StatusOK, map[string]string{"message": "friend request " + state})
+	confirmation(w, "friend request "+state)
 }
 
 func (h *FriendshipHandler) RemoveFriend(w http.ResponseWriter, r *http.Request) {
@@ -140,14 +115,9 @@ func (h *FriendshipHandler) RemoveFriend(w http.ResponseWriter, r *http.Request)
 	}
 
 	err := h.friendshipService.RemoveFriend(r.Context(), uid, friendID)
-	if err != nil {
-		if err == repository.ErrFriendshipNotFound {
-			Error(w, http.StatusNotFound, "not_found", "friendship not found")
-			return
-		}
-		Error(w, http.StatusInternalServerError, "internal_error", err.Error())
+	if failed(w, err, failure{repository.ErrFriendshipNotFound, http.StatusNotFound, "not_found", "friendship not found"}) {
 		return
 	}
 
-	JSON(w, http.StatusOK, map[string]string{"message": "friend removed"})
+	confirmation(w, "friend removed")
 }

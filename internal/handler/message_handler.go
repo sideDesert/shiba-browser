@@ -12,6 +12,11 @@ import (
 	"shiba/internal/service"
 )
 
+var (
+	nonMember      = failure{repository.ErrMemberNotFound, http.StatusForbidden, "not_member", "you are not a member of this chatroom"}
+	missingMessage = failure{repository.ErrMessageNotFound, http.StatusNotFound, "not_found", "message not found"}
+)
+
 type MessageHandler struct {
 	messageService *service.MessageService
 	publisher      *nats.Publisher
@@ -30,23 +35,12 @@ func (h *MessageHandler) GetMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	limit := 50
-	if limitStr := r.URL.Query().Get("limit"); limitStr != "" {
-		if l, err := strconv.Atoi(limitStr); err == nil && l > 0 && l <= 100 {
-			limit = l
-		}
-	}
-
-	cursor := r.URL.Query().Get("cursor")
+	query := r.URL.Query()
+	limit, _ := strconv.Atoi(query.Get("limit"))
+	cursor := query.Get("cursor")
 
 	page, err := h.messageService.GetMessages(r.Context(), chatroomID, uid, limit, cursor)
-	if err != nil {
-		switch err {
-		case repository.ErrMemberNotFound:
-			Error(w, http.StatusForbidden, "not_member", "you are not a member of this chatroom")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if failed(w, err, nonMember) {
 		return
 	}
 
@@ -65,15 +59,10 @@ func (h *MessageHandler) SendMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	message, err := h.messageService.SendMessage(r.Context(), chatroomID, uid, input)
-	if err != nil {
-		switch err {
-		case repository.ErrMessageContext:
-			Error(w, http.StatusBadRequest, "invalid_message_context", "Check the reply or mentioned members.")
-		case repository.ErrMemberNotFound:
-			Error(w, http.StatusForbidden, "not_member", "you are not a member of this chatroom")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if failed(w, err,
+		failure{repository.ErrMessageContext, http.StatusBadRequest, "invalid_message_context", "Check the reply or mentioned members."},
+		nonMember,
+	) {
 		return
 	}
 
@@ -96,15 +85,10 @@ func (h *MessageHandler) EditMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	message, err := h.messageService.EditMessage(r.Context(), messageID, uid, input.Content)
-	if err != nil {
-		switch err {
-		case repository.ErrMessageNotFound:
-			Error(w, http.StatusNotFound, "not_found", "message not found")
-		case repository.ErrNotMessageOwner:
-			Error(w, http.StatusForbidden, "forbidden", "you can only edit your own messages")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if failed(w, err,
+		missingMessage,
+		failure{repository.ErrNotMessageOwner, http.StatusForbidden, "forbidden", "you can only edit your own messages"},
+	) {
 		return
 	}
 
@@ -122,15 +106,10 @@ func (h *MessageHandler) DeleteMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err := h.messageService.DeleteMessage(r.Context(), messageID, uid)
-	if err != nil {
-		switch err {
-		case repository.ErrMessageNotFound:
-			Error(w, http.StatusNotFound, "not_found", "message not found")
-		case repository.ErrNotMessageOwner:
-			Error(w, http.StatusForbidden, "forbidden", "you can only delete your own messages")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if failed(w, err,
+		missingMessage,
+		failure{repository.ErrNotMessageOwner, http.StatusForbidden, "forbidden", "you can only delete your own messages"},
+	) {
 		return
 	}
 
@@ -141,7 +120,7 @@ func (h *MessageHandler) DeleteMessage(w http.ResponseWriter, r *http.Request) {
 		h.publisher.PublishMessageDelete(uuid.Nil, messageID) // Will need to fix this
 	}
 
-	JSON(w, http.StatusOK, map[string]string{"message": "message deleted"})
+	confirmation(w, "message deleted")
 }
 
 func (h *MessageHandler) MarkAsRead(w http.ResponseWriter, r *http.Request) {
@@ -151,19 +130,11 @@ func (h *MessageHandler) MarkAsRead(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err := h.messageService.MarkAsRead(r.Context(), messageID, uid)
-	if err != nil {
-		switch err {
-		case repository.ErrMessageNotFound:
-			Error(w, http.StatusNotFound, "not_found", "message not found")
-		case repository.ErrMemberNotFound:
-			Error(w, http.StatusForbidden, "not_member", "you are not a member of this chatroom")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if failed(w, err, missingMessage, nonMember) {
 		return
 	}
 
-	JSON(w, http.StatusOK, map[string]string{"message": "marked as read"})
+	confirmation(w, "marked as read")
 }
 
 func (h *MessageHandler) GetReadReceipts(w http.ResponseWriter, r *http.Request) {
@@ -173,26 +144,14 @@ func (h *MessageHandler) GetReadReceipts(w http.ResponseWriter, r *http.Request)
 	}
 
 	receipts, err := h.messageService.GetReadReceipts(r.Context(), messageID, uid)
-	if err != nil {
-		switch err {
-		case repository.ErrMessageNotFound:
-			Error(w, http.StatusNotFound, "not_found", "message not found")
-		case repository.ErrMemberNotFound:
-			Error(w, http.StatusForbidden, "not_member", "you are not a member of this chatroom")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+	if failed(w, err, missingMessage, nonMember) {
 		return
 	}
 
-	if receipts == nil {
-		receipts = []*models.MessageReadReceipt{}
-	}
-
-	JSON(w, http.StatusOK, map[string]interface{}{
-		"receipts": receipts,
-		"count":    len(receipts),
-	})
+	JSON(w, http.StatusOK, struct {
+		Count    int                          `json:"count"`
+		Receipts []*models.MessageReadReceipt `json:"receipts"`
+	}{len(receipts), array(receipts)})
 }
 
 func messageContent(w http.ResponseWriter, r *http.Request) (models.SendMessageInput, bool) {

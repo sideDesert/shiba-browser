@@ -101,8 +101,8 @@ func (r *FriendshipRepository) GetPendingRequestsForUser(ctx context.Context, us
 		req := &models.FriendRequest{}
 		user := &models.User{}
 		if err := rows.Scan(
-			&outgoing, &req.ID, &req.FromUserID, &req.ToUserID, &req.Status, &req.CreatedAt, &req.UpdatedAt,
-			&user.ID, &user.FriendNumber, &user.GoogleID, &user.Email,
+			&outgoing, uuidColumn(&req.ID), uuidColumn(&req.FromUserID), uuidColumn(&req.ToUserID), &req.Status, &req.CreatedAt, &req.UpdatedAt,
+			uuidColumn(&user.ID), &user.FriendNumber, &user.GoogleID, &user.Email,
 			&user.DisplayName, &user.AvatarURL, &user.CreatedAt, &user.UpdatedAt,
 		); err != nil {
 			return nil, nil, err
@@ -208,7 +208,7 @@ func (r *FriendshipRepository) GetFriends(ctx context.Context, userID uuid.UUID)
 	rows, err := r.pool.Query(ctx, `
 		SELECT
 			f.id, f.user_id, f.friend_id, f.created_at,
-			u.id, u.friend_number, u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
+			u.friend_number, u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
 		FROM friendships f
 		JOIN users u ON u.id = f.friend_id
 		WHERE f.user_id = $1
@@ -220,11 +220,12 @@ func (r *FriendshipRepository) GetFriends(ctx context.Context, userID uuid.UUID)
 	return pgx.AppendRows([]*models.Friendship(nil), rows, func(row pgx.CollectableRow) (*models.Friendship, error) {
 		f := &models.Friendship{Friend: &models.User{}}
 		err := row.Scan(
-			&f.ID, &f.UserID, &f.FriendID, &f.CreatedAt,
-			&f.Friend.ID, &f.Friend.FriendNumber, &f.Friend.GoogleID, &f.Friend.Email,
+			uuidColumn(&f.ID), uuidColumn(&f.UserID), uuidColumn(&f.FriendID), &f.CreatedAt,
+			&f.Friend.FriendNumber, &f.Friend.GoogleID, &f.Friend.Email,
 			&f.Friend.DisplayName, &f.Friend.AvatarURL,
 			&f.Friend.CreatedAt, &f.Friend.UpdatedAt,
 		)
+		f.Friend.ID = f.FriendID
 		return f, err
 	})
 }
