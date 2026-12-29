@@ -5,9 +5,7 @@ import (
 	"net/http"
 
 	"github.com/google/uuid"
-	"golang.org/x/sync/errgroup"
 
-	"shiba/internal/middleware"
 	"shiba/internal/models"
 	"shiba/internal/repository"
 	"shiba/internal/service"
@@ -22,15 +20,8 @@ func NewFriendshipHandler(friendshipService *service.FriendshipService) *Friends
 }
 
 func (h *FriendshipHandler) ListFriends(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	id, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
-		return
-	}
-
-	id, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
 		return
 	}
 
@@ -51,15 +42,8 @@ func (h *FriendshipHandler) ListFriends(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *FriendshipHandler) SendRequest(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	fromID, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
-		return
-	}
-
-	fromID, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
 		return
 	}
 
@@ -94,31 +78,13 @@ func (h *FriendshipHandler) SendRequest(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *FriendshipHandler) ListPendingRequests(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+	id, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	id, err := uuid.Parse(userID)
+	received, sent, err := h.friendshipService.GetPendingRequests(r.Context(), id)
 	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
-		return
-	}
-
-	var received, sent []*models.FriendRequest
-	group, ctx := errgroup.WithContext(r.Context())
-	group.Go(func() error {
-		var err error
-		received, err = h.friendshipService.GetPendingRequests(ctx, id)
-		return err
-	})
-	group.Go(func() error {
-		var err error
-		sent, err = h.friendshipService.GetSentRequests(ctx, id)
-		return err
-	})
-	if err := group.Wait(); err != nil {
 		Error(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
@@ -149,12 +115,7 @@ func (h *FriendshipHandler) WithdrawRequest(w http.ResponseWriter, r *http.Reque
 }
 
 func (h *FriendshipHandler) changeRequest(w http.ResponseWriter, r *http.Request, apply func(context.Context, uuid.UUID, uuid.UUID) error, state string) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	requestID, ok := routeID(w, r, "id", "invalid_request_id", "invalid request ID format")
+	uid, requestID, ok := authenticatedRoute(w, r, "invalid_request_id", "invalid request ID format")
 	if !ok {
 		return
 	}
@@ -173,12 +134,7 @@ func (h *FriendshipHandler) changeRequest(w http.ResponseWriter, r *http.Request
 }
 
 func (h *FriendshipHandler) RemoveFriend(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	friendID, ok := routeID(w, r, "id", "invalid_friend_id", "invalid friend ID format")
+	uid, friendID, ok := authenticatedRoute(w, r, "invalid_friend_id", "invalid friend ID format")
 	if !ok {
 		return
 	}

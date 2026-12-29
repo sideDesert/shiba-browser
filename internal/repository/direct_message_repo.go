@@ -51,7 +51,21 @@ func (r *DirectMessageRepository) History(ctx context.Context, user, peer uuid.U
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[DirectMessage])
+	var m DirectMessage
+	messages := []DirectMessage{}
+	_, err = pgx.ForEachRow(rows, m.fields(), func() error {
+		messages = append(messages, m)
+		m.Reply = nil
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return messages, nil
+}
+
+func (m *DirectMessage) fields() []any {
+	return []any{&m.Reply, &m.ID, &m.UserID, &m.Author, &m.Content, &m.CreatedAt}
 }
 
 func (r *DirectMessageRepository) Send(ctx context.Context, user, peer uuid.UUID, content string) (DirectMessage, error) {
@@ -59,7 +73,7 @@ func (r *DirectMessageRepository) Send(ctx context.Context, user, peer uuid.UUID
 }
 
 func (r *DirectMessageRepository) SendReply(ctx context.Context, user, peer uuid.UUID, content string, reply *uuid.UUID) (DirectMessage, error) {
-	var message DirectMessage
+	var m DirectMessage
 	err := r.pool.QueryRow(ctx, `
 		WITH message AS (
 			INSERT INTO direct_messages (sender_id, recipient_id, content, reply_to_id)
@@ -72,6 +86,6 @@ func (r *DirectMessageRepository) SendReply(ctx context.Context, user, peer uuid
 		)
 		SELECT `+directReply+`, m.id, m.sender_id, u.display_name, m.content, m.created_at
 		FROM message m JOIN users u ON u.id = m.sender_id
-	`, user, peer, content, reply).Scan(&message.Reply, &message.ID, &message.UserID, &message.Author, &message.Content, &message.CreatedAt)
-	return message, err
+	`, user, peer, content, reply).Scan(m.fields()...)
+	return m, err
 }

@@ -34,7 +34,7 @@ func DirectMessages(messages *repository.DirectMessageRepository) http.HandlerFu
 				Error(w, http.StatusInternalServerError, "history_unavailable", "Couldn’t load messages.")
 				return
 			}
-			JSON(w, http.StatusOK, history)
+			historyJSON(w, r, history)
 			return
 		}
 

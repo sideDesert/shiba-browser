@@ -84,7 +84,7 @@ func TestDirectHistoryLimitsThePairBeforeReversing(t *testing.T) {
 		SELECT lpad(to_hex(i),32,'0')::uuid,
 			CASE WHEN i%2=0 THEN $1::uuid ELSE $2::uuid END,
 			CASE WHEN i%2=0 THEN $2::uuid ELSE $1::uuid END, i::text,
-			CASE WHEN i=240 THEN lpad('1',32,'0')::uuid END
+			CASE WHEN i IN (237,238,240) THEN lpad(to_hex(241-i),32,'0')::uuid END
 		FROM generate_series(1,240) i
 	`, a, b)
 	if err != nil {
@@ -99,6 +99,9 @@ func TestDirectHistoryLimitsThePairBeforeReversing(t *testing.T) {
 			if msg.Content != strconv.Itoa(141+i) {
 				t.Fatalf("unexpected row %d at %d", msg.ID[15], i)
 			}
+		}
+		if page[96].Reply == nil || page[96].Reply.Content != "4" || page[97].Reply == nil || page[97].Reply.Content != "3" || page[98].Reply != nil {
+			t.Fatal("reply data leaked between rows")
 		}
 		if reply := page[99].Reply; reply == nil || reply.Content != "1" || reply.Author != "Bob" {
 			t.Fatalf("missing reply outside the page: %v", reply)

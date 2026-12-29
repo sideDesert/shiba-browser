@@ -50,7 +50,7 @@ func (h *MessageHandler) GetMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	JSON(w, http.StatusOK, page)
+	historyJSON(w, r, page)
 }
 
 func (h *MessageHandler) SendMessage(w http.ResponseWriter, r *http.Request) {

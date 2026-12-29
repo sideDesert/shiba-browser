@@ -37,6 +37,9 @@ const admission = activeCall.extend({ token: callSchema.shape.token, livekit_url
   }))
 const messageEntry = z.union([tombstone, backendMessage])
 const history = z.object({ messages: z.array(messageEntry).nullable() }).transform(({ messages }) => (messages ?? []).reverse())
+const visibleHistory = history.transform(entries => entries.filter(message => !('is_deleted' in message)))
+const directPage = z.array(messageSchema)
+const digest = z.base64url().length(43)
 const invite = z.object({ invite_code: z.string().min(1) }).transform(result => result.invite_code)
 const roster = z.object({ members: z.array(member) }).transform(result => result.members)
 const rooms = z.object({ chatrooms: z.array(backendRoom) }).transform(result => result.chatrooms.map(room => readRoom(room)))
@@ -79,6 +82,7 @@ function readRoom(room: z.infer<typeof backendRoom>, role = room.my_role): LiveR
 
 const { read: backend, discard, open } = backendClient(async (response, path) => {
   const { status } = response
+  if (status === 304) throw unavailable()
   if (status === 401) return new RequestFailure(401, 'Sign in to use a live room.', 'sign_in_required')
   const { error, message } = issueBody.safeParse(await response.json().catch(() => null)).data ?? {}
   if (status < 500) return new RequestFailure(status, message || 'The room request failed.', error ?? 'room_error')
@@ -89,13 +93,19 @@ const { read: backend, discard, open } = backendClient(async (response, path) =>
   return unavailable()
 })
 
-async function readHistory<T>(request: Request, path: string, schema: z.ZodType<T>) {
-  const { response, access } = await open(path)
+async function readHistory<T>(request: Request, path: string, schema: z.ZodType<T>, canonical: string) {
+  const search = new URL(request.url).search
+  const offered = request.headers.get('If-None-Match')
+  const scoped = search === canonical
+  const tag = scoped && offered && offered.startsWith('W/"') && offered.endsWith('"') &&
+    digest.safeParse(offered.slice(3, -1)).success ? offered : undefined
+  const { response, access } = await open(path, tag)
+  if (response.status === 304 && tag) return new Response(null, { status: 304, headers: { ...privateHeaders, ETag: tag } })
   const bytes = new Uint8Array(await response.arrayBuffer())
-  const url = new URL(request.url)
-  const version = createHmac('sha256', access).update('history-v1:').update(url.search).update('\0').update(bytes).digest('base64url')
+  const scope = scoped ? 'history-v2:' + path : 'history-v1:' + search
+  const version = createHmac('sha256', access).update(scope).update('\0').update(bytes).digest('base64url')
   const headers = { ...privateHeaders, ETag: 'W/"' + version + '"' }
-  if (request.headers.get('If-None-Match') === headers.ETag) return new Response(null, { status: 304, headers })
+  if (offered === headers.ETag) return new Response(null, { status: 304, headers })
   const page = schema.parse(JSON.parse(new TextDecoder().decode(bytes)))
   return Response.json(page, { headers })
 }
@@ -150,7 +160,7 @@ async function dispatch(request: Request) {
     const peer = params.get('peer')
     if (!peer || !isRoomId(peer)) throw invalid('Select a valid friend.')
     const path = '/api/friends/' + peer + '/messages'
-    if (action === 'direct-history' && !values) return readHistory(request, path, z.array(messageSchema))
+    if (action === 'direct-history' && !values) return readHistory(request, path, directPage, '?action=direct-history&peer=' + peer)
     if (action === 'direct-send' && values) return json(await backend(path, messageSchema, messageInput(values, true)), 201)
     throw invalid('Unknown chat operation.')
   }
@@ -197,9 +207,8 @@ async function dispatch(request: Request) {
     if (action === 'invite' && request.method === 'GET') return backend(room + '/invite', invite)
     if (action === 'members') return backend(room + '/members', roster)
     if (action === 'history') {
-      const page = params.get('deleted') === '1' ? history : history.transform(entries =>
-        entries.filter(message => !('is_deleted' in message)))
-      return readHistory(request, room + '/messages', page)
+      const page = params.get('deleted') === '1' ? history : visibleHistory
+      return readHistory(request, room + '/messages', page, '?action=history&room=' + id + '&deleted=1')
     }
     if (action === 'events') return roomEventStream(id, await discard(room), request.signal)
     if (action === 'moderation') {

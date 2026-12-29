@@ -72,12 +72,6 @@ async function renewSession(): Promise<string | 401 | 502> {
 }
 
 export async function authorizedBackend(path: string, options: RequestInit = {}) {
-  const send = (access: string) => {
-    const headers = new Headers(options.headers)
-    headers.delete('Authorization')
-    if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
-    return requestBackend(path, { ...options, headers: { ...Object.fromEntries(headers), Authorization: 'Bearer ' + access } })
-  }
   const denied = () => ({ response: new Response(null, { status: 401 }), access: null })
   type Attempt = { phase: 'initial' | 'retry'; access: string } | { phase: 'renew' }
   const access = getCookie(accessCookie)
@@ -93,7 +87,12 @@ export async function authorizedBackend(path: string, options: RequestInit = {})
       attempt = { phase: 'retry', access: token }
     }
 
-    const response = await send(attempt.access)
+    const headers = new Headers(options.headers)
+    headers.delete('Authorization')
+    if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+    if (attempt.phase === 'retry') headers.delete('If-None-Match')
+    const response = await requestBackend(path, { ...options, headers: { ...Object.fromEntries(headers), Authorization: 'Bearer ' + attempt.access } })
+    if (response.status === 304 && !headers.has('If-None-Match')) return { response, access: null }
     const unknownIdentity = path === '/api/users/me' && response.status === 404
     if (response.status !== 401 && !unknownIdentity) return { response, access: attempt.access }
     if (response.body) await response.body.cancel()
@@ -106,8 +105,9 @@ export async function authorizedBackend(path: string, options: RequestInit = {})
 }
 
 export function backendClient(failure: (response: Response, path: string) => RequestFailure | Promise<RequestFailure>) {
-  async function fetch(path: string, options?: RequestInit) {
+  async function fetch(path: string, options?: RequestInit, validator?: string) {
     const { response, access } = await authorizedBackend(path, options)
+    if (response.status === 304 && access && validator && response.headers.get('etag') === validator) return { response, access }
     if (!response.ok || !access) throw await failure(response, path)
     return { response, access }
   }
@@ -120,7 +120,10 @@ export function backendClient(failure: (response: Response, path: string) => Req
     if (response.body) await response.body.cancel()
     return access
   }
-  return { read, discard, open: fetch }
+  function open(path: string, tag?: string) {
+    return fetch(path, tag ? { headers: { 'If-None-Match': tag } } : undefined, tag)
+  }
+  return { read, discard, open }
 }
 
 export async function readSession() {

@@ -4,10 +4,6 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
-
-	"shiba/internal/middleware"
 	"shiba/internal/models"
 	"shiba/internal/repository"
 	"shiba/internal/service"
@@ -21,20 +17,7 @@ func NewUserHandler(userService *service.UserService) *UserHandler {
 	return &UserHandler{userService: userService}
 }
 
-func (h *UserHandler) GetMe(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
-	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
-		return
-	}
-
-	id, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
-		return
-	}
-
-	user, err := h.userService.GetByID(r.Context(), id)
+func userResponse(w http.ResponseWriter, user *models.User, err error) {
 	if err != nil {
 		if err == repository.ErrUserNotFound {
 			Error(w, http.StatusNotFound, "not_found", "user not found")
@@ -47,16 +30,19 @@ func (h *UserHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	JSON(w, http.StatusOK, user)
 }
 
-func (h *UserHandler) UpdateMe(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserID(r.Context())
+func (h *UserHandler) GetMe(w http.ResponseWriter, r *http.Request) {
+	id, ok := authenticatedUser(w, r)
 	if !ok {
-		Error(w, http.StatusUnauthorized, "unauthorized", "user not authenticated")
 		return
 	}
 
-	id, err := uuid.Parse(userID)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID")
+	user, err := h.userService.GetByID(r.Context(), id)
+	userResponse(w, user, err)
+}
+
+func (h *UserHandler) UpdateMe(w http.ResponseWriter, r *http.Request) {
+	id, ok := authenticatedUser(w, r)
+	if !ok {
 		return
 	}
 
@@ -71,37 +57,17 @@ func (h *UserHandler) UpdateMe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user, err := h.userService.Update(r.Context(), id, &update)
-	if err != nil {
-		if err == repository.ErrUserNotFound {
-			Error(w, http.StatusNotFound, "not_found", "user not found")
-			return
-		}
-		Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		return
-	}
-
-	JSON(w, http.StatusOK, user)
+	userResponse(w, user, err)
 }
 
 func (h *UserHandler) GetByID(w http.ResponseWriter, r *http.Request) {
-	idParam := chi.URLParam(r, "id")
-	id, err := uuid.Parse(idParam)
-	if err != nil {
-		Error(w, http.StatusBadRequest, "invalid_id", "invalid user ID format")
+	id, ok := routeID(w, r, "id", "invalid_id", "invalid user ID format")
+	if !ok {
 		return
 	}
 
 	user, err := h.userService.GetByID(r.Context(), id)
-	if err != nil {
-		if err == repository.ErrUserNotFound {
-			Error(w, http.StatusNotFound, "not_found", "user not found")
-			return
-		}
-		Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		return
-	}
-
-	JSON(w, http.StatusOK, user)
+	userResponse(w, user, err)
 }
 
 func (h *UserHandler) Search(w http.ResponseWriter, r *http.Request) {

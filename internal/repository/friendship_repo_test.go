@@ -234,16 +234,16 @@ func TestFriendshipRepository_GetPendingRequests(t *testing.T) {
 	repo.CreateFriendRequest(context.Background(), user2.ID, user1.ID)
 	repo.CreateFriendRequest(context.Background(), user3.ID, user1.ID)
 
-	sent, err := repo.GetSentRequestsForUser(context.Background(), user2.ID)
-	if err != nil || len(sent) != 1 || sent[0].FromUser != nil || sent[0].ToUser == nil || sent[0].ToUser.ID != user1.ID {
+	incoming, sent, err := repo.GetPendingRequestsForUser(context.Background(), user2.ID)
+	if err != nil || incoming != nil || len(sent) != 1 || sent[0].FromUser != nil || sent[0].ToUser == nil || sent[0].ToUser.ID != user1.ID {
 		t.Fatalf("incorrect outgoing request: %v, %v", sent, err)
 	}
-	if empty, err := repo.GetSentRequestsForUser(context.Background(), user1.ID); err != nil || empty != nil {
+	if _, empty, err := repo.GetPendingRequestsForUser(context.Background(), user1.ID); err != nil || empty != nil {
 		t.Fatalf("expected nil outgoing requests, got %v, %v", empty, err)
 	}
 
 	t.Run("returns pending requests with sender info", func(t *testing.T) {
-		requests, err := repo.GetPendingRequestsForUser(context.Background(), user1.ID)
+		requests, _, err := repo.GetPendingRequestsForUser(context.Background(), user1.ID)
 		if err != nil {
 			t.Fatalf("failed to get pending requests: %v", err)
 		}
@@ -261,6 +261,54 @@ func TestFriendshipRepository_GetPendingRequests(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestFriendshipRepository_PendingRequestsSeparateAndOrderBothDirections(t *testing.T) {
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	testutil.CleanupDB(t, pool)
+	ctx := context.Background()
+	repo := repository.NewFriendshipRepository(pool)
+	me := testutil.CreateTestUser(t, pool, "Me")
+	a := testutil.CreateTestUser(t, pool, "First")
+	b := testutil.CreateTestUser(t, pool, "Second")
+	c := testutil.CreateTestUser(t, pool, "Third")
+	d := testutil.CreateTestUser(t, pool, "Fourth")
+	other := testutil.CreateTestUser(t, pool, "Other")
+	_, err := pool.Exec(ctx, `
+		INSERT INTO friend_requests (from_user_id, to_user_id, status, created_at) VALUES
+			($2, $1, 'pending', '2026-01-01'),
+			($1, $3, 'pending', '2026-01-01'),
+			($4, $1, 'pending', '2026-01-03'),
+			($1, $5, 'pending', '2026-01-02'),
+			($1, $6, 'rejected', '2026-01-04'),
+			($6, $1, 'accepted', '2026-01-04'),
+			($2, $5, 'pending', '2026-01-04')
+	`, me.ID, a.ID, b.ID, c.ID, d.ID, other.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	received, sent, err := repo.GetPendingRequestsForUser(ctx, me.ID)
+	if err != nil || len(received) != 2 || len(sent) != 2 {
+		t.Fatalf("received %d sent %d error %v", len(received), len(sent), err)
+	}
+	for i, peer := range []*models.User{c, a} {
+		req := received[i]
+		if req.ToUserID != me.ID || req.ToUser != nil || req.FromUser == nil || req.FromUser.ID != peer.ID || req.FromUser.DisplayName != peer.DisplayName {
+			t.Errorf("incorrect incoming peer at index %d", i)
+		}
+	}
+	for i, peer := range []*models.User{d, b} {
+		req := sent[i]
+		if req.FromUserID != me.ID || req.FromUser != nil || req.ToUser == nil || req.ToUser.ID != peer.ID || req.ToUser.DisplayName != peer.DisplayName {
+			t.Errorf("incorrect outgoing peer at index %d", i)
+		}
+	}
+	in, out, err := repo.GetPendingRequestsForUser(ctx, other.ID)
+	if err != nil || in != nil || out != nil {
+		t.Fatalf("expected no pending requests, got %v, %v, %v", in, out, err)
+	}
 }
 
 func TestFriendshipRepository_CannotRequestIfAlreadyFriends(t *testing.T) {

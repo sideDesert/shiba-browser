@@ -33,12 +33,8 @@ func (s *FriendshipService) SendFriendRequest(ctx context.Context, fromUserID, t
 	return s.friendshipRepo.CreateFriendRequest(ctx, fromUserID, toUserID)
 }
 
-func (s *FriendshipService) GetPendingRequests(ctx context.Context, userID uuid.UUID) ([]*models.FriendRequest, error) {
+func (s *FriendshipService) GetPendingRequests(ctx context.Context, userID uuid.UUID) (received, sent []*models.FriendRequest, err error) {
 	return s.friendshipRepo.GetPendingRequestsForUser(ctx, userID)
-}
-
-func (s *FriendshipService) GetSentRequests(ctx context.Context, userID uuid.UUID) ([]*models.FriendRequest, error) {
-	return s.friendshipRepo.GetSentRequestsForUser(ctx, userID)
 }
 
 func (s *FriendshipService) AcceptRequest(ctx context.Context, requestID, userID uuid.UUID) error {

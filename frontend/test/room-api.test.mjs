@@ -534,3 +534,76 @@ test('Stop preserves the worker selected at the time of the click through a conc
   assert.equal((await stop(undefined)).status, 204)
   assert.deepEqual(stopped, [second, second])
 })
+
+test('direct history accepts only the offered upstream validator and checks changed bodies', async t => {
+  const query = '?action=direct-history&peer=' + room
+  const url = origin + '/api/rooms' + query
+  let offered
+  let reply = () => Response.json([])
+  backend(t, (path, options) => {
+    assert.equal(path, '/api/friends/' + room + '/messages')
+    offered = new Headers(options.headers).get('If-None-Match')
+    return reply()
+  })
+  const get = (tag, suffix = '') => {
+    const headers = new Headers({ cookie: 'shiba_access=' + access })
+    if (tag) headers.set('If-None-Match', tag)
+    return server.fetch(new Request(url + suffix, { headers }))
+  }
+  const first = await get()
+  const tag = first.headers.get('etag')
+  assert.ok(tag)
+  assert.equal(offered, null)
+  assert.equal((await get(tag)).status, 304)
+  assert.equal(offered, tag)
+  assert.equal((await get(tag, '&other=1')).status, 200)
+  assert.equal(offered, null)
+  reply = () => new Response(null, { status: 304, headers: { ETag: tag } })
+  const same = await get(tag)
+  assert.equal(same.status, 304)
+  assert.equal(same.headers.get('etag'), tag)
+  assert.equal(await same.text(), '')
+  assert.equal((await get()).status, 502)
+  assert.equal((await get('W/"' + '!'.repeat(43) + '"')).status, 502)
+  assert.equal(offered, null)
+  reply = () => new Response(null, { status: 304, headers: { ETag: 'unrelated' } })
+  assert.equal((await get(tag)).status, 502)
+  reply = () => Response.json([{}], { headers: { ETag: tag } })
+  assert.equal((await get(tag)).status, 502)
+  reply = () => Response.json([{ id: 'm', userId: 'u', author: 'A', content: 'new', createdAt: rawMessage.created_at }], { headers: { ETag: tag } })
+  const changed = await get(tag)
+  assert.equal(changed.status, 200)
+  assert.notEqual(changed.headers.get('etag'), tag)
+  assert.equal((await changed.json())[0].content, 'new')
+})
+
+test('an access renewal revalidates DM history under the new session', async t => {
+  const url = origin + '/api/rooms?action=direct-history&peer=' + room
+  let expired = false
+  let refreshed = false
+  let stale = false
+  backend(t, (path, options) => {
+    if (path === '/auth/refresh') {
+      refreshed = true
+      return Response.json({ access_token: 'next-access', refresh_token: 'next', expires_in: 3600 })
+    }
+    const token = new Headers(options.headers).get('Authorization')
+    if (expired && token === 'Bearer ' + access) return new Response(null, { status: 401 })
+    assert.equal(token, 'Bearer ' + (refreshed ? 'next-access' : access))
+    if (refreshed) assert.equal(new Headers(options.headers).get('If-None-Match'), null)
+    if (stale) return new Response(null, { status: 304, headers: { ETag: tag } })
+    return Response.json([])
+  })
+  const headers = new Headers({ cookie: 'shiba_access=' + access + '; shiba_refresh=test-refresh' })
+  const first = await server.fetch(new Request(url, { headers }))
+  const tag = first.headers.get('etag')
+  assert.ok(tag)
+  headers.set('If-None-Match', tag)
+  expired = true
+  const next = await server.fetch(new Request(url, { headers }))
+  assert.ok(refreshed)
+  assert.equal(next.status, 200)
+  assert.notEqual(next.headers.get('etag'), tag)
+  stale = true
+  assert.equal((await server.fetch(new Request(url, { headers }))).status, 502)
+})

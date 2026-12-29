@@ -80,45 +80,45 @@ func (r *FriendshipRepository) CreateFriendRequest(ctx context.Context, fromUser
 	return req, nil
 }
 
-func (r *FriendshipRepository) GetPendingRequestsForUser(ctx context.Context, userID uuid.UUID) ([]*models.FriendRequest, error) {
-	return r.pendingRequests(ctx, userID, false)
-}
-
-func (r *FriendshipRepository) GetSentRequestsForUser(ctx context.Context, userID uuid.UUID) ([]*models.FriendRequest, error) {
-	return r.pendingRequests(ctx, userID, true)
-}
-
-func (r *FriendshipRepository) pendingRequests(ctx context.Context, userID uuid.UUID, sent bool) ([]*models.FriendRequest, error) {
-	peer := "JOIN users u ON u.id = fr.from_user_id WHERE fr.to_user_id = $1"
-	if sent {
-		peer = "JOIN users u ON u.id = fr.to_user_id WHERE fr.from_user_id = $1"
-	}
+func (r *FriendshipRepository) GetPendingRequestsForUser(ctx context.Context, userID uuid.UUID) (received, sent []*models.FriendRequest, err error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT
-			fr.id, fr.from_user_id, fr.to_user_id, fr.status, fr.created_at, fr.updated_at,
+			fr.outgoing, fr.id, fr.from_user_id, fr.to_user_id, fr.status, fr.created_at, fr.updated_at,
 			u.id, u.friend_number, u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
-		FROM friend_requests fr
-		`+peer+` AND fr.status = 'pending'
+		FROM (
+			SELECT *, from_user_id AS peer, false AS outgoing FROM friend_requests WHERE to_user_id = $1 AND status = 'pending'
+			UNION ALL
+			SELECT *, to_user_id AS peer, true AS outgoing FROM friend_requests WHERE from_user_id = $1 AND status = 'pending'
+		) fr JOIN users u ON u.id = fr.peer
 		ORDER BY fr.created_at DESC
 	`, userID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return pgx.AppendRows([]*models.FriendRequest(nil), rows, func(row pgx.CollectableRow) (*models.FriendRequest, error) {
+	defer rows.Close()
+	for rows.Next() {
+		var outgoing bool
 		req := &models.FriendRequest{}
 		user := &models.User{}
-		if sent {
-			req.ToUser = user
-		} else {
-			req.FromUser = user
-		}
-		err := row.Scan(
-			&req.ID, &req.FromUserID, &req.ToUserID, &req.Status, &req.CreatedAt, &req.UpdatedAt,
+		if err := rows.Scan(
+			&outgoing, &req.ID, &req.FromUserID, &req.ToUserID, &req.Status, &req.CreatedAt, &req.UpdatedAt,
 			&user.ID, &user.FriendNumber, &user.GoogleID, &user.Email,
 			&user.DisplayName, &user.AvatarURL, &user.CreatedAt, &user.UpdatedAt,
-		)
-		return req, err
-	})
+		); err != nil {
+			return nil, nil, err
+		}
+		if outgoing {
+			req.ToUser = user
+			sent = append(sent, req)
+		} else {
+			req.FromUser = user
+			received = append(received, req)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	return received, sent, nil
 }
 
 func (r *FriendshipRepository) AcceptFriendRequest(ctx context.Context, requestID, userID uuid.UUID) error {
