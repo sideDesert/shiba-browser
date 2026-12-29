@@ -156,6 +156,9 @@ func (s *ContainerService) launch(ctx context.Context, userID, callID uuid.UUID,
 				RunAsUser:    new(int64(1000)),
 				RunAsGroup:   new(int64(1000)),
 				FSGroup:      new(int64(1000)),
+				// The same UID/GID owns this private profile on every launch.
+				// Keep first-mount setup without rewalking a matching volume.
+				FSGroupChangePolicy: new(corev1.FSGroupChangeOnRootMismatch),
 			},
 			Volumes: []corev1.Volume{{
 				Name: "profile",

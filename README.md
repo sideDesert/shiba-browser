@@ -105,6 +105,10 @@ If the browser doesn't appear, check whether its pod starts.
 kubectl --context kind-shiba -n shiba-browser get pods -w
 ```
 
+For a one-time browser pod timing summary, verify that your current kubectl context is the intended cluster and that you already have permission to list its browser pods. Then run `python3 etc/scripts/browser_pod_timing.py --current-context`. The output contains only states and elapsed seconds, newest first. A missing or inconsistent interval is `null`. No logs, events or Secrets are requested.
+
+Scheduling can include waiting for a claim. The [sandbox milestone](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-has-network) follows volume setup and networking. The remaining interval to worker start can include pulling the image and resolving configuration. These are approximate boundaries. Container startup alone does not establish that a page is visible or accepts input.
+
 Stop the foreground commands with Ctrl+C. Run `task down` only when you want to **delete the local cluster and its stored data**.
 
 ## Production releases

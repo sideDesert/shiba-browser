@@ -28,11 +28,33 @@ RUN go mod download
 COPY input-handler/*.go ./
 RUN go build -o /out/input-handler .
 
-FROM debian:trixie-slim AS browser
+FROM debian:trixie-slim AS system
 
+# CI refreshes the signed repositories on every attempt. The two installs
+# below key on the actual indexes rather than the time of the refresh.
+FROM system AS debian-index
+ARG INDEX_RUN
+RUN apt-get update -o APT::Update::Error-Mode=any
+
+FROM debian-index AS chrome-index
+RUN set -eu; \
+    mkdir /chrome; \
+    if [ "$(dpkg --print-architecture)" = amd64 ]; then \
+        apt-get install -y --no-install-recommends ca-certificates curl; \
+        curl -fsSL --retry 3 https://dl.google.com/linux/linux_signing_key.pub -o /chrome/google.asc; \
+        printf '%s\n' 'Types: deb' 'URIs: https://dl.google.com/linux/chrome/deb/' \
+          'Suites: stable' 'Components: main' 'Architectures: amd64' \
+          'Signed-By: /chrome/google.asc EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796' \
+          > /chrome/chrome.sources; \
+        cp /chrome/chrome.sources /etc/apt/sources.list.d/; \
+        apt-get update -o APT::Update::Error-Mode=any; \
+    fi
+
+FROM system AS browser
 ENV DISPLAY=:99
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN --mount=from=debian-index,source=/var/lib/apt/lists,target=/var/lib/apt/lists,rw \
+    apt-get install -y --no-install-recommends \
     at-spi2-core \
     ca-certificates \
     dbus-daemon \
@@ -53,37 +75,27 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3-gi \
     x11-xserver-utils \
     xdotool \
-    xvfb \
-    && rm -rf /var/lib/apt/lists/*
+    xvfb
 
-RUN set -eu; \
-    apt-get update; \
+RUN --mount=from=chrome-index,source=/var/lib/apt/lists,target=/var/lib/apt/lists,rw \
+    --mount=from=chrome-index,source=/chrome,target=/chrome \
+    set -eu; \
     apt-get install -y --no-install-recommends fonts-noto-color-emoji xclip; \
     case "$(dpkg --print-architecture)" in \
       amd64) \
         apt-get install -y --no-install-recommends curl; \
-        curl -fsSL --retry 3 https://dl.google.com/linux/linux_signing_key.pub -o /etc/apt/keyrings/google.asc; \
-        printf '%s\n' 'Types: deb' 'URIs: https://dl.google.com/linux/chrome/deb/' \
-          'Suites: stable' 'Components: main' 'Architectures: amd64' \
-          'Signed-By: /etc/apt/keyrings/google.asc EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796' \
-          > /etc/apt/sources.list.d/chrome.sources; \
-        apt-get update -o APT::Update::Error-Mode=any; \
+        cp /chrome/chrome.sources /etc/apt/sources.list.d/; \
         apt-get install -y --no-install-recommends google-chrome-stable; \
-        test -s /opt/google/chrome/WidevineCdm/manifest.json; \
-        test -s /opt/google/chrome/WidevineCdm/_platform_specific/linux_x64/libwidevinecdm.so; \
-        test -u /opt/google/chrome/chrome-sandbox; \
         ln -s /usr/bin/google-chrome-stable /usr/local/bin/shiba-browser; \
-        rm -f /etc/apt/sources.list.d/chrome.sources /etc/apt/keyrings/google.asc; \
+        rm -f /etc/apt/sources.list.d/chrome.sources; \
         ;; \
       *) \
         apt-get install -y --no-install-recommends chromium; \
         ln -s /usr/bin/chromium /usr/local/bin/shiba-browser; \
         ;; \
-    esac; \
-    shiba-browser --version; \
-    rm -rf /var/lib/apt/lists/*
+    esac
 
-FROM browser
+FROM browser AS release
 COPY --from=build /out/ /usr/local/bin/
 COPY --from=build /src/publisher/LICENSE /src/publisher/NOTICE /usr/local/share/doc/gstreamer-publisher/
 COPY --chmod=755 resize-display /usr/local/bin/resize-display
@@ -97,7 +109,14 @@ USER browser
 
 # Populate the runtime user's plugin registry once per image, before the
 # publisher has to compete with Chrome for CPU on every cold launch.
-RUN gst-inspect-1.0 ximagesrc >/dev/null \
+RUN set -eu; \
+    if [ "$(dpkg --print-architecture)" = amd64 ]; then \
+        test -s /opt/google/chrome/WidevineCdm/manifest.json; \
+        test -s /opt/google/chrome/WidevineCdm/_platform_specific/linux_x64/libwidevinecdm.so; \
+        test -u /opt/google/chrome/chrome-sandbox; \
+    fi; \
+    shiba-browser --version \
+    && gst-inspect-1.0 ximagesrc >/dev/null \
     && gst-inspect-1.0 pulsesrc >/dev/null \
     && gst-inspect-1.0 x264enc >/dev/null \
     && gst-inspect-1.0 opusenc >/dev/null

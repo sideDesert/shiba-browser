@@ -102,6 +102,13 @@ func TestPersonalBrowser(t *testing.T) {
 	if pod.Labels[callLabel] != a.ID.String() || *pod.Spec.AutomountServiceAccountToken || pod.Spec.Volumes[0].PersistentVolumeClaim.ClaimName != browserPVCName(alice.ID) {
 		t.Fatal("wrong pod identity or volume")
 	}
+	security := pod.Spec.SecurityContext
+	if security == nil || security.RunAsUser == nil || *security.RunAsUser != 1000 ||
+		security.RunAsGroup == nil || *security.RunAsGroup != 1000 ||
+		security.FSGroup == nil || *security.FSGroup != 1000 ||
+		security.FSGroupChangePolicy == nil || *security.FSGroupChangePolicy != v1.FSGroupChangeOnRootMismatch {
+		t.Fatal("expected a fixed profile owner and conditional volume ownership setup")
+	}
 	resources := pod.Spec.Containers[0].Resources
 	if resources.Limits.Cpu().MilliValue() != 3000 || resources.Requests.Cpu().MilliValue() != 250 {
 		t.Fatalf("expected a 250m browser request and 3 CPU limit, got %v", resources)
