@@ -22,6 +22,16 @@ for (const sampleRate of [44100, 48000]) {
       assert.ok(peak > .01 && peak < .1, event)
       assert.equal(Math.round(samples.findLastIndex(value => value !== 0) * 1000 / sampleRate), duration, event)
     }
+
+    function rms(sound) {
+      const samples = renderSound(context, sound).getChannelData(0)
+      return Math.sqrt(samples.reduce((sum, sample) => sum + sample ** 2, 0) / samples.length)
+    }
+    const press = rms('latch')
+    for (const motor of ['extend', 'traverse', 'retract']) {
+      const relativeDb = 20 * Math.log10(rms(motor) / press)
+      assert.ok(relativeDb >= -6 && relativeDb <= 0, `${motor} is ${relativeDb.toFixed(1)} dB relative to button press`)
+    }
   })
 }
 

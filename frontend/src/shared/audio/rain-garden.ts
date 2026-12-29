@@ -6,10 +6,11 @@ const melodies = {
 } as const
 
 export type SliderSound = 'tick' | 'felt' | 'brass' | 'cassette' | 'bronze' | 'steel' | 'bakelite'
+const motorGain = 8
 const motors = {
-  extend: { duration: .1, rpm: 5880, gain: 1 },
-  retract: { duration: .08, rpm: 7140, gain: 1 },
-  traverse: { duration: .14, rpm: 5100, gain: .72 },
+  extend: { duration: .1, rpm: 5880, gain: motorGain },
+  retract: { duration: .08, rpm: 7140, gain: motorGain },
+  traverse: { duration: .14, rpm: 5100, gain: .72 * motorGain },
 }
 
 export function isMotor(sound: Sound): sound is keyof typeof motors {
