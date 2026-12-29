@@ -18,7 +18,7 @@ type Snapshot = ReturnType<typeof readMedia> & { phase: Phase; error: string; br
 const initial: Snapshot = {
   phase: 'idle', error: '', browserCommand: 'idle',
   video: undefined, audio: [], cameras: [], camera: false, microphone: false, sharing: false, audioBlocked: false,
-  browserOnline: false, controlsBrowser: false, browserInputIdentity: undefined,
+  browserOnline: false, hasBrowserVideo: false, controlsBrowser: false, browserInputIdentity: undefined,
 }
 
 export function browserControls({ browserCommand, browserOnline, controlsBrowser }: Snapshot) {
@@ -89,7 +89,7 @@ function readMedia(room: Room, source: typeof Track.Source, browserPod?: string)
   return {
     video: browserVideo ?? remoteScreen ?? local,
     audio, cameras, controlsBrowser,
-    browserOnline: Boolean(browser),
+    browserOnline: Boolean(browser), hasBrowserVideo: Boolean(browserVideo),
     browserInputIdentity: controlsBrowser && browserVideo && room.remoteParticipants.has('input-' + browser) ? 'input-' + browser : undefined,
     camera: me.isCameraEnabled,
     microphone: me.isMicrophoneEnabled,
@@ -100,6 +100,11 @@ function readMedia(room: Room, source: typeof Track.Source, browserPod?: string)
 
 const encoder = new TextEncoder()
 const sendError = 'Could not send input to the shared browser.'
+const browserGone = 'The shared browser disconnected. Choose Start Browser to try again.'
+const startupFailed = 'The shared browser did not connect. Try starting it again.'
+const missingVideo = 'The shared browser has no video.'
+const missingInput = 'Shared browser controls are unavailable.'
+const restart = ' Stop the browser and start it again to retry.'
 type Copy = { id: string; sender: string; finish: (text?: string, error?: string) => void }
 
 export class BrowserCall extends Session<Snapshot> {
@@ -109,6 +114,9 @@ export class BrowserCall extends Session<Snapshot> {
   private admission?: Promise<Awaited<ReturnType<typeof liveApi.joinCall>> | undefined>
   private cancelRetry?: () => void
   private commandTimer?: ReturnType<typeof setTimeout>
+  private cancelStartup?: () => void
+  private warningTimer?: ReturnType<typeof setTimeout>
+  private browserWarning = ''
   private clipboardCopy?: Copy
   private editableFields?: { sender: string; expires: number; snapshot: EditableFields }
   private changing = new Set<Device>()
@@ -122,14 +130,54 @@ export class BrowserCall extends Session<Snapshot> {
   protected transition(next: Snapshot) {
     const waiting = next.browserOnline ? 'awaiting-stream' : 'awaiting-departure'
     if (next.browserCommand === waiting) next.browserCommand = 'idle'
+    if (next.browserOnline && next.error === startupFailed) next.error = ''
+    if (this.cancelStartup && (next.phase !== 'connected' || next.browserCommand !== 'awaiting-stream')) this.cancelStartup()
+    this.watchBrowser(next)
     if (next.browserCommand === this.state.browserCommand) return
     clearTimeout(this.commandTimer)
-    if (next.browserCommand === 'awaiting-stream') this.commandTimer = setTimeout(() => this.update({
-      browserCommand: 'idle', error: 'The shared browser did not connect. Try starting it again.',
-    }), 180_000)
+    if (next.browserCommand === 'awaiting-stream') {
+      const fail = () => this.update({ browserCommand: 'idle', error: startupFailed })
+      this.commandTimer = setTimeout(fail, 180_000)
+      if (next.phase === 'connected' && this.roomId && this.callId) this.checkStartup(this.roomId, this.callId, fail)
+    }
     if (next.browserCommand === 'awaiting-departure') this.commandTimer = setTimeout(() => this.update({
       browserCommand: 'idle', error: 'The browser is still connected. Try stopping it again.',
     }), 30_000)
+  }
+
+  private checkStartup(roomId: string, callId: string, fail: () => void) {
+    const controller = new AbortController()
+    const check = async () => {
+      const status = await liveApi.browserStartup(roomId, controller.signal).catch(() => null)
+      if (!controller.signal.aborted && status && status.callId === callId && status.terminal) fail()
+    }
+    const first = setTimeout(check, 12_000)
+    const second = setTimeout(check, 35_000)
+    this.cancelStartup = () => {
+      clearTimeout(first)
+      clearTimeout(second)
+      controller.abort()
+      this.cancelStartup = undefined
+    }
+  }
+
+  private watchBrowser(next: Snapshot) {
+    let warning = ''
+    if (next.phase === 'connected' && next.browserCommand === 'idle') {
+      if (next.browserOnline) {
+        if (!next.hasBrowserVideo) warning = missingVideo + (next.controlsBrowser ? restart : '')
+        else if (next.controlsBrowser && !next.browserInputIdentity) warning = missingInput + restart
+      } else if (this.browserWarning === browserGone ||
+        (this.state.controlsBrowser && this.state.phase === 'connected' && this.state.browserCommand === 'idle')) {
+        warning = browserGone
+      }
+    }
+    if (this.browserWarning === warning) return
+    clearTimeout(this.warningTimer)
+    if (next.error === this.browserWarning) next.error = ''
+    this.browserWarning = warning
+    if (warning) this.warningTimer = setTimeout(() => this.update({ error: warning }),
+      warning === browserGone ? 3_000 : 25_000)
   }
 
   watch() {

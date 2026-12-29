@@ -6,23 +6,34 @@ set -e
 # --------------------------------------------------
 LIVEKIT_URL="${LIVEKIT_URL:-ws://host.docker.internal:7880}"
 LIVEKIT_TOKEN="${LIVEKIT_TOKEN}"
-ROOM_NAME="${ROOM_NAME:-default-room}"
-PARTICIPANT_IDENTITY="${PARTICIPANT_IDENTITY:-browser-stream}"
 MASTER_IDENTITY="${MASTER_IDENTITY}"
 
-DISPLAY=:99
+export DISPLAY=:99
 WIDTH=1920
 HEIGHT=1080
 FPS=30
+component=credentials
+reason=startup_failed
+child_status=
 cleanup() {
     trap - EXIT TERM INT
+    printf 'worker_exit component=%s reason=%s status=%d\n' "$component" "$reason" "${child_status:-$1}" >&2
     for pid in "${INPUT_HANDLER_PID:-}" "${GSTREAMER_PID:-}" "${CHROME_PID:-}"; do
         if [[ -n "$pid" ]]; then
             kill -TERM "$pid" 2>/dev/null || true
         fi
     done
     if [[ -n "${CHROME_PID:-}" ]]; then
-        wait "$CHROME_PID" 2>/dev/null || true
+        # Give Chrome time to save its profile within the API's 25s pod deletion budget.
+        local deadline=$((SECONDS + 10))
+        while kill -0 "$CHROME_PID" 2>/dev/null; do
+            if (( SECONDS >= deadline )); then
+                echo "worker_cleanup component=browser reason=shutdown_timeout" >&2
+                kill -KILL "$CHROME_PID" 2>/dev/null || true
+                break
+            fi
+            sleep 0.1
+        done
     fi
     if [[ -n "${DBUS_PID:-}" ]]; then
         kill "$DBUS_PID" 2>/dev/null || true
@@ -31,41 +42,50 @@ cleanup() {
         kill "$XVFB_PID" 2>/dev/null || true
     fi
 }
-trap cleanup EXIT
-trap 'exit 0' TERM INT
+trap 'cleanup "$?"' EXIT
+trap 'component=worker; reason=shutdown; exit 0' TERM INT
+
+require_started() {
+    if ! kill -0 "$1" 2>/dev/null; then
+        child_status=0
+        wait "$1" 2>/dev/null || child_status=$?
+        reason=early_exit
+        exit 1
+    fi
+}
 
 : "${LIVEKIT_INPUT_TOKEN:?missing input token}" "${LIVEKIT_TOKEN:?missing publisher token}" "${MASTER_IDENTITY:?missing owner}"
 export -n LIVEKIT_TOKEN LIVEKIT_INPUT_TOKEN
+component=profile
 umask 077
 mkdir -p /data/chromium
-export XDG_RUNTIME_DIR="$(mktemp -d)"
+XDG_RUNTIME_DIR="$(mktemp -d)"
+export XDG_RUNTIME_DIR
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 dbus-daemon --session --address="$DBUS_SESSION_BUS_ADDRESS" --nofork &
 DBUS_PID=$!
 
-echo "=========================================="
 echo "Starting browser container"
-echo "=========================================="
-echo "Room: ${ROOM_NAME}"
-echo "Participant identity: ${PARTICIPANT_IDENTITY}"
-echo "Master identity: ${MASTER_IDENTITY}"
-echo "LiveKit URL: ${LIVEKIT_URL}"
-echo "Resolution: ${WIDTH}x${HEIGHT}@${FPS}fps"
-echo "=========================================="
 
 # --------------------------------------------------
 # Reserve space for both orientations before selecting the initial mode
 # --------------------------------------------------
 echo "Starting Xvfb..."
+component=xvfb
 Xvfb $DISPLAY -screen 0 1920x1920x24 -nolisten tcp +extension GLX +render -noreset &
 XVFB_PID=$!
-sleep 2
-
-# Verify Xvfb is running
-if ! kill -0 $XVFB_PID 2>/dev/null; then
-    echo "ERROR: Xvfb failed to start"
-    exit 1
-fi
+# A running Xvfb can still be initializing. Bound both the probe and the retry window.
+deadline=$((SECONDS + 15))
+until timeout -k 1 1 xdotool getdisplaygeometry >/dev/null 2>&1; do
+    require_started "$XVFB_PID"
+    if (( SECONDS >= deadline )); then
+        reason=readiness_timeout
+        exit 1
+    fi
+    sleep 0.1
+done
+require_started "$XVFB_PID"
+component=resize
 resize-display "$WIDTH" "$HEIGHT"
 echo "Xvfb started on $DISPLAY"
 
@@ -87,7 +107,8 @@ sleep 1
 # --------------------------------------------------
 # Launch the browser (fullscreen, 1920x1080)
 # --------------------------------------------------
-echo "Starting $(shiba-browser --version)..."
+component=browser
+echo "Starting browser..."
 python3 /usr/local/lib/shiba/tab_limit.py shiba-browser \
   --no-first-run \
   --no-default-browser-check \
@@ -107,10 +128,7 @@ CHROME_PID=$!
 sleep 5
 
 # Verify the browser is running
-if ! kill -0 $CHROME_PID 2>/dev/null; then
-    echo "ERROR: Browser failed to start"
-    exit 1
-fi
+require_started "$CHROME_PID"
 echo "Browser started"
 
 # --------------------------------------------------
@@ -118,12 +136,10 @@ echo "Browser started"
 # --------------------------------------------------
 if [ -n "$MASTER_IDENTITY" ] && [ -n "$LIVEKIT_INPUT_TOKEN" ]; then
     echo "Starting input handler..."
-    export DISPLAY=$DISPLAY
     export LIVEKIT_URL="${LIVEKIT_URL}"
     export MASTER_IDENTITY="${MASTER_IDENTITY}"
     BROWSER_PID="$CHROME_PID" LIVEKIT_TOKEN="$LIVEKIT_INPUT_TOKEN" input-handler &
     INPUT_HANDLER_PID=$!
-    echo "Input handler started (PID: $INPUT_HANDLER_PID)"
 else
     echo "WARNING: Browser input credentials are missing, input handler disabled"
 fi
@@ -147,6 +163,17 @@ gstreamer-publisher --token "${LIVEKIT_TOKEN}" \
         opusenc bitrate=64000 &
 
 GSTREAMER_PID=$!
-echo "gstreamer-publisher started (PID: $GSTREAMER_PID)"
 
-wait -n "$GSTREAMER_PID" "$CHROME_PID" "$INPUT_HANDLER_PID"
+# Only report the known component and exit status. A signal alone cannot identify OOM.
+status=0
+wait -n -p exited "$GSTREAMER_PID" "$CHROME_PID" "$INPUT_HANDLER_PID" "$XVFB_PID" 2>/dev/null || status=$?
+case "${exited:-}" in
+    "$GSTREAMER_PID") component=publisher ;;
+    "$CHROME_PID") component=browser ;;
+    "$INPUT_HANDLER_PID") component=input ;;
+    "$XVFB_PID") component=xvfb ;;
+    *) component=supervisor ;;
+esac
+reason=exited
+if (( status == 0 )); then reason=clean_exit; fi
+exit "$status"

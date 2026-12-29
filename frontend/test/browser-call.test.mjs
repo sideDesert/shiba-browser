@@ -15,7 +15,7 @@ async function offlineCall(t) {
         export { ConnectionError, ConnectionErrorReason } from '${import.meta.resolve('livekit-client')}'
         export const RoomEvent = ${JSON.stringify(RoomEvent)}
         export const DisconnectReason = ${JSON.stringify(DisconnectReason)}
-        export const Track = { Source: { Microphone: 'microphone' } }
+        export const Track = { Source: { Microphone: 'microphone', Camera: 'camera', ScreenShare: 'screen_share' } }
         export class Room extends EventEmitter {
           remoteParticipants = new Map()
           localParticipant = { identity: 'alice', getTrackPublication() {} }
@@ -151,6 +151,196 @@ test('screening starts with one admission through cold and warm media connection
   })
 })
 
+test('shared browser failures leave the media call usable', async t => {
+  const { BrowserCall, liveApi, createQueryClient, Room } = await offlineCall(t)
+  async function setup(t) {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const call = new BrowserCall(createQueryClient(), 'room', () => {})
+    const connect = t.mock.method(Room.prototype, 'connect')
+    t.mock.method(liveApi, 'startCall', async () => ({ callId: 'call' }))
+    t.mock.method(liveApi, 'leaveCall', async () => {})
+    const start = t.mock.method(liveApi, 'startBrowser', async () => {})
+    const stop = t.mock.method(liveApi, 'stopBrowser', async () => {})
+    const status = t.mock.method(liveApi, 'browserStartup', async () => ({ callId: 'call', terminal: false }))
+    await call.connect('start')
+    const room = connect.mock.calls[0].this
+    function add(identity, videoTrack) {
+      const participant = { identity, videoTrackPublications: new Map(), audioTrackPublications: new Map(), getTrackPublication() {} }
+      if (videoTrack) participant.videoTrackPublications.set('screen', { videoTrack, source: 'screen_share' })
+      room.remoteParticipants.set(identity, participant)
+      room.emit(RoomEvent.ParticipantConnected, participant)
+      return participant
+    }
+    async function drop(person) {
+      room.remoteParticipants.delete(person.identity)
+      room.emit(RoomEvent.ParticipantDisconnected, person)
+      await Promise.resolve()
+    }
+    return { call, room, add, drop, start, stop, status }
+  }
+
+  const settle = () => new Promise(resolve => setImmediate(resolve))
+  await t.test('a terminal launch unlocks retry early and a late publisher clears the failure', async t => {
+    const { call, status, add, stop } = await setup(t)
+    status.mock.mockImplementationOnce(async () => ({ callId: 'call', terminal: true }))
+    t.mock.timers.tick(12_000)
+    await settle()
+    assert.equal(call.connectedCallId, 'call')
+    assert.equal(call.getSnapshot().browserCommand, 'idle')
+    assert.ok(call.getSnapshot().error.includes('did not connect'))
+    assert.equal(stop.mock.callCount(), 0)
+    add('browser-alice-worker', {})
+    add('input-browser-alice-worker')
+    t.mock.timers.tick(180_000)
+    assert.equal(call.getSnapshot().error, '')
+    assert.equal(status.mock.callCount(), 1)
+  })
+
+  await t.test('a transient check failure can still be followed by a terminal result', async t => {
+    const { call, status, start } = await setup(t)
+    status.mock.mockImplementationOnce(async () => { throw new Error('offline') })
+    status.mock.mockImplementationOnce(async () => ({ callId: 'call', terminal: true }), 1)
+    t.mock.timers.tick(12_000)
+    await settle()
+    assert.equal(call.getSnapshot().browserCommand, 'awaiting-stream')
+    t.mock.timers.tick(23_000)
+    await settle()
+    assert.equal(call.getSnapshot().browserCommand, 'idle')
+    await call.startBrowser()
+    assert.equal(start.mock.callCount(), 2)
+    assert.equal(call.getSnapshot().error, '')
+  })
+
+  await t.test('unconfirmed failure or another call does not shorten the original startup deadline', async t => {
+    const { call, status } = await setup(t)
+    status.mock.mockImplementationOnce(async () => ({ callId: 'other', terminal: true }))
+    t.mock.timers.tick(179_999)
+    await settle()
+    assert.equal(status.mock.callCount(), 2)
+    assert.equal(call.getSnapshot().browserCommand, 'awaiting-stream')
+    assert.equal(call.getSnapshot().error, '')
+    t.mock.timers.tick(1)
+    assert.ok(call.getSnapshot().error.includes('did not connect'))
+  })
+
+  for (const change of ['published', 'restart', 'leave', 'reconnect']) {
+    await t.test('obsolete launch check is cancelled on ' + change, async t => {
+      const { call, room, status, add } = await setup(t)
+      const pending = Promise.withResolvers()
+      status.mock.mockImplementationOnce(() => pending.promise)
+      t.mock.timers.tick(12_000)
+      const [id, signal] = status.mock.calls[0].arguments
+      assert.equal(id, 'room')
+      assert.equal(signal.aborted, false)
+      if (change === 'published') {
+        add('browser-alice-worker', {})
+        add('input-browser-alice-worker')
+      } else if (change === 'restart') {
+        await call.stopBrowser()
+        await call.startBrowser()
+      } else if (change === 'leave') await call.leave()
+      else room.emit(RoomEvent.Reconnecting)
+      assert.equal(signal.aborted, true)
+      pending.resolve({ callId: 'call', terminal: true })
+      await settle()
+      if (change === 'restart') assert.equal(call.getSnapshot().browserCommand, 'awaiting-stream')
+      else {
+        t.mock.timers.tick(35_000)
+        assert.equal(status.mock.callCount(), 1)
+      }
+      assert.equal(call.getSnapshot().error, '')
+    })
+  }
+
+  await t.test('publisher presence and an unrelated screen share cannot mask missing browser video', async t => {
+    const { call, room, add, stop } = await setup(t)
+    const share = {}
+    add('00000000-0000-4000-8000-000000000002', share)
+    const browser = add('browser-alice-worker')
+    add('input-' + browser.identity)
+    assert.equal(call.getSnapshot().video, share)
+    for (let i = 0; i < 5; i++) {
+      assert.equal(call.getSnapshot().error, '')
+      room.emit(RoomEvent.AudioPlaybackStatusChanged)
+      t.mock.timers.tick(5_000)
+    }
+    assert.ok(call.getSnapshot().error.includes('video'))
+    assert.equal(call.connectedCallId, 'call')
+    assert.equal(stop.mock.callCount(), 0)
+    const videoTrack = {}
+    browser.videoTrackPublications.set('screen', { videoTrack })
+    room.emit(RoomEvent.TrackSubscribed)
+    assert.equal(call.getSnapshot().video, videoTrack)
+    assert.equal(call.getSnapshot().error, '')
+  })
+
+  await t.test('only the owner needs the matching input worker and late recovery clears the warning', async t => {
+    const { call, add, drop } = await setup(t)
+    const video = {}
+    const browser = add('browser-alice-worker', video)
+    add('input-browser-alice-old')
+    t.mock.timers.tick(25_000)
+    assert.ok(call.getSnapshot().error.includes('controls'))
+    assert.equal(call.getSnapshot().video, video)
+    const input = add('input-' + browser.identity)
+    assert.equal(call.getSnapshot().browserInputIdentity, input.identity)
+    assert.equal(call.getSnapshot().error, '')
+    await drop(input)
+    t.mock.timers.tick(25_000)
+    assert.ok(call.getSnapshot().error.includes('controls'))
+    add(input.identity)
+    assert.equal(call.getSnapshot().error, '')
+  })
+
+  await t.test('viewers need no input worker and a normal owner stop is silent for them', async t => {
+    const { call, add, drop } = await setup(t)
+    const browser = add('browser-bob-worker', {})
+    t.mock.timers.tick(180_000)
+    assert.equal(call.getSnapshot().controlsBrowser, false)
+    assert.equal(call.getSnapshot().error, '')
+    await drop(browser)
+    t.mock.timers.tick(180_000)
+    assert.equal(call.getSnapshot().error, '')
+  })
+
+  await t.test('unexpected publisher departure is visible and a new start can recover without readmission', async t => {
+    const { call, add, drop, start, stop } = await setup(t)
+    const browser = add('browser-alice-worker', {})
+    add('input-' + browser.identity)
+    await drop(browser)
+    t.mock.timers.tick(3_000)
+    assert.ok(call.getSnapshot().error.includes('browser disconnected'))
+    assert.equal(call.connectedCallId, 'call')
+    assert.equal(stop.mock.callCount(), 0)
+    await call.startBrowser()
+    assert.equal(start.mock.callCount(), 2)
+    const next = add('browser-alice-next', {})
+    add('input-' + next.identity)
+    t.mock.timers.tick(180_000)
+    assert.equal(call.getSnapshot().error, '')
+    assert.equal(call.getSnapshot().browserInputIdentity, 'input-' + next.identity)
+  })
+
+  await t.test('reconnect, explicit stop and leave cancel obsolete stream deadlines', async t => {
+    const { call, room, add, drop } = await setup(t)
+    const browser = add('browser-alice-worker')
+    room.emit(RoomEvent.Reconnecting)
+    t.mock.timers.tick(180_000)
+    assert.equal(call.getSnapshot().error, '')
+    room.emit(RoomEvent.Reconnected)
+    await call.stopBrowser()
+    await drop(browser)
+    t.mock.timers.tick(180_000)
+    assert.equal(call.getSnapshot().error, '')
+    await call.startBrowser()
+    add('browser-alice-next', {})
+    await call.leave()
+    t.mock.timers.tick(180_000)
+    assert.equal(call.getSnapshot().phase, 'idle')
+    assert.equal(call.getSnapshot().error, '')
+  })
+})
+
 test('stopping stays pending until the shared browser leaves LiveKit', async t => {
   const { BrowserCall, connectedStageStatus, liveApi, createQueryClient, Room } = await offlineCall(t)
   const browser = { identity: 'browser-alice-test', videoTrackPublications: new Map(), audioTrackPublications: new Map() }
@@ -162,6 +352,7 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
   const active = t.mock.method(liveApi, 'activeCall', async () => 'call')
   const join = t.mock.method(liveApi, 'joinCall', async () => ({ callId: 'call', browserPod: 'browser-alice' }))
   const stop = t.mock.method(liveApi, 'stopBrowser', async () => {})
+  t.mock.method(liveApi, 'browserStartup', async () => ({ callId: 'call', terminal: false }))
   const sounds = []
   const call = new BrowserCall(createQueryClient(), 'room', event => sounds.push(event))
   const guest = new BrowserCall(createQueryClient(), 'room', () => {})
@@ -223,6 +414,7 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
     await Promise.all([connecting, leaving])
     assert.equal(cancelled.getSnapshot().phase, 'idle')
   })
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   await call.connect()
   await t.test('device transitions serialize per device and recover after failure', async () => {
     const me = room.localParticipant
@@ -248,7 +440,6 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
     assert.equal(call.getSnapshot().camera, true)
     assert.equal(call.getSnapshot().error, '')
   })
-  t.mock.timers.enable({ apis: ['setTimeout'] })
   const status = () => connectedStageStatus(call.getSnapshot())
   assert.equal(status(), 'Waiting for a browser stream.')
   assert.equal(call.getSnapshot().controlsBrowser, true)

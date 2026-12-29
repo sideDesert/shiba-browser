@@ -54,6 +54,7 @@ export const liveApi = {
     api.getValidated(endpoint('history', id) + '&deleted=1', groupPage, previous, { signal }),
   send: send('send'),
   activeCall: query('call', z.string().nullable()),
+  browserStartup: query('browser-startup', z.object({ callId: z.uuid(), terminal: z.boolean() })),
   joinCall: (id: string) => api.post(endpoint('join-call', id), {}, callSchema),
   startCall: (id: string) => api.post(endpoint('start-call', id), {}, callSchema),
   startBrowser: (id: string, callId: string) => command('start-browser', id, { callId }),

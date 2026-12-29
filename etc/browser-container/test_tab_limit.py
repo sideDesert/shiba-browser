@@ -1,4 +1,6 @@
+import io
 import unittest
+from contextlib import redirect_stderr
 from unittest.mock import Mock, call
 
 from tab_limit import enforce, messages
@@ -33,6 +35,19 @@ class TabLimitTest(unittest.TestCase):
         ], send)
         self.assertEqual(send.call_count, 2)
         send.assert_called_with("Target.closeTarget", targetId="p")
+
+    def test_page_crash_reports_only_category_and_preserves_tab_limit(self):
+        send = Mock()
+        log = io.StringIO()
+        with redirect_stderr(log):
+            enforce([
+                page("private"), page("b"), page("c"),
+                {"method": "Target.targetCrashed", "params": {"targetId": "private", "status": "private"}},
+                {"method": "Target.targetCrashed", "params": {"targetId": "unknown"}},
+                page("d"),
+            ], send)
+        self.assertEqual(log.getvalue(), "worker_event component=renderer reason=crashed\n")
+        send.assert_called_with("Target.closeTarget", targetId="d")
 
     def test_fragmented_and_combined_pipe_messages(self):
         stream = Mock()

@@ -40,6 +40,12 @@ const roster = z.object({ members: z.array(member) }).transform(result => result
 const rooms = z.object({ chatrooms: z.array(backendRoom) }).transform(result => result.chatrooms.map(room => readRoom(room)))
 const callDetails = z.object({ call: z.object({ id: moderation.shape.id, participants: moderation.shape.participants.optional() }) })
 const browserStatus = z.object({ is_active: z.boolean() })
+const browserStartup = z.object({ call: z.object({
+  id: z.uuid(), browser_container: z.object({ phase: z.string().nullish() }).nullish(),
+}) }).transform(({ call }) => {
+  const phase = call.browser_container && call.browser_container.phase
+  return { callId: call.id, terminal: phase === 'Failed' || phase === 'Succeeded' }
+})
 const receiptCount = z.object({ count: z.number().int().nonnegative() }).transform(result => result.count)
 const friends = z.array(z.uuid()).min(1).max(50)
 const uuid = z.uuid()
@@ -158,6 +164,7 @@ async function dispatch(request: Request) {
   const room = base + '/' + id
   const callPath = room + '/call'
   if (!values) {
+    if (action === 'browser-startup') return backend(callPath, browserStartup)
     if (action === 'invite' && request.method === 'GET') return backend(room + '/invite', invite)
     if (action === 'members') return backend(room + '/members', roster)
     if (action === 'history') {

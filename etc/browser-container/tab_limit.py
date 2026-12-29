@@ -16,7 +16,9 @@ def enforce(events, send):
             raise RuntimeError("Chrome rejected tab management command")
         method = event.get("method")
         params = event.get("params", {})
-        if method == "Target.targetDestroyed":
+        if method == "Target.targetCrashed" and params.get("targetId") in tabs:
+            print("worker_event component=renderer reason=crashed", file=sys.stderr, flush=True)
+        elif method == "Target.targetDestroyed":
             tabs.discard(params["targetId"])
             closing.discard(params["targetId"])
         elif method in ("Target.targetCreated", "Target.targetInfoChanged"):

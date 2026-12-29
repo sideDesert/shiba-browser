@@ -298,6 +298,27 @@ test('group admin controls validate and forward authenticated leave and delete r
   ])
 })
 
+test('browser startup reports only the active call and terminal worker state to members', async t => {
+  const callId = '49ccc35b-6044-45a3-987c-184cb07bba02'
+  let container
+  let allowed = false
+  backend(t, (path, options) => {
+    assert.equal(path, roomPath + '/call')
+    assert.equal(options.headers.Authorization, 'Bearer ' + access)
+    if (!allowed) return Response.json({ error: 'not_member' }, { status: 403 })
+    return Response.json({ call: { id: callId, browser_container: container, participants: [{ user_id: 'private' }] } })
+  })
+  assert.equal((await browser('browser-startup', { cookie: '' })).status, 401)
+  assert.equal((await browser('browser-startup')).status, 403)
+  allowed = true
+  for (const phase of [null, undefined, 'Pending', 'Running', 'Terminating', 'Unknown', 'Failed', 'Succeeded']) {
+    container = phase === null ? null : { phase, pod_name: 'private' }
+    const response = await browser('browser-startup')
+    assert.equal(response.headers.get('cache-control'), 'private, no-store')
+    assert.deepEqual(await response.json(), { callId, terminal: phase === 'Failed' || phase === 'Succeeded' })
+  }
+})
+
 test('moderation checks active call identity and targets the selected member', async t => {
   const callId = '49ccc35b-6044-45a3-987c-184cb07bba02'
   const memberId = '82f80fa9-4540-4b31-931d-26398d7fd7f0'
