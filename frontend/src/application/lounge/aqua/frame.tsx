@@ -76,8 +76,8 @@ export function TheatreLayout({ playing, fullscreen = false, title, children, st
     return observeSize(([entry]) => {
       const [box] = entry.borderBoxSize || []
       const height = box ? Math.round(box.blockSize) : controls.offsetHeight
-      const width = box?.inlineSize ?? controls.offsetWidth
-      if (width) frame?.style.setProperty('--aq-rail-width', width + 'px')
+      const width = box ? box.inlineSize : controls.offsetWidth
+      if (frame && width) frame.style.setProperty('--aq-rail-width', width + 'px')
       if (height) housing.style.setProperty('--aq-rail-height', height + 'px')
     }, controls)
   }, [playing, fullscreen])
