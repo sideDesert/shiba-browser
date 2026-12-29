@@ -59,33 +59,45 @@ func (c *Client) ConnectedViewers(ctx context.Context, roomName string) (map[uui
 	return viewers, err
 }
 
-func (c *Client) RoomPresence(ctx context.Context, roomName string) (map[uuid.UUID]bool, bool, error) {
+// A nil screen means no video. Older browser identities can stream without an identifiable host.
+type Screen struct {
+	HostID uuid.UUID
+}
+
+func (c *Client) RoomPresence(ctx context.Context, roomName string) (map[uuid.UUID]bool, *Screen, error) {
 	result, err := c.roomSvc.ListParticipants(ctx, &livekit.ListParticipantsRequest{Room: roomName})
 	if err != nil {
 		var rpcErr twirp.Error
 		if errors.As(err, &rpcErr) && rpcErr.Code() == twirp.NotFound {
-			return nil, false, nil
+			return nil, nil, nil
 		}
-		return nil, false, err
+		return nil, nil, err
 	}
 	viewers := humanViewers(result.Participants)
-	return viewers, hasScreen(result.Participants), nil
+	return viewers, activeScreen(result.Participants), nil
 }
 
-func hasScreen(participants []*livekit.ParticipantInfo) bool {
+func activeScreen(participants []*livekit.ParticipantInfo) *Screen {
 	for _, p := range participants {
 		if p.GetState() != livekit.ParticipantInfo_ACTIVE {
 			continue
 		}
-		_, err := uuid.Parse(p.GetIdentity())
-		browser := strings.HasPrefix(p.GetIdentity(), "browser-")
-		for _, t := range p.GetTracks() {
-			if t.GetType() == livekit.TrackType_VIDEO && !t.GetMuted() && (browser || (err == nil && t.GetSource() == livekit.TrackSource_SCREEN_SHARE)) {
-				return true
+		identity, browser := strings.CutPrefix(p.GetIdentity(), "browser-")
+		// Browser publishers append a per-launch UUID to the owner's UUID.
+		if browser && len(identity) > 36 && identity[36] == '-' {
+			identity = identity[:36]
+		}
+		host, err := uuid.Parse(identity)
+		for _, track := range p.GetTracks() {
+			if track.GetType() != livekit.TrackType_VIDEO || track.GetMuted() {
+				continue
+			}
+			if browser || (err == nil && track.GetSource() == livekit.TrackSource_SCREEN_SHARE) {
+				return &Screen{HostID: host}
 			}
 		}
 	}
-	return false
+	return nil
 }
 
 func humanViewers(participants []*livekit.ParticipantInfo) map[uuid.UUID]bool {

@@ -184,6 +184,11 @@ async function respond(request, response, fixture) {
   return json({}, 404)
 }
 
+export function handleRoomUpgrade(handler) {
+  backend.on('upgrade', handler)
+  return () => backend.off('upgrade', handler)
+}
+
 export async function startSocialPreview(getFixture, serve) {
   previousBucket = process.env.SHIBA_IMAGE_BUCKET
   delete process.env.SHIBA_IMAGE_BUCKET

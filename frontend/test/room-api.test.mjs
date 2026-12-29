@@ -346,6 +346,18 @@ test('moderation checks active call identity and targets the selected member', a
   ])
 })
 
+test('screening changes send a call-scoped refresh hint without client-supplied host data', async t => {
+  const callId = '2df7470b-c94a-4ed4-8093-d679140c72dc'
+  const requests = []
+  backend(t, (path, options) => {
+    requests.push([path, options.method, options.body])
+    return new Response(null, { status: 204 })
+  })
+  assert.equal((await browser('screening-changed', { body: { callId: 'bad' } })).status, 400)
+  assert.equal((await browser('screening-changed', { body: { callId, name: 'fake' } })).status, 204)
+  assert.deepEqual(requests, [['/api/calls/' + callId + '/presence', 'POST', undefined]])
+})
+
 test('late departure targets the admitted call, even when the room has changed calls', async t => {
   const callId = '2df7470b-c94a-4ed4-8093-d679140c72dc'
   const requests = []

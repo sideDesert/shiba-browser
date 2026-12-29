@@ -9,6 +9,7 @@ export const roomSchema = z.object({
   memberCount: z.number().int().nonnegative().optional(),
   presenceUnavailable: z.boolean().optional(),
   screeningState: z.enum(['idle', 'call', 'screening']).optional(),
+  screeningHostId: z.uuid().optional(),
   screeningViewers: z.number().int().nonnegative().optional(),
 })
 const inviteCodeCharacters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-'

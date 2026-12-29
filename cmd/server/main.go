@@ -231,6 +231,7 @@ func main() {
 		})
 
 		r.Route("/calls/{id}", func(r chi.Router) {
+			r.Post("/presence", callHandler.ScreeningChanged)
 			r.Post("/mute/{uid}", callHandler.MuteParticipant)
 			r.Post("/kick/{uid}", callHandler.KickFromCall)
 			r.Route("/browser", func(r chi.Router) {

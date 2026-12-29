@@ -7,7 +7,7 @@ import { Row } from '../../application/lounge/aqua/parts'
 import { api } from '../../lib/api'
 
 const icons = { maya: 'Shiba', theo: 'Cassette', nina: 'Moon', star: 'Star', flower: 'Daisy', leaf: 'Sprout' }
-type Badge = keyof typeof icons
+export type Badge = keyof typeof icons
 const choices = Object.keys(icons) as Badge[]
 const schema = z.record(z.string(), z.enum(choices))
 const key = ['lounge-icons']

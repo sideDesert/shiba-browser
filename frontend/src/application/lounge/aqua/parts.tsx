@@ -1,3 +1,4 @@
+import { Transmission, type ScreeningHost } from './transmission'
 import { Gradient } from '../../../shared/gradient'
 import type { RoomStatus } from '../../../features/rooms/room-contracts'
 import { aqua } from './styles'
@@ -43,7 +44,7 @@ function observeMotion(update: () => void) {
   return () => media.removeEventListener('change', update)
 }
 
-export const LoungeBadge = memo(function LoungeBadge() {
+export const LoungeBadge = memo(function LoungeBadge({ host }: { host?: ScreeningHost }) {
   const motion = useSyncExternalStore(observeMotion, () => matchMedia(orbitMotion).matches, () => true)
   const id = useId()
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -53,23 +54,26 @@ export const LoungeBadge = memo(function LoungeBadge() {
     const context = canvas.current.getContext('2d')
     if (!context) return setFallback(true)
     return animateOrbit(context)
-  }, [motion])
+  }, [motion, !!host])
   return (
-    <div className={aqua.display}>
+    <div className={aqua.display} role="status" title={host && host.name + ' is screening'}>
+      {host && <span className="sr-only">{host.name} is screening</span>}
       <GlyphScreen size="lounge" density="fine" grid={false} reflection={false}>
         <div className={aqua.phosphor} style={{ filter: `url(#${id}-curve)` }}>
-          <div className="aq-matrix" aria-hidden>
-            <svg className="absolute inset-0 size-full" viewBox="0 0 31 17" stroke="currentColor" strokeLinecap="round" strokeWidth=".84">
-              {planet.map((d, i) => <path key={d} d={d} className={i === 6 ? aqua.planet : aqua.seed}
-                style={{ animationDelay: i * 100 + 'ms' }} />)}
-              {!motion ? <path d={orbitPaths.join('')} className={aqua.orbit} /> : fallback && orbitPaths.map((d, i) => (
-                <path key={d} d={d} className={aqua.orbit} style={{ animationDelay: 0.6 + i / orbit.length * 4 + 's' }} />
-              ))}
-              <path className={aqua.star} transform="translate(26 0)" d={matrixPath([4, 4, 31, 4, 4])} />
-            </svg>
-            {motion && !fallback && <canvas className="aq-orbit absolute inset-0 size-full object-contain" ref={canvas} width={248} height={136} />}
-          </div>
-          <GlyphText>TOMOSHIBI</GlyphText>
+          {host ? <Transmission host={host} /> : <>
+            <div className="aq-matrix" aria-hidden>
+              <svg className="absolute inset-0 size-full" viewBox="0 0 31 17" stroke="currentColor" strokeLinecap="round" strokeWidth=".84">
+                {planet.map((d, i) => <path key={d} d={d} className={i === 6 ? aqua.planet : aqua.seed}
+                  style={{ animationDelay: i * 100 + 'ms' }} />)}
+                {!motion ? <path d={orbitPaths.join('')} className={aqua.orbit} /> : fallback && orbitPaths.map((d, i) => (
+                  <path key={d} d={d} className={aqua.orbit} style={{ animationDelay: 0.6 + i / orbit.length * 4 + 's' }} />
+                ))}
+                <path className={aqua.star} transform="translate(26 0)" d={matrixPath([4, 4, 31, 4, 4])} />
+              </svg>
+              {motion && !fallback && <canvas className="aq-orbit absolute inset-0 size-full object-contain" ref={canvas} width={248} height={136} />}
+            </div>
+            <GlyphText>TOMOSHIBI</GlyphText>
+          </>}
         </div>
         <svg className={aqua.glass} viewBox="0 0 150 112" preserveAspectRatio="none" aria-hidden>
           <defs>
@@ -98,17 +102,19 @@ export const LoungeBadge = memo(function LoungeBadge() {
 const tools = { 'New Chat': 'write', Friends: 'friends', Rooms: 'rooms', Invites: 'mail' } as const
 export type Tool = keyof typeof tools
 type ToolbarProps = {
+  host?: ScreeningHost
   count: number; current?: string; open: (name: Tool) => void
   screen: () => void; directLabel?: string; showInvites?: boolean; inCall?: boolean; status?: RoomStatus; busy?: boolean
 }
 
-export function Toolbar({ count, current, open, screen, directLabel, showInvites, inCall, status = 'idle', busy }: ToolbarProps) {
+export function Toolbar({ host, count, current, open, screen, directLabel, showInvites, inCall, status = 'idle', busy }: ToolbarProps) {
   const label = directLabel || (showInvites ? 'View Invites' : busy ? 'Please wait…' : inCall ? 'Start Browser'
     : status === 'unavailable' ? 'Retry Status'
     : status === 'call' ? 'Join Call'
     : status === 'screening' ? 'Join Screening' : 'Start Screening')
+  const joining = !directLabel && !showInvites && !inCall && status === 'screening'
   return <header className={aqua.bar + ' shiba-faceplate'}>
-    <LoungeBadge />
+    <LoungeBadge host={joining ? host : undefined} />
     {(Object.keys(tools) as Tool[]).map(name => {
       const invites = name === 'Invites' ? count : 0
       return <Action key={name} aria-label={invites ? name + ' (' + invites + ')' : name}
@@ -121,7 +127,10 @@ export function Toolbar({ count, current, open, screen, directLabel, showInvites
       </Action>
     })}
     <div className={aqua.start}>
-      <Icon name="projector" />
+      {joining ? <span className="relative self-stretch flex items-center aqua-narrow:hidden" aria-hidden>
+        <Icon name="projector" />
+        <i className="absolute left-[94%] top-[10%] h-[80%] w-[95%] pointer-events-none bg-linear-to-r from-(--lounge-gold) to-transparent [clip-path:polygon(0_45%,100%_0,100%_100%,0_62%)] opacity-75"/>
+      </span> : <Icon name="projector" />}
       <Key size="screening" primary disabled={busy} onClick={screen}>{label}</Key>
     </div>
   </header>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { code, roomId, friend, requestId } from './social-preview.mjs'
+import { code, roomId, friend, requestId, host, handleRoomUpgrade } from './social-preview.mjs'
 
 export function multiplayerTests(session) {
   for (const mobile of [false, true]) test('Friends keeps long names and IDs clear of Unfriend on ' + (mobile ? 'phone' : 'desktop'), async t => {
@@ -84,6 +84,59 @@ export function multiplayerTests(session) {
     await button('Lounge').tap()
     await button('Lounge').tap()
     assert.equal(await input.inputValue(), 'Keep this draft')
+  })
+
+  test('a second room member sees the host and Join Screening over the live event stream', async t => {
+    const { default: adapter } = await import('crossws/adapters/node')
+    const { page, open, button, origin, fixture } = await session(t)
+    const subscribed = Promise.withResolvers()
+    const socket = adapter({ hooks: {
+      message(peer, message) {
+        const event = message.json()
+        if (event.type !== 'subscribe' || event.chatroom_id !== roomId) return
+        peer.send(JSON.stringify({ type: 'subscribed', data: { chatroom_id: roomId } }))
+        if (peer.request.headers.get('authorization') === 'Bearer guest-session') subscribed.resolve(peer)
+      },
+    } })
+    t.after(handleRoomUpgrade(socket.handleUpgrade))
+    const guest = await page.context().browser().newPage({ viewport: { width: 390, height: 844 } })
+    guest.setDefaultTimeout(4000)
+    await guest.context().addCookies([{ name: 'shiba_access', value: 'guest-session', url: origin, httpOnly: true }])
+    await open()
+    await guest.goto(origin + '/rooms/' + roomId)
+    const action = name => guest.getByRole('button', { name, exact: true })
+    await action('Start Screening').waitFor()
+    const peer = await Promise.race([subscribed.promise, guest.waitForTimeout(3000)])
+    assert.ok(peer, 'guest subscribed to room')
+    const notify = type => peer.send(JSON.stringify({ type, data: { chatroom_id: roomId } }))
+    const admission = Promise.withResolvers()
+    await page.route('**/api/rooms?action=start-call&*', async route => {
+      notify('browser_started')
+      await admission.promise
+      await route.abort()
+    })
+    try {
+      const read = guest.waitForResponse(r => r.url().includes('/api/rooms?action=rooms'))
+      await button('Start Screening').click()
+      await read
+      Object.assign(fixture.room, { screening_state: 'screening', screening_viewers: 1, screening_host_id: host.id })
+      await action('Join Screening').waitFor({ timeout: 3000 })
+      const display = guest.locator('.aq-display')
+      await display.getByText('Rowan is screening').waitFor({ state: 'attached' })
+      assert.equal(await display.getByText('ROWAN', { exact: true }).count(), 1)
+      fixture.room.screening_state = 'idle'
+      delete fixture.room.screening_viewers
+      delete fixture.room.screening_host_id
+      notify('screening_changed')
+      await action('Start Screening').waitFor({ timeout: 2000 })
+      assert.equal(await display.getByText('TOMOSHIBI').count(), 1)
+      Object.assign(fixture.room, { screening_state: 'screening', screening_viewers: 1, screening_host_id: host.id })
+      notify('screening_changed')
+      await action('Join Screening').waitFor({ timeout: 1000 })
+    } finally {
+      admission.resolve()
+      await guest.close()
+    }
   })
 
   test('first screening keeps its pending admission during slow room navigation', async t => {

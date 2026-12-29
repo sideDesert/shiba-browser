@@ -132,12 +132,14 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
   const name = room ? room.name : peer ? peer.name : 'Lounge'
   const key: ChatKey | '' = room ? `group:${room.id}` : peer ? `direct:${peer.id}` : ''
   const showMembers = sidebar || page === 'Members'
-  const needRoster = showMembers || page === 'Invite' || page === 'Add friends'
+  const hostId = room && roomStatus(room) === 'screening' ? room.screeningHostId : undefined
+  const needRoster = !!hostId || showMembers || page === 'Invite' || page === 'Add friends'
     || (typeof page === 'object' && page.kind === 'info')
   const roster = useQuery({
     ...roomMembers(room ? room.id : ''), enabled: visible && !!room && (needRoster || room.memberCount === undefined),
   })
   const members = room ? roster.data ?? [] : peer ? [peer] : []
+  const host = hostId && members.find(person => person.id === hostId)
   const received = contacts ? contacts.received : []
   const privateCall = useDirectSession(userId, () => {
     setLaunch(n => n + 1)
@@ -150,7 +152,7 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
   const listedPeers = navigation || page === 'New Chat' ? peers : []
   const listedRequests = navigation || page === 'Invites' ? received : []
   const { icon } = useIdentity([
-    ...listedMembers.map(p => p.id), ...listedPeers.map(p => p.id), ...listedRequests.map(r => r.person.id),
+    ...(host ? [host.id] : []), ...listedMembers.map(p => p.id), ...listedPeers.map(p => p.id), ...listedRequests.map(r => r.person.id),
     ...(showCaller && caller ? [caller] : []),
   ], visible)
   const participants = listedMembers.map(({ id, name }) => {
@@ -442,7 +444,8 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
       { label: count + ' members', open: () => show('Members') } } }}
     floatingScreening={call.floating} loungeDock={call.dock}
     lounge={<Frame overlay={call.invitation} watching={call.watching} screen={call.screen(call.watching ? thread : null)}>
-      <Toolbar directLabel={call.floating ? 'Return to Screening' : away || awayFromDirect ? 'Return to Call' : peer && !call.inCall && !showInvites ? privateCall.label : undefined}
+      <Toolbar host={host ? { name: host.name, icon: icon(host.id) } : undefined}
+        directLabel={call.floating ? 'Return to Screening' : away || awayFromDirect ? 'Return to Call' : peer && !call.inCall && !showInvites ? privateCall.label : undefined}
         showInvites={showInvites} count={received.length + invites.length + (session && !session.solo && !session.accepted ? 1 : 0)} status={status} open={show} current={title}
         inCall={call.inCall} busy={!call.floating && !away && !awayFromDirect && (call.busy || (!call.inCall && checking))} screen={() => {
           if (call.floating) restoreScreening()

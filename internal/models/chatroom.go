@@ -39,6 +39,7 @@ type Chatroom struct {
 	LiveKitRoom         *string           `json:"-"`
 	PresenceUnavailable bool              `json:"presence_unavailable,omitempty"`
 	ScreeningState      string            `json:"screening_state,omitempty"`
+	ScreeningHostID     *uuid.UUID        `json:"screening_host_id,omitempty"`
 	ScreeningViewers    *int              `json:"screening_viewers,omitempty"`
 	MyRole              MemberRole        `json:"my_role,omitempty"`
 	Members             []*ChatroomMember `json:"members,omitempty"`

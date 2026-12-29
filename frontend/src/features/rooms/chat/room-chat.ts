@@ -266,6 +266,7 @@ class ChatSession extends Session<ChatState> {
         void pending.then(catchUp, catchUp)
       }
     }
+    let settlePresence: ReturnType<typeof setTimeout> | undefined
     const stop = liveApi.subscribe(target, change => {
       if (closed()) return
       if (change === 'room-deleted') {
@@ -278,6 +279,14 @@ class ChatSession extends Session<ChatState> {
         return this.update({ connection: 'polling' })
       }
       if (change === 'ready') this.update({ connection: 'connected' })
+      if (change === 'browser') {
+        clearTimeout(settlePresence)
+        settlePresence = setTimeout(() => {
+          if (closed()) return
+          void client.refetchQueries({ queryKey: roomList.queryKey, type: 'active' }, { cancelRefetch: false })
+          void client.refetchQueries({ queryKey: activeCall(target).queryKey, type: 'active' }, { cancelRefetch: false })
+        }, 1200)
+      }
       if (change === 'messages' || change === 'ready') invalidate(queryKey, change)
       if (change === 'browser' || change === 'ready') {
         invalidate(activeCall(target).queryKey, 'browser')
@@ -289,6 +298,7 @@ class ChatSession extends Session<ChatState> {
     })
     return () => {
       detached = true
+      clearTimeout(settlePresence)
       for (const query of queued.keys()) clear(query)
       stop()
       detach()

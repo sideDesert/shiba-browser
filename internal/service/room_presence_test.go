@@ -4,6 +4,9 @@ import (
 	"context"
 	"testing"
 
+	"github.com/google/uuid"
+
+	"shiba/internal/livekit"
 	"shiba/internal/models"
 )
 
@@ -23,7 +26,18 @@ func TestRoomPresenceTransitions(t *testing.T) {
 		{0, false, context.DeadlineExceeded, ""},
 		{1, true, nil, "screening"},
 	} {
-		setRoomPresence(room, step.viewers, step.streaming, step.err)
+		var screen *livekit.Screen
+		if step.streaming {
+			screen = &livekit.Screen{HostID: uuid.New()}
+		}
+		setRoomPresence(room, step.viewers, screen, step.err)
+		if step.want == "screening" {
+			if room.ScreeningHostID == nil || *room.ScreeningHostID != screen.HostID {
+				t.Fatal("missing host")
+			}
+		} else if room.ScreeningHostID != nil {
+			t.Fatal("stale host")
+		}
 		if room.ScreeningState != step.want || room.PresenceUnavailable != (step.err != nil) {
 			t.Fatalf("%+v: got %+v", step, room)
 		}

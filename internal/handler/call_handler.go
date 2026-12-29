@@ -343,6 +343,39 @@ func browserCommandError(w http.ResponseWriter, err error) {
 	}
 }
 
+// The publisher can observe track readiness after browser launch. Send only
+// a refresh hint: clients still read the authoritative LiveKit presence.
+func (h *CallHandler) ScreeningChanged(w http.ResponseWriter, r *http.Request) {
+	uid, ok := authenticatedUser(w, r)
+	if !ok {
+		return
+	}
+	callID, ok := routeID(w, r, "id", "invalid_call_id", "invalid call ID format")
+	if !ok {
+		return
+	}
+	call, err := h.callService.GetCallByID(r.Context(), callID, uid)
+	if errors.Is(err, repository.ErrCallNotFound) || errors.Is(err, service.ErrNotChatroomMember) || (err == nil && !call.IsActive) {
+		Error(w, 404, "no_active_call", "no active call")
+		return
+	}
+	if err != nil {
+		Error(w, 500, "internal_error", "could not verify call")
+		return
+	}
+	joined, err := h.callService.IsUserInCall(r.Context(), callID, uid)
+	if err != nil {
+		Error(w, 500, "internal_error", "could not verify participant")
+		return
+	}
+	if !joined {
+		Error(w, 403, "not_in_call", "not in call")
+		return
+	}
+	h.publisher.PublishScreeningChanged(call.ChatroomID)
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *CallHandler) StartBrowser(w http.ResponseWriter, r *http.Request) {
 	uid, ok := authenticatedUser(w, r)
 	if !ok {

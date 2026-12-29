@@ -59,6 +59,7 @@ export const liveApi = {
       z.object({ callId: z.uuid(), terminal: z.boolean(), delayed: z.boolean().optional() }), { signal }),
   joinCall: (id: string) => api.post(endpoint('join-call', id), {}, callSchema),
   startCall: (id: string) => api.post(endpoint('start-call', id), {}, callSchema),
+  screeningChanged: (id: string, callId: string) => command('screening-changed', id, { callId }),
   startBrowser: (id: string, callId: string) => command('start-browser', id, { callId }),
   stopBrowser: (id: string, callId: string) => command('stop-browser', id, { callId }),
   leaveCall: (id: string, callId: string) =>

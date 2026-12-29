@@ -17,6 +17,7 @@ const backendRoom = roomSchema.pick({ id: true, name: true }).extend({
   member_count: roomSchema.shape.memberCount,
   presence_unavailable: roomSchema.shape.presenceUnavailable,
   screening_state: roomSchema.shape.screeningState,
+  screening_host_id: roomSchema.shape.screeningHostId,
   screening_viewers: roomSchema.shape.screeningViewers,
 })
 const person = z.object({ display_name: z.string(), avatar_url: z.string().nullish() })
@@ -69,6 +70,7 @@ function readRoom(room: z.infer<typeof backendRoom>, role = room.my_role): LiveR
   return { id: room.id, name: room.name, role, description: room.description ?? undefined,
     portrait: httpsPicture(room.icon_url),
     memberCount: room.member_count, presenceUnavailable: room.presence_unavailable,
+    screeningHostId: room.screening_host_id,
     screeningState: room.screening_state, screeningViewers: room.screening_viewers || undefined }
 }
 
@@ -263,6 +265,7 @@ const commands: Record<string, Command> = {
   'leave-call': (room, { callId }) => change(room + '/call/leave' +
     (callId === undefined ? '' : '?call_id=' + required(uuid, callId, 'Select a valid call.'))),
   'end-call': control(({ room }) => change(room + '/call/end')),
+  'screening-changed': (_, { callId }) => change('/api/calls/' + required(uuid, callId, 'Select a valid call.') + '/presence'),
   'start-browser': control(({ path, revision }) => change(path + '/browser/start', {
     ...posted(), headers: revision ? { 'X-Browser-Revision': revision } : {},
   })),

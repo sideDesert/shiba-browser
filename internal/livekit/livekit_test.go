@@ -370,12 +370,25 @@ func TestScreenTracks(t *testing.T) {
 		{"recorder", lk.TrackSource_SCREEN_SHARE, lk.TrackType_VIDEO, false, false},
 	} {
 		p := &lk.ParticipantInfo{Identity: tc.identity, State: lk.ParticipantInfo_ACTIVE, Tracks: []*lk.TrackInfo{{Source: tc.source, Type: tc.kind, Muted: tc.muted}}}
-		if hasScreen([]*lk.ParticipantInfo{p}) != tc.want {
+		if (activeScreen([]*lk.ParticipantInfo{p}) != nil) != tc.want {
 			t.Errorf("wrong screening status for %+v", tc)
 		}
 		p.State = lk.ParticipantInfo_DISCONNECTED
-		if hasScreen([]*lk.ParticipantInfo{p}) {
+		if activeScreen([]*lk.ParticipantInfo{p}) != nil {
 			t.Error("disconnected track counted")
+		}
+	}
+}
+
+func TestScreenHostIsPublisher(t *testing.T) {
+	host := uuid.New()
+	for _, identity := range []string{host.String(), "browser-" + host.String(), "browser-" + host.String() + "-" + uuid.NewString()} {
+		screen := activeScreen([]*lk.ParticipantInfo{
+			{Identity: uuid.NewString(), State: lk.ParticipantInfo_ACTIVE, Tracks: []*lk.TrackInfo{{Type: lk.TrackType_VIDEO, Source: lk.TrackSource_CAMERA}}},
+			{Identity: identity, State: lk.ParticipantInfo_ACTIVE, Tracks: []*lk.TrackInfo{{Type: lk.TrackType_VIDEO, Source: lk.TrackSource_SCREEN_SHARE}}},
+		})
+		if screen == nil || screen.HostID != host {
+			t.Errorf("publisher %s: %+v", identity, screen)
 		}
 	}
 }

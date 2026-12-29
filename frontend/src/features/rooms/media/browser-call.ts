@@ -146,6 +146,12 @@ export class BrowserCall extends Session<Snapshot> {
       if (next.error === sendError) next.error = ''
     }
     if (this.startup && next.phase !== 'connected') this.startup.abort()
+    if (this.roomId && this.callId && next.phase === 'connected' && (
+      this.state.phase !== 'connected' || next.sharing !== this.state.sharing ||
+      (next.controlsBrowser && next.hasBrowserVideo) !== (this.state.controlsBrowser && this.state.hasBrowserVideo)
+    )) {
+      void liveApi.screeningChanged(this.roomId, this.callId).catch(() => {})
+    }
     this.watchBrowser(next)
     if (next.browserCommand === this.state.browserCommand) return
     if (this.startup) this.startup.cancel()

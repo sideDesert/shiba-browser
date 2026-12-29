@@ -8,13 +8,14 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/sync/errgroup"
 
+	"shiba/internal/livekit"
 	"shiba/internal/models"
 	"shiba/internal/repository"
 )
 
 type ScreeningPresence interface {
 	RemoveParticipant(context.Context, string, string) error
-	RoomPresence(context.Context, string) (map[uuid.UUID]bool, bool, error)
+	RoomPresence(context.Context, string) (map[uuid.UUID]bool, *livekit.Screen, error)
 }
 
 type ChatroomService struct {
@@ -90,9 +91,10 @@ func (s *ChatroomService) GetUserChatrooms(ctx context.Context, userID uuid.UUID
 	return rooms, group.Wait()
 }
 
-func setRoomPresence(room *models.Chatroom, count int, streaming bool, err error) {
+func setRoomPresence(room *models.Chatroom, count int, screen *livekit.Screen, err error) {
 	room.PresenceUnavailable = err != nil
 	room.ScreeningViewers = nil
+	room.ScreeningHostID = nil
 	switch {
 	case err != nil:
 		room.ScreeningState = ""
@@ -101,7 +103,10 @@ func setRoomPresence(room *models.Chatroom, count int, streaming bool, err error
 	default:
 		room.ScreeningViewers = &count
 		room.ScreeningState = "call"
-		if streaming {
+		if screen != nil {
+			if screen.HostID != uuid.Nil {
+				room.ScreeningHostID = &screen.HostID
+			}
 			room.ScreeningState = "screening"
 		}
 	}
@@ -242,7 +247,7 @@ func (s *ChatroomService) Invitations(ctx context.Context, user uuid.UUID, origi
 		if item.LiveKitRoom != nil {
 			group.Go(func() error {
 				viewers, live, err := s.presence.RoomPresence(ctx, *item.LiveKitRoom)
-				item.Streaming = err == nil && live && len(viewers) > 0
+				item.Streaming = err == nil && live != nil && len(viewers) > 0
 				return nil
 			})
 		}

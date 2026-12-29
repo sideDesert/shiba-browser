@@ -106,6 +106,7 @@ func newBrowserFixture(t *testing.T, tracer pgx.QueryTracer) browserFixture {
 		screens := service.NewCallService(calls, rooms, nil, media, workers)
 		h := handler.NewCallHandler(screens, workers, nats.NewPublisher(&nats.Client{}, log.New(io.Discard, "", 0)))
 		r := chi.NewRouter()
+		r.Post("/{id}/presence", h.ScreeningChanged)
 		r.Post("/{id}/start", h.StartBrowser)
 		r.Post("/{id}/stop", h.StopBrowser)
 		r.Get("/{id}/status", h.GetBrowserStatus)
@@ -135,6 +136,23 @@ func browserRequest(ctx context.Context, r http.Handler, call *models.Call, user
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	return w
+}
+
+func TestScreeningChangeRequiresParticipant(t *testing.T) {
+	f := newBrowserFixture(t, nil)
+	notify := func(user uuid.UUID) int { return browserRequest(t.Context(), f.a, f.control, user, "presence").Code }
+	if got := notify(f.slow.StartedBy); got != 404 {
+		t.Fatalf("non-member: %d", got)
+	}
+	if got := notify(f.control.StartedBy); got != 204 {
+		t.Fatalf("publisher: %d", got)
+	}
+	if err := repository.NewCallRepository(f.pool).RemoveParticipant(t.Context(), f.control.ID, f.control.StartedBy); err != nil {
+		t.Fatal(err)
+	}
+	if got := notify(f.control.StartedBy); got != 403 {
+		t.Fatalf("departed: %d", got)
+	}
 }
 
 // Hold the first worker before Pod creation. Stop must not report success
