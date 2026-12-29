@@ -471,3 +471,18 @@ test('an uncertain browser operation gives a safe explanation without forwarding
     assert.equal(issue.message.includes('private'), false)
   }
 })
+
+test('browser start carries the revision from the authenticated call lookup only', async t => {
+  const callId = '49ccc35b-6044-45a3-987c-184cb07bba02'
+  let revision = 'from-server'
+  backend(t, (path, options) => {
+    if (path === roomPath + '/call') return Response.json({ call: { id: callId, browser_revision: revision } })
+    assert.equal(path, '/api/calls/' + callId + '/browser/start')
+    assert.equal(options.headers['x-browser-revision'], revision)
+    return Response.json({}, { status: 201 })
+  })
+  const start = () => browser('start-browser', { body: { callId, revision: 'from-user' } })
+  assert.equal((await start()).status, 204)
+  revision = undefined
+  assert.equal((await start()).status, 204)
+})

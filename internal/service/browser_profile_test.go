@@ -39,6 +39,11 @@ func TestPersonalBrowser(t *testing.T) {
 		if err := calls.Create(ctx, call); err != nil {
 			t.Fatal(err)
 		}
+		for _, participant := range []*models.User{alice, bob} {
+			if _, err := calls.AddParticipant(ctx, call.ID, participant.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
 		return call
 	}
 	a, b := create("first"), create("second")
@@ -54,10 +59,10 @@ func TestPersonalBrowser(t *testing.T) {
 	k := fake.NewSimpleClientset()
 	svc := NewContainerService(calls, rooms, livekit.NewClient(server.URL, "key", "secret"), k, "browser")
 	rooms.BeforeOwnerChange = svc.BeforeOwnerChange
-	if _, err := svc.StartBrowser(ctx, a.ID, bob.ID); err != nil {
+	if _, err := svc.StartBrowser(ctx, a.ID, bob.ID, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.StartBrowser(ctx, a.ID, alice.ID); !errors.Is(err, ErrBrowserAlreadyActive) {
+	if _, err := svc.StartBrowser(ctx, a.ID, alice.ID, ""); !errors.Is(err, ErrBrowserAlreadyActive) {
 		t.Fatalf("duplicate browser: %v", err)
 	}
 	if err := svc.StopBrowser(ctx, a.ID, alice.ID); !errors.Is(err, ErrCannotControlBrowser) {
@@ -72,7 +77,7 @@ func TestPersonalBrowser(t *testing.T) {
 	if err := svc.StopBrowser(ctx, a.ID, bob.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.StartBrowser(ctx, a.ID, bob.ID); err != nil {
+	if _, err := svc.StartBrowser(ctx, a.ID, bob.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.StopBrowser(ctx, a.ID, bob.ID); err != nil {
@@ -81,13 +86,13 @@ func TestPersonalBrowser(t *testing.T) {
 	if err := rooms.ChangeRole(ctx, a.ChatroomID, bob.ID, alice.ID, models.RoleAdmin); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.StartBrowser(ctx, a.ID, alice.ID); err != nil {
+	if _, err := svc.StartBrowser(ctx, a.ID, alice.ID, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.StartBrowser(ctx, a.ID, alice.ID); !errors.Is(err, ErrBrowserAlreadyActive) {
+	if _, err := svc.StartBrowser(ctx, a.ID, alice.ID, ""); !errors.Is(err, ErrBrowserAlreadyActive) {
 		t.Fatal(err)
 	}
-	if _, err := svc.StartBrowser(ctx, b.ID, alice.ID); !errors.Is(err, ErrBrowserInUse) {
+	if _, err := svc.StartBrowser(ctx, b.ID, alice.ID, ""); !errors.Is(err, ErrBrowserInUse) {
 		t.Fatal(err)
 	}
 	pod, err := svc.userPod(ctx, alice.ID)
@@ -118,7 +123,7 @@ func TestPersonalBrowser(t *testing.T) {
 	if err := svc.StopBrowser(ctx, a.ID, alice.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.StartBrowser(ctx, b.ID, alice.ID); err != nil {
+	if _, err := svc.StartBrowser(ctx, b.ID, alice.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.StopBrowserInternal(ctx, a.ID); err != nil {
@@ -127,7 +132,7 @@ func TestPersonalBrowser(t *testing.T) {
 	if pod, err := svc.userPod(ctx, alice.ID); err != nil || pod == nil {
 		t.Fatal("late cleanup removed wrong browser")
 	}
-	if _, err := svc.StartBrowser(ctx, a.ID, bob.ID); err != nil {
+	if _, err := svc.StartBrowser(ctx, a.ID, bob.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	claims, err := k.CoreV1().PersistentVolumeClaims(browserNamespace).List(ctx, metav1.ListOptions{})

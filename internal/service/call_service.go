@@ -182,6 +182,9 @@ func (s *CallService) GetScreening(ctx context.Context, chatroomID, userID uuid.
 	}
 	participants := call.Participants[:0]
 	for _, participant := range call.Participants {
+		if participant.UserID == userID {
+			call.BrowserRevision = participant.BrowserRevision
+		}
 		if viewers[participant.UserID] {
 			participants = append(participants, participant)
 		}

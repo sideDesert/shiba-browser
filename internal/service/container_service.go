@@ -92,9 +92,9 @@ func browserSlotState(pod *corev1.Pod) browserSlot {
 	}
 }
 
-func (s *ContainerService) StartBrowser(ctx context.Context, callID, userID uuid.UUID) (*models.BrowserContainer, error) {
+func (s *ContainerService) StartBrowser(ctx context.Context, callID, userID uuid.UUID, revision string) (*models.BrowserContainer, error) {
 	var browser *models.BrowserContainer
-	err := s.chatroomRepo.WithBrowserOwner(ctx, userID, callID, func(room string) error {
+	roomID, err := s.chatroomRepo.WithBrowserOwner(ctx, userID, callID, revision, func(room string) error {
 		current, err := s.podForCall(ctx, callID)
 		if err != nil {
 			return err
@@ -110,6 +110,9 @@ func (s *ContainerService) StartBrowser(ctx context.Context, callID, userID uuid
 	})
 	if errors.Is(err, repository.ErrInsufficientRole) {
 		return nil, ErrCannotControlBrowser
+	}
+	if err == nil {
+		browser.ChatroomID = roomID
 	}
 	return browser, err
 }

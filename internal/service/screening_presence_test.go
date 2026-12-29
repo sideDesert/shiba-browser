@@ -72,6 +72,27 @@ func TestScreeningPresenceAfterDisconnect(t *testing.T) {
 			if list[0].ScreeningViewers == nil || *list[0].ScreeningViewers != 1 || err != nil || len(screening.Participants) != 1 {
 				t.Fatalf("connected host missing: %v, %v, %v", list[0], screening, err)
 			}
+			if screening.BrowserRevision == "" || screening.BrowserRevision != screening.Participants[0].BrowserRevision {
+				t.Fatal("missing own launch revision")
+			}
+			view, err := screens.GetScreening(ctx, room.ID, guest.ID)
+			if err != nil || view.BrowserRevision != "" {
+				t.Fatal("guest received host launch revision", err)
+			}
+			if err := browsers.StopBrowser(ctx, call.ID, user.ID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := browsers.StartBrowser(ctx, call.ID, user.ID, screening.BrowserRevision); !errors.Is(err, repository.ErrBrowserBusy) {
+				t.Fatal("accepted an earlier launch revision", err)
+			}
+			next, err := screens.GetScreening(ctx, room.ID, user.ID)
+			if err != nil || next.BrowserRevision == "" || next.BrowserRevision == screening.BrowserRevision {
+				t.Fatal("missing new revision after stop", err)
+			}
+			_, err = rooms.WithBrowserOwner(ctx, user.ID, call.ID, next.BrowserRevision, func(string) error { return nil })
+			if err != nil {
+				t.Fatal(err)
+			}
 		} else {
 			if list[0].ScreeningViewers != nil || !errors.Is(err, repository.ErrCallNotFound) {
 				t.Fatalf("a stale admission and worker must not count: %v, %v", list[0], err)

@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,29 +16,91 @@ var (
 	ErrBrowserBusy = errors.New("browser start busy")
 )
 
-func (r *ChatroomRepository) WithBrowserOwner(ctx context.Context, userID, callID uuid.UUID, start func(string) error) error {
-	// Leave capacity for messages and other calls while the start callback
-	// waits on external services. Queue briefly before taking a connection.
-	select {
-	case r.browserStarts <- struct{}{}:
-		defer func() { <-r.browserStarts }()
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-time.After(500 * time.Millisecond):
-		return ErrBrowserBusy
+// Pending launches hold neither a transaction nor a connection. Admit at
+// most four waves (including the running one) and only one request for
+// each owner or call. PostgreSQL still arbitrates across replicas.
+type browserAdmission struct {
+	slots         chan struct{}
+	mu            sync.Mutex
+	owners, calls map[uuid.UUID]bool
+}
+
+func newBrowserAdmission(n int32) browserAdmission {
+	return browserAdmission{slots: make(chan struct{}, max(1, n/2)), owners: make(map[uuid.UUID]bool), calls: make(map[uuid.UUID]bool)}
+}
+
+func (a *browserAdmission) reserve(owner, call uuid.UUID) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.owners[owner] || a.calls[call] || len(a.calls) >= 4*cap(a.slots) {
+		return false
+	}
+	a.owners[owner], a.calls[call] = true, true
+	return true
+}
+
+func (a *browserAdmission) release(owner, call uuid.UUID) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	delete(a.owners, owner)
+	delete(a.calls, call)
+}
+
+func (r *ChatroomRepository) WithBrowserOwner(ctx context.Context, userID, callID uuid.UUID, expected string, start func(string) error) (uuid.UUID, error) {
+	// Lounge supplies the revision from the preceding call lookup. Older
+	// callers have no ordering information until this read. Reject them
+	// rather than queue behind a completely occupied pool.
+	if expected == "" {
+		if stat := r.pool.Stat(); stat.AcquiredConns() == stat.MaxConns() {
+			return uuid.Nil, ErrBrowserBusy
+		}
+	}
+	// The revision is an opaque concurrency check, never authorization.
+	// Read membership here and recheck it under lock before launching.
+	var roomID uuid.UUID
+	var version string
+	var matches bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT p.xmin::text, c.chatroom_id, $3='' OR $3=md5(p.id::text || '-' || p.xmin::text)
+		FROM calls c JOIN call_participants p ON p.call_id=c.id
+		JOIN chatroom_members m ON m.chatroom_id=c.chatroom_id AND m.user_id=p.user_id
+		WHERE c.id=$1 AND c.is_active AND p.user_id=$2 AND p.left_at IS NULL
+		AND m.role IN ('master','admin','member') AND NOT m.is_banned`, callID, userID, expected).Scan(&version, &roomID, &matches)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, ErrInsufficientRole
+	}
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if !matches {
+		return uuid.Nil, ErrBrowserBusy
 	}
 
-	return r.withBrowserOwner(ctx, userID, callID, start)
+	a := &r.browserStarts
+	if !a.reserve(userID, callID) {
+		return uuid.Nil, ErrBrowserBusy
+	}
+	defer a.release(userID, callID)
+	// Leave four seconds of a fresh seven-second command for launch.
+	select {
+	case a.slots <- struct{}{}:
+		defer func() { <-a.slots }()
+	case <-ctx.Done():
+		return uuid.Nil, ctx.Err()
+	case <-time.After(3 * time.Second):
+		return uuid.Nil, ErrBrowserBusy
+	}
+	return roomID, r.withBrowserOwner(ctx, userID, callID, version, start)
 }
 
 // A user stopping an existing worker should not queue behind unrelated launches.
 func (r *ChatroomRepository) WithBrowserStop(ctx context.Context, userID, callID uuid.UUID, stop func(string) error) error {
-	return r.withBrowserOwner(ctx, userID, callID, stop)
+	return r.withBrowserOwner(ctx, userID, callID, "", stop)
 }
 
 // The room lock serializes Pod creation with role changes, departure and room deletion.
 // The user lock also protects profile removal across different rooms and API replicas.
-func (r *ChatroomRepository) withBrowserOwner(ctx context.Context, userID, callID uuid.UUID, apply func(string) error) error {
+func (r *ChatroomRepository) withBrowserOwner(ctx context.Context, userID, callID uuid.UUID, version string, apply func(string) error) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '250ms'"); err != nil {
 			return err
@@ -59,6 +122,26 @@ func (r *ChatroomRepository) withBrowserOwner(ctx context.Context, userID, callI
 		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrInsufficientRole
+		}
+		if err != nil {
+			return err
+		}
+		// Stop runs under the same owner and call locks as Start. Advance
+		// only this participant's row version even when no pod exists.
+		// A rejected Stop rolls back the update. Re-read after acquiring
+		// the locks in a separate statement for a fresh READ COMMITTED
+		// snapshot. Leave, rejoin or moderation also invalidates a waiter.
+		if version == "" {
+			_, err = tx.Exec(ctx, `UPDATE call_participants SET joined_at=joined_at WHERE call_id=$1 AND user_id=$2 AND left_at IS NULL`, callID, userID)
+		} else {
+			var current bool
+			err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM call_participants WHERE call_id=$1 AND user_id=$2 AND left_at IS NULL AND xmin::text=$3)`, callID, userID, version).Scan(&current)
+			if err == nil && !current {
+				return ErrBrowserBusy
+			}
+		}
+		if errors.As(err, &lockErr) && lockErr.Code == "55P03" {
+			return ErrBrowserBusy
 		}
 		if err != nil {
 			return err

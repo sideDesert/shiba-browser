@@ -22,6 +22,9 @@ func browserCall(t *testing.T, p *pgxpool.Pool, name string) models.Call {
 	if err := NewCallRepository(p).Create(t.Context(), &call); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := NewCallRepository(p).AddParticipant(t.Context(), call.ID, owner.ID); err != nil {
+		t.Fatal(err)
+	}
 	return call
 }
 
@@ -42,7 +45,9 @@ func TestBrowserStartProtectsOwnershipWithoutBlockingChat(t *testing.T) {
 	room, host, guest := call.ChatroomID, call.StartedBy, other.StartedBy
 	peer := testutil.CreateTestUser(t, p, "peer")
 	must(rooms.AddMember(ctx, room, guest, models.RoleMember))
-	_, err := p.Exec(ctx, "INSERT INTO friendships(user_id,friend_id) VALUES($1,$2)", host, guest)
+	_, err := NewCallRepository(p).AddParticipant(ctx, call.ID, guest)
+	must(err)
+	_, err = p.Exec(ctx, "INSERT INTO friendships(user_id,friend_id) VALUES($1,$2)", host, guest)
 	must(err)
 	_, err = p.Exec(ctx, "INSERT INTO direct_sessions(id,room_id,caller,recipient,mode,expires_at) VALUES ($1,$1,$2,$3,'screening',NULL)", room, host, peer.ID)
 	must(err)
@@ -58,14 +63,14 @@ func TestBrowserStartProtectsOwnershipWithoutBlockingChat(t *testing.T) {
 	replica := NewChatroomRepository(pool)
 	unexpected := func(string) error { return errors.New("unexpected start") }
 	disconnect := func(context.Context, string, uuid.UUID) error { return errors.New("unexpected disconnect") }
-	must(rooms.WithBrowserOwner(ctx, guest, call.ID, func(string) error {
+	_, err = rooms.WithBrowserOwner(ctx, guest, call.ID, "", func(string) error {
 		message := models.Message{ChatroomID: room, UserID: host, Content: "hello"}
 		must(NewMessageRepository(pool).Create(ctx, &message))
 		must((Notifications{Pool: pool}).Read(ctx, guest, "group", message.ID))
 		_, err := NewDirectMessageRepository(pool).Send(ctx, host, guest, "reply")
 		must(err)
 
-		if err := replica.WithBrowserOwner(ctx, guest, other.ID, unexpected); !errors.Is(err, ErrBrowserBusy) {
+		if _, err := replica.WithBrowserOwner(ctx, guest, other.ID, "", unexpected); !errors.Is(err, ErrBrowserBusy) {
 			t.Fatalf("second profile start: %v", err)
 		}
 		for action, err := range map[string]error{
@@ -84,12 +89,14 @@ func TestBrowserStartProtectsOwnershipWithoutBlockingChat(t *testing.T) {
 			}
 		}
 		return nil
-	}))
+	})
+	must(err)
 	must(replica.EndDirect(ctx, guest, room))
-	if err := rooms.WithBrowserOwner(ctx, guest, call.ID, unexpected); !errors.Is(err, ErrInsufficientRole) {
+	if _, err := rooms.WithBrowserOwner(ctx, guest, call.ID, "", unexpected); !errors.Is(err, ErrInsufficientRole) {
 		t.Fatalf("removed guest: %v", err)
 	}
-	must(rooms.WithBrowserOwner(ctx, guest, other.ID, func(string) error { return nil }))
+	_, err = rooms.WithBrowserOwner(ctx, guest, other.ID, "", func(string) error { return nil })
+	must(err)
 }
 
 func TestSlowBrowserLaunchReservesPoolForOtherRooms(t *testing.T) {
@@ -107,24 +114,25 @@ func TestSlowBrowserLaunchReservesPoolForOtherRooms(t *testing.T) {
 	defer small.Close()
 	rooms := NewChatroomRepository(small)
 	slow, separate := browserCall(t, pool, "slow"), browserCall(t, pool, "separate")
-	err = rooms.WithBrowserOwner(ctx, slow.StartedBy, slow.ID, func(string) error {
-		before := small.Stat().AcquireCount()
+	_, err = rooms.WithBrowserOwner(ctx, slow.StartedBy, slow.ID, "", func(string) error {
 		start := func(ctx context.Context) error {
-			return rooms.WithBrowserOwner(ctx, separate.StartedBy, separate.ID, func(string) error {
+			_, err := rooms.WithBrowserOwner(ctx, separate.StartedBy, separate.ID, "", func(string) error {
 				t.Fatal("saturated admission should not run callback")
 				return nil
 			})
+			return err
 		}
 		cancelled, stop := context.WithCancel(ctx)
 		stop()
 		if err := start(cancelled); !errors.Is(err, context.Canceled) {
 			t.Fatalf("cancelled start: %v", err)
 		}
+		before := small.Stat().AcquireCount()
 		if err := start(ctx); !errors.Is(err, ErrBrowserBusy) {
 			t.Fatalf("excess start: %v", err)
 		}
-		if small.Stat().AcquireCount() != before {
-			t.Fatal("excess starts used a database connection")
+		if small.Stat().AcquireCount() != before+1 || small.Stat().AcquiredConns() != 1 {
+			t.Fatal("excess start should only use a short preflight query")
 		}
 		return rooms.WithBrowserStop(ctx, separate.StartedBy, separate.ID, func(room string) error {
 			if room != separate.LiveKitRoom {
@@ -136,7 +144,7 @@ func TestSlowBrowserLaunchReservesPoolForOtherRooms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := rooms.WithBrowserOwner(ctx, separate.StartedBy, separate.ID, func(string) error { return nil }); err != nil {
+	if _, err := rooms.WithBrowserOwner(ctx, separate.StartedBy, separate.ID, "", func(string) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -151,6 +159,9 @@ func TestBrowserStartRechecksMembershipAfterWaiting(t *testing.T) {
 	call := browserCall(t, pool, "host")
 	user := testutil.CreateTestUser(t, pool, "guest")
 	if err := rooms.AddMember(ctx, call.ChatroomID, user.ID, models.RoleMember); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewCallRepository(pool).AddParticipant(ctx, call.ID, user.ID); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := pool.Begin(ctx)
@@ -168,7 +179,8 @@ func TestBrowserStartRechecksMembershipAfterWaiting(t *testing.T) {
 	// Wait for the query to see the old version and block on the admin lock.
 	done := make(chan error, 1)
 	go func() {
-		done <- rooms.WithBrowserOwner(ctx, user.ID, call.ID, func(string) error { return errors.New("stale permission") })
+		_, err := rooms.WithBrowserOwner(ctx, user.ID, call.ID, "", func(string) error { return errors.New("stale permission") })
+		done <- err
 	}()
 	for {
 		var blocked bool
@@ -189,5 +201,25 @@ func TestBrowserStartRechecksMembershipAfterWaiting(t *testing.T) {
 	}
 	if err := <-done; !errors.Is(err, ErrInsufficientRole) {
 		t.Fatalf("ban ignored: %v", err)
+	}
+}
+
+func TestBrowserAdmissionLimits(t *testing.T) {
+	a := newBrowserAdmission(2)
+	owner, call := uuid.New(), uuid.New()
+	if !a.reserve(owner, call) || a.reserve(owner, uuid.New()) || a.reserve(uuid.New(), call) {
+		t.Fatal("expected one reservation per owner and per call")
+	}
+	for range 3 {
+		if !a.reserve(uuid.New(), uuid.New()) {
+			t.Fatal("distinct launch rejected early")
+		}
+	}
+	if a.reserve(uuid.New(), uuid.New()) {
+		t.Fatal("queue not bounded")
+	}
+	a.release(owner, call)
+	if !a.reserve(owner, call) {
+		t.Fatal("reservation remained busy after release")
 	}
 }

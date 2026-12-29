@@ -20,23 +20,26 @@ type Call struct {
 	StartedByUser    *User              `json:"started_by_user,omitempty"`
 	Participants     []*CallParticipant `json:"participants,omitempty"`
 	ParticipantCount int                `json:"participant_count,omitempty"`
+	BrowserRevision  string             `json:"browser_revision,omitempty"`
 	BrowserContainer *BrowserContainer  `json:"browser_container,omitempty"`
 }
 
 type CallParticipant struct {
-	ID       uuid.UUID  `json:"id"`
-	CallID   uuid.UUID  `json:"call_id"`
-	UserID   uuid.UUID  `json:"user_id"`
-	JoinedAt time.Time  `json:"joined_at"`
-	LeftAt   *time.Time `json:"left_at,omitempty"`
-	IsMuted  bool       `json:"is_muted"`
-	User     *User      `json:"user,omitempty"`
+	BrowserRevision string     `json:"-"`
+	ID              uuid.UUID  `json:"id"`
+	CallID          uuid.UUID  `json:"call_id"`
+	UserID          uuid.UUID  `json:"user_id"`
+	JoinedAt        time.Time  `json:"joined_at"`
+	LeftAt          *time.Time `json:"left_at,omitempty"`
+	IsMuted         bool       `json:"is_muted"`
+	User            *User      `json:"user,omitempty"`
 }
 
 type BrowserContainer struct {
-	CallID  uuid.UUID `json:"call_id"`
-	PodName string    `json:"pod_name"`
-	Phase   string    `json:"phase"`
+	ChatroomID uuid.UUID `json:"-"`
+	CallID     uuid.UUID `json:"call_id"`
+	PodName    string    `json:"pod_name"`
+	Phase      string    `json:"phase"`
 }
 
 type StartCallResponse struct {

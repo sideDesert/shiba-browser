@@ -43,6 +43,11 @@ func TestBrowserOwnerGrace(t *testing.T) {
 	if err := calls.Create(ctx, call); err != nil {
 		t.Fatal(err)
 	}
+	for _, participant := range []*models.User{alice, bob} {
+		if _, err := calls.AddParticipant(ctx, call.ID, participant.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	var bobPresent, unavailable atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -65,7 +70,7 @@ func TestBrowserOwnerGrace(t *testing.T) {
 	defer server.Close()
 	k := fake.NewSimpleClientset()
 	svc := NewContainerService(calls, rooms, livekit.NewClient(server.URL, "key", "secret"), k, "browser")
-	if _, err := svc.StartBrowser(ctx, call.ID, bob.ID); err != nil {
+	if _, err := svc.StartBrowser(ctx, call.ID, bob.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	absent := make(map[types.UID]time.Time)
@@ -103,11 +108,11 @@ func TestBrowserOwnerGrace(t *testing.T) {
 	}
 	check(100)
 	check(129)
-	if _, err := svc.StartBrowser(ctx, call.ID, alice.ID); !errors.Is(err, ErrBrowserAlreadyActive) {
+	if _, err := svc.StartBrowser(ctx, call.ID, alice.ID, ""); !errors.Is(err, ErrBrowserAlreadyActive) {
 		t.Fatalf("browser released too early: %v", err)
 	}
 	check(130)
-	if _, err := svc.StartBrowser(ctx, call.ID, alice.ID); err != nil {
+	if _, err := svc.StartBrowser(ctx, call.ID, alice.ID, ""); err != nil {
 		t.Fatalf("next viewer could not launch a browser: %v", err)
 	}
 }

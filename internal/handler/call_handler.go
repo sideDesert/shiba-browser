@@ -356,13 +356,7 @@ func (h *CallHandler) StartBrowser(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), browserCommandTimeout)
 	defer cancel()
-	call, err := h.callService.GetCallByID(ctx, callID, uid)
-	if err != nil {
-		browserCommandError(w, err)
-		return
-	}
-
-	container, err := h.containerService.StartBrowser(ctx, callID, uid)
+	container, err := h.containerService.StartBrowser(ctx, callID, uid, r.Header.Get("X-Browser-Revision"))
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrBrowserInUse):
@@ -379,7 +373,7 @@ func (h *CallHandler) StartBrowser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.publisher.PublishBrowserStarted(call.ChatroomID, callID, container)
+	h.publisher.PublishBrowserStarted(container.ChatroomID, callID, container)
 
 	JSON(w, http.StatusCreated, map[string]interface{}{
 		"container": container,

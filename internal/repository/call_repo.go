@@ -202,7 +202,7 @@ func (r *CallRepository) GetParticipant(ctx context.Context, callID, userID uuid
 
 func (r *CallRepository) GetActiveParticipants(ctx context.Context, callID uuid.UUID) ([]*models.CallParticipant, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT cp.id, cp.call_id, cp.user_id, cp.joined_at, cp.left_at, cp.is_muted,
+		SELECT cp.id, cp.call_id, cp.user_id, cp.joined_at, cp.left_at, cp.is_muted, md5(cp.id::text || '-' || cp.xmin::text),
 		       u.id, u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
 		FROM call_participants cp
 		JOIN users u ON u.id = cp.user_id
@@ -218,7 +218,7 @@ func (r *CallRepository) GetActiveParticipants(ctx context.Context, callID uuid.
 	for rows.Next() {
 		p := &models.CallParticipant{User: &models.User{}}
 		err := rows.Scan(
-			&p.ID, &p.CallID, &p.UserID, &p.JoinedAt, &p.LeftAt, &p.IsMuted,
+			&p.ID, &p.CallID, &p.UserID, &p.JoinedAt, &p.LeftAt, &p.IsMuted, &p.BrowserRevision,
 			&p.User.ID, &p.User.GoogleID, &p.User.Email,
 			&p.User.DisplayName, &p.User.AvatarURL,
 			&p.User.CreatedAt, &p.User.UpdatedAt,

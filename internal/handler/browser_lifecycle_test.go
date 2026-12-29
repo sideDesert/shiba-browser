@@ -1,6 +1,7 @@
 package handler_test
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log"
@@ -13,6 +14,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	lk "github.com/livekit/protocol/livekit"
 	"google.golang.org/protobuf/proto"
 	v1 "k8s.io/api/core/v1"
@@ -31,15 +34,24 @@ import (
 	"shiba/internal/testutil"
 )
 
-// Hold the first worker before Pod creation. Stop must not report success
-// while that request can still create a worker, even across API replicas.
-func TestBrowserCommandsDuringLaunch(t *testing.T) {
+type browserFixture struct {
+	small         *pgxpool.Pool
+	a, b          http.Handler
+	slow, control *models.Call
+	create        func(string) *models.Call
+	held          <-chan struct{}
+	unblock       func()
+	kube          *fake.Clientset
+	pool          *pgxpool.Pool
+}
+
+func newBrowserFixture(t *testing.T, tracer pgx.QueryTracer) browserFixture {
+	t.Helper()
 	ctx := t.Context()
 	pool := testutil.GetTestDB(t)
-	defer pool.Close()
+	t.Cleanup(pool.Close)
 	testutil.CleanupDB(t, pool)
-	defer testutil.CleanupDB(t, pool)
-	rooms := repository.NewChatroomRepository(pool)
+	t.Cleanup(func() { testutil.CleanupDB(t, pool) })
 	calls := repository.NewCallRepository(pool)
 	create := func(name string) *models.Call {
 		user := testutil.CreateTestUser(t, pool, name)
@@ -77,9 +89,8 @@ func TestBrowserCommandsDuringLaunch(t *testing.T) {
 		w.Header().Set("Content-Type", "application/protobuf")
 		w.Write(out)
 	}))
-	defer server.Close()
+	t.Cleanup(server.Close)
 	unblock := sync.OnceFunc(func() { close(release) })
-	defer unblock()
 	media := livekit.NewClient(server.URL, "key", "secret")
 	k := fake.NewSimpleClientset()
 	k.PrependReactor("create", "pods", func(a ktest.Action) (bool, runtime.Object, error) {
@@ -88,7 +99,9 @@ func TestBrowserCommandsDuringLaunch(t *testing.T) {
 		pod.ResourceVersion = "1"
 		return false, nil, nil
 	})
-	replica := func(rooms *repository.ChatroomRepository) http.Handler {
+	replica := func(p *pgxpool.Pool) http.Handler {
+		calls := repository.NewCallRepository(p)
+		rooms := repository.NewChatroomRepository(p)
 		workers := service.NewContainerService(calls, rooms, media, k, "browser")
 		screens := service.NewCallService(calls, rooms, nil, media, workers)
 		h := handler.NewCallHandler(screens, workers, nats.NewPublisher(&nats.Client{}, log.New(io.Discard, "", 0)))
@@ -98,16 +111,39 @@ func TestBrowserCommandsDuringLaunch(t *testing.T) {
 		r.Get("/{id}/status", h.GetBrowserStatus)
 		return r
 	}
-	a, b := replica(rooms), replica(repository.NewChatroomRepository(pool))
+	cfg := pool.Config()
+	cfg.MaxConns = 2
+	cfg.ConnConfig.Tracer = tracer
+	small, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(small.Close)
+	t.Cleanup(unblock)
+	return browserFixture{
+		small: small, pool: pool, a: replica(small), b: replica(pool),
+		slow: slow, control: control, held: held, unblock: unblock, kube: k, create: create,
+	}
+}
+
+func browserRequest(ctx context.Context, r http.Handler, call *models.Call, user uuid.UUID, action string) *httptest.ResponseRecorder {
+	method := "POST"
+	if action == "status" {
+		method = "GET"
+	}
+	req := httptest.NewRequestWithContext(middleware.WithUserID(ctx, user.String()), method, "/"+call.ID.String()+"/"+action, nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
+// Hold the first worker before Pod creation. Stop must not report success
+// while that request can still create a worker, even across API replicas.
+func TestBrowserCommandsDuringLaunch(t *testing.T) {
+	f := newBrowserFixture(t, nil)
+	a, b, slow, control, held, unblock, k := f.a, f.b, f.slow, f.control, f.held, f.unblock, f.kube
 	do := func(r http.Handler, call *models.Call, user uuid.UUID, action string) *httptest.ResponseRecorder {
-		method := "POST"
-		if action == "status" {
-			method = "GET"
-		}
-		req := httptest.NewRequestWithContext(middleware.WithUserID(ctx, user.String()), method, "/"+call.ID.String()+"/"+action, nil)
-		w := httptest.NewRecorder()
-		r.ServeHTTP(w, req)
-		return w
+		return browserRequest(t.Context(), r, call, user, action)
 	}
 	check := func(w *httptest.ResponseRecorder, code int) {
 		t.Helper()

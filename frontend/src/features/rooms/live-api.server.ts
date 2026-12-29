@@ -27,7 +27,7 @@ const backendMessage = messageSchema.pick({ id: true, content: true, reply: true
 }).transform(({ user_id, user, created_at, ...message }) => ({
   ...message, userId: user_id, author: user.display_name, portrait: httpsPicture(user.avatar_url), createdAt: created_at,
 }))
-const activeCall = z.object({ call: z.object({ id: callSchema.shape.callId, browser_container: z.object({ pod_name: z.string() }).nullish() }) })
+const activeCall = z.object({ call: z.object({ id: callSchema.shape.callId, browser_revision: z.string().optional(), browser_container: z.object({ pod_name: z.string() }).nullish() }) })
 const admission = activeCall.extend({ token: callSchema.shape.token, livekit_url: callSchema.shape.url })
   .transform(({ call, token, livekit_url }) => ({
     callId: call.id, token, url: process.env.SHIBA_PUBLIC_LIVEKIT_URL || livekit_url,
@@ -221,12 +221,12 @@ const message = (id: unknown) => '/api/messages/' + required(uuid, id, 'Select a
 const memberPath = (room: string, id: unknown) => room + '/members/' + required(uuid, id, 'Choose a valid room member.')
 const participant = (id: unknown) => required(uuid, id, 'Choose a valid participant.')
 
-function control(run: (call: { path: string; memberId: unknown; room: string }) => Promise<Response>): Command {
+function control(run: (call: { path: string; memberId: unknown; room: string; revision?: string }) => Promise<Response>): Command {
   return async (room, { callId, memberId }) => {
     if (typeof callId !== 'string' || !isRoomId(callId)) throw invalid('Select a valid call.')
     const { call } = await backend(room + '/call', activeCall)
     if (call.id !== callId) throw invalid('This call is no longer active.')
-    return run({ path: '/api/calls/' + call.id, memberId, room })
+    return run({ path: '/api/calls/' + call.id, memberId, room, revision: call.browser_revision })
   }
 }
 
@@ -263,7 +263,9 @@ const commands: Record<string, Command> = {
   'leave-call': (room, { callId }) => change(room + '/call/leave' +
     (callId === undefined ? '' : '?call_id=' + required(uuid, callId, 'Select a valid call.'))),
   'end-call': control(({ room }) => change(room + '/call/end')),
-  'start-browser': control(({ path }) => change(path + '/browser/start')),
+  'start-browser': control(({ path, revision }) => change(path + '/browser/start', {
+    ...posted(), headers: revision ? { 'X-Browser-Revision': revision } : {},
+  })),
   'stop-browser': control(({ path }) => change(path + '/browser/stop')),
   kick: control(({ path, memberId }) => change(path + '/kick/' + participant(memberId))),
   mute: control(({ path, memberId }) => change(path + '/mute/' + participant(memberId), posted({ muted: true }))),
