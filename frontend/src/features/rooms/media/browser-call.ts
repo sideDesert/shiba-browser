@@ -1,4 +1,5 @@
 import { isRoomId } from '../../../lib/identifiers'
+import { BrowserHealth, type BrowserProblem } from './browser-health'
 import { Session } from '../../../lib/session'
 import type { QueryClient } from '@tanstack/react-query'
 import { activeCall, roomList } from '../room-queries'
@@ -123,6 +124,7 @@ export class BrowserCall extends Session<Snapshot> {
   private warningTimer?: ReturnType<typeof setTimeout>
   private browserWarning = ''
   private inputSession = 0
+  private health?: BrowserHealth
   private clipboardCopy?: Copy
   private editableFields?: { binding?: string; sender: string; expires: number; snapshot: EditableFields }
   private changing = new Set<Device>()
@@ -209,6 +211,11 @@ export class BrowserCall extends Session<Snapshot> {
     this.browserWarning = warning
     if (!warning) return
     const lostInput = this.state.browserInputIdentity && warning === missingInput + restart
+    if ((lostInput && this.health && this.health.warning === 'input') ||
+      (warning.startsWith(missingVideo) && this.health && this.health.warning === 'video')) {
+      next.error = warning
+      return
+    }
     const delay = warning === browserGone ? 3_000 : lostInput ? 6_000 : 25_000
     this.warningTimer = setTimeout(() => this.update({ error: warning }), delay)
   }
@@ -376,6 +383,10 @@ export class BrowserCall extends Session<Snapshot> {
       .on(events.DataReceived, (payload, participant, _kind, topic) => {
         if (this.room !== room || !participant || participant !== this.state.browserInput ||
           this.state.phase !== 'connected') return
+        if (topic && topic.startsWith('shiba.health.')) {
+          if (payload.byteLength <= 32 && this.health) this.health.receive(topic, decoder.decode(payload))
+          return
+        }
         if (topic === editableFieldsTopic) {
           this.receiveEditableFields(participant.identity, payload)
           return
@@ -409,6 +420,35 @@ export class BrowserCall extends Session<Snapshot> {
       await room.connect(url, token)
     }
     connected()
+  }
+
+  browserProblem(): BrowserProblem {
+    if (this.state.error === missingInput + restart) return 'input'
+    if (this.state.error === missingVideo || this.state.error === missingVideo + restart) return 'video'
+    return ''
+  }
+
+  watchBrowserHealth(video: HTMLVideoElement, notify: (problem: BrowserProblem) => void) {
+    const room = this.room
+    const sender = this.state.browserInputIdentity
+    const health = new BrowserHealth(video, room && sender ? {
+      topic: () => {
+        if (this.room !== room || this.state.browserInputIdentity !== sender || this.state.phase !== 'connected') return
+        const binding = this.inputBinding()
+        return binding && binding.replace('shiba.input.', 'shiba.health.')
+      },
+      send: (topic, nonce) => {
+        void room.localParticipant.publishData(encoder.encode(nonce), {
+          topic, reliable: true, destinationIdentities: [sender],
+        }).catch(() => {})
+      },
+    } : undefined, notify)
+    this.health = health
+    const stop = health.watch()
+    return () => {
+      stop()
+      if (this.health === health) this.health = undefined
+    }
   }
 
   watchEditableFields = (sender: string) => {
@@ -460,11 +500,13 @@ export class BrowserCall extends Session<Snapshot> {
     const { phase, browserInputIdentity: sender } = this.state
     const session = this.inputSession
     const topic = this.inputBinding()
-    if (!room || phase !== 'connected' || !sender) return
+    if (!room || phase !== 'connected' || !sender || browserControls(this.state).stopping) return
     if (input.type === 'scroll_normalized' || input.type === 'resize') this.editableFields = undefined
     const copy = input.type === 'clipboard_copy' ? this.beginCopy(room, sender) : undefined
     if (!copy && input.type === 'clipboard_copy') return
-    const payload = encoder.encode(JSON.stringify(copy ? { type: input.type, data: { id: copy.id } } : input))
+    const event = copy ? { type: input.type, data: { id: copy.id } } : input
+    const expiresMs = this.health && this.health.input()
+    const payload = encoder.encode(JSON.stringify(expiresMs ? { ...event, expiresMs } : event))
     if (input.type === 'clipboard_paste' && payload.byteLength > maxClipboardPacketBytes)
       return this.update({ error: 'This text is too large to paste into the shared browser (15 KiB per transfer).' })
     try {

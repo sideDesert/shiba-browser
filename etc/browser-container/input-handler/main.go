@@ -6,11 +6,22 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
 	lksdk "github.com/livekit/server-sdk-go/v2"
 )
+
+// Both the challenge reply and input deadlines use this process's monotonic
+// clock. Neither end has to trust or synchronize the other device's wall time.
+var inputEpoch = time.Now()
+
+func helperMillis() int64 { return time.Since(inputEpoch).Milliseconds() }
+
+func healthReply(nonce [16]byte) []byte {
+	return strconv.AppendInt(append(nonce[:], ':'), helperMillis(), 10)
+}
 
 func main() {
 	os.Exit(run())
@@ -81,6 +92,21 @@ func run() int {
 						helperSID == room.LocalParticipant.SID() && authorized(params.Sender)
 				}
 				if !current() {
+					return
+				}
+				if userData.Topic == healthTopic(sid, helperSID) {
+					if validProbe(userData.Payload) {
+						nonce := [16]byte(userData.Payload)
+						queue.probe(generation, func() {
+							if current() {
+								_ = room.LocalParticipant.PublishDataPacket(lksdk.UserData(healthReply(nonce)),
+									lksdk.WithDataPublishTopic(healthTopic(sid, helperSID)),
+									lksdk.WithDataPublishReliable(true),
+									lksdk.WithDataPublishDestination([]string{owner}),
+								)
+							}
+						})
+					}
 					return
 				}
 				if userData.Topic == editableFieldsTopic {

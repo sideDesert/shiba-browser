@@ -31,6 +31,7 @@ type ClipboardMessage struct {
 
 type BrowserInputMessage struct {
 	Type      InputEventType  `json:"type"`
+	ExpiresMS *int64          `json:"expiresMs,omitempty"`
 	Timestamp int64           `json:"ts"`
 	Seq       uint32          `json:"seq"`
 	Data      json.RawMessage `json:"data"`

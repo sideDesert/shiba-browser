@@ -55,6 +55,12 @@ func (h *InputHandler) handleInput(senderIdentity string, data []byte, current f
 	if current != nil && !current() {
 		return nil
 	}
+	// Check when the consumer reaches the command. Reliable packets may
+	// have waited in transport through a long pause of the worker.
+	if msg.ExpiresMS != nil && *msg.ExpiresMS <= helperMillis() {
+		h.releaseHeldButtonLocked()
+		return nil
+	}
 	// Only the legacy sender uses application-level sequence numbers.
 	if msg.Seq > 0 {
 		if msg.Seq <= h.lastSeq {
@@ -153,6 +159,10 @@ func (h *InputHandler) handleNormalizedPointer(eventType InputEventType, data js
 func (h *InputHandler) releaseHeldButton() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.releaseHeldButtonLocked()
+}
+
+func (h *InputHandler) releaseHeldButtonLocked() {
 	h.scrollRemainderX = 0
 	h.scrollRemainderY = 0
 	if h.heldButton != 0 {

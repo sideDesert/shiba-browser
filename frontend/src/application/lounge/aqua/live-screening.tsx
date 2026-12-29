@@ -11,6 +11,7 @@ import { InviteToCall } from '../../../features/rooms/call-invite'
 import { roomStatus } from '../../../features/rooms/room-contracts'
 import type { LiveRoom } from '../../../features/rooms/live-api'
 import { BrowserCall, browserControls, connectedStageStatus } from '../../../features/rooms/media/browser-call'
+import type { BrowserProblem } from '../../../features/rooms/media/browser-health'
 import { callMedia } from '../../../features/rooms/media/call-media'
 import { Audio, Video } from '../../../features/rooms/media/tracks'
 import { useSound } from '../../../shared/audio/use-sound'
@@ -42,16 +43,17 @@ export function useLiveScreening({ room, inviteDirect, background, browse, resto
   const browser = browserControls(state)
   const watching = !background && inCall && (browser.active || !!video || sharing)
   const previous = useRef({ call, inCall })
+  const missing = call.browserProblem()
   const retry = !background && call.canRetryBrowser()
   useEffect(() => {
-    if (!error) return
+    if (!error || missing) return
     const key = 'screening-' + id
     const action = retry ? { label: 'Retry', onAction: () => {
       if (call.canRetryBrowser() && call.getSnapshot().error === error) void call.startBrowser()
     } } : undefined
     toast.error(error, { id: key, action })
     if (connected) return () => toast.dismiss(key)
-  }, [call, id, error, retry, connected])
+  }, [call, id, error, retry, connected, missing])
   useEffect(() => {
     const last = previous.current
     previous.current = { call, inCall }
@@ -72,9 +74,16 @@ export function useLiveScreening({ room, inviteDirect, background, browse, resto
     else void call.connect(connected || roomStatus(room) === 'idle' ? 'start' : 'join')
   }
 
-  const send = !background && connected && browserInputIdentity ? call.sendBrowserInput : undefined
-  const keyboardInput = useRef<HTMLTextAreaElement>(null)
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
+  const [stalled, setStalled] = useState<BrowserProblem>('')
+  const monitor = watching && connected && state.hasBrowserVideo && state.browserCommand === 'idle'
+  useEffect(() => {
+    const element = monitor && stage && stage.querySelector('video')
+    if (element) return call.watchBrowserHealth(element, setStalled)
+  }, [monitor, stage, video, call, state.browserInput])
+  const problem = missing || (monitor && stalled)
+  const send = !browser.stopping && !problem && !background && connected && browserInputIdentity ? call.sendBrowserInput : undefined
+  const keyboardInput = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     if (stage && send && browserInputIdentity) return watchBrowserSize(stage, send, keyboardInput.current)
   }, [stage, send, browserInputIdentity])
@@ -113,8 +122,12 @@ export function useLiveScreening({ room, inviteDirect, background, browse, resto
             <Key onClick={browse}>Open Lounge</Key>
           </div>}
           {video && !floating && <Video track={video} label="Shared browser video" controlled onInput={send} onTouchTap={openKeyboard} />}
+          {watching && problem && <span className={aqua.keyFeedback} role="status">
+            {problem === 'input' ? 'Browser controls aren’t responding.' : 'Browser video has stalled.'}{' '}
+            {browser.canStop ? (fullscreen ? 'Wait or open Video options (…) and choose Stop Browser.' : 'Wait or choose Stop Browser.') : 'Waiting for the stream to resume.'}
+          </span>}
           {watching && !video && browser.starting && phase === 'connected' && <BrowserLoading />}
-          {watching && (!video || browser.stopping || phase === 'reconnecting') && !(browser.starting && !video && phase === 'connected') &&
+          {watching && !problem && (!video || browser.stopping || phase === 'reconnecting') && !(browser.starting && !video && phase === 'connected') &&
             <span className={aqua.keyFeedback} role="status">{phase === 'reconnecting' ? 'Reconnecting…' : connectedStageStatus(state)}</span>}
         </div>}
         controls={<>

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"sync/atomic"
+	"time"
 )
 
 // Pion invokes the receive callback inline. Keep reading while X is busy so
@@ -10,15 +11,19 @@ import (
 type inputQueue struct {
 	generation atomic.Uint64
 	pending    chan queuedInput
+	probing    atomic.Bool
+	nextProbe  time.Time // accessed only while holding probing
 }
 
 type queuedInput struct {
 	generation uint64
 	apply      func()
+	probe      bool
 }
 
 func newInputQueue() *inputQueue {
-	return &inputQueue{pending: make(chan queuedInput, 128)}
+	// A single health probe can wait without taking a slot from input.
+	return &inputQueue{pending: make(chan queuedInput, 128+1)}
 }
 
 func (q *inputQueue) invalidate() {
@@ -37,11 +42,29 @@ func (q *inputQueue) reset() {
 
 func (q *inputQueue) offer(generation uint64, apply func()) {
 	select {
-	case q.pending <- queuedInput{generation, apply}:
+	case q.pending <- queuedInput{generation: generation, apply: apply}:
 	default:
 		// Never drop a mouse-up alone, leaving a drag active.
 		q.invalidate()
 	}
+}
+
+// A response means the input consumer reached this marker. Do not send
+// on the consumer itself: opening the outbound data channel can block.
+func (q *inputQueue) probe(generation uint64, reply func()) {
+	if !q.probing.CompareAndSwap(false, true) {
+		return
+	}
+	now := time.Now()
+	if !now.Before(q.nextProbe) {
+		q.nextProbe = now.Add(250 * time.Millisecond)
+		select {
+		case q.pending <- queuedInput{generation: generation, apply: reply, probe: true}:
+			return
+		default: // A probe must never invalidate a pending input or drag.
+		}
+	}
+	q.probing.Store(false)
 }
 
 func (q *inputQueue) run(ctx context.Context, release func()) {
@@ -58,7 +81,17 @@ func (q *inputQueue) run(ctx context.Context, release func()) {
 			return
 		case input := <-q.pending:
 			reconcile()
-			if input.apply != nil && ctx.Err() == nil && input.generation == previous && input.generation == q.generation.Load() {
+			current := ctx.Err() == nil && input.generation == previous && input.generation == q.generation.Load()
+			if input.probe {
+				if !current {
+					q.probing.Store(false)
+					continue
+				}
+				go func() {
+					defer q.probing.Store(false)
+					input.apply()
+				}()
+			} else if current && input.apply != nil {
 				input.apply()
 				reconcile()
 			}
@@ -68,5 +101,21 @@ func (q *inputQueue) run(ctx context.Context, release func()) {
 
 func matchesTopic(topic, ownerSID, helperSID string) bool {
 	return ownerSID != "" && helperSID != "" && (topic == "" || topic == editableFieldsTopic ||
-		topic == "shiba.input."+ownerSID+"."+helperSID)
+		topic == "shiba.input."+ownerSID+"."+helperSID || topic == healthTopic(ownerSID, helperSID))
+}
+
+func healthTopic(ownerSID, helperSID string) string {
+	return "shiba.health." + ownerSID + "." + helperSID
+}
+
+func validProbe(payload []byte) bool {
+	if len(payload) != 16 {
+		return false
+	}
+	for _, b := range payload {
+		if !(b >= '0' && b <= '9' || b >= 'a' && b <= 'f') {
+			return false
+		}
+	}
+	return true
 }
