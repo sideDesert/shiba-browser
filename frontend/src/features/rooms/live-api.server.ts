@@ -40,11 +40,16 @@ const roster = z.object({ members: z.array(member) }).transform(result => result
 const rooms = z.object({ chatrooms: z.array(backendRoom) }).transform(result => result.chatrooms.map(room => readRoom(room)))
 const callDetails = z.object({ call: z.object({ id: moderation.shape.id, participants: moderation.shape.participants.optional() }) })
 const browserStatus = z.object({ is_active: z.boolean() })
+const startupStatus = browserStatus.extend({
+  chatroom_id: z.uuid().optional(),
+  container: z.object({ call_id: z.uuid(), phase: z.string() }).nullish(),
+})
+const terminalPhase = (phase: string) => phase === 'Failed' || phase === 'Succeeded' || phase === 'Expired'
 const browserStartup = z.object({ call: z.object({
   id: z.uuid(), browser_container: z.object({ phase: z.string().nullish() }).nullish(),
 }) }).transform(({ call }) => {
   const phase = call.browser_container && call.browser_container.phase
-  return { callId: call.id, terminal: phase === 'Failed' || phase === 'Succeeded' }
+  return { callId: call.id, terminal: !!phase && terminalPhase(phase) }
 })
 const receiptCount = z.object({ count: z.number().int().nonnegative() }).transform(result => result.count)
 const friends = z.array(z.uuid()).min(1).max(50)
@@ -72,6 +77,8 @@ const { read: backend, discard, open } = backendClient(async (response, path) =>
   if (status === 401) return new RequestFailure(401, 'Sign in to use a live room.', 'sign_in_required')
   const { error, message } = issueBody.safeParse(await response.json().catch(() => null)).data ?? {}
   if (status < 500) return new RequestFailure(status, message || 'The room request failed.', error ?? 'room_error')
+  if (status === 503 && error === 'browser_unavailable' && (path.endsWith('/browser/start') || path.endsWith('/browser/stop')))
+    return new RequestFailure(503, 'Could not confirm the browser operation. Check the call before trying again.', error)
   if (path.endsWith('/call/start') && message && message.startsWith('failed to create livekit room:'))
     return new RequestFailure(503, 'The backend could not reach LiveKit. Check the SFU and retry.', 'sfu_unavailable')
   return unavailable()
@@ -164,7 +171,22 @@ async function dispatch(request: Request) {
   const room = base + '/' + id
   const callPath = room + '/call'
   if (!values) {
-    if (action === 'browser-startup') return backend(callPath, browserStartup)
+    if (action === 'browser-startup') {
+      const callId = params.get('callId')
+      if (callId === null) return backend(callPath, browserStartup)
+      if (!isRoomId(callId)) throw invalid('Select a valid call.')
+      const status = await backend('/api/calls/' + callId + '/browser/status', startupStatus)
+      if (!status.chatroom_id) return backend(callPath, browserStartup)
+      const { container } = status
+      if (status.chatroom_id !== id || (container && container.call_id !== callId))
+        throw invalid('This call is no longer active.')
+      const phase = container && container.phase
+      return {
+        callId,
+        terminal: !status.is_active && (!container || terminalPhase(container.phase)),
+        delayed: status.is_active && (phase === 'Delayed' || phase === 'Unschedulable'),
+      }
+    }
     if (action === 'invite' && request.method === 'GET') return backend(room + '/invite', invite)
     if (action === 'members') return backend(room + '/members', roster)
     if (action === 'history') {

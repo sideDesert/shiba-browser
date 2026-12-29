@@ -40,10 +40,11 @@ type ChatroomRepository struct {
 	StopRoomBrowser   func(context.Context, uuid.UUID) error
 	BeforeOwnerChange func(context.Context, uuid.UUID, uuid.UUID, string, MembershipChange) error
 	pool              *pgxpool.Pool
+	browserStarts     chan struct{}
 }
 
 func NewChatroomRepository(pool *pgxpool.Pool) *ChatroomRepository {
-	return &ChatroomRepository{pool: pool}
+	return &ChatroomRepository{pool: pool, browserStarts: make(chan struct{}, max(1, pool.Stat().MaxConns()/2))}
 }
 
 func generateInviteCode() string {

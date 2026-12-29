@@ -1,8 +1,10 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"shiba/internal/nats"
 	"shiba/internal/repository"
@@ -324,6 +326,23 @@ func (h *CallHandler) KickFromCall(w http.ResponseWriter, r *http.Request) {
 	JSON(w, http.StatusOK, map[string]string{"message": "participant kicked"})
 }
 
+// The frontend proxy times out after 10s. Leave room for bounded rollback
+// and the response. Scheduling and image pulls happen outside this request.
+const browserCommandTimeout = 7 * time.Second
+
+func browserCommandError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, repository.ErrCallNotFound):
+		Error(w, 404, "call_not_found", "call not found")
+	case errors.Is(err, service.ErrCannotControlBrowser), errors.Is(err, service.ErrNotChatroomMember):
+		Error(w, 403, "forbidden", "you can only control your own browser")
+	case errors.Is(err, repository.ErrBrowserBusy):
+		Error(w, 409, "browser_busy", "Another browser operation is in progress. Try again shortly.")
+	default:
+		Error(w, 503, "browser_unavailable", "Could not confirm the browser operation. Check the call before trying again.")
+	}
+}
+
 func (h *CallHandler) StartBrowser(w http.ResponseWriter, r *http.Request) {
 	uid, ok := authenticatedUser(w, r)
 	if !ok {
@@ -335,22 +354,17 @@ func (h *CallHandler) StartBrowser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	call, err := h.callService.GetCallByID(r.Context(), callID, uid)
+	ctx, cancel := context.WithTimeout(r.Context(), browserCommandTimeout)
+	defer cancel()
+	call, err := h.callService.GetCallByID(ctx, callID, uid)
 	if err != nil {
-		switch {
-		case errors.Is(err, repository.ErrCallNotFound):
-			Error(w, http.StatusNotFound, "call_not_found", "call not found")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+		browserCommandError(w, err)
 		return
 	}
 
-	container, err := h.containerService.StartBrowser(r.Context(), callID, uid)
+	container, err := h.containerService.StartBrowser(ctx, callID, uid)
 	if err != nil {
 		switch {
-		case errors.Is(err, service.ErrCannotControlBrowser):
-			Error(w, http.StatusForbidden, "forbidden", "you can only control your own browser")
 		case errors.Is(err, service.ErrBrowserInUse):
 			Error(w, 409, "browser_in_use", "Your browser is already running in another room. Stop it there first.")
 		case errors.Is(err, service.ErrProfileUnavailable):
@@ -360,7 +374,7 @@ func (h *CallHandler) StartBrowser(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, service.ErrContainerStartFailed):
 			Error(w, http.StatusInternalServerError, "container_error", "failed to start browser container")
 		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
+			browserCommandError(w, err)
 		}
 		return
 	}
@@ -383,31 +397,23 @@ func (h *CallHandler) StopBrowser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	call, err := h.callService.GetCallByID(r.Context(), callID, uid)
+	ctx, cancel := context.WithTimeout(r.Context(), browserCommandTimeout)
+	defer cancel()
+	call, err := h.callService.GetCallByID(ctx, callID, uid)
 	if err != nil {
-		switch {
-		case errors.Is(err, repository.ErrCallNotFound):
-			Error(w, http.StatusNotFound, "call_not_found", "call not found")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+		browserCommandError(w, err)
 		return
 	}
 
-	err = h.containerService.StopBrowser(r.Context(), callID, uid)
+	err = h.containerService.StopBrowser(ctx, callID, uid)
 	if err != nil {
-		switch {
-		case errors.Is(err, service.ErrCannotControlBrowser):
-			Error(w, http.StatusForbidden, "forbidden", "you can only control your own browser")
-		default:
-			Error(w, http.StatusInternalServerError, "internal_error", err.Error())
-		}
+		browserCommandError(w, err)
 		return
 	}
 
 	h.publisher.PublishBrowserStopped(call.ChatroomID, callID)
 
-	JSON(w, http.StatusOK, map[string]string{"message": "browser stopped"})
+	JSON(w, http.StatusOK, map[string]string{"message": "browser stop requested"})
 }
 
 func (h *CallHandler) GetBrowserStatus(w http.ResponseWriter, r *http.Request) {

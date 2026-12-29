@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
@@ -48,7 +49,19 @@ func (s *ContainerService) sweepBrowsers(ctx context.Context, absent map[types.U
 	for i := range pods.Items {
 		pod := &pods.Items[i]
 		owner, err := uuid.Parse(pod.Labels[userLabel])
-		if err != nil || pod.Name != browserPodName(owner) || browserSlotState(pod) != slotOccupied {
+		if err != nil || pod.Name != browserPodName(owner) {
+			continue
+		}
+		if reclaimable(pod, now()) {
+			deleteCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			err := s.retirePod(deleteCtx, pod)
+			cancel()
+			if err != nil && !apierrors.IsConflict(err) {
+				failed = errors.Join(failed, err)
+			}
+			continue
+		}
+		if browserSlotState(pod) != slotOccupied {
 			continue
 		}
 		room := browserRoom(pod)

@@ -82,7 +82,14 @@ func (s *ContainerService) UserBrowserStatus(ctx context.Context, id uuid.UUID) 
 }
 
 func browserStatus(browser *models.BrowserContainer) *models.BrowserStatusResponse {
-	return &models.BrowserStatusResponse{IsActive: browser != nil && (browser.Phase == "Running" || browser.Phase == "Pending"), Container: browser}
+	result := &models.BrowserStatusResponse{Container: browser}
+	if browser != nil {
+		switch browser.Phase {
+		case "Running", "Pending", "Unschedulable", "Delayed":
+			result.IsActive = true
+		}
+	}
+	return result
 }
 
 func (s *ContainerService) requestPodDeletion(ctx context.Context, pod *corev1.Pod) error {

@@ -402,3 +402,72 @@ test('history validators require live authorization and isolate sessions, peers,
   status = 401
   assert.equal((await get(direct, directTag)).status, 401)
 })
+
+test('worker probes bind room and active call without querying the full screening', async t => {
+  const callId = '49ccc35b-6044-45a3-987c-184cb07bba02'
+  const probe = () => browser('browser-startup&callId=' + callId)
+  let allowed = false
+  let fallback = false
+  let status
+  backend(t, (path, options) => {
+    assert.equal(options.headers.Authorization, 'Bearer ' + access)
+    if (fallback && path === roomPath + '/call') return Response.json({ call: { id: callId, browser_container: { phase: 'Failed' } } })
+    assert.equal(path, '/api/calls/' + callId + '/browser/status')
+    if (!allowed) return Response.json({ error: 'not_member' }, { status: 403 })
+    return Response.json(status)
+  })
+  assert.equal((await browser('browser-startup&callId=bad')).status, 400)
+  assert.equal((await probe()).status, 403)
+  allowed = true
+  for (const phase of ['Pending', 'Running', 'Unschedulable', 'Delayed', 'Failed', 'Succeeded', 'Expired', 'Terminating', 'Unknown']) {
+    const delayed = phase === 'Unschedulable' || phase === 'Delayed'
+    const terminal = ['Failed', 'Succeeded', 'Expired'].includes(phase)
+    const container = { call_id: callId, pod_name: 'private', phase }
+    status = { chatroom_id: room, container, is_active: delayed || phase === 'Running' || phase === 'Pending' }
+    const response = await probe()
+    assert.equal(response.headers.get('cache-control'), 'private, no-store')
+    assert.deepEqual(await response.json(), { callId, terminal, delayed })
+  }
+  status = { chatroom_id: room, is_active: true }
+  assert.equal((await (await probe()).json()).terminal, false)
+  status.is_active = false
+  assert.deepEqual(await (await probe()).json(), { callId, terminal: true, delayed: false })
+  status.chatroom_id = callId
+  assert.equal((await probe()).status, 400)
+  status = { chatroom_id: room, is_active: false, container: { call_id: room, phase: 'Failed' } }
+  assert.equal((await probe()).status, 400)
+  fallback = true
+  status = { is_active: false }
+  assert.deepEqual(await (await probe()).json(), { callId, terminal: true })
+})
+
+test('new joins and returning dormant calls preserve browser ownership hints', async t => {
+  const callId = '49ccc35b-6044-45a3-987c-184cb07bba02'
+  backend(t, path => {
+    assert.ok(path === roomPath + '/call/start' || path === roomPath + '/call/join')
+    return Response.json({
+      call: { id: callId, browser_container: { pod_name: 'browser-alice', phase: 'Pending' } },
+      token: 'test', livekit_url: 'wss://sfu.example',
+    })
+  })
+  for (const action of ['join-call', 'start-call']) {
+    const response = await browser(action, { body: {} })
+    assert.equal((await response.json()).browserPod, 'browser-alice')
+  }
+})
+
+test('an uncertain browser operation gives a safe explanation without forwarding operational details', async t => {
+  const callId = '49ccc35b-6044-45a3-987c-184cb07bba02'
+  backend(t, path => {
+    if (path === roomPath + '/call') return Response.json({ call: { id: callId } })
+    return Response.json({ error: 'browser_unavailable', message: 'private endpoint' }, { status: 503 })
+  })
+  for (const action of ['start-browser', 'stop-browser']) {
+    const response = await browser(action, { body: { callId } })
+    assert.equal(response.status, 503)
+    const issue = await response.json()
+    assert.equal(issue.code, 'browser_unavailable')
+    assert.ok(issue.message.includes('Check the call'))
+    assert.equal(issue.message.includes('private'), false)
+  }
+})

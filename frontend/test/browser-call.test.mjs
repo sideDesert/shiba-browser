@@ -153,7 +153,7 @@ test('shared browser failures leave the media call usable', async t => {
   await t.test('a terminal launch unlocks retry early and a late publisher clears the failure', async t => {
     const { call, status, add, stop } = await setup(t)
     status.mock.mockImplementationOnce(async () => ({ callId: 'call', terminal: true }))
-    t.mock.timers.tick(12_000)
+    t.mock.timers.tick(6_000)
     await settle()
     assert.equal(call.connectedCallId, 'call')
     assert.equal(call.getSnapshot().browserCommand, 'idle')
@@ -170,11 +170,11 @@ test('shared browser failures leave the media call usable', async t => {
     const { call, status, start } = await setup(t)
     status.mock.mockImplementationOnce(async () => { throw new Error('offline') })
     status.mock.mockImplementationOnce(async () => ({ callId: 'call', terminal: true }), 1)
-    t.mock.timers.tick(12_000)
+    t.mock.timers.tick(6_000)
     await settle()
     assert.equal(call.getSnapshot().browserCommand, 'awaiting-stream')
     assert.equal(call.canRetryBrowser(), false)
-    t.mock.timers.tick(23_000)
+    t.mock.timers.tick(12_000)
     await settle()
     assert.equal(call.getSnapshot().browserCommand, 'idle')
     assert.equal(call.canRetryBrowser(), true)
@@ -187,23 +187,24 @@ test('shared browser failures leave the media call usable', async t => {
   await t.test('unconfirmed failure or another call does not shorten the original startup deadline', async t => {
     const { call, status } = await setup(t)
     status.mock.mockImplementationOnce(async () => ({ callId: 'other', terminal: true }))
-    t.mock.timers.tick(179_999)
-    await settle()
-    assert.equal(status.mock.callCount(), 2)
+    for (const ms of [6000, 12000, 17000, 20000, 25000, 25000, 20000, 30000, 24999]) {
+      t.mock.timers.tick(ms)
+      await settle()
+    }
+    assert.equal(status.mock.callCount(), 8)
     assert.equal(call.getSnapshot().browserCommand, 'awaiting-stream')
     assert.equal(call.getSnapshot().error, '')
     t.mock.timers.tick(1)
     assert.ok(call.getSnapshot().error.includes('did not connect'))
   })
-
   for (const change of ['published', 'restart', 'leave', 'reconnect']) {
     await t.test('obsolete launch check is cancelled on ' + change, async t => {
       const { call, room, status, add } = await setup(t)
       const pending = Promise.withResolvers()
       status.mock.mockImplementationOnce(() => pending.promise)
-      t.mock.timers.tick(12_000)
-      const [id, signal] = status.mock.calls[0].arguments
-      assert.equal(id, 'room')
+      t.mock.timers.tick(6_000)
+      const [id, callId, signal] = status.mock.calls[0].arguments
+      assert.deepEqual([id, callId], ['room', 'call'])
       assert.equal(signal.aborted, false)
       if (change === 'published') {
         add('browser-alice-worker', {})

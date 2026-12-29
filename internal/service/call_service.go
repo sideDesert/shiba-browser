@@ -157,18 +157,19 @@ func (s *CallService) GetActiveCall(ctx context.Context, chatroomID, userID uuid
 		return nil, ErrNotChatroomMember
 	}
 
-	call, err := s.callRepo.GetActiveByChatroomID(ctx, chatroomID)
-	if err != nil {
-		return nil, err
-	}
-
-	return s.GetCallWithParticipants(ctx, call.ID)
+	// Leaving and ending only need the active ID. A slow worker list should
+	// not prevent a participant from leaving.
+	return s.callRepo.GetActiveByChatroomID(ctx, chatroomID)
 }
 
 // GetScreening returns only users actually connected to the media server.
 // Admission rows may outlive a closed tab, and are created before a connection succeeds.
 func (s *CallService) GetScreening(ctx context.Context, chatroomID, userID uuid.UUID) (*models.Call, error) {
 	call, err := s.GetActiveCall(ctx, chatroomID, userID)
+	if err != nil {
+		return nil, err
+	}
+	call, err = s.GetCallWithParticipants(ctx, call.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -420,7 +421,8 @@ func (s *CallService) GetCallByID(ctx context.Context, callID, userID uuid.UUID)
 		return nil, ErrNotChatroomMember
 	}
 
-	return s.GetCallWithParticipants(ctx, callID)
+	// Command handlers only need the room ID for their notification.
+	return call, nil
 }
 
 func (s *CallService) IsUserInCall(ctx context.Context, callID, userID uuid.UUID) (bool, error) {

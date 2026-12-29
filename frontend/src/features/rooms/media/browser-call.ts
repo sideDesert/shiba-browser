@@ -12,7 +12,7 @@ function isViewer(person: { identity: string }) {
 
 type Phase = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'leaving'
 type Device = 'camera' | 'microphone' | 'screen'
-type BrowserCommand = 'idle' | 'starting' | 'awaiting-stream' | 'stopping' | 'awaiting-departure'
+type BrowserCommand = 'idle' | 'starting' | 'awaiting-stream' | 'delayed' | 'stopping' | 'awaiting-departure'
 type Snapshot = ReturnType<typeof readMedia> & { phase: Phase; error: string; browserCommand: BrowserCommand }
 
 const initial: Snapshot = {
@@ -33,6 +33,7 @@ export function connectedStageStatus(state: Snapshot) {
   if (stopping) return 'Stopping the shared browser…'
   if (state.browserOnline) return 'Waiting for a browser stream.'
   if (starting) return 'Starting the shared browser…'
+  if (state.browserCommand === 'delayed') return 'Browser delayed. Wait or choose Stop Browser.'
   if (state.sharing) return 'Starting screen share…'
   return 'No browser running.'
 }
@@ -102,6 +103,8 @@ function readMedia(room: Room, source: typeof Track.Source, browserPod?: string)
 const encoder = new TextEncoder()
 const sendError = 'Could not send input to the shared browser.'
 const browserGone = 'The shared browser disconnected. Choose Start Browser to try again.'
+const startBusy = 'Another browser operation is in progress. Try again shortly.'
+const delayed = 'The shared browser is waiting for resources. You can wait or choose Stop Browser to cancel.'
 const startupFailed = 'The shared browser did not connect. Try starting it again.'
 const stillRunning = 'The browser is still running. If the picture does not return, choose Stop Browser, then Start Browser.'
 const missingVideo = 'The shared browser has no video.'
@@ -116,7 +119,7 @@ export class BrowserCall extends Session<Snapshot> {
   private admission?: Promise<Awaited<ReturnType<typeof liveApi.joinCall>> | undefined>
   private cancelRetry?: () => void
   private commandTimer?: ReturnType<typeof setTimeout>
-  private cancelStartup?: () => void
+  private startup?: { cancel: () => void; abort: () => void }
   private warningTimer?: ReturnType<typeof setTimeout>
   private browserWarning = ''
   private inputSession = 0
@@ -132,42 +135,61 @@ export class BrowserCall extends Session<Snapshot> {
 
   protected transition(next: Snapshot) {
     const waiting = next.browserOnline ? 'awaiting-stream' : 'awaiting-departure'
-    if (next.browserCommand === waiting) next.browserCommand = 'idle'
-    if (next.browserOnline && (next.error === startupFailed || next.error === stillRunning)) next.error = ''
+    if (next.browserCommand === waiting || (next.browserOnline && next.browserCommand === 'delayed')) next.browserCommand = 'idle'
+    if (next.browserOnline && [startupFailed, stillRunning, startBusy, delayed].includes(next.error)) next.error = ''
     if (next.browserInput !== this.state.browserInput || next.phase !== this.state.phase) {
       this.inputSession++
       this.editableFields = undefined
       if (this.clipboardCopy) this.clipboardCopy.finish()
       if (next.error === sendError) next.error = ''
     }
-    if (this.cancelStartup && (next.phase !== 'connected' || next.browserCommand !== 'awaiting-stream')) this.cancelStartup()
+    if (this.startup && next.phase !== 'connected') this.startup.abort()
     this.watchBrowser(next)
     if (next.browserCommand === this.state.browserCommand) return
+    if (this.startup) this.startup.cancel()
+    this.startup = undefined
     clearTimeout(this.commandTimer)
-    if (next.browserCommand === 'awaiting-stream') {
-      const fail = () => this.update({ browserCommand: 'idle', error: startupFailed })
-      this.commandTimer = setTimeout(fail, 180_000)
-      if (next.phase === 'connected' && this.roomId && this.callId) this.checkStartup(this.roomId, this.callId, fail)
-    }
+    if (next.browserCommand === 'awaiting-stream' && this.roomId && this.callId)
+      this.startup = this.checkStartup(this.roomId, this.callId)
     if (next.browserCommand === 'awaiting-departure') this.commandTimer = setTimeout(() => this.update({
       browserCommand: 'idle', error: 'The browser is still connected. Try stopping it again.',
     }), 30_000)
   }
 
-  private checkStartup(roomId: string, callId: string, fail: () => void) {
-    const controller = new AbortController()
+  private checkStartup(roomId: string, callId: string) {
+    let waiting = false
+    const fail = () => this.update({ browserCommand: 'idle', error: startupFailed })
+    this.commandTimer = setTimeout(() => {
+      if (waiting) this.update({ browserCommand: 'delayed', error: '' })
+      else fail()
+    }, 180_000)
+    let pending: AbortController | undefined
+    let timeout: ReturnType<typeof setTimeout>
+    const abort = () => {
+      clearTimeout(timeout)
+      if (pending) pending.abort()
+      pending = undefined
+    }
     const check = async () => {
-      const status = await liveApi.browserStartup(roomId, controller.signal).catch(() => null)
-      if (!controller.signal.aborted && status && status.callId === callId && status.terminal) fail()
+      if (pending || this.state.phase !== 'connected') return
+      const controller = new AbortController()
+      pending = controller
+      timeout = setTimeout(abort, 10_000)
+      const status = await liveApi.browserStartup(roomId, callId, controller.signal).catch(() => null)
+      if (pending !== controller) return
+      clearTimeout(timeout)
+      pending = undefined
+      if (!status || status.callId !== callId) return
+      waiting = Boolean(status.delayed)
+      if (status.terminal) fail()
+      else if (waiting && !this.state.error) this.update({ error: delayed })
+      else if (!waiting && this.state.error === delayed) this.update({ error: '' })
     }
-    const first = setTimeout(check, 12_000)
-    const second = setTimeout(check, 35_000)
-    this.cancelStartup = () => {
-      clearTimeout(first)
-      clearTimeout(second)
-      controller.abort()
-      this.cancelStartup = undefined
-    }
+    const timers = [6, 18, 35, 55, 80, 105, 125, 155].map(seconds => setTimeout(check, seconds * 1000))
+    return { abort, cancel() {
+      timers.forEach(timer => clearTimeout(timer))
+      abort()
+    } }
   }
 
   private watchBrowser(next: Snapshot) {
@@ -289,8 +311,11 @@ export class BrowserCall extends Session<Snapshot> {
       const room = new sdk.Room({ adaptiveStream: true, dynacast: true, webAudioMix: true })
       this.room = room
       await this.attach(room, sdk, credentials)
-      if (this.room === room) void this.client.invalidateQueries({ queryKey: roomList.queryKey })
-      if (action === 'start' && this.room === room) await this.startBrowser()
+      if (this.room !== room) return
+      void this.client.invalidateQueries({ queryKey: roomList.queryKey })
+      if (room.localParticipant.identity && credentials.browserPod === 'browser-' + room.localParticipant.identity && !this.state.browserOnline)
+        this.update({ browserCommand: 'awaiting-stream' })
+      else if (action === 'start') await this.startBrowser()
     } catch (error) {
       if (generation !== this.generation) return
       if (action === 'join' && error instanceof LiveApiError && error.code === 'no_active_call') {
@@ -488,7 +513,7 @@ export class BrowserCall extends Session<Snapshot> {
   canRetryBrowser() {
     const { phase, error, browserOnline, browserCommand } = this.state
     return phase === 'connected' && !browserOnline && browserCommand === 'idle' &&
-      (error === startupFailed || error === browserGone)
+      (error === startupFailed || error === browserGone || error === startBusy)
   }
 
   startBrowser = () => this.changeBrowser('start')
@@ -510,10 +535,14 @@ export class BrowserCall extends Session<Snapshot> {
       if (this.room !== room) return
       if (exists && recovering && !this.state.browserOnline)
         return this.update({ browserCommand: 'awaiting-stream', error: stillRunning })
-      if (!exists) return this.update({
-        browserCommand: this.state.browserOnline ? 'idle' : state.browserCommand,
-        error: message(cause, 'Could not ' + action + ' the browser.'),
-      })
+      if (!exists) {
+        const busy = cause instanceof LiveApiError && cause.code === 'browser_busy'
+        const retry = start ? startBusy : 'Another operation is in progress. Try Stop Browser again shortly.'
+        return this.update({
+          browserCommand: this.state.browserOnline ? 'idle' : state.browserCommand,
+          error: busy ? retry : message(cause, 'Could not ' + action + ' the browser.'),
+        })
+      }
     }
     if (this.room === room) this.update({ browserCommand: start ? 'awaiting-stream' : 'awaiting-departure' })
   }

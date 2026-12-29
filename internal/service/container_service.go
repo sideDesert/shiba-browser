@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/google/uuid"
 	corev1 "k8s.io/api/core/v1"
@@ -98,15 +99,8 @@ func (s *ContainerService) StartBrowser(ctx context.Context, callID, userID uuid
 		if err != nil {
 			return err
 		}
-		switch browserSlotState(current) {
-		case slotTerminating, slotFinishedDeleting:
-			return ErrProfileUnavailable
-		case slotOccupied:
-			return ErrBrowserAlreadyActive
-		case slotFinished:
-			if err := s.deletePod(ctx, current); err != nil {
-				return err
-			}
+		if err := s.prepareSlot(ctx, current, callID); err != nil {
+			return err
 		}
 		if err := s.livekit.SetBrowserInput(ctx, room, userID.String(), true); err != nil {
 			return err
@@ -125,19 +119,8 @@ func (s *ContainerService) launch(ctx context.Context, userID, callID uuid.UUID,
 	if err != nil {
 		return nil, err
 	}
-	switch browserSlotState(existing) {
-	case slotFinished, slotFinishedDeleting:
-		// A personal profile can be reused once the old terminal pod has disappeared.
-		if err := s.deletePod(ctx, existing); err != nil {
-			return nil, err
-		}
-	case slotTerminating:
-		return nil, ErrProfileUnavailable
-	case slotOccupied:
-		if existing.Labels[callLabel] != callID.String() {
-			return nil, ErrBrowserInUse
-		}
-		return nil, ErrBrowserAlreadyActive
+	if err := s.prepareSlot(ctx, existing, callID); err != nil {
+		return nil, err
 	}
 	if err := s.CreateUserPVCIfMissing(ctx, userID); err != nil {
 		return nil, err
@@ -207,7 +190,7 @@ func (s *ContainerService) launch(ctx context.Context, userID, callID uuid.UUID,
 		return nil, ErrBrowserAlreadyActive
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrContainerStartFailed, err)
+		return nil, s.rollbackLaunch(ctx, userID, browserIdentity, nil, err)
 	}
 
 	// Create credentials only after Kubernetes assigns a UID, so garbage collection
@@ -217,7 +200,7 @@ func (s *ContainerService) launch(ctx context.Context, userID, callID uuid.UUID,
 		Immutable:  new(true), StringData: map[string]string{"publish": browserToken, "input": inputToken},
 	}, metav1.CreateOptions{})
 	if err != nil {
-		return nil, errors.Join(ErrContainerStartFailed, err, s.deletePod(context.WithoutCancel(ctx), created))
+		return nil, s.rollbackLaunch(ctx, userID, browserIdentity, created, err)
 	}
 	return browserFromPod(callID, created), nil
 }
@@ -227,40 +210,37 @@ func tokenRef(name, key string) *corev1.EnvVarSource {
 }
 
 func (s *ContainerService) StopBrowser(ctx context.Context, callID, userID uuid.UUID) error {
-	call, err := s.callRepo.GetActiveByID(ctx, callID)
-	if err != nil {
-		return err
-	}
-
-	member, err := s.chatroomRepo.GetMember(ctx, call.ChatroomID, userID)
-	if err != nil {
-		if errors.Is(err, repository.ErrMemberNotFound) {
-			return ErrNotChatroomMember
+	// Serialize the observation of an empty slot with launches on all replicas.
+	// Otherwise Stop can succeed while a slow Start is still creating the pod.
+	err := s.chatroomRepo.WithBrowserStop(ctx, userID, callID, func(string) error {
+		pod, err := s.podForCall(ctx, callID)
+		if err != nil || pod == nil {
+			return err
 		}
-		return err
-	}
-
-	if member.IsBanned || !member.Role.CanControlBrowser() {
+		if pod.Labels[userLabel] != userID.String() || pod.Name != browserPodName(userID) {
+			return ErrCannotControlBrowser
+		}
+		if pod.DeletionTimestamp != nil {
+			return nil
+		}
+		// Kubernetes accepts deletion by UID. The profile stays occupied until
+		// deletion finishes, independently of the HTTP request deadline.
+		return s.requestPodDeletion(ctx, pod)
+	})
+	if errors.Is(err, repository.ErrInsufficientRole) {
 		return ErrCannotControlBrowser
 	}
-
-	pod, err := s.podForCall(ctx, callID)
-	if err != nil || pod == nil {
-		return err
-	}
-	if pod.Labels[userLabel] != userID.String() {
-		return ErrCannotControlBrowser
-	}
-	return s.deletePod(ctx, pod)
+	return err
 }
 
-// StopBrowserInternal stops the browser container without permission checks (for cleanup)
+// Call shutdown already checks for a racing launch again after EndCall.
+// Request graceful deletion once, without blocking EndCall on profile flush.
 func (s *ContainerService) StopBrowserInternal(ctx context.Context, callID uuid.UUID) error {
 	pod, err := s.podForCall(ctx, callID)
-	if err != nil || pod == nil {
+	if err != nil || pod == nil || pod.DeletionTimestamp != nil {
 		return err
 	}
-	return s.deletePod(ctx, pod)
+	return s.requestPodDeletion(ctx, pod)
 }
 
 func (s *ContainerService) podForCall(ctx context.Context, callID uuid.UUID) (*corev1.Pod, error) {
@@ -292,7 +272,9 @@ func (s *ContainerService) GetBrowserStatus(ctx context.Context, callID, userID 
 	if err != nil {
 		return nil, err
 	}
-	return browserStatus(browser), nil
+	status := browserStatus(browser)
+	status.ChatroomID = &call.ChatroomID
+	return status, nil
 }
 
 func (s *ContainerService) getBrowser(ctx context.Context, callID uuid.UUID) (*models.BrowserContainer, error) {
@@ -307,6 +289,8 @@ func browserFromPod(callID uuid.UUID, pod *corev1.Pod) *models.BrowserContainer 
 	phase := string(pod.Status.Phase)
 	if pod.DeletionTimestamp != nil {
 		phase = "Terminating"
+	} else if pod.Status.Phase == corev1.PodPending {
+		phase = pendingPhase(pod, time.Now())
 	} else if phase == "" {
 		phase = string(corev1.PodPending)
 	}

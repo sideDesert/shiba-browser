@@ -50,8 +50,9 @@ type JoinCallResponse struct {
 }
 
 type BrowserStatusResponse struct {
-	IsActive  bool              `json:"is_active"`
-	Container *BrowserContainer `json:"container,omitempty"`
+	ChatroomID *uuid.UUID        `json:"chatroom_id,omitempty"`
+	IsActive   bool              `json:"is_active"`
+	Container  *BrowserContainer `json:"container,omitempty"`
 }
 
 type TransferMasterInput struct {
