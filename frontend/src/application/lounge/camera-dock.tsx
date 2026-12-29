@@ -51,7 +51,7 @@ function CameraFeed({ destination, children }: { destination?: CameraSlot; child
   useLayoutEffect(() => () => { if (surface) surface.remove() }, [surface])
   useEffect(() => {
     const video = surface && surface.querySelector('video')
-    const tile = surface && surface.closest<HTMLElement>('.camera-tile')
+    const tile = surface && surface.closest<HTMLElement>(destination ? '.aq-float-slot' : '.camera-tile')
     if (!video || !tile) return
     const measure = () => {
       const { videoWidth, videoHeight } = video
@@ -226,6 +226,7 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
       panel.style.setProperty('--surface-height', area.height + 'px')
       setRevealed(false)
       const reserve = getComputedStyle(workspace).flexDirection === 'column' ? 160 : 0
+      if (reserve && !position.current) workspace.style.setProperty('--camera-dock-height', panel.offsetHeight + 'px')
       panel.style.setProperty('--camera-limit', Math.max(108, workspace.clientHeight - reserve - 80) + 'px')
       placePanel(panel)
     }, panel, workspace, dragSurface(panel), toggle)

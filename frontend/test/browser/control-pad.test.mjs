@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { chromium, webkit, devices } from 'playwright-core'
 import { serveFixture } from './fixture.mjs'
+import { pinchPanel } from './participant-videos.mjs'
+import { fixture } from './screening-fixture.mjs'
 
 test('shared browser forwards mobile gestures', async t => {
   const load = await serveFixture(t, 'pad', `
@@ -106,6 +108,11 @@ test('shared browser forwards mobile gestures', async t => {
       assert.deepEqual(await gesture(wide, center), [])
       assert.equal((await video.boundingBox()).width, 320)
 
+      for (let i = 0; i < 3; i++) assert.deepEqual(await gesture(center, wide), [])
+      assert.equal((await video.boundingBox()).width, 2560)
+      for (let i = 0; i < 3; i++) assert.deepEqual(await gesture(wide, center), [])
+      assert.equal((await video.boundingBox()).width, 320)
+
       await page.evaluate(() => { revoke(); inputs.length = 0 })
       await pad.tap()
       assert.deepEqual(await page.evaluate(() => inputs), [])
@@ -155,6 +162,84 @@ test('touching a remote editable field focuses the local keyboard', async t => {
       await hide.waitFor()
       assert.deepEqual(await page.evaluate(() => inputs), ['click_normalized', 'click_normalized'])
       await hide.tap()
+    })
+  }
+})
+
+async function watchStage(page) {
+  const stage = page.locator('.aq-browser')
+  await page.waitForFunction(() => {
+    const rail = document.querySelector('.aq-rail')
+    const view = document.querySelector('.aq-browser').getBoundingClientRect()
+    const size = window.sizes.at(-1)
+    return size && rail.offsetHeight === parseFloat(getComputedStyle(rail).getPropertyValue('--aq-rail-height')) &&
+      Math.abs(size.width * view.height / (size.height * view.width) - 1) < .01
+  })
+  const initial = await stage.boundingBox()
+  await page.evaluate(() => { sizes.length = 0 })
+  return async action => {
+    await page.waitForTimeout(350)
+    assert.deepEqual(await stage.boundingBox(), initial, action + ' moved the browser')
+    assert.deepEqual(await page.evaluate(() => sizes), [], action + ' sent a browser resize')
+  }
+}
+
+test('participant video changes never resize the shared browser', async t => {
+  const load = await serveFixture(t, 'screening', fixture, '<main></main>', ['src/application/service/service.tsx'])
+  const mobile = { viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true }
+  const desktop = { viewport: { width: 1440, height: 900 } }
+  for (const [engine, options] of [[webkit, mobile], [chromium, mobile], [chromium, desktop]]) {
+    await t.test(engine.name() + ' ' + options.viewport.width, async t => {
+      const page = await load(t, engine, { ...options, reducedMotion: 'reduce' }, 15000)
+      await page.locator('.aq-browser video').waitFor()
+      const panel = page.locator('.camera-dock > .dock-base')
+      const stage = page.locator('.aq-browser')
+      const area = page.locator('[data-drag-surface]')
+      const lounge = page.locator('.aqua-window')
+      let unchanged = await watchStage(page)
+      const browser = await stage.boundingBox()
+      const dock = await panel.boundingBox()
+      assert.ok(dock.x < browser.x + browser.width && dock.y < browser.y + browser.height)
+      assert.ok(await panel.evaluate(node => {
+        const rect = node.getBoundingClientRect()
+        return node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+      }))
+      const peer = panel.locator('video').nth(1)
+      await peer.evaluate(video => {
+        Object.defineProperties(video, { videoWidth: { value: 540 }, videoHeight: { value: 960 } })
+        video.dispatchEvent(new Event('resize'))
+      })
+      await unchanged('Participant rotation')
+      const feed = await peer.boundingBox()
+      assert.ok(feed.height > feed.width)
+
+      if (engine === chromium && options.isMobile) {
+        const cdp = await page.context().newCDPSession(page)
+        const tile = panel.locator('li').first()
+        const before = await tile.boundingBox()
+        await pinchPanel(page, cdp, tile, [20, 24, 28])
+        await unchanged('Camera pinch')
+        assert.ok((await tile.boundingBox()).width > before.width)
+        await page.setViewportSize({ width: 874, height: 402 })
+        await page.waitForFunction(() => sizes.some(size => size.width > size.height))
+        unchanged = await watchStage(page)
+      }
+
+      const before = await panel.boundingBox()
+      const portrait = page.viewportSize().width < 600
+      const edge = portrait ? 'n' : 'w'
+      await panel.locator('[data-edge=' + edge + ']').press(portrait ? 'Shift+ArrowUp' : 'Shift+ArrowLeft')
+      await unchanged('First panel edge resize')
+      const after = await panel.boundingBox()
+      assert.ok(portrait ? after.height > before.height : after.width > before.width)
+
+      await page.getByRole('button', { name: 'Maximize Lounge' }).click()
+      await page.waitForFunction(() => document.querySelector('.aqua-window').dataset.zoom === 'true')
+      assert.deepEqual(await lounge.boundingBox(), await area.boundingBox())
+      await page.waitForFunction(() => sizes.length)
+      const maximized = await watchStage(page)
+      await panel.locator('[data-edge=w]').press('Shift+ArrowRight')
+      await maximized('Camera resize over maximized Lounge')
     })
   }
 })

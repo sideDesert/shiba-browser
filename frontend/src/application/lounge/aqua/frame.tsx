@@ -71,13 +71,20 @@ export function TheatreLayout({ playing, fullscreen = false, title, children, st
   useLayoutEffect(() => {
     if (!playing || fullscreen) return
     const controls = rail.current!
-    const housing = controls.closest<HTMLElement>('.aq-case')
+    const housing = controls.closest<HTMLElement>('.sv-workspace') ?? controls.closest<HTMLElement>('.aq-case')
     if (!housing) return
-    return observeSize(([entry]) => {
+    let frame = 0
+    const stop = observeSize(([entry]) => {
       const [box] = entry.borderBoxSize || []
       const height = box ? Math.round(box.blockSize) : controls.offsetHeight
-      if (height) housing.style.setProperty('--aq-rail-height', height + 'px')
+      cancelAnimationFrame(frame)
+      if (height) frame = requestAnimationFrame(() => housing.style.setProperty('--aq-rail-height', height + 'px'))
     }, controls)
+    return () => {
+      cancelAnimationFrame(frame)
+      stop()
+      housing.style.removeProperty('--aq-rail-height')
+    }
   }, [playing, fullscreen])
   useEffect(() => {
     if (!playing) setChat(false)

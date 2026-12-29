@@ -12,11 +12,12 @@ export function Speaker({ children, detached = false, share, onResize }: {
   const [position, place] = useState<{ x: number; y: number }>()
   const drag = usePanelDrag(place)
   const [localShare, setLocalShare] = useState<number>()
-  const size = cameraWidth(speakerRange, share ?? localShare)
+  const preference = share ?? localShare
+  const size = cameraWidth(speakerRange, preference)
   const resize = (scale: number) => (onResize ?? setLocalShare)(cameraShare(speakerRange, scale))
   const panel = useRef<HTMLDivElement>(null)
   const unit = () => detached ? Math.max(7, innerWidth * .0085)
-    : Math.max(5.5, panel.current!.parentElement!.parentElement!.clientWidth / 100)
+    : panel.current!.parentElement!.clientWidth / 100
   const { handles, anchor, edge } = useCameraEdges(target => {
     const rect = target.parentElement!.getBoundingClientRect()
     return { rect, width: rect.width, ratio: rect.height / rect.width }
@@ -59,9 +60,11 @@ export function Speaker({ children, detached = false, share, onResize }: {
       </aside>
     </>
   }
-  return <div className={aqua.floatArea}>
-    <div ref={panel} {...events} className="aq-float-slot pointer-events-auto absolute cursor-grab active:cursor-grabbing touch-none"
-      style={{ width: 'min(100%, 85cqh, max(96px, ' + size * 5.5 + 'px, ' + size + 'cqw))', ...location }}>
+  const minimum = preference === undefined ? speakerRange.initial * 5.5 : 96
+  return <div className={aqua.floatArea + ' [container-type:size]'}>
+    <div ref={panel} {...events} className="aq-float-slot pointer-events-auto absolute cursor-grab active:cursor-grabbing touch-none
+      max-w-[160cqh] handheld:max-w-[calc(100cqh_*_var(--camera-ratio,1.6))]"
+      style={{ width: 'min(100%, max(' + minimum + 'px, ' + size + 'cqw))', ...location }}>
       <ul>{children}</ul>
       {handles}
     </div>

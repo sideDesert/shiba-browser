@@ -1555,6 +1555,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
       & .aq-theatre:has(.aq-compose input:focus) {
         --rail-bottom: 0px;
         & .aq-rail { @apply invisible; }
+        & .aq-float-area { @apply inset-y-0; }
       }
     }
   }
@@ -1930,6 +1931,33 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   @variant handheld { & .desktop-dock { @apply transform-gpu; } }
   & .dock-base { width: min(100%, var(--dock-length)); }
   & .preview-stage { @apply min-h-0 min-w-0 flex-1 overflow-visible; }
+  & .sv-workspace:has(.aq-case[data-screening=true]) {
+    @apply relative;
+    & > .preview-stage:has(.aq-shade) { @apply z-2; }
+    & > .camera-dock { @apply absolute z-1; }
+  }
+  & .sv-workspace:has(.aq-case[data-screening=true]):not(:where([data-occluded] *)) {
+    & > .camera-dock:not([data-sized]) {
+      --camera-clearance: calc(var(--aq-rail-height, var(--toolbar-touch-height)) + var(--space-16));
+      right: 3%;
+      bottom: calc(2% + var(--camera-clearance));
+      max-height: min(660px, 96% - var(--window-titlebar-height) - var(--camera-clearance));
+      @media (max-width:600px) and (orientation:portrait) { right: auto; }
+    }
+    &:has(.aq-float-area:not([inert])) > .camera-dock:not([data-floating]) {
+      left: 3%;
+      right: auto;
+      @media (max-width:600px) and (orientation:portrait) {
+        top: calc(2% + var(--window-titlebar-height));
+        bottom: auto;
+      }
+    }
+    @media (max-width:600px) and (orientation:portrait) {
+      &:has(> .camera-dock:not([data-floating])) .aq-unit:not(:fullscreen, :popover-open) .aq-float-area {
+        top: clamp(0px, var(--camera-dock-height, 0px) + var(--space-6), 100% - 120px);
+      }
+    }
+  }
   @variant motion-safe {
     &:has(.camera-dock) { @apply overflow-clip; }
   }
@@ -2152,6 +2180,11 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 
 @utility aqua-window {
   container-type: size;
+  &:has(.aq-case[data-screening=true]) > :is([data-resize-handle=w], [data-resize-handle=e]) {
+    @apply block w-(--space-12) [clip-path:none];
+    top: var(--window-titlebar-height);
+    bottom: var(--window-titlebar-touch);
+  }
   .preview-stage .desk-window&:not([data-positioned], [data-zoom=true]) {
     inset: 2% 3%;
     @apply h-[96%] w-[94%];
@@ -2471,7 +2504,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   @variant handheld {
     .aq-float-slot & {
       aspect-ratio: var(--camera-ratio, 1.6);
-      max-width: calc(85cqh * var(--camera-ratio, 1.6));
     }
   }
   & :is(video, canvas) { @apply absolute h-full w-full object-cover; }

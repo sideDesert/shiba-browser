@@ -32,16 +32,16 @@ test('shared browser stays unobstructed and maps taps across mobile rotation', a
   for (const [width, height] of [[393, 852], [852, 393], [320, 568], [568, 320]]) {
     await page.setViewportSize({ width, height })
     await page.getByRole('button', { name: 'Show keyboard' }).waitFor()
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    await page.waitForFunction(() => {
+      const view = document.querySelector('.aq-browser').getBoundingClientRect()
+      const size = window.sizes.at(-1)
+      return size && Math.abs(size.width / size.height - view.width / view.height) < 0.02
+    })
     const box = await pad.boundingBox()
     assert.ok(box.width > 0 && Math.abs(box.width - box.height * 16 / 9) < 1)
     const rail = await page.locator('.aq-rail').boundingBox()
     assert.ok(rail.y >= box.y + box.height - 1)
     const view = await page.locator('.aq-browser').boundingBox()
-    await page.waitForFunction(({ width, height }) => {
-      const size = sizes.at(-1)
-      return size && Math.abs(size.width / size.height - width / height) < 0.02
-    }, view)
     const showControls = page.getByRole('button', { name: 'Show call controls' })
     await showControls.waitFor()
     const leave = page.getByRole('button', { name: 'Leave call' })
@@ -196,6 +196,8 @@ test('participant video resizes in the dock, clamps on rotation and keeps its si
   await checkVideoAttachments(page, 0, 2)
   assert.ok(await self.evaluate(el => el.attachments === 1 && el.closest('.aq-browser') !== null))
   const full = await camera.boundingBox()
+  const available = await page.locator('.aq-float-area:has(.camera-tile)').boundingBox()
+  assert.ok(Math.abs(full.width - available.width) < 1, JSON.stringify({ full, available }))
   await pinch(camera, [37, 27, 19, 10, 6])
   assert.ok((await camera.boundingBox()).width < full.width / 2)
   await pinch(camera, [9, 15, 23, 33, 48])
@@ -219,8 +221,8 @@ test('desktop window drag handle leaves the full expand button clickable', async
   const page = await load(t, chromium, { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' }, 15000)
   const expand = page.getByRole('button', { name: 'Expand browser stream' })
   await expand.waitFor()
-  const handle = await page.locator('.aqua-window > .window-move').boundingBox()
-  assert.ok(handle.width > 0 && handle.x + handle.width <= (await expand.boundingBox()).x)
+  const handle = await page.locator('.aqua-window .window-move').boundingBox()
+  assert.ok(handle.width > 0 && handle.y + handle.height <= (await expand.boundingBox()).y)
   await expand.click()
   await page.waitForFunction(() => document.fullscreenElement)
 })
@@ -566,7 +568,7 @@ test('call transitions retain camera tiles and distinguish active sharing from h
   }
 })
 
-test('screening can move and resize across the camera column up to the desktop edge', async t => {
+test('screening can move and resize under the floating camera up to the desktop edge', async t => {
   const load = await serveFixture(t, 'screening', fixture, '<main></main>', ['src/application/service/service.tsx'])
   const page = await load(t, chromium, { viewport: { width: 1787, height: 1025 }, reducedMotion: 'reduce' }, 12000)
   await page.locator('.camera-dock > .dock-base').waitFor()
@@ -577,7 +579,7 @@ test('screening can move and resize across the camera column up to the desktop e
   }
   const stage = await right(page.locator('.preview-stage'))
   const edge = await right(page.locator('.sv-front'))
-  assert.ok(await right(frame) <= stage && stage < edge)
+  assert.ok(await right(frame) <= stage && Math.abs(stage - edge) <= 1)
   async function drag(handle, dx, offset) {
     const box = await handle.boundingBox()
     const x = box.x + (offset ?? box.width / 2)
@@ -600,6 +602,11 @@ test('screening can move and resize across the camera column up to the desktop e
   await drag(move, 500)
   assert.ok(Math.abs(await right(frame) - edge) <= 1)
   await drag(move, -500)
+  const dock = page.locator('.camera-dock > .dock-base')
+  const before = await frame.boundingBox()
+  await drag(dock, -450)
+  assert.ok(await right(dock) < await right(frame))
+  assert.deepEqual(await frame.boundingBox(), before)
   await drag(frame.locator('[data-resize-handle=e]'), 500)
   assert.ok(Math.abs(await right(frame) - edge) <= 1)
 })

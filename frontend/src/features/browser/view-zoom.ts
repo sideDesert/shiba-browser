@@ -51,7 +51,8 @@ export function bindZoom(pad: HTMLDivElement, send: Send | undefined, onTouchTap
   }
 
   function zoomAt(from: Point, to: Point, factor: number) {
-    const scale = Math.max(1, Math.min(4, view.scale * factor))
+    const scale = Math.max(1, view.scale * factor)
+    if (!Number.isFinite(scale)) return
     const ratio = scale / view.scale
     draw({ scale, x: to.x - (from.x - view.x) * ratio, y: to.y - (from.y - view.y) * ratio })
   }

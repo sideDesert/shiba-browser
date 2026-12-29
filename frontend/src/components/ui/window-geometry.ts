@@ -19,15 +19,20 @@ export const windowGeometry = definePrimitive({
       const stage = root && root.parentElement
       if (!stage) return { left: 0, top: 0, right: 0, bottom: 0 }
       const surface = stage.closest<HTMLElement>('[data-drag-surface]')
-      if (!surface || !stage.parentElement || (gesture.phase !== 'resizing' && root.dataset.windowVariant === 'lounge')) {
-        return stageBounds(stage)
+      if (!surface || !stage.parentElement) return stageBounds(stage)
+      const lounge = root.dataset.windowVariant === 'lounge'
+      if (lounge && root.querySelector('[data-screening=true]')) {
+        const origin = stage.getBoundingClientRect()
+        const area = surface.getBoundingClientRect()
+        return { left: area.left - origin.left, top: area.top - origin.top, right: area.right - origin.left, bottom: area.bottom - origin.top }
       }
+      if (lounge && gesture.phase !== 'resizing') return stageBounds(stage)
       const workspace = stage.parentElement.getBoundingClientRect()
       const area = surface.getBoundingClientRect()
       return {
         left: area.left - workspace.left,
         top: area.top - workspace.top,
-        right: root.dataset.windowVariant === 'lounge'
+        right: lounge
           ? area.right - stage.getBoundingClientRect().left
           : stage.clientWidth + area.right - workspace.right,
         bottom: stage.clientHeight + area.bottom - workspace.bottom,
