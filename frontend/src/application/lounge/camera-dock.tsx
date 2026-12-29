@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom'
 import { useLoungeSound } from './use-lounge-sound'
 import { CameraEdges } from './camera-edges'
+import { panelMinimum } from './camera-size'
 import { useCameraSize } from './use-camera-size'
 import { Speaker } from './speaker'
 import { observeSize } from '../../lib/observe-size'
@@ -170,7 +171,8 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
     const area = surface.getBoundingClientRect()
     const rect = cameraBounds(panel)
     const x = position.current.x * Math.max(0, area.width - rect.width)
-    const y = position.current.y * Math.max(0, area.height - rect.height)
+    const latchClearance = panel.dataset.handheld && panel.dataset.small ? 18 + 22 - rect.height / 2 : 0
+    const y = Math.max(latchClearance, position.current.y * Math.max(0, area.height - rect.height))
     const origin = panel.offsetParent ? panel.offsetParent.getBoundingClientRect() : area
     panel.style.translate = `${area.left - origin.left + x - panel.offsetLeft}px ${area.top - origin.top + y - panel.offsetTop}px`
   }
@@ -240,11 +242,14 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
   const list = useRef<HTMLUListElement>(null)
   const size = useCameraSize(list, present, expanded, pinned)
   useLayoutEffect(() => {
+    if (size.small || size.needsRoom) setExpanded(false)
+  }, [size.small, size.needsRoom, size.box, size.share])
+  useLayoutEffect(() => {
     if (list.current) list.current.scrollTo(0, 0)
   }, [pinned])
   useLayoutEffect(() => {
     if (dock.current && !compact) placePanel(dock.current)
-  }, [size.box, compact])
+  }, [size.box, compact, expanded])
   const lastTiles = useRef<Participant[]>([])
   useLayoutEffect(() => {
     if (!present) lastTiles.current = []
@@ -265,7 +270,8 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
       </Speaker>, fullscreenStage)}
     <aside ref={dock} inert={!open} className={camera.cameraDock + (expanded ? '' : ' ' + camera.cameraCompact)}
       aria-label="Participants" onClickCapture={sound} style={size.style} {...drag}
-      data-sized={size.box && !compact ? true : undefined} data-handheld={size.handheld || undefined} data-revealed={revealed || undefined}
+      data-small={size.small || undefined} data-sized={size.box && !compact ? true : undefined}
+      data-handheld={size.handheld || undefined} data-revealed={revealed || undefined}
       onPointerMove={event => { if (!size.pinching.current) drag.onPointerMove(event) }}>
       <DockBase>
         <div className={camera.cameraRoster}>
@@ -298,7 +304,7 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
             </CallButton>
           </div>
         </OsTooltipRail>
-        <CameraEdges minimum={size.minimum} pinching={size.pinching} resize={(box, next, panel) => {
+        <CameraEdges minimum={panelMinimum} pinching={size.pinching} resize={(box, next, panel) => {
           position.current = next
           panel.dataset.floating = 'true'
           size.setBox(box)

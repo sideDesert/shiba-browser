@@ -189,7 +189,7 @@ export async function checkFullscreenEdges(page) {
       await page.mouse.move(x + start.width, y)
       await settle(page)
       const minimum = await tile.boundingBox()
-      assert.ok(minimum.width >= 96 && minimum.width < start.width / 4, JSON.stringify(minimum))
+      assert.ok(minimum.width > 0 && minimum.width <= 48, JSON.stringify(minimum))
     }
     await page.mouse.move(x, y, { steps: 5 })
     await page.mouse.up()

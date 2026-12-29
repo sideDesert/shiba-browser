@@ -2457,6 +2457,15 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     & .dock-base { @apply touch-none; }
   }
   & .camera-controls { @apply touch-none; }
+  &[data-small] {
+    @apply p-0;
+    & .camera-toggle { @apply relative z-4 flex; }
+    &:has(.camera-toggle [aria-expanded=false]) {
+      & > .dock-base { @apply p-(--space-6); }
+      & :is(.camera-actions, .camera-controls) { @apply hidden; }
+      & .camera-tile > span { @apply opacity-0; }
+    }
+  }
   & ul {
     @apply flex min-h-0 flex-col overflow-y-auto touch-pan-y overscroll-contain gap-(--space-9) rounded-(--radius-hardware-14);
     scrollbar-width: thin;
@@ -2501,6 +2510,12 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 }
 
 @utility camera-tile {
+  .aq-float-slot & {
+    container-type: inline-size;
+    @container (width < 100px) {
+      & > span { @apply hidden; }
+    }
+  }
   @variant handheld {
     .aq-float-slot & {
       aspect-ratio: var(--camera-ratio, 1.6);

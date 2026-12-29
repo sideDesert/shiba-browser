@@ -112,8 +112,9 @@ export async function checkPanelEdges(page, panel, cdp) {
   await input.move(large.left + 20, large.top + 20)
   await input.up()
   const small = await measure(panel, large)
-  checkEdges(large, small, 'se', small.width - large.width, small.height - large.height)
-  assert.ok(small.width >= 180 && small.height >= 80 && small.width < large.width && small.height < large.height,
+  assert.ok(Math.abs(small.left - large.left) <= 1)
+  assert.ok(small.top >= large.top && small.top <= large.top + (mobile ? 12 : 1))
+  assert.ok(small.width <= 112 && small.height <= 58 && small.feed > 0 && small.feed <= 64,
     JSON.stringify({ large, small }))
   if (mobile) await checkTouchTarget(page.getByRole('button', { name: 'Show call controls' }))
   if (cdp) {

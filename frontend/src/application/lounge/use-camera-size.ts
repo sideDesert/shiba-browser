@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject }
 import { cameraBounds, dragSurface } from './panel-drag'
 import type { CameraSize } from './camera-geometry'
 import { observeSize } from '../../lib/observe-size'
-import { cameraRange, cameraShare, cameraWidth } from './camera-size'
+import { cameraRange, cameraShare, cameraWidth, expandedPanel, panelMinimum } from './camera-size'
 
 function limits() {
   return typeof window === 'undefined' ? cameraRange(1280, 800) : cameraRange(window.innerWidth, window.innerHeight, matchMedia('(any-pointer: coarse)').matches)
@@ -11,11 +11,13 @@ function limits() {
 export function useCameraSize(list: RefObject<HTMLUListElement | null>, present: boolean, expanded: boolean, pinned?: string) {
   const [share, resize] = useState<number>()
   const [range, setRange] = useState(limits)
-  const width = cameraWidth(range, share)
+  const requested = cameraWidth(range, share)
   const [box, setBox] = useState<CameraSize>()
-  const minimum = range.handheld
-    ? expanded ? { width: 216, height: 154 } : { width: 194, height: 86 }
-    : { width: 200, height: 148 }
+  const needsRoom = box && (box.width < expandedPanel.width || box.height < expandedPanel.height)
+  const small = box
+    ? range.handheld ? box.width < 176 || box.height < 80 : needsRoom
+    : requested < (range.handheld || range.portrait ? 112 : 200)
+  const width = small && expanded ? Math.max(requested, range.initial) : requested
   const pinching = useRef(false)
   useLayoutEffect(() => {
     if (!present) return setBox(undefined)
@@ -66,8 +68,8 @@ export function useCameraSize(list: RefObject<HTMLUListElement | null>, present:
       if (!original) return resize(cameraShare(range, factor))
       const area = dragSurface(panel).getBoundingClientRect()
       setBox({
-        width: Math.min(area.width, Math.max(minimum.width, original.width * factor)),
-        height: Math.min(area.height, Math.max(minimum.height, original.height * factor)),
+        width: Math.min(area.width, Math.max(panelMinimum.width, original.width * factor)),
+        height: Math.min(area.height, Math.max(panelMinimum.height, original.height * factor)),
       })
     }
     function end(event: TouchEvent) {
@@ -84,15 +86,15 @@ export function useCameraSize(list: RefObject<HTMLUListElement | null>, present:
       panel.removeEventListener('touchend', end)
       panel.removeEventListener('touchcancel', end)
     }
-  }, [list, present, range, minimum.width, minimum.height])
+  }, [list, present, range])
 
   const style = (range.handheld ? {
     '--camera-tile-width': width + 'px',
     '--camera-width': width * (range.portrait ? 2 : 1) + 74 + 'px',
   } : { [range.portrait ? '--camera-tile-width' : '--camera-width']: width + 'px' }) as CSSProperties
   if (box) Object.assign(style, {
-    '--panel-width': Math.max(minimum.width, box.width) + 'px',
-    '--panel-height': Math.max(minimum.height, box.height) + 'px',
+    '--panel-width': (expanded ? Math.max(expandedPanel.width, box.width) : box.width) + 'px',
+    '--panel-height': (expanded ? Math.max(expandedPanel.height, box.height) : box.height) + 'px',
   })
-  return { box, setBox, minimum, style, pinching, share, resize, handheld: range.handheld }
+  return { box, setBox, small, needsRoom, style, pinching, share, resize, handheld: range.handheld }
 }

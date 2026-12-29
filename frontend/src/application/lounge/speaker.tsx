@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react'
-import { cameraShare, cameraWidth, speakerRange } from './camera-size'
+import { cameraShare, cameraWidth, speakerRange, thumbnailWidth } from './camera-size'
 import { useCameraEdges } from './camera-edges'
 import { usePanelDrag } from './panel-drag'
 import { DockBase } from '../../features/desktop/dock-base'
@@ -14,10 +14,10 @@ export function Speaker({ children, detached = false, share, onResize }: {
   const [localShare, setLocalShare] = useState<number>()
   const preference = share ?? localShare
   const size = cameraWidth(speakerRange, preference)
-  const resize = (scale: number) => (onResize ?? setLocalShare)(cameraShare(speakerRange, scale))
   const panel = useRef<HTMLDivElement>(null)
   const unit = () => detached ? Math.max(7, innerWidth * .0085)
     : panel.current!.parentElement!.clientWidth / 100
+  const resize = (scale: number) => (onResize ?? setLocalShare)(scale * unit() <= thumbnailWidth ? 0 : cameraShare(speakerRange, scale))
   const { handles, anchor, edge } = useCameraEdges(target => {
     const rect = target.parentElement!.getBoundingClientRect()
     return { rect, width: rect.width, ratio: rect.height / rect.width }
@@ -50,7 +50,7 @@ export function Speaker({ children, detached = false, share, onResize }: {
   }
   const location = { left: x, top: y, transform: 'translate(calc(-1 * ' + x + '), -' + y + ')' }
   if (detached) {
-    const width = (scale: number) => 'min(48vw, 55vh, max(' + scale * 7 + 'px, ' + scale * .85 + 'vw))'
+    const width = (scale: number) => 'min(48vw, 55vh, max(' + Math.max(thumbnailWidth, scale * 7) + 'px, ' + scale * .85 + 'vw))'
     return <>
       {position && <div aria-hidden className="shrink-0 aspect-[1.6]" style={{ width: width(23) }} />}
       <aside {...events} aria-label="Participant video"
@@ -60,7 +60,7 @@ export function Speaker({ children, detached = false, share, onResize }: {
       </aside>
     </>
   }
-  const minimum = preference === undefined ? speakerRange.initial * 5.5 : 96
+  const minimum = preference === undefined ? speakerRange.initial * 5.5 : thumbnailWidth
   return <div className={aqua.floatArea + ' [container-type:size]'}>
     <div ref={panel} {...events} className="aq-float-slot pointer-events-auto absolute cursor-grab active:cursor-grabbing touch-none
       max-w-[160cqh] handheld:max-w-[calc(100cqh_*_var(--camera-ratio,1.6))]"
