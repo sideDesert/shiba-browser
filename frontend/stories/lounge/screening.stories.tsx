@@ -189,9 +189,11 @@ export const Speaker: StoryObj = {
 }
 export const BrowserLoading: StoryObj = {
   render: () => <Call.BrowserLoading />,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole('button', { name: (text) => text.startsWith('Next question') }))
-    await expect(canvas.getByText('Which movie deserves a sequel?')).toBeVisible()
+  play: async ({ canvas }) => {
+    const status = canvas.getByRole('status')
+    await expect(status).toHaveTextContent('Starting the shared browser…')
+    await expect(status).toBeVisible()
+    await expect(status.querySelectorAll('ellipse')).toHaveLength(4)
   },
 }
 function Player({ waiting = false }) {

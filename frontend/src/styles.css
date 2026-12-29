@@ -689,6 +689,11 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   100% { opacity: 0; }
 }
 
+@keyframes aq-paw {
+  0%, 100% { opacity: 1; }
+  46%, 88% { opacity: .32; }
+}
+
 @keyframes aq-ignite {
   from { opacity: 0; }
   to { opacity: 1; }

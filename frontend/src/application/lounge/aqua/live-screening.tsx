@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { useQueryClient } from '@tanstack/react-query'
 import { UserPlusIcon, FullScreenIcon, MicrophoneIcon, MicrophoneOffIcon, MinimizeIcon, MonitorIcon, VideocameraIcon, VideocameraOffIcon, VolumeLoudIcon } from '@solar-icons/react/linear'
 import { toast } from '../../../components/ui/toast'
-import { Button } from '../../../components/ui/button'
+import rainyWindow from './rainy-window.webp'
+import rainyStill from './rainy-window-still.webp'
 import { watchBrowserSize } from '../../../features/browser/resize'
 import { MobileKeyboard } from '../../../features/browser/mobile-keyboard'
 import type { TouchTap } from '../../../features/browser/use-control-pad'
@@ -235,21 +236,27 @@ export function Fullscreen({ fullscreen, setFullscreen }: { fullscreen: boolean;
   </RailButton>
 }
 
-const waitingQuestions = [
-  'What are we watching first?',
-  'Which movie deserves a sequel?',
-  'What is your ultimate comfort watch?',
-  'Who would play you in a movie?',
-  'What is the best snack for a watch party?',
-]
-
 export function BrowserLoading() {
-  const [question, setQuestion] = useState(0)
-  return <div className="flex max-w-[min(90%,32rem)] flex-col items-center gap-(--space-16) text-center text-(--lounge-video-ink)">
-    <p role="status" className="m-0 opacity-70">Starting the shared browser…</p>
-    <div aria-hidden className="text-(--lounge-gold) text-3xl">✦ ✦ ✦</div>
-    <p className="m-0 text-sm uppercase tracking-widest text-(--lounge-gold)">While we tune in</p>
-    <p className="m-0 text-xl">{waitingQuestions[question]}</p>
-    <Button size="display" onClick={() => setQuestion((question + 1) % waitingQuestions.length)}>Next question →</Button>
+  return <div className="grid size-full place-items-center overflow-hidden bg-(--media-background) [container-type:size]">
+    <div className="relative h-[min(100%,70cqw)] w-[min(100%,200cqh)] [container-type:size]">
+      <picture aria-hidden="true" className="after:absolute after:inset-0 after:bg-[repeating-linear-gradient(var(--tomoshibi-scanline)_0_1px,transparent_1px_3px)] after:opacity-40">
+        <source media="(prefers-reduced-motion: reduce)" srcSet={rainyStill} />
+        <img src={rainyWindow} alt="" className="absolute inset-0 size-full object-cover [image-rendering:pixelated]" />
+      </picture>
+      <div role="status" className="absolute inset-x-0 bottom-0 flex min-h-[28%] flex-col items-center justify-center
+        gap-(--space-8) text-center font-semibold leading-tight tracking-tight text-(--hardware-ivory)
+        text-[length:clamp(var(--type-body),min(4cqh,3.9cqw),var(--text-3xl))]
+        [@container(height<14rem)]:flex-row [@container(width<14rem)]:bg-(--media-background)">
+        <svg aria-hidden="true" viewBox="0 0 40 40" className="size-[clamp(var(--space-20),6cqh,2.5rem)] shrink-0 fill-current">
+          <path className="fill-(--lounge-gold-light)" d="M20 17C15 17 13 22 9 26C4 32 8 38 14 36Q20 33 26 36C32 38 36 32 31 26C27 22 25 17 20 17" />
+          {[[5, 16, -24], [14, 8, -9], [26, 8, 9], [35, 16, 24]].map(([x, y, angle], index) =>
+            <ellipse key={x} cx={x} cy={y} rx={4} ry={6} transform={`rotate(${angle} ${x} ${y})`}
+              className="motion-safe:animate-[aq-paw_1.24s_ease-out_infinite]"
+              style={{ animationDelay: `${index * 180 - 1240}ms` }} />
+          )}
+        </svg>
+        Starting the shared browser…
+      </div>
+    </div>
   </div>
 }
