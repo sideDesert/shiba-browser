@@ -73,6 +73,9 @@ export const fixture = `
       })
     }
     room.disconnect = async () => events.push('disconnect')
+    room.localParticipant.setCameraEnabled = async enabled => {
+      Object.defineProperty(room.localParticipant, 'isCameraEnabled', { configurable: true, value: enabled })
+    }
     room.localParticipant.setMicrophoneEnabled = async enabled => {
       Object.defineProperty(room.localParticipant, 'isMicrophoneEnabled', { configurable: true, value: enabled })
       events.push('mic:' + enabled)
@@ -96,8 +99,7 @@ export async function navigateCall(page, text = 'Still here', checkpoint = async
     return window.callMedia.opened + 1
   })
   await button('Join Call').click()
-  await page.locator('[aria-label="Unmute mic"]:enabled').waitFor()
-  await button('Unmute mic').press('Enter')
+  await button('Turn camera off').waitFor()
   await button('Mute mic').waitFor()
   const audio = await page.locator('audio').elementHandle()
   const joined = await events()

@@ -152,7 +152,7 @@ export function CallControls({ connected, microphone, camera, sharing, audioBloc
   const Mic = microphone ? MicrophoneIcon : MicrophoneOffIcon
   const Camera = camera ? VideocameraIcon : VideocameraOffIcon
   return <>
-    <CallButton disabled={!connected}
+    <CallButton disabled={!connected} data-mic
       pressed={microphone} label={microphone ? 'Mute mic' : 'Unmute mic'} onClick={() => toggleDevice('microphone')}>
       <Mic size={16} />
     </CallButton>

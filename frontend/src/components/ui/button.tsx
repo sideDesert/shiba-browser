@@ -22,6 +22,8 @@ const videoButton = `shiba-icon-button inline-flex flex-none items-center justif
   [&:is([aria-pressed=true],[aria-expanded=true])]:[background:linear-gradient(var(--window-glint),transparent_55%),var(--signal-blue)]
   [&:is([aria-pressed=true],[aria-expanded=true])]:text-(--tomoshibi-bezel)
   [&:is([aria-pressed=true],[aria-expanded=true])]:border-(--signal-blue)
+  [&[data-mic=true][aria-pressed=true]]:[background:linear-gradient(var(--window-glint),transparent_55%),var(--button-mic-live)]
+  [&[data-mic=true][aria-pressed=true]]:border-(--button-mic-live)
   [&[data-camera=true][aria-pressed=true]]:[background:linear-gradient(var(--window-glint),transparent_55%),var(--lounge-primary-default)]
   [&[data-camera=true][aria-pressed=true]]:border-(--lounge-primary-default)
   [&[data-camera=true][aria-pressed=true]]:text-(--lounge-video-ink)

@@ -8,6 +8,7 @@ import { camera } from './camera-styles'
 import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { AltArrowDownIcon, AltArrowUpIcon, EndCallIcon, MaximizeIcon, PinIcon, PinOffIcon, VideocameraIcon, VideocameraOffIcon } from '@solar-icons/react/linear'
 import { DockBase } from '../../features/desktop/dock-base'
+import { OsTooltip, OsTooltipRail } from '../../components/ui/os-tooltip'
 import { Button } from '../../components/ui/button'
 
 type Participant = {
@@ -23,10 +24,13 @@ export function CallButton({ label, children, tile, disabled, pressed, onClick, 
   'aria-controls'?: string
   tone?: 'danger'
   'data-sharing'?: boolean
+  'data-mic'?: boolean
   'data-camera'?: boolean
 }) {
-  return <Button type="button" size={tile ? 'video-tile' : 'video'} title={label}
+  const nativeTitle = tile || disclosure['aria-controls']
+  const button = <Button type="button" size={tile ? 'video-tile' : 'video'} title={nativeTitle ? label : undefined}
     aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick} {...disclosure}>{children}</Button>
+  return nativeTitle ? button : <OsTooltip label={label}>{button}</OsTooltip>
 }
 
 type CameraSlot = RefObject<HTMLDivElement | null>
@@ -266,16 +270,20 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
             </CallButton>
           </div>
         </div>
-        <div id={controlsId} className={camera.cameraControls + (expanded ? '' : ' handheld:any-pointer-coarse:hidden')}>
-          {!size.handheld && <Button size="video" aria-label="Resize participant videos" title="Resize participant videos"
-            className="touch-none cursor-ew-resize! [@media(max-width:600px)_and_(orientation:portrait)]:cursor-ns-resize!" {...size.handle}>
-            <MaximizeIcon size={16} aria-hidden />
-          </Button>}
-          {controls}
-          <CallButton label="Leave call" tone="danger" disabled={leaving} onClick={leave}>
-            <EndCallIcon size={16} aria-hidden />
-          </CallButton>
-        </div>
+        <OsTooltipRail placement="window">
+          <div id={controlsId} className={camera.cameraControls + (expanded ? '' : ' handheld:any-pointer-coarse:hidden')}>
+            {!size.handheld && <OsTooltip label="Resize participant videos">
+              <Button size="video" aria-label="Resize participant videos"
+                className="touch-none cursor-ew-resize! [@media(max-width:600px)_and_(orientation:portrait)]:cursor-ns-resize!" {...size.handle}>
+                <MaximizeIcon size={16} aria-hidden />
+              </Button>
+            </OsTooltip>}
+            {controls}
+            <CallButton label="Leave call" tone="danger" disabled={leaving} onClick={leave}>
+              <EndCallIcon size={16} aria-hidden />
+            </CallButton>
+          </div>
+        </OsTooltipRail>
       </DockBase>
     </aside>
   </>

@@ -120,3 +120,20 @@ export async function pinchPanel(page, cdp, target, gaps) {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await settle(page)
 }
+
+export async function checkCallTooltips(page, dock) {
+  const resize = dock.getByRole('button', { name: 'Resize participant videos' })
+  const tooltip = page.getByRole('tooltip')
+  const controls = dock.locator('.camera-controls button')
+  assert.deepEqual(await controls.evaluateAll(buttons =>
+    buttons.map(button => button.ariaLabel).slice(1, 3)), ['Mute mic', 'Turn camera on'])
+  await resize.press('Tab')
+  assert.equal(await tooltip.textContent(), 'Mute mic')
+  await page.keyboard.press('Escape')
+  await tooltip.waitFor({ state: 'hidden' })
+  for (const control of await controls.all()) {
+    await control.hover()
+    assert.equal(await tooltip.textContent(), await control.getAttribute('aria-label'))
+  }
+  await page.mouse.move(0, 0)
+}

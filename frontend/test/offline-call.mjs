@@ -16,7 +16,11 @@ export async function offlineCall(t) {
         export const Track = { Source: { Microphone: 'microphone', Camera: 'camera', ScreenShare: 'screen_share' } }
         export class Room extends EventEmitter {
           remoteParticipants = new Map()
-          localParticipant = { identity: 'alice', getTrackPublication() {} }
+          localParticipant = {
+            identity: 'alice', getTrackPublication() {},
+            async setCameraEnabled(enabled) { this.isCameraEnabled = enabled },
+            async setMicrophoneEnabled(enabled) { this.isMicrophoneEnabled = enabled },
+          }
           async connect() {}
           async disconnect() {}
         }

@@ -319,6 +319,8 @@ export class BrowserCall extends Session<Snapshot> {
       this.room = room
       await this.attach(room, sdk, credentials)
       if (this.room !== room) return
+      void this.media('microphone', true)
+      void this.media('camera', true)
       void this.client.invalidateQueries({ queryKey: roomList.queryKey })
       if (room.localParticipant.identity && credentials.browserPod === 'browser-' + room.localParticipant.identity && !this.state.browserOnline)
         this.update({ browserCommand: 'awaiting-stream' })
@@ -592,7 +594,7 @@ export class BrowserCall extends Session<Snapshot> {
   enableAudio = () => this.media('audio')
   toggleDevice = (device: Device) => this.media(device)
 
-  private async media(device: Device | 'audio') {
+  private async media(device: Device | 'audio', enabled?: boolean) {
     const { room, state, changing } = this
     if (!room) return
     const me = room.localParticipant
@@ -607,8 +609,8 @@ export class BrowserCall extends Session<Snapshot> {
         await me.setScreenShareEnabled(!state.sharing, { audio: true })
         return
       }
-      if (device === 'camera') await me.setCameraEnabled(!me.isCameraEnabled)
-      else await me.setMicrophoneEnabled(!me.isMicrophoneEnabled)
+      if (device === 'camera') await me.setCameraEnabled(enabled ?? !me.isCameraEnabled)
+      else await me.setMicrophoneEnabled(enabled ?? !me.isMicrophoneEnabled)
       if (this.room === room) this.update({ camera: me.isCameraEnabled, microphone: me.isMicrophoneEnabled })
     } catch (cause) {
       if (this.room !== room) return

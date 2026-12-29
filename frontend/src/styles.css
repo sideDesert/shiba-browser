@@ -90,6 +90,7 @@
 
 @layer tokens.components {
   :root {
+    --button-mic-live: var(--color-purple-400);
     --signal-blue: color-mix(in srgb, var(--color-sky-400) 78%, var(--color-sky-200));
     --screen-glass: #170a00;
     --screen-phosphor: #efad05;

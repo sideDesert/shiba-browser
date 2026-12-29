@@ -26,6 +26,7 @@ const fixture = `
   liveApi.leaveCall = async () => events.push('leave')
   const attach = BrowserCall.prototype.attach
   BrowserCall.prototype.attach = function(room, sdk, credentials) {
+    room.localParticipant.setCameraEnabled = room.localParticipant.setMicrophoneEnabled = async () => {}
     room.connect = async () => events.push('connect')
     room.disconnect = async () => events.push('disconnect')
     Object.defineProperty(room.localParticipant, 'identity', { value: selfId })

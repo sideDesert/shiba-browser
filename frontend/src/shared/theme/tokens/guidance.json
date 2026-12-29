@@ -2,6 +2,7 @@
   "hibari-red": "Manufacturer ink shared by the skylark and SHIBA II model number, independent of unread badges and chat actions.",
   "hardware-ivory": "Warm molded hardware finish shared by the volume cap and raised lettering.",
   "signal-halo": "Deep blue light scattered around the cyan radio symbol independently of the LED core.",
+  "button-mic-live": "Live microphone fill and border must stay distinct when the blue camera or gold sharing indicator changes.",
   "signal-blue": "Blue indicator lamp for the radio signal key, independent of avatar and navigation colors.",
   "accent": "Decorative emphasis for desktop, chat tints and highlights.",
   "action-danger-fill": "Destructive confirmation surface paired with action-danger-text.",

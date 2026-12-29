@@ -1,4 +1,4 @@
-import { checkFeeds, checkCameraToggle, checkResizedKeyboard, checkPanelDrag, pinchPanel } from './participant-videos.mjs'
+import { checkCallTooltips, checkFeeds, checkCameraToggle, checkResizedKeyboard, checkPanelDrag, pinchPanel } from './participant-videos.mjs'
 import { checkChatKeyboard } from './chat-keyboard.mjs'
 import { checkTouchTarget } from './touch-target.mjs'
 import assert from 'node:assert/strict'
@@ -154,7 +154,6 @@ test('live camera controls, browser stop, call leave and spectator permissions',
   await button('Show Maya video').click()
   await button('Mute mic').click()
   await button('Unmute mic').click()
-  assert.equal(await button('Turn camera off').evaluate(camera => camera.previousElementSibling.getAttribute('aria-label')), 'Mute mic')
   await button('Turn camera off').click()
   assert.equal(await cameras.count(), 1)
   await button('Turn camera on').click()
@@ -637,6 +636,7 @@ test('call transitions retain camera tiles and distinguish active sharing from h
     assert.deepEqual(await size(leave), await size(mic))
     assert.equal(await leave.getAttribute('data-tone'), 'danger')
     assert.ok(ratio(await foreground(leave), background(await pixels(leave))) >= 4.5)
+    await checkCallTooltips(page, dock)
     const shadow = () => leave.evaluate(el => getComputedStyle(el).boxShadow)
     const resting = await shadow()
     if (process.env.SHIBA_CAPTURE_DIR) await dock.screenshot({ path: process.env.SHIBA_CAPTURE_DIR + '/call-' + theme + '.png' })
