@@ -20,7 +20,7 @@ export function Speaker({ children, detached = false, share, onResize }: {
   const { handles, anchor, edge } = useCameraEdges(target => {
     const rect = target.parentElement!.getBoundingClientRect()
     return { rect, width: rect.width, ratio: rect.height / rect.width }
-  }, width => { if (width !== undefined) resize(width / unit()) })
+  }, width => resize(width / unit()))
   useLayoutEffect(() => {
     const tile = panel.current
     if (!tile || !edge.current) return
@@ -33,6 +33,7 @@ export function Speaker({ children, detached = false, share, onResize }: {
     const a = e.touches[0], b = e.touches[1]
     const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
     if (e.type === 'touchstart') {
+      edge.current = null
       pinch.current = e.currentTarget.getBoundingClientRect().width / unit() / Math.max(distance, 1)
     } else if (pinch.current) resize(distance * pinch.current)
   }

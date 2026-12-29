@@ -8,7 +8,7 @@ export const camera = {
   cameraActions: "camera-actions absolute top-(--space-4) right-(--space-4) flex gap-(--space-4) pointer-coarse:[&&]:gap-6 pointer-coarse:[&&]:top-4 pointer-coarse:[&&]:right-4 z-1",
   cameraControls: "camera-controls flex flex-wrap justify-center items-center gap-(--space-6) mt-(--space-8)",
   cameraCompact: "handheld:[&&&>.dock-base]:p-(--space-6)",
-  cameraRoster: "flex min-h-0 min-w-0 items-stretch gap-(--space-6) [&>ul]:min-w-0 [&>ul]:flex-1",
+  cameraRoster: "camera-roster flex min-h-0 min-w-0 items-stretch gap-(--space-6) [&>ul]:min-w-0 [&>ul]:flex-1",
   cameraToggle: "camera-toggle hidden handheld:any-pointer-coarse:flex shrink-0 self-center",
 }
 

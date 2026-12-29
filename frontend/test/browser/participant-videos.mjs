@@ -122,12 +122,11 @@ export async function pinchPanel(page, cdp, target, gaps) {
 }
 
 export async function checkCallTooltips(page, dock) {
-  const resize = dock.getByRole('button', { name: 'Resize participant videos' })
   const tooltip = page.getByRole('tooltip')
   const controls = dock.locator('.camera-controls button')
   assert.deepEqual(await controls.evaluateAll(buttons =>
-    buttons.map(button => button.ariaLabel).slice(1, 3)), ['Mute mic', 'Turn camera on'])
-  await resize.press('Tab')
+    buttons.map(button => button.ariaLabel).slice(0, 2)), ['Mute mic', 'Turn camera on'])
+  await controls.nth(1).press('Shift+Tab')
   assert.equal(await tooltip.textContent(), 'Mute mic')
   await page.keyboard.press('Escape')
   await tooltip.waitFor({ state: 'hidden' })
@@ -139,10 +138,7 @@ export async function checkCallTooltips(page, dock) {
 }
 
 export async function checkCameraEdges(page, dock) {
-  const grip = dock.getByRole('button', { name: 'Resize participant videos' })
-  await grip.press('End')
-  await settle(page)
-  async function shrink(side, scrollable = false) {
+  async function shrink(side) {
     const initial = await dock.boundingBox()
     const handle = await dock.locator('[data-edge="' + side + '"]').boundingBox()
     const x = handle.x + handle.width / 2
@@ -152,18 +148,18 @@ export async function checkCameraEdges(page, dock) {
     await page.mouse.move(x, y)
     await page.mouse.down()
     await page.mouse.move(x + dx * 45, y + dy * 45, { steps: 5 })
-    await page.mouse.up()
     await settle(page)
     const box = await dock.boundingBox()
     const details = JSON.stringify({ side, initial, box })
-    if (scrollable) assert.ok(box.height < initial.height - 40, details)
-    else assert.ok(box.width < initial.width - 20, details)
+    if (dy) assert.ok(box.height < initial.height - 40, details)
+    if (dx) assert.ok(box.width < initial.width - 15, details)
     if (dx) assert.ok(Math.abs(box.x - initial.x + (dx > 0 ? box.width - initial.width : 0)) < 2, details)
     if (dy) assert.ok(Math.abs(box.y - initial.y + (dy > 0 ? box.height - initial.height : 0)) < 2, details)
-    await grip.press('End')
+    await page.mouse.move(x, y, { steps: 4 })
+    await page.mouse.up()
     await settle(page)
   }
-  await shrink('n', true)
+  await shrink('n')
   await page.evaluate(() => window.changeCall({ cameras: [{ id: 'local', name: 'You' }] }))
   await dock.locator('.camera-tile:only-child').waitFor()
   for (const side of ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se']) await shrink(side)

@@ -7,24 +7,39 @@ export const dragSurface = (panel: HTMLElement) => panel.closest('[data-drag-sur
 export const cameraBounds = (panel: HTMLElement) => panel.firstElementChild!.getBoundingClientRect()
 
 export function usePanelDrag(place: (position: Point, panel: HTMLElement) => void, dock = false) {
-  const drag = useRef<{ panel: HTMLElement; x: number; y: number; start: Point } | null>(null)
+  const drag = useRef<{ panel: HTMLElement; x: number; y: number; start: Point; scroll?: 'x' | 'y' } | null>(null)
   return {
     onPointerDown(event: PointerEvent<HTMLElement>) {
       if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest('button')) return
+      let scroll: 'x' | 'y' | undefined
       if (dock && event.pointerType === 'touch') {
         const target = event.target as Element
-        if (target.closest('ul:has(> li:nth-child(2))') && !target.closest('.camera-tile > span')) return
+        const list = target.closest('ul')
+        if (list && !target.closest('.camera-tile > span')) {
+          if (list.scrollWidth > list.clientWidth) scroll = 'x'
+          else if (list.scrollHeight > list.clientHeight) scroll = 'y'
+        }
       }
       const handle = event.currentTarget
       const panel = dock ? handle : handle.closest<HTMLElement>('.aq-float-slot')!
       const { left, top } = panel.getBoundingClientRect()
       const start = { x: event.clientX, y: event.clientY }
-      drag.current = { panel, start, x: start.x - left, y: start.y - top }
+      drag.current = { panel, start, scroll, x: start.x - left, y: start.y - top }
       handle.setPointerCapture(event.pointerId)
     },
     onPointerMove(event: PointerEvent<HTMLElement>) {
       if (!drag.current || !event.currentTarget.hasPointerCapture(event.pointerId)) return
       const { panel, x, y, start } = drag.current
+      if (drag.current.scroll) {
+        const dx = Math.abs(event.clientX - start.x)
+        const dy = Math.abs(event.clientY - start.y)
+        if (Math.max(dx, dy) < 5) return
+        if (drag.current.scroll === (dx > dy ? 'x' : 'y')) {
+          drag.current = null
+          return
+        }
+        drag.current.scroll = undefined
+      }
       if (dock && event.pointerType !== 'touch' && !panel.dataset.floating && Math.hypot(event.clientX - start.x, event.clientY - start.y) < 4) return
       const area = (dock ? dragSurface(panel) : panel.parentElement!).getBoundingClientRect()
       const rect = dock && cameraBounds(panel)

@@ -1,4 +1,5 @@
 import { checkCameraEdges, checkFullscreenEdges, checkCallTooltips, checkFeeds, checkCameraToggle, checkResizedKeyboard, checkPanelDrag, pinchPanel } from './participant-videos.mjs'
+import { checkDockBounds, checkPanelEdges } from './participant-resize.mjs'
 import { checkChatKeyboard } from './chat-keyboard.mjs'
 import { checkTouchTarget } from './touch-target.mjs'
 import assert from 'node:assert/strict'
@@ -208,6 +209,8 @@ test('participant video resizes in the dock, clamps on rotation and keeps its si
   await pinch(tile, [37, 27, 19, 10, 6])
   assert.ok((await tile.boundingBox()).width <= small.width + 1)
   await checkPanelDrag(page, cdp, panel, tile)
+  await checkPanelEdges(page, panel, cdp)
+  await checkResizedKeyboard(page, panel)
   assert.deepEqual(await page.evaluate(() => [inputs, leaves]), [[], 0])
 })
 
@@ -486,6 +489,7 @@ test('mobile keyboard keeps the shared page stable and restores the stage on nat
     assert.ok(await panel.locator('video').evaluateAll(videos => videos.every(el => el.attachments === 1 && el.clientWidth > 0)))
     assert.deepEqual(await page.evaluate(() => sizes), [])
   }
+  await checkPanelEdges(page, panel)
   await page.setViewportSize({ width: 852, height: 393 })
   await page.waitForFunction(() => sizes.some(size => size.width > size.height))
 })
@@ -507,39 +511,12 @@ test('camera glass follows the dock clip and keeps reduced-motion tiles visible'
   await checkCameraEdges(page, dock)
 })
 test('camera dock reaches both edges and stays at the right edge on resize', async t => {
-  const page = await open(t, chromium, { viewport: { width: 1280, height: 900 } })
+  const load = await serveFixture(t, 'screening', fixture, '<main></main>', ['src/application/service/service.tsx'])
+  const page = await load(t, chromium, { viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' }, 15000)
   const dock = page.locator('.camera-dock > .dock-base')
-  const grip = page.getByRole('button', { name: 'Resize participant videos' })
-  await grip.press('Home')
-  const narrow = await dock.boundingBox()
-  const handle = await grip.boundingBox()
-  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(handle.x - 240, handle.y, { steps: 5 })
-  await page.mouse.up()
-  const wide = await dock.boundingBox()
-  assert.ok(wide.width > narrow.width + 150)
-  assert.equal(await page.locator('.camera-dock[data-floating]').count(), 0)
-  await grip.press('Home')
-  assert.equal((await dock.boundingBox()).width, narrow.width)
-  await grip.press('End')
-  assert.equal((await dock.boundingBox()).width, wide.width)
-  const gap = side => dock.evaluate((el, side) => {
-    const surface = el.closest('[data-drag-surface]') ?? el.parentElement.parentElement
-    return Math.abs(surface.getBoundingClientRect()[side] - el.getBoundingClientRect()[side])
-  }, side)
-  for (const side of ['left', 'right']) {
-    const box = await dock.boundingBox()
-    await page.mouse.move(box.x + 10, box.y + 30)
-    await page.mouse.down()
-    await page.mouse.move(side === 'left' ? 0 : 1279, 450, { steps: 5 })
-    await page.mouse.up()
-    const distance = await gap(side)
-    assert.ok(distance < 1, `${side} edge gap was ${distance}px`)
-  }
-  await page.setViewportSize({ width: 1024, height: 900 })
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-  assert.ok(await gap('right') < 1)
+  await dock.locator('video').first().waitFor()
+  await checkPanelEdges(page, dock)
+  await checkDockBounds(page, dock)
 })
 
 test('call transitions retain camera tiles and distinguish active sharing from hover', async t => {

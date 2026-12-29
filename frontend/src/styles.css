@@ -1595,9 +1595,9 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     & .sv-front { @apply overflow-clip; }
     & .sv-fixed { @apply hidden; }
     & .camera-dock:has(.camera-visibility) {
-      @apply absolute top-(--space-6) right-(--space-6) z-3 w-fit max-w-[94%] p-0;
+      @apply absolute top-(--space-6) right-(--space-6) left-auto z-3 h-auto w-fit max-w-[94%] p-0;
       & .camera-visibility { @apply flex; }
-      & :is(.camera-toggle, .camera-controls), &:not([data-revealed]) ul { @apply hidden; }
+      & :is(.camera-toggle, .camera-controls, [data-edge]), &:not([data-revealed]) ul { @apply hidden; }
       & ul { @apply flex-row touch-pan-x; }
       & .camera-tile {
         width: min(160px, max(98px, calc(var(--visible-height) * .45 * var(--camera-ratio, 1.6))));
@@ -2621,12 +2621,12 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     background: var(--button-overlay-default-background);
     @apply pointer-events-auto flex aspect-auto h-auto max-h-full w-full min-w-0 cursor-grab flex-col rounded-(--radius-hardware-24) p-(--space-10);
   }
+  & .camera-tile { aspect-ratio: var(--camera-ratio, 1.6); }
   &[data-handheld] {
     @apply w-fit p-0;
     max-width: min(94%, var(--camera-width));
     & .camera-tile {
       width: min(var(--camera-tile-width), max(98px, calc(var(--camera-limit, 60dvh) * var(--camera-ratio, 1.6))));
-      aspect-ratio: var(--camera-ratio, 1.6);
     }
     & .camera-actions { @apply top-(--space-12) right-(--space-12); }
     & .camera-tile > span, & .camera-toggle { @apply touch-none; }
@@ -2641,6 +2641,19 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   & ul:has(> li:only-child) { @apply touch-none; }
   & > .dock-base:active { @apply cursor-grabbing; }
   &[data-floating] { @apply relative z-1; }
+  &&[data-sized] {
+    @apply absolute top-0 left-0 p-0 max-w-none max-h-none;
+    width: min(var(--panel-width), var(--surface-width));
+    height: min(var(--panel-height), var(--surface-height));
+    & > .dock-base { @apply h-full w-full; }
+    & .camera-roster { @apply flex-1; }
+    & .camera-controls { @apply shrink-0; }
+    & ul { @apply items-center [container-type:size]; }
+    & .camera-tile {
+      width: min(100cqw, calc(100cqh * var(--camera-ratio, 1.6)));
+    }
+    & .camera-tile:only-child { @apply m-auto; }
+  }
   @media (max-width:600px) and (orientation:portrait) {
     & ul { @apply flex-row overflow-auto touch-pan-x; }
     .sv-workspace & > .dock-base { @apply max-w-full min-w-0; }

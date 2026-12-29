@@ -49,8 +49,8 @@ export const fixture = `
       if (device === 'camera') cameras[0].video = enabled ? video : undefined
       this.update({ [device]: enabled, cameras: [...cameras] })
     }
-    this.stopBrowser = () => this.update({ video: undefined, browserOnline: false, browserInputIdentity: undefined })
-    this.update({ phase: 'connected', video, browserOnline: true, controlsBrowser: location.search !== '?viewer', browserInputIdentity: location.search === '?viewer' ? undefined : 'input-browser-test',
+    this.stopBrowser = () => this.update({ video: undefined, hasBrowserVideo: false, browserOnline: false, browserInputIdentity: undefined })
+    this.update({ phase: 'connected', video, hasBrowserVideo: true, browserOnline: true, controlsBrowser: location.search !== '?viewer', browserInputIdentity: location.search === '?viewer' ? undefined : 'input-browser-test',
       cameras, camera: true, microphone: true,
       audio: [{ id: 'test-audio', track: { attach() {}, detach() {}, setVolume: level => { window.mediaVolume = level } } }] })
   }
