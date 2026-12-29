@@ -124,7 +124,7 @@ func main() {
 	r.Use(chimiddleware.Recoverer)
 	r.Use(middleware.CORS([]string{"*"})) // TODO: restrict in production
 
-	r.Post("/webhooks/livekit", handler.LiveKitEvents(cfg.LiveKitAPIKey, cfg.LiveKitAPISecret, publisher.PublishScreeningChanged))
+	r.Post("/webhooks/livekit", handler.LiveKitEvents(cfg.LiveKitAPIKey, cfg.LiveKitAPISecret, publisher.PublishScreeningChanged, livekitClient.SyncBrowserOwner))
 
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		if !natsClient.IsConnected() {

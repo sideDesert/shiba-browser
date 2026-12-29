@@ -235,14 +235,16 @@ func (s *CallService) admit(ctx context.Context, call *models.Call, userID uuid.
 	if member.IsBanned {
 		return nil, repository.ErrUserBanned
 	}
-	token, err := s.livekit.GenerateParticipantToken(call.LiveKitRoom, userID.String(), user.DisplayName, member.Role.CanControlBrowser())
-	if err != nil {
-		return nil, fmt.Errorf("failed to generate livekit token: %w", err)
-	}
-
 	call, err = s.GetCallWithParticipants(ctx, call.ID)
 	if err != nil {
 		return nil, err
+	}
+
+	browser := call.BrowserContainer
+	rejoining := browser != nil && browser.PodName == browserPodName(userID) && browser.Phase == "Running"
+	token, err := s.livekit.GenerateParticipantToken(call.LiveKitRoom, userID.String(), user.DisplayName, member.Role.CanControlBrowser(), rejoining)
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate livekit token: %w", err)
 	}
 
 	return &models.JoinCallResponse{

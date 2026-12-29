@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/livekit/protocol/auth"
 	lk "github.com/livekit/protocol/livekit"
 	"google.golang.org/protobuf/proto"
 	v1 "k8s.io/api/core/v1"
@@ -170,5 +171,53 @@ func TestRejectMislabeledPVC(t *testing.T) {
 	s := NewContainerService(nil, nil, nil, fake.NewSimpleClientset(claim), "browser")
 	if err := s.CreateUserPVCIfMissing(context.Background(), id); !errors.Is(err, ErrProfileUnavailable) {
 		t.Fatal(err)
+	}
+}
+
+func TestAdmissionMarksOnlyRunningBrowserOwner(t *testing.T) {
+	ctx := t.Context()
+	db := testutil.GetTestDB(t)
+	defer db.Close()
+	testutil.CleanupDB(t, db)
+	owner := testutil.CreateTestUser(t, db, "Owner")
+	guest := testutil.CreateTestUser(t, db, "Guest")
+	room := testutil.CreateTestChatroom(t, db, owner.ID, "Screening")
+	rooms := repository.NewChatroomRepository(db)
+	if err := rooms.AddMember(ctx, room.ID, guest.ID, models.RoleMember); err != nil {
+		t.Fatal(err)
+	}
+	calls := repository.NewCallRepository(db)
+	call := &models.Call{ChatroomID: room.ID, StartedBy: owner.ID, LiveKitRoom: "test-room"}
+	if err := calls.Create(ctx, call); err != nil {
+		t.Fatal(err)
+	}
+	media := livekit.NewClient("http://127.0.0.1:1", "key", "secret")
+	pod := startupPod(t, owner.ID, call.ID)
+	pod.Status.Phase = v1.PodRunning
+	for _, tc := range []struct {
+		id             uuid.UUID
+		stopping, want bool
+	}{{owner.ID, false, true}, {guest.ID, false, false}, {owner.ID, true, false}} {
+		if tc.stopping {
+			now := metav1.Now()
+			pod.DeletionTimestamp = &now
+		}
+		workers := NewContainerService(calls, rooms, media, fake.NewSimpleClientset(pod), "browser")
+		svc := NewCallService(calls, rooms, repository.NewUserRepository(db), media, workers)
+		result, err := svc.admit(ctx, call, tc.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		verifier, err := auth.ParseAPIToken(result.Token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g, err := verifier.Verify("secret")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (g.Attributes["shiba.rosterSync"] == "pending") != tc.want {
+			t.Fatalf("unexpected sync marker for %+v", tc)
+		}
 	}
 }

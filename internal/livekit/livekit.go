@@ -149,8 +149,50 @@ func (c *Client) MuteParticipant(ctx context.Context, roomName, identity string,
 	return nil
 }
 
+const rosterSync = "shiba.rosterSync"
+
+// LiveKit batches subscriber-only joins. Clearing this per-join marker triggers
+// an immediate roster broadcast, even when the owner publishes no media.
+// This is best effort. Only the helper decides whether an input is authorized.
+func (c *Client) SyncBrowserOwner(ctx context.Context, room string, joined *livekit.ParticipantInfo) {
+	if joined.GetAttributes()[rosterSync] != "pending" || joined.GetSid() == "" ||
+		joined.GetState() != livekit.ParticipantInfo_ACTIVE || joined.IsPublisher ||
+		!joined.GetPermission().GetCanPublishData() || uuid.Validate(joined.Identity) != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	list, err := c.roomSvc.ListParticipants(ctx, &livekit.ListParticipantsRequest{Room: room})
+	if err != nil {
+		return
+	}
+	prefix := "browser-" + joined.Identity + "-"
+	var current bool
+	active := make(map[string]bool)
+	for _, p := range list.Participants {
+		if p.State != livekit.ParticipantInfo_ACTIVE {
+			continue
+		}
+		active[p.Identity] = true
+		if p.Identity == joined.Identity && p.Sid == joined.Sid {
+			current = p.Attributes[rosterSync] == "pending" && p.GetPermission().GetCanPublishData() && !p.IsPublisher
+		}
+	}
+	if !current {
+		return
+	}
+	for id := range active {
+		if strings.HasPrefix(id, prefix) && active["input-"+id] {
+			_, _ = c.roomSvc.UpdateParticipant(ctx, &livekit.UpdateParticipantRequest{
+				Room: room, Identity: joined.Identity, Attributes: map[string]string{rosterSync: ""},
+			})
+			return
+		}
+	}
+}
+
 // If canPublishData is true, the user can send data channel messages (for browser control)
-func (c *Client) GenerateParticipantToken(roomName, userID, displayName string, canPublishData bool) (string, error) {
+func (c *Client) GenerateParticipantToken(roomName, userID, displayName string, canPublishData, rejoining bool) (string, error) {
 	at := auth.NewAccessToken(c.apiKey, c.apiSecret)
 	grant := &auth.VideoGrant{
 		RoomJoin:       true,
@@ -158,6 +200,9 @@ func (c *Client) GenerateParticipantToken(roomName, userID, displayName string, 
 		CanPublish:     c.boolPtr(true),
 		CanSubscribe:   c.boolPtr(true),
 		CanPublishData: c.boolPtr(canPublishData),
+	}
+	if rejoining && canPublishData {
+		at.SetAttributes(map[string]string{rosterSync: "pending"})
 	}
 	at.SetVideoGrant(grant).
 		SetIdentity(userID).

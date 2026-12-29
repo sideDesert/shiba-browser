@@ -2,15 +2,18 @@ package livekit
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/livekit/protocol/auth"
 	lk "github.com/livekit/protocol/livekit"
 	"github.com/twitchtv/twirp"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestNewClient(t *testing.T) {
@@ -49,7 +52,7 @@ func TestClient_GetURL(t *testing.T) {
 func TestClient_GenerateParticipantToken(t *testing.T) {
 	client := NewClient("wss://livekit.example.com", "api-key", "api-secret-with-at-least-32-chars")
 
-	token, err := client.GenerateParticipantToken("test-room", "user-123", "Test User", true)
+	token, err := client.GenerateParticipantToken("test-room", "user-123", "Test User", true, false)
 	if err != nil {
 		t.Fatalf("failed to generate token: %v", err)
 	}
@@ -109,7 +112,7 @@ func TestClient_GenerateParticipantToken(t *testing.T) {
 func TestClient_GenerateParticipantToken_NonMaster(t *testing.T) {
 	client := NewClient("wss://livekit.example.com", "api-key", "api-secret-with-at-least-32-chars")
 
-	token, err := client.GenerateParticipantToken("test-room", "user-456", "Regular User", false)
+	token, err := client.GenerateParticipantToken("test-room", "user-456", "Regular User", false, false)
 	if err != nil {
 		t.Fatalf("failed to generate token: %v", err)
 	}
@@ -228,7 +231,7 @@ func TestClient_boolPtr(t *testing.T) {
 func TestClient_TokenGeneration(t *testing.T) {
 	client := NewClient("wss://livekit.example.com", "api-key", "api-secret-with-at-least-32-chars")
 
-	token, err := client.GenerateParticipantToken("test-room", "user-123", "Test User", false)
+	token, err := client.GenerateParticipantToken("test-room", "user-123", "Test User", false, false)
 	if err != nil {
 		t.Fatalf("failed to generate token: %v", err)
 	}
@@ -255,7 +258,7 @@ func TestClient_DifferentRooms(t *testing.T) {
 
 	for _, roomName := range rooms {
 		t.Run(roomName, func(t *testing.T) {
-			token, err := client.GenerateParticipantToken(roomName, "user-1", "User", false)
+			token, err := client.GenerateParticipantToken(roomName, "user-1", "User", false, false)
 			if err != nil {
 				t.Fatalf("failed to generate token: %v", err)
 			}
@@ -291,7 +294,7 @@ func TestClient_DifferentUsers(t *testing.T) {
 
 	for _, user := range users {
 		t.Run(user.id, func(t *testing.T) {
-			token, err := client.GenerateParticipantToken("test-room", user.id, user.name, false)
+			token, err := client.GenerateParticipantToken("test-room", user.id, user.name, false, false)
 			if err != nil {
 				t.Fatalf("failed to generate token: %v", err)
 			}
@@ -390,5 +393,108 @@ func TestScreenHostIsPublisher(t *testing.T) {
 		if screen == nil || screen.HostID != host {
 			t.Errorf("publisher %s: %+v", identity, screen)
 		}
+	}
+}
+
+func TestOwnerJoinMarker(t *testing.T) {
+	const secret = "synthetic-secret-for-local-token-tests"
+	c := NewClient("http://localhost", "key", secret)
+	for _, tc := range []struct{ publish, rejoin bool }{{true, false}, {false, true}, {true, true}} {
+		token, err := c.GenerateParticipantToken("room", uuid.NewString(), "owner", tc.publish, tc.rejoin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, err := auth.ParseAPIToken(token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g, err := v.Verify(secret)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (g.Attributes[rosterSync] == "pending") != (tc.publish && tc.rejoin) || g.Video.GetCanPublishData() != tc.publish || g.Video.GetCanUpdateOwnMetadata() {
+			t.Fatal("unexpected marker or permissions")
+		}
+	}
+}
+
+func TestSyncBrowserOwner(t *testing.T) {
+	id := uuid.NewString()
+	browser := "browser-" + id + "-" + uuid.NewString()
+	active := func(name string) *lk.ParticipantInfo {
+		return &lk.ParticipantInfo{Identity: name, State: lk.ParticipantInfo_ACTIVE}
+	}
+	event := active(id)
+	event.Sid = "current"
+	event.Attributes = map[string]string{rosterSync: "pending"}
+	event.Permission = &lk.ParticipantPermission{CanPublishData: true}
+	for _, name := range []string{"current", "old session", "revoked", "left", "published", "duplicate", "stopped", "replaced", "helper gone", "other owner", "unavailable", "old grant"} {
+		t.Run(name, func(t *testing.T) {
+			join := proto.Clone(event).(*lk.ParticipantInfo)
+			owner := proto.Clone(event).(*lk.ParticipantInfo)
+			pub, helper := active(browser), active("input-"+browser)
+			switch name {
+			case "old session":
+				owner.Sid = "replacement"
+			case "revoked":
+				owner.Permission.CanPublishData = false
+			case "left":
+				owner.State = lk.ParticipantInfo_DISCONNECTED
+			case "published":
+				owner.IsPublisher = true
+			case "duplicate":
+				owner.Attributes = nil
+			case "stopped":
+				pub.State = lk.ParticipantInfo_DISCONNECTED
+			case "replaced":
+				helper.Identity = "input-" + browser + "-other"
+			case "helper gone":
+				helper.State = lk.ParticipantInfo_DISCONNECTED
+			case "other owner":
+				pub.Identity = "browser-" + uuid.NewString() + "-" + uuid.NewString()
+				helper.Identity = "input-" + pub.Identity
+			case "old grant":
+				join.Attributes = nil
+			}
+			var writes atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if name == "old grant" {
+					t.Error("unexpected RPC")
+				}
+				if name == "unavailable" {
+					twirp.WriteError(w, twirp.NotFoundError("gone"))
+					return
+				}
+				var reply proto.Message
+				switch r.URL.Path {
+				case "/twirp/livekit.RoomService/ListParticipants":
+					reply = &lk.ListParticipantsResponse{Participants: []*lk.ParticipantInfo{helper, owner, pub}}
+				case "/twirp/livekit.RoomService/UpdateParticipant":
+					writes.Add(1)
+					body, _ := io.ReadAll(r.Body)
+					var req lk.UpdateParticipantRequest
+					want := &lk.UpdateParticipantRequest{Room: "room", Identity: id, Attributes: map[string]string{rosterSync: ""}}
+					if proto.Unmarshal(body, &req) != nil || !proto.Equal(&req, want) {
+						t.Error("must clear only the marker")
+					}
+					reply = owner
+				default:
+					t.Error("unexpected RPC")
+					return
+				}
+				payload, _ := proto.Marshal(reply)
+				w.Header().Set("Content-Type", "application/protobuf")
+				w.Write(payload)
+			}))
+			defer server.Close()
+			NewClient(server.URL, "key", "secret").SyncBrowserOwner(t.Context(), "room", join)
+			var want int32
+			if name == "current" {
+				want = 1
+			}
+			if writes.Load() != want {
+				t.Fatalf("updates %d want %d", writes.Load(), want)
+			}
+		})
 	}
 }
