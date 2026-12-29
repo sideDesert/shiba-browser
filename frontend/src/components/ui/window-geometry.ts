@@ -19,7 +19,7 @@ export const windowGeometry = definePrimitive({
       const stage = root && root.parentElement
       if (!stage) return { left: 0, top: 0, right: 0, bottom: 0 }
       const surface = stage.closest<HTMLElement>('[data-drag-surface]')
-      if (!surface || !stage.parentElement || (gesture.phase !== 'resizing' && getComputedStyle(root).getPropertyValue('--window-bounds').trim() === 'stage')) {
+      if (!surface || !stage.parentElement || (gesture.phase !== 'resizing' && root.dataset.windowVariant === 'lounge')) {
         return stageBounds(stage)
       }
       const workspace = stage.parentElement.getBoundingClientRect()
@@ -27,7 +27,7 @@ export const windowGeometry = definePrimitive({
       return {
         left: area.left - workspace.left,
         top: area.top - workspace.top,
-        right: root.dataset.windowVariant === 'standard'
+        right: root.dataset.windowVariant === 'lounge'
           ? area.right - stage.getBoundingClientRect().left
           : stage.clientWidth + area.right - workspace.right,
         bottom: stage.clientHeight + area.bottom - workspace.bottom,
@@ -55,7 +55,7 @@ export const windowGeometry = definePrimitive({
     function place(box: ResizeBox) {
       const next = fit(box)
       const root = element()
-      if (root && root.dataset.windowVariant === 'standard' && root.parentElement) {
+      if (root && root.dataset.windowVariant === 'lounge' && root.parentElement) {
         const { right, bottom } = stageBounds(root.parentElement)
         const insideStage = next.x >= 0 && next.y >= 0 && next.x + next.width <= right && next.y + next.height <= bottom
         preferred = { box: next, insideStage }

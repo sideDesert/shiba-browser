@@ -14,7 +14,7 @@ export { Console }
 const accountSchema = profileSchema.extend({ email: z.string().optional() })
 const profileKey = ['profile']
 
-async function clearAlertsBeforeExit() {
+export async function clearAlertsBeforeExit() {
   let timer: number | undefined
   const timeout = new Promise<void>(resolve => { timer = window.setTimeout(resolve, 1500) })
   try {
@@ -26,7 +26,8 @@ async function clearAlertsBeforeExit() {
 
 export function ApplicationShell(props: Omit<LoungeProps, 'noticeActions'>) {
   const client = useQueryClient()
-  const { userId, canUploadPictures: canUpload } = useRouteContext({ from: '/_desktop', select: context => context.session })
+  const { userId, canUploadPictures: canUpload } = useRouteContext({ from: '/_desktop', select: context => context.session! })
+  const handbook = useRouteContext({ from: '/_desktop', select: context => context.handbook })
   const [requested, request] = useState(false)
   const profile = useQuery({
     queryKey: profileKey,
@@ -34,7 +35,7 @@ export function ApplicationShell(props: Omit<LoungeProps, 'noticeActions'>) {
     enabled: requested, refetchOnReconnect: true,
   })
   return <div data-lounge-theme="dark" style={{ display: 'contents' }}>
-    <Console {...props} initiallyPowered account={{
+    <Console {...props} initialApp={handbook ? 'Handbook' : undefined} initiallyPowered account={{
       setActive: request,
       canUpload,
       profile: profile.data ? { phase: 'ready', ...profile.data }

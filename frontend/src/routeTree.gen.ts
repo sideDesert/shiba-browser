@@ -11,8 +11,9 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as DesktopRouteImport } from './routes/_desktop'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as WelcomeRouteImport } from './routes/welcome'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as DesktopIndexRouteImport } from './routes/_desktop.index'
+import { Route as DesktopWelcomeRouteImport } from './routes/_desktop.welcome'
 import { Route as ApiAttachmentsRouteImport } from './routes/api.attachments'
 import { Route as ApiFriendsRouteImport } from './routes/api.friends'
 import { Route as ApiLoungeIconsRouteImport } from './routes/api.lounge-icons'
@@ -36,14 +37,19 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const WelcomeRoute = WelcomeRouteImport.update({
-  id: '/welcome',
-  path: '/welcome',
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DesktopIndexRoute = DesktopIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => DesktopRoute,
+} as any)
+const DesktopWelcomeRoute = DesktopWelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
   getParentRoute: () => DesktopRoute,
 } as any)
 const ApiAttachmentsRoute = ApiAttachmentsRouteImport.update({
@@ -115,7 +121,8 @@ const AuthGoogleCallbackRoute = AuthGoogleCallbackRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof DesktopIndexRoute
   '/login': typeof LoginRoute
-  '/welcome': typeof WelcomeRoute
+  '/privacy': typeof PrivacyRoute
+  '/welcome': typeof DesktopWelcomeRoute
   '/api/attachments': typeof ApiAttachmentsRoute
   '/api/friends': typeof ApiFriendsRoute
   '/api/lounge-icons': typeof ApiLoungeIconsRoute
@@ -132,7 +139,8 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
-  '/welcome': typeof WelcomeRoute
+  '/privacy': typeof PrivacyRoute
+  '/welcome': typeof DesktopWelcomeRoute
   '/api/attachments': typeof ApiAttachmentsRoute
   '/api/friends': typeof ApiFriendsRoute
   '/api/lounge-icons': typeof ApiLoungeIconsRoute
@@ -152,7 +160,8 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_desktop': typeof DesktopRouteWithChildren
   '/login': typeof LoginRoute
-  '/welcome': typeof WelcomeRoute
+  '/privacy': typeof PrivacyRoute
+  '/_desktop/welcome': typeof DesktopWelcomeRoute
   '/api/attachments': typeof ApiAttachmentsRoute
   '/api/friends': typeof ApiFriendsRoute
   '/api/lounge-icons': typeof ApiLoungeIconsRoute
@@ -173,6 +182,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/login'
+    | '/privacy'
     | '/welcome'
     | '/api/attachments'
     | '/api/friends'
@@ -190,6 +200,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
+    | '/privacy'
     | '/welcome'
     | '/api/attachments'
     | '/api/friends'
@@ -209,7 +220,8 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_desktop'
     | '/login'
-    | '/welcome'
+    | '/privacy'
+    | '/_desktop/welcome'
     | '/api/attachments'
     | '/api/friends'
     | '/api/lounge-icons'
@@ -229,7 +241,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   DesktopRoute: typeof DesktopRouteWithChildren
   LoginRoute: typeof LoginRoute
-  WelcomeRoute: typeof WelcomeRoute
+  PrivacyRoute: typeof PrivacyRoute
   ApiAttachmentsRoute: typeof ApiAttachmentsRoute
   ApiFriendsRoute: typeof ApiFriendsRoute
   ApiLoungeIconsRoute: typeof ApiLoungeIconsRoute
@@ -259,11 +271,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/welcome': {
-      id: '/welcome'
-      path: '/welcome'
-      fullPath: '/welcome'
-      preLoaderRoute: typeof WelcomeRouteImport
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_desktop/': {
@@ -271,6 +283,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof DesktopIndexRouteImport
+      parentRoute: typeof DesktopRoute
+    }
+    '/_desktop/welcome': {
+      id: '/_desktop/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof DesktopWelcomeRouteImport
       parentRoute: typeof DesktopRoute
     }
     '/api/attachments': {
@@ -368,11 +387,13 @@ declare module '@tanstack/react-router' {
 }
 
 interface DesktopRouteChildren {
+  DesktopWelcomeRoute: typeof DesktopWelcomeRoute
   DesktopIndexRoute: typeof DesktopIndexRoute
   DesktopRoomsRoomIdRoute: typeof DesktopRoomsRoomIdRoute
 }
 
 const DesktopRouteChildren: DesktopRouteChildren = {
+  DesktopWelcomeRoute: DesktopWelcomeRoute,
   DesktopIndexRoute: DesktopIndexRoute,
   DesktopRoomsRoomIdRoute: DesktopRoomsRoomIdRoute,
 }
@@ -395,7 +416,7 @@ const AuthGoogleRouteWithChildren = AuthGoogleRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   DesktopRoute: DesktopRouteWithChildren,
   LoginRoute: LoginRoute,
-  WelcomeRoute: WelcomeRoute,
+  PrivacyRoute: PrivacyRoute,
   ApiAttachmentsRoute: ApiAttachmentsRoute,
   ApiFriendsRoute: ApiFriendsRoute,
   ApiLoungeIconsRoute: ApiLoungeIconsRoute,

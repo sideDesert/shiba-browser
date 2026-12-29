@@ -3,7 +3,7 @@ import { focusManager, useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import { toast } from '../../components/ui/toast'
 import { Button } from '../../components/ui/button'
-import { GlyphText } from '../../components/ui/glyph-text'
+import { GlyphParagraph, GlyphText } from '../../components/ui/glyph-text'
 import { matrixPath } from '../../components/ui/matrix-path'
 import { useHardwareSound } from '../../shared/audio/use-sound'
 import type { DisplayNotice, NoticeAction, NoticeActions, NoticePanel } from './use-notifications'
@@ -122,19 +122,19 @@ export function NotificationDrawer({ items, actions, loading, retry }: {
       {showInstall ? <Button size="display" aria-label="Install Shiba"
         aria-expanded={instructions} onClick={() => setInstructions(!instructions)}>
         <GlyphText emphasis="peak">INSTALL SHIBA</GlyphText>
-      </Button> : push && <Button size="display" aria-label="Browser alerts" aria-pressed={push.enabled}
+      </Button> : push && <Button size="display" reserveLabel="ALERTS OFF" aria-label="Browser alerts" aria-pressed={push.enabled}
         disabled={push.busy} onClick={push.toggle}>
-        <GlyphText>{push.enabled ? 'ALERTS ON' : 'ALERTS OFF'}</GlyphText>
+        {push.enabled ? 'ALERTS ON' : 'ALERTS OFF'}
       </Button>}
       {dismissed.length > 0 && <Button size="display" disabled={changing} onClick={() => void change()}>
         <GlyphText>UNDO</GlyphText>
       </Button>}
     </div>
-    {instructions ? <ol className="col-start-2 -col-end-1 max-[880.01px]:col-span-full grid gap-(--space-8) list-decimal list-inside text-left">
-      <li>Tap <strong>Share</strong> in your browser.</li>
-      <li>Scroll down and tap <strong>Add to Home Screen</strong>. If it’s missing in Safari, tap <strong>Edit Actions</strong>.</li>
-      <li>Turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.</li>
-      <li>For alerts, open Shiba from your Home Screen, tap the bell, then tap <strong>Alerts Off</strong> and allow notifications.</li>
+    {instructions ? <ol className="col-start-2 -col-end-1 max-[880.01px]:col-span-full grid gap-(--space-8) list-none text-left overflow-auto">
+      <li><GlyphParagraph>1. Tap Share in your browser.</GlyphParagraph></li>
+      <li><GlyphParagraph>2. Scroll down and tap Add to Home Screen. If it’s missing in Safari, tap Edit Actions.</GlyphParagraph></li>
+      <li><GlyphParagraph>3. Turn on Open as Web App if shown, then tap Add.</GlyphParagraph></li>
+      <li><GlyphParagraph>4. For alerts, open Shiba from your Home Screen, tap the bell, then tap Alerts Off and allow notifications.</GlyphParagraph></li>
     </ol> : current ? <>
       <div className={`
         notice-list instrument-divider pr-(--space-16) grid content-center-safe max-h-[180px] overflow-auto
@@ -149,7 +149,7 @@ export function NotificationDrawer({ items, actions, loading, retry }: {
           <svg width="18" height="14" viewBox="0 0 9 7" aria-hidden="true">
             <path d={matrixPath(item.symbol)} stroke="currentColor" strokeWidth=".9" strokeLinecap="round" />
           </svg>
-          <GlyphText>{item.sender}</GlyphText>
+          {item.sender}
           <span className="notice-time ml-auto"><GlyphText>{item.time}</GlyphText></span>
           <span className="notice-lamp indicator size-(--space-6)" data-lit={!read(item.id)} aria-label={read(item.id) ? 'Read' : 'Unread'} />
         </Button>)}
@@ -160,9 +160,7 @@ export function NotificationDrawer({ items, actions, loading, retry }: {
       `}>
         <div aria-live="polite">
           <GlyphText emphasis="peak">{current.subject}</GlyphText>
-          <span className="sr-only">{current.body}</span>
-          <div className="notice-body flex flex-wrap gap-(--space-8) mt-(--space-12)" aria-hidden="true">{current.body.split(' ').map((word, i) =>
-            <GlyphText key={i}>{word}</GlyphText>)}</div>
+          <div className="notice-body mt-(--space-12)"><GlyphParagraph>{current.body}</GlyphParagraph></div>
         </div>
         <div className="notice-actions flex flex-wrap gap-(--space-8) items-center gap-y-0">
           {typeof outcome === 'object'
@@ -177,7 +175,7 @@ export function NotificationDrawer({ items, actions, loading, retry }: {
               {outcome === 'error' && <span role="alert"><GlyphText>FAILED / RETRY</GlyphText></span>}
             </div>}
           <div className="notice-commands flex flex-wrap gap-(--space-8) items-center">
-            <Button size="display" onClick={() => {
+            <Button size="display" reserveLabel="MARK UNREAD" onClick={() => {
               play(seen ? sounds.unread : sounds.read)
               update(current.id, { read: !seen })
             }}><GlyphText>{seen ? 'MARK UNREAD' : 'MARK READ'}</GlyphText></Button>

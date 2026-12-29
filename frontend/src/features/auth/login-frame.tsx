@@ -35,16 +35,16 @@ export function GuestFrame({ children }: { children: ReactNode }) {
         <div className="absolute left-1/2 hidden w-1/3 -translate-x-1/2 md:block">
           <GlyphScreen size="compact" density="fine"><span className="text-center"><GlyphText>SHIBA OS / GUEST</GlyphText></span></GlyphScreen>
         </div>
-        <TicketLink compact href="/welcome#privacy" newTab>Privacy</TicketLink>
+        <TicketLink compact href="/privacy" newTab>Privacy</TicketLink>
         <TicketLink compact href="#google-sign-in">Open Shiba</TicketLink>
       </nav>
     </header>
     <div className={wrap + ' grid h-full max-h-[45rem] min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-3 self-center py-3 sm:gap-4 sm:py-5'}>
       {children}
       <nav aria-label="Guest desktop" className="grid grid-cols-2 gap-2 sm:flex sm:justify-center">
-        <TicketLink compact href="/welcome"><HomeIcon size={16} />Home</TicketLink>
-        <TicketLink compact href="/welcome#tour"><PlayIcon size={16} />YouTube demo</TicketLink>
-        <TicketLink compact href="/welcome#desktop"><MonitorIcon size={16} />Shiba OS</TicketLink>
+        <TicketLink compact href="/"><HomeIcon size={16} />Home</TicketLink>
+        <TicketLink compact href="/welcome"><PlayIcon size={16} />Handbook</TicketLink>
+        <TicketLink compact href="/"><MonitorIcon size={16} />Shiba OS</TicketLink>
         <TicketAction compact onClick={changeWallpaper}><GalleryIcon size={16} />Wallpaper</TicketAction>
       </nav>
     </div>

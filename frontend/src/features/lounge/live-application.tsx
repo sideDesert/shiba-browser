@@ -2,7 +2,8 @@ import { aqua } from '../../application/lounge/aqua/styles'
 import { useEffect, useLayoutEffect, useRef, useState, useReducer } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouteContext } from '@tanstack/react-router'
-import { ApplicationShell } from '../../application/application'
+import { submitLogout } from '../desktop/logout'
+import { ApplicationShell, clearAlertsBeforeExit } from '../../application/application'
 import { Frame } from '../../application/lounge/aqua/frame'
 import { Key, Rows, Toolbar, Panel, Folder, Screening, Members, Requests, type Request } from '../../application/lounge/aqua/parts'
 import { Reveal } from '../../application/lounge/aqua/reveal'
@@ -49,14 +50,17 @@ function usePanelMount() {
 type Props = { userId?: string; routeRoom?: LiveRoom }
 export function LiveApplication({ userId, routeRoom }: Props) {
   const navigate = useNavigate()
-  const canUpload = useRouteContext({ from: '/_desktop', select: context => context.session.canUploadPictures })
-  return <ConnectedLounge userId={userId} routeRoom={routeRoom} canUpload={canUpload}
+  const canUpload = useRouteContext({ from: '/_desktop', select: context => context.session!.canUploadPictures })
+  const startLounge = useRouteContext({ from: '/_desktop', select: context => context.lounge })
+  return <ConnectedLounge onLogout={clearAlertsBeforeExit} startLounge={startLounge} userId={userId} routeRoom={routeRoom} canUpload={canUpload}
     Shell={ApplicationShell} useScreening={useLiveScreening}
     leave={() => void navigate({ to: '/', replace: true })}
     enter={roomId => void navigate({ to: '/rooms/$roomId', params: { roomId } })} />
 }
 
-export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreening, enter, leave }: Props & {
+export function ConnectedLounge({ onLogout, startLounge, userId, routeRoom, canUpload, Shell, useScreening, enter, leave }: Props & {
+  onLogout?: () => Promise<void>
+  startLounge?: boolean
   canUpload: boolean
   Shell: typeof ApplicationShell
   useScreening: typeof useLiveScreening
@@ -67,7 +71,7 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
   const [navigation, mountNavigation] = usePanelMount()
   const [sidebar, mountSidebar] = usePanelMount()
   const [visible, setVisible] = useState(false)
-  const [launch, setLaunch] = useState(0)
+  const [launch, setLaunch] = useState(startLounge ? 1 : 0)
   const [{ selected, page, trail, finding, routeId }, dispatch] = useReducer(loungeNavigation, {})
   const show = (page?: Page) => {
     if (page === 'Invites') void invitations.refetch()
@@ -292,20 +296,27 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
         : <Key onClick={() => show('Rooms')}>Create or join a room</Key>}
     </div>
 
-  function label(id: string, name: string) {
-    const count = notifications.unread.get(id)
-    return count ? name + ' (' + count + ')' : name
-  }
   const callSize = away || awayFromDirect ? undefined : call.callSize
   const status = callSize ? (call.streaming ? 'screening' : 'call')
     : room && roomStatus(room)
   const listedRooms = navigation || page === 'Rooms' || page === 'New Chat' ? groups : []
-  const roomRows = listedRooms.map(r => ({ status: room && r.id === room.id ? status : rooms.isError ? 'unavailable' : roomStatus(r), id: 'group:' + r.id, name: label('group:' + r.id, r.name), icon: 'film' as const }))
-  const friendRows = listedPeers.map(p => ({ id: 'direct:' + p.id, name: label('direct:' + p.id, p.name), icon: icon(p.id) }))
+  const roomRows = listedRooms.map(r => ({ status: room && r.id === room.id ? status : rooms.isError ? 'unavailable' : roomStatus(r), id: 'group:' + r.id, name: r.name, unread: notifications.unread.get('group:' + r.id), icon: 'film' as const }))
+  const friendRows = listedPeers.map(p => ({ id: 'direct:' + p.id, name: p.name, unread: notifications.unread.get('direct:' + p.id), icon: icon(p.id) }))
   const details = (request: Request) => show({ kind: 'request', request })
   const admin = !!room && room.role === 'admin'
   const selection = { selected: key, choose }
   const retryMembers = <Key onClick={() => void roster.refetch()}>Retry members</Key>
+  function closeLounge() {
+    if (privateCall.owned) privateCall.end()
+    exitRoom()
+  }
+  const logout = onLogout && <form className="grid" method="post" action="/auth/logout"
+    onSubmit={event => submitLogout(event, () => {
+      closeLounge()
+      return onLogout()
+    })}>
+    <Key type="submit">Log out</Key>
+  </form>
   const retryFriends = <Key onClick={friends.refresh}>Retry friends</Key>
   const changeIcon = <SheetLink icon="star" open={() => show('My icon')}>Change my icon</SheetLink>
   const group = { canUpload, room, userId, removed }
@@ -427,6 +438,7 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
             <Key onClick={() => show('Create room')}>Create room</Key>
             <Key onClick={() => show('Join room')}>Join room</Key>
           </SheetActions>
+          {logout && <div className="grid @min-[536px]/aqua:hidden [@container_aqua_(height_<_340px)]:grid">{logout}</div>}
         </> : <div className="grid min-w-0 border-t border-(--rim) pt-(--space-em-50)">
           <SheetLink icon="friends" open={() => show('Friends')}>Find friends</SheetLink>
           <SheetLink icon="rooms" open={() => show('Rooms')}>Rooms</SheetLink>
@@ -439,7 +451,7 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
   const title = typeof page === 'object' ? page.kind === 'request' ? 'Friend request' : 'Member info' : page === 'Invite' ? 'Invite to ' + name : page
   const count = room && (!showMembers || !roster.data) ? room.memberCount ?? members.length : members.length
   return <Shell openLounge={routeRoom ? routeRoom.id + ':' + launch : launch ? String(launch) : undefined}
-    onLoungeVisible={setVisible} onCloseLounge={() => { if (privateCall.owned) privateCall.end(); exitRoom() }} notices={notifications.notices} notificationCount={notifications.notificationCount}
+    onLoungeVisible={setVisible} onCloseLounge={closeLounge} notices={notifications.notices} notificationCount={notifications.notificationCount}
     appStatus={{ Lounge: { text: room ? count + ' members' : peer ? 'Direct chat' : 'Lounge', action: call.watching ? undefined :
       { label: count + ' members', open: () => show('Members') } } }}
     floatingScreening={call.floating} loungeDock={call.dock}
@@ -461,14 +473,17 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
           } else call.start()
         }} />
       <div className={aqua.body} data-watch="false">
-        <aside ref={mountNavigation} className={aqua.stack + ' ' + aqua.nav}>
-          {navigation && <>
-            <Panel title="Conversations">
-              <Folder title="Rooms" entries={roomRows} {...selection} />
-              <Folder title="Direct" entries={friendRows} {...selection} />
-            </Panel>
-            <Panel title="Requests"><Requests items={pending} open={details} /></Panel>
-          </>}
+        <aside ref={mountNavigation} className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-(--aq-gap)">
+          <div className={aqua.stack + ' ' + aqua.nav}>
+            {navigation && <>
+              <Panel title="Conversations">
+                <Folder title="Rooms" entries={roomRows} {...selection} />
+                <Folder title="Direct" entries={friendRows} {...selection} />
+              </Panel>
+              <Panel title="Requests"><Requests items={pending} open={details} /></Panel>
+            </>}
+          </div>
+          {logout}
         </aside>
         <Panel center title={name} selection={selected}>{!call.watching && thread}</Panel>
         <aside ref={mountSidebar} className={aqua.stack}>
@@ -480,7 +495,6 @@ export function ConnectedLounge({ userId, routeRoom, canUpload, Shell, useScreen
           </>}
         </aside>
       </div>
-      <div className={aqua.mark}><i />TOMOSHIBI</div>
       <PrepareSheet opened={!!page} />
       <Reveal className={aqua.dialogMount}>{page && title && <Sheet key={title} title={title} close={() => show()} back={trail && trail.length ? () => dispatch({ type: 'back' }) : undefined}>
         {content(page)}

@@ -7,6 +7,7 @@ export const Route = createFileRoute('/_desktop/rooms/$roomId')({
   headers: () => ({ 'Cache-Control': 'private, no-store' }),
   validateSearch: (search): { chat?: true } => ({ chat: search.chat === true ? true : undefined }),
   loader: async ({ params, context }) => {
+    if (!context.session) throw notFound()
     const room = await context.queryClient.fetchQuery({
       queryKey: ['access', context.session.userId, params.roomId], gcTime: 0,
       queryFn: () => getRoomForMember({ data: params.roomId }),

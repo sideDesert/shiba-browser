@@ -1,4 +1,5 @@
-export const coffeeLink = <a href="https://www.buymeacoffee.com/sidedesert" target="_blank" rel="noreferrer">Buy me a coffee ↗</a>
+export const coffeeUrl = 'https://www.buymeacoffee.com/sidedesert'
+export const coffeeLink = <a href={coffeeUrl} target="_blank" rel="noreferrer">Buy me a coffee ↗</a>
 const projects = <a href="https://sidedesert.github.io/blog/projects/" target="_blank" rel="noreferrer">Projects ↗</a>
 const writing = <a href="https://sidedesert.github.io/blog/posts/" target="_blank" rel="noreferrer">Writing ↗</a>
 

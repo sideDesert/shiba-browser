@@ -51,7 +51,6 @@ try {
       await textContrast('member action', lobby.locator('.aq-members .aq-key'))
       await textContrast('member selection', lobby.locator('.aq-members [aria-pressed=true] .aq-label'))
       await textContrast('timestamp', pane.locator('time'))
-      await textContrast('footer brand', lobby.locator('.aq-mark'))
     }
     if (!hasTouch) await pane.locator('.aq-bubble').first().hover()
     await iconContrast('reply icon', pane.getByRole('button', { name: 'Reply to Mika' }))
@@ -93,7 +92,7 @@ try {
       await search.focus()
       const surface = dialog.locator('.aq-sheet-body')
       const base = background(await pixels(surface))
-      check('friends ID', ratio(await foreground(surface.locator('p').first()), base), 4.5)
+      check('friends ID', ratio(await foreground(surface.getByText('Your ID', { exact: true })), base), 4.5)
       check('search focus', ratio(await foreground(search, 'borderTopColor'), background(await pixels(search))), 3)
       await dialog.screenshot({ path: dir + '/' + profile + '-friends.png' })
       await click('Done')

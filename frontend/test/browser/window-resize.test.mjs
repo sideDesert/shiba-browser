@@ -38,28 +38,14 @@ test('Lounge resizes by touch from the bottom right without stealing Send', asyn
   assert.equal((await frame.boundingBox()).width, after.width + 16)
 })
 
-async function checkStand(page) {
-  const result = await page.evaluate(() => {
-    const workspace = document.querySelector('.sv-workspace')
-    const stand = getComputedStyle(workspace, '::after')
-    const monitor = workspace.querySelector('.aqua-window').getBoundingClientRect()
-    const dock = document.querySelector('.desktop-dock .dock-base').getBoundingClientRect()
-    const stage = workspace.getBoundingClientRect()
-    const center = stage.left + parseFloat(stand.left) + parseFloat(stand.getPropertyValue('--dock-x'))
-    const foot = stage.bottom - parseFloat(stand.bottom) + parseFloat(stand.getPropertyValue('--dock-y'))
-    return {
-      monitorGap: foot - parseFloat(stand.height) - monitor.bottom,
-      dockGap: dock.top - foot,
-      monitorOffset: monitor.left + monitor.width / 2 - center,
-      dockOffset: dock.left + dock.width / 2 - center,
-    }
-  })
-  assert.ok(result.monitorGap <= 0 && result.monitorGap >= -2, JSON.stringify(result))
-  assert.ok(result.dockGap <= 0 && result.dockGap >= -3, JSON.stringify(result))
-  assert.ok(Math.abs(result.monitorOffset) <= 0.5 && Math.abs(result.dockOffset) <= 0.5, JSON.stringify(result))
+async function checkDock(page) {
+  const dock = await page.locator('.desktop-dock .dock-base').boundingBox()
+  const footer = await page.locator('.desktop-dock').boundingBox()
+  assert.ok(Math.abs(dock.x + dock.width / 2 - footer.x - footer.width / 2) <= 1, JSON.stringify({ dock, footer }))
+  return dock
 }
 
-test('mobile Lounge stand follows the monitor through drag, restore and resize in WebKit', async t => {
+test('mobile Lounge leaves the dock centered through drag, restore and resize in WebKit', async t => {
   const fixture = { ...reset(), accepted: true }
   const origin = await startSocialPreview(() => fixture)
   t.after(stopSocialPreview)
@@ -72,7 +58,7 @@ test('mobile Lounge stand follows the monitor through drag, restore and resize i
   const frame = page.locator('.aqua-window')
   const handle = frame.locator('.window-move')
   await page.getByRole('textbox', { name: 'Message' }).waitFor()
-  await checkStand(page)
+  const dock = await checkDock(page)
   const before = await frame.boundingBox()
   const bar = await handle.boundingBox()
   const x = bar.x + bar.width / 2
@@ -81,22 +67,22 @@ test('mobile Lounge stand follows the monitor through drag, restore and resize i
   await page.mouse.down()
   await page.mouse.move(x + 8, y - 11)
   await page.mouse.up()
-  const positioned = () => page.waitForFunction(() => document.querySelector('.sv-front').style.getPropertyValue('--dock-x'))
+  const positioned = () => page.locator('.aqua-window[data-positioned][data-zoom=false]').waitFor()
   await positioned()
   const moved = await frame.boundingBox()
   assert.ok(moved.x > before.x && moved.y < before.y)
-  await checkStand(page)
+  assert.deepEqual(await checkDock(page), dock)
   await handle.dblclick()
   await page.locator('.aqua-window[data-zoom=true]').waitFor()
   await handle.dblclick()
   await positioned()
-  await checkStand(page)
+  assert.deepEqual(await checkDock(page), dock)
   await page.getByRole('button', { name: 'Resize Lounge from bottom right' }).press('Shift+ArrowUp')
   await page.waitForFunction(height => document.querySelector('.aqua-window').offsetHeight < height, moved.height)
-  await checkStand(page)
+  assert.deepEqual(await checkDock(page), dock)
   await page.setViewportSize({ width: 320, height: 568 })
   await page.waitForFunction(() => document.querySelector('.aqua-window').offsetWidth <= innerWidth)
-  await checkStand(page)
+  await checkDock(page)
 })
 
 test('Lounge dock clears the composer before the next hit test after a resize', async t => {
@@ -117,7 +103,7 @@ test('Lounge dock clears the composer before the next hit test after a resize', 
   await page.mouse.down()
   await page.mouse.move(x - 210, y - 110)
   await page.mouse.up()
-  await page.waitForFunction(() => document.querySelector('.sv-front').style.getPropertyValue('--dock-y'))
+  await page.locator('.aqua-window[data-positioned]').waitFor()
   const hits = await grip.evaluate(handle => {
     const frame = handle.parentElement
     const dock = document.querySelector('.desktop-dock .dock-base')
@@ -133,7 +119,7 @@ test('Lounge dock clears the composer before the next hit test after a resize', 
       const base = dock.getBoundingClientRect()
       return {
         clear: base.top >= monitor.bottom,
-        centered: Math.abs(base.left + base.width / 2 - monitor.left - monitor.width / 2) <= 1,
+        centered: Math.abs(base.left + base.width / 2 - innerWidth / 2) <= 1,
         editable: document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === field,
       }
     })

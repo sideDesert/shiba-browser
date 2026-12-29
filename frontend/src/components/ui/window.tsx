@@ -16,6 +16,10 @@ const deskWindowClasses = `desk-window absolute left-[6%] top-[8%] w-[min(78%,44
   data-[focused=true]:[--acrylic-elevation:0_10px_28px_var(--window-focused-shadow)]
   data-[zoom=true]:inset-0 data-[zoom=true]:h-auto data-[zoom=true]:w-auto
   has-[>.window-grip:focus-visible]:outline-offset-2 has-[>.window-grip:focus-visible]:[outline:2px_solid_var(--focus-ring)]
+  [&[data-window-size=handbook]:not([data-positioned],[data-zoom=true])]:w-[min(96%,780px)]
+  [&[data-window-size=handbook]:not([data-positioned],[data-zoom=true])]:h-[min(90%,606px)]
+  [&[data-window-size=handbook]:not([data-positioned],[data-zoom=true])]:left-[max(2%,50%_-_390px)]
+  [&[data-window-size=handbook]:not([data-positioned],[data-zoom=true])]:top-[max(5%,50%_-_303px)]
   data-[window-size=wide]:[&:not([data-zoom=true],[data-positioned])]:h-[min(82%,360px)]
   data-[window-size=wide]:[&:not([data-zoom=true],[data-positioned])]:w-[min(88%,520px)]
   [.sv-front[data-title=Slim]_&]:[--window-titlebar-height:var(--space-24)]
@@ -35,6 +39,7 @@ const deskWindowHeaderClasses = `desk-window-header flex-none min-w-0 py-(--spac
 const windowGripClasses = `window-grip absolute z-2 block size-[12px] min-h-0 min-w-0 m-0 p-0 border-0 [background:transparent]
   rounded-none touch-none [box-shadow:none] focus-visible:outline-none
   pointer-coarse:[.aqua-window_&::after]:top-0 pointer-coarse:data-[resize-handle=se]:size-(--window-titlebar-touch)
+  pointer-coarse:[.aqua-window_&]:[clip-path:polygon(0_50%,84%_50%,84%_0,100%_0,100%_100%,0_100%)]
   pointer-coarse:[clip-path:polygon(0_50%,66%_50%,66%_0,100%_0,100%_100%,0_100%)] pointer-coarse:[&:not([data-resize-handle=se])]:hidden`
 
 const sidedesertDisplayClasses = `sidedesert-display [--screen-phosphor:var(--sidedesert-ink)] [--screen-dormant:var(--sidedesert-dormant)]
@@ -66,34 +71,37 @@ type WindowProps = {
   onFocus: () => void
   onMaximize: (event: React.MouseEvent<HTMLElement>) => void
   children: ReactNode
-} & (
-  | { variant: 'standard'; className: string; onDragRestore: () => void }
-  | { variant: 'hibari' | 'sidedesert'; onClose: () => void; onMinimize: () => void; actions?: ReactNode }
-)
+  variant: 'hibari' | 'sidedesert' | 'lounge'
+  onDragRestore?: () => void
+  onClose: () => void
+  onMinimize: () => void
+  actions?: ReactNode
+}
+
+const loungeDisplay = '[--screen-phosphor:var(--tomoshibi-phosphor)] [--screen-dormant:var(--tomoshibi-dormant)] [--screen-glass:var(--tomoshibi-glass)]'
 
 export function Window(props: WindowProps) {
   const { title, active, maximized, hidden, zIndex, variant, children } = props
   const id = useId()
   const focus = () => { if (!active) props.onFocus() }
-  const standard = props.variant === 'standard'
+  const lounge = props.variant === 'lounge'
   const touch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
-  const [minWidth, minHeight] = !standard ? [200, 132] : touch ? [300, 240] : [340, 300]
+  const [minWidth, minHeight] = !lounge ? [200, 132] : touch ? [300, 240] : [340, 300]
   const handle = <parts.Grip id={id + '-title'} side="move" render={<div />} tabIndex={maximized ? -1 : 0}
     className={windowMoveClasses} onDoubleClick={props.onMaximize} aria-label={title + ' window title bar'}
     aria-description={maximized ? 'Double-click to restore' : 'Double-click to maximize · Drag or use the arrow keys to move'}>
-    {standard ? title : <GlyphScreen size="tooltip" density="fine">
+    <GlyphScreen size="tooltip" density="fine">
       <GlyphMarquee onlyOverflow><GlyphText>{title}</GlyphText></GlyphMarquee>
-    </GlyphScreen>}
+    </GlyphScreen>
   </parts.Grip>
 
-  return <parts.Root onDragRestore={standard ? props.onDragRestore : undefined} data-window-variant={variant}
+  return <parts.Root onDragRestore={props.onDragRestore} data-window-variant={variant}
     title={title} maximized={maximized} minWidth={minWidth} minHeight={minHeight}
-    className={deskWindowClasses + ' acrylic' + (standard ? ' ' + props.className : '')}
-    data-window-size={standard ? undefined : 'wide'} data-app={title} data-focused={active} data-zoom={maximized}
+    className={deskWindowClasses + ' acrylic' + (lounge ? ' aqua-window' : '')}
+    data-window-size={lounge ? undefined : title === 'Handbook' ? 'handbook' : 'wide'} data-app={title} data-focused={active} data-zoom={maximized}
     hidden={hidden} style={{ zIndex }} aria-label={title + ' window'} onFocusCapture={focus} onPointerDownCapture={focus}>
-    {standard ? <>{handle}{children}</> : <>
-      <OsTooltipRail placement="window" trackClassName={variant === 'sidedesert' ? sidedesertDisplayClasses : undefined}>
-        <header className={deskWindowTitleClasses}>
+      <OsTooltipRail placement="window" trackClassName={variant === 'sidedesert' ? sidedesertDisplayClasses : lounge ? loungeDisplay : undefined}>
+        <header className={deskWindowTitleClasses + (lounge ? ' ' + loungeDisplay : '')}>
           <div className={windowActionControlsClasses}>
             {(['Close', 'Minimize', maximized ? 'Restore' : 'Maximize'] as const).map((action, index) =>
               <OsTooltip key={index} label={action}>
@@ -111,7 +119,6 @@ export function Window(props: WindowProps) {
         </header>
       </OsTooltipRail>
       <div className="desk-window-body">{children}</div>
-    </>}
     {!maximized && edges.map(([side, label, placement]) =>
       <parts.Grip key={side} id={id + '-' + side} side={side} type="button" className={windowGripClasses + ' ' + placement}
         tabIndex={side === 'se' ? 0 : -1} aria-label={'Resize ' + title + ' from ' + label}

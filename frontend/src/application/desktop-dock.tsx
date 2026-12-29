@@ -35,11 +35,11 @@ const apps = [
   ['Sidedesert', <SidedesertCRT />, SunsetIcon, 'var(--signal-blue)'],
 ] as const
 
-export type DockApp = typeof apps[number][0]
+export type DockApp = typeof apps[number][0] | 'Handbook'
 type DockProps = { factory: boolean; stack: ReturnType<typeof useWindowStack<DockApp>> }
 
 export function DesktopDock({ factory, stack }: DockProps) {
-  return <footer className="desktop-dock [&>.os-tooltip-host]:grid [&>.os-tooltip-host]:justify-items-center">
+  return <footer className="desktop-dock [&>.os-tooltip-host]:grid [&>.os-tooltip-host]:grid-cols-1 [&>.os-tooltip-host]:justify-items-center">
     <OsTooltipRail placement="top">
       <DockBase>
         <div className="dock-bays grid grid-cols-4 h-full gap-[4.4%] p-[3%]">

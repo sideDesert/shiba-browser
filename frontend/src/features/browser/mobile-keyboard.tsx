@@ -36,7 +36,7 @@ export function MobileKeyboard({ send, inputRef }: { send: Send; inputRef?: RefO
   const Icon = open ? KeyboardOffIcon : KeyboardIcon
   const label = open ? 'Hide keyboard' : 'Show keyboard'
   return <>
-    <div className="browser-rail-keys relative gap-2" data-window-variant="tomoshibi"
+    <div className="browser-rail-keys relative gap-2" data-window-variant="hibari"
       onMouseDown={event => event.preventDefault()}>
       <Input kind="keyboard" ref={ref} defaultValue={marker}
         onFocus={event => { event.currentTarget.setSelectionRange(1, 1); setOpen(true) }}
@@ -53,7 +53,7 @@ export function MobileKeyboard({ send, inputRef }: { send: Send; inputRef?: RefO
       <AnalogButton size="rail" light="amber" label="Send Escape to shared browser" onClick={() => key('Escape')}>Esc</AnalogButton>
     </div>
     {open && <div className="browser-rail-keys order-first basis-full flex-wrap justify-center gap-1"
-      data-window-variant="tomoshibi" role="group" aria-label="Browser keys"
+      data-window-variant="hibari" role="group" aria-label="Browser keys"
       onMouseDown={event => event.preventDefault()}>
       {shortcuts.map(([value, name, face]) =>
         <AnalogButton key={value} size="rail" light="amber" label={name} onClick={() => key(value)}>{face}</AnalogButton>)}

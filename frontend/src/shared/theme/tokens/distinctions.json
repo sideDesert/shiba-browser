@@ -25,14 +25,6 @@
   },
   {
     "names": [
-      "--action-danger-fill",
-      "--status-danger-text"
-    ],
-    "value": "light-dark(var(--color-red-700), var(--color-red-200))",
-    "reason": "Destructive fills and error text have opposite foreground and background responsibilities."
-  },
-  {
-    "names": [
       "--space-32",
       "--window-titlebar-default"
     ],

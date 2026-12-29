@@ -40,12 +40,9 @@
     --palette-honey: #f2c98d;
     --radius-sidedesert-key: 5px;
     --radius-hardware-1-5: 1.5px;
-    --radius-hardware-18: 18px;
-    --radius-hardware-13: 13px;
     --radius-hardware-24: 24px;
     --radius-hardware-14: 14px;
     --radius-hardware-2: 2px;
-    --radius-hardware-12: 12px;
     --radius-relative-200: 2em;
     --radius-relative-50: 0.5em;
     --radius-relative-100: 1em;
@@ -75,8 +72,6 @@
     --accent: light-dark(var(--palette-sky), var(--palette-orange));
     --ink: light-dark(var(--palette-aubergine), var(--palette-peach));
     --focus-ring: light-dark(var(--palette-sky), var(--palette-orange));
-    --action-danger-fill: light-dark(var(--color-red-700), var(--color-red-200));
-    --action-danger-text: light-dark(var(--color-white), var(--color-red-950));
     --badge-contrast-fill: var(--color-black);
     --status-success-text: light-dark(var(--color-emerald-700), var(--color-emerald-300));
     --status-danger-text-light: var(--color-red-800);
@@ -558,7 +553,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     &[data-adaptive][data-position=Bottom] { @slot; }
   }
 }
-@custom-variant docked (& .sv-front[data-position=Bottom]:not([data-hide], [data-over-dock], :has(.camera-dock)):has( .aqua-window[data-focused=true]:not([hidden], [data-zoom=true]) ));
 
 @keyframes fan-discharge {
   0%,
@@ -717,10 +711,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 
 @property --visible-height { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @property --visible-top { syntax: '<length>'; inherits: false; initial-value: 0px; }
-@property --dock-x { syntax: '<length>'; inherits: true; initial-value: 0px; }
-@property --dock-y { syntax: '<length>'; inherits: true; initial-value: 0px; }
 
-@property --aq-screen-progress { syntax: '<number>'; inherits: false; initial-value: 0; }
 
 @property --aq-extension { syntax: '<number>'; inherits: true; initial-value: 1; }
 
@@ -993,6 +984,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   background: var(--key-edge);
   &[data-light="blue"] { --key-halo: var(--signal-halo); --key-light: var(--signal-blue); }
   &[data-rail] {
+    --screen-phosphor: var(--tomoshibi-phosphor);
     --rail-icon-size: var(--space-18);
     font: 400 var(--type-control)/1 Arial, sans-serif;
     text-shadow: none;
@@ -1018,37 +1010,9 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   }
   &[data-key-size=window]:focus-visible { @apply outline-offset-1; outline-width: 1px; }
   &[data-light=blue] .analog-keycap svg { @apply size-[25px]; }
-  &[data-tone=danger] .analog-keycap {
-    color: var(--action-danger-text);
-    color-scheme: light;
-    --tomoshibi-key-light: color-mix(in srgb, var(--action-danger-fill) 85%, var(--action-danger-text));
-    --tomoshibi-key-shade: var(--action-danger-fill);
-  }
-  [data-window-variant=tomoshibi] &[data-key-size=window] {
-    @apply rounded-xs px-0;
-    padding-block: var(--space-4);
-    color: var(--tomoshibi-bezel);
-    box-shadow: none;
-    background: transparent;
-  }
-  [data-window-variant=tomoshibi] &[data-key-size=window] .analog-keycap {
-    @apply rounded-xs;
-    transform: translateY(-.5px);
-    box-shadow: inset 0 1px var(--window-glint), inset 1px 0 var(--window-edge), inset -1px 0 var(--tomoshibi-enamel-shade), inset 0 -1px var(--window-shade), 0 1px var(--tomoshibi-key-edge), 0 0 0 1px var(--tomoshibi-vent), 0 1.5px 0 1px var(--tomoshibi-bezel), 0 2.5px 1px 1px var(--window-relief-light);
-    background: url(./components/ui/brushed-aluminium.svg) center / cover, linear-gradient(112deg, var(--window-edge), transparent 34%, var(--window-sheen) 73%, transparent), linear-gradient(var(--tomoshibi-key-light), var(--tomoshibi-key-shade) 68%, var(--tomoshibi-key-light) 130%);
-  }
-  [data-window-variant=tomoshibi] &[data-key-size=window] .analog-keycap svg {
-    max-height: var(--rail-icon-size, 12px);
-    max-width: var(--rail-icon-size, 12px);
-    filter: drop-shadow(0 .5px var(--window-glint));
-  }
-  [data-window-variant=tomoshibi] &[data-key-size=window]:enabled:hover .analog-keycap {
-    filter: brightness(1.06);
-  }
-  [data-window-variant=tomoshibi] &[data-key-size=window]:enabled:is(:active, [aria-pressed=true]) .analog-keycap {
-    transform: translateY(1px);
-    box-shadow: inset 0 2px 3px var(--window-shade), 0 0 0 1px var(--tomoshibi-vent), 0 -1.5px 0 1px var(--tomoshibi-bezel), 0 1px 1px 1px var(--window-relief-light);
-    filter: brightness(.88);
+  &[data-rail][data-tone=danger] {
+    --key-light: var(--hardware-red-edge);
+    & .analog-keycap { color: var(--key-light); text-shadow: 0 0 var(--space-4) var(--hardware-red-face); }
   }
 }
 
@@ -1589,7 +1553,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
         & .aq-bar { @apply hidden; }
       }
       & .aq-theatre:has(.aq-compose input:focus) {
-        --rail-bottom: var(--aq-bezel);
+        --rail-bottom: 0px;
         & .aq-rail { @apply invisible; }
       }
     }
@@ -1921,6 +1885,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     &:has(.aqua-window:not([hidden])) .action-bar {
       @apply grid-cols-[auto_1fr_auto_auto] justify-items-normal gap-y-(--space-2);
       & .action-bank { @apply col-auto row-auto justify-self-end; }
+      & .action-display { @apply hidden; }
     }
   }
   --beat: calc(2 * var(--duration-picker));
@@ -1929,53 +1894,11 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   --lift-start: calc(var(--beat) + 1s);
   --title-start: calc(var(--lift-start) + var(--beat) + var(--duration-tooltip-retract));
   @variant motion-reduce { --chime-start: 2s; --title-start: 1s; }
-  @variant docked {
-    & .aqua-window { --window-bounds: stage; }
-    & .desktop-dock { @apply z-3; }
-    & .desktop-dock .dock-base {
-      backdrop-filter: none;
-      @apply rounded-(--radius-hardware-18);
-      box-shadow: inset 0 2px 3px var(--lounge-case-highlight), inset 0 -3px 3px var(--lounge-window-shadow), 0 1px 0 var(--lounge-case-shadow), 0 4px 0 var(--lounge-case-edge), 0 6px 0 var(--lounge-video), 0 9px 10px var(--lounge-window-shadow);
-      background: var(--lounge-case-grain), var(--lounge-case);
-    }
-    & .desktop-dock .dock-bays {
-      @apply rounded-(--radius-hardware-13) p-(--space-4) m-[5px];
-      height: calc(100% - 10px);
-      box-shadow: inset 0 2px 4px var(--lounge-video), 0 1px 1px var(--lounge-case-highlight);
-      background: linear-gradient(var(--lounge-video), var(--lounge-seam) 48%, var(--lounge-video));
-    }
-    & .preview-stage, & .desktop-dock .dock-base {
-      --dock-x: initial;
-      --dock-y: initial;
-    }
-    & .desktop-dock > .os-tooltip-host {
-      @apply pointer-coarse:grid-cols-1;
-      translate: var(--dock-x,0px) var(--dock-y,0px);
-    }
-    & .sv-workspace { @apply relative; }
-    & .sv-workspace::after {
-      @apply pointer-events-none decoration left-[50%];
-      bottom: -14px;
-      height: calc(2% + 15px);
-      width: min(40%, calc(var(--dock-length) / 2));
-      translate: calc(-50% + var(--dock-x,0px)) var(--dock-y,0px);
-      background: linear-gradient(var(--lounge-case-shadow), transparent 42%, transparent 65%, var(--lounge-window-shadow)), var(--lounge-case-grain), var(--lounge-case);
-      clip-path: polygon(18% 0,82% 0,82% 25%,83% 49%,86% 68%,92% 82%,100% 91%,100% 100%,0 100%,0 91%,8% 82%,14% 68%,17% 49%,18% 25%);
-    }
-    &:has(.aqua-window :is(.window-move, .window-grip):active) .desktop-dock > .os-tooltip-host {
-      transition-property: none;
-    }
-  }
   & .aqua-window[data-zooming] { @apply origin-top-left; }
   & .sv-front:has(.aqua-window[data-zoom=true]:not([hidden])) > .desktop-dock { @apply hidden; }
   & .sv-front[data-position=Bottom] .desktop-dock > .os-tooltip-host {
     @apply mx-auto;
     width: min(100%, var(--dock-length));
-  }
-  @variant motion-safe {
-    & .sv-front[data-position=Bottom] .desktop-dock > .os-tooltip-host {
-      transition: translate var(--duration-picker) var(--ease-control);
-    }
   }
   & .sv-workspace:has(.aqua-window[data-zooming]) { @apply z-4; }
 }
@@ -2097,13 +2020,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 
 @utility aq-unit {
   &:is(:fullscreen, :popover-open) {
-    & > .aq-case { @apply border-0 rounded-none; }
-    & .aq-theatre { @apply p-0; }
-    & .aq-viewport {
-      @apply p-0 [clip-path:none];
-      &::after { @apply hidden; }
-      & > .aq-body { @apply rounded-none; }
-    }
+    & .aq-viewport { @apply p-0 [clip-path:none]; }
   }
   &:popover-open {
     @apply fixed inset-0 m-0 size-auto max-h-none max-w-none overflow-hidden border-0;
@@ -2234,79 +2151,27 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 }
 
 @utility aqua-window {
-  --aq-rail-width: 100%;
-  .preview-stage .desk-window& {
-    backdrop-filter: none;
-    @apply grid-rows-1 rounded-(--radius-hardware-12);
-    container-type: size;
-    box-shadow: 0 6px 15px var(--lounge-window-shadow);
-    background: none;
-    border: 0;
-  }
+  container-type: size;
   .preview-stage .desk-window&:not([data-positioned], [data-zoom=true]) {
     inset: 2% 3%;
     @apply h-[96%] w-[94%];
   }
-  &:has(.aq-case[data-screening=false]):not(:has(.aq-shade)) > .window-move::before {
-    @apply decoration bottom-full left-0 h-(--aq-toolbar) w-[16%];
-  }
-  &:has(.aq-case[data-screening=false]):not(:has(.aq-shade)) > .window-move::after {
-    @apply decoration inset-x-0 h-(--aq-footer);
-    top: calc(100cqh - var(--aq-bezel) - var(--aq-toolbar) - var(--aq-footer) - 2px);
-  }
-  &:has(.aq-shade) > .window-move { pointer-events: none; }
-  &:has(.aq-case[data-screening=true]) > .window-move {
-    inset: auto calc(var(--aq-bezel) + var(--aq-rail-width) + var(--space-4)) 6px var(--aq-bezel);
-    height: var(--toolbar-control-height);
-  }
-  @variant handheld {
-    &:has(.aq-case[data-screening=true]) > .window-move {
-      inset: 0 var(--aq-bezel) auto;
-      height: var(--aq-bezel);
-    }
-  }
-  & > .window-move {
-    @apply absolute z-2 cursor-grab touch-none text-transparent h-(--aq-seam);
-    inset: calc(1px + var(--aq-bezel) + var(--aq-toolbar)) var(--aq-bezel) auto;
-    font-size: 0;
-  }
-  & > .window-move:active { @apply cursor-grabbing; }
-  &:has(.aq-case[data-screening=true]) > :is([data-resize-handle=w], [data-resize-handle=e]) {
-    @apply block w-(--aq-bezel) [clip-path:none];
-    @media (pointer: coarse) { bottom: var(--window-titlebar-touch); }
-  }
-  & > :is(.window-move, .aq-unit, .window-grip) {
-    --aq-bezel: clamp(7px, 1.15cqw, 16px);
-    --aq-footer: clamp(16px, 3cqh, 24px);
-    @media (pointer: coarse) { --aq-footer: var(--space-22); }
-    --aq-seam: clamp(6px, 1.65cqh, 12px);
-    --aq-toolbar: clamp(48px, min(13cqh, 10cqw), 110px);
-  }
 }
 
 @utility aq-case {
-  box-shadow: inset 0 1px 3px 2px var(--lounge-case-highlight), inset 0 -2px 3px var(--lounge-case-shadow);
+  --aq-toolbar: clamp(48px, min(13cqh, 10cqw), 110px);
   --rail-bottom: calc(var(--aq-rail-height, var(--toolbar-control-height)) + var(--space-4));
-  --screen-edge: calc(var(--aq-bezel) - var(--space-2));
-  background: var(--lounge-case-grain), var(--lounge-case);
-  border: 1px solid var(--lounge-case-edge);
-  & .aq-bar {
-    --overhang: calc((var(--aq-screen-progress) - 1) * var(--space-4));
-    clip-path: inset(var(--overhang) -4px calc(var(--overhang) + 100% * var(--aq-screen-progress)) round 9px 9px 2px 2px);
-    grid-area: 1 / 1;
+  & .aq-rail { grid-area: 2 / 1; }
+  & :is(.aq-lobby[inert], .aq-theatre[inert] .aq-viewport > .aq-body, .aq-theatre[inert] .aq-rail) {
+    opacity: 0;
   }
-  & .aq-body { grid-area: 3 / 1; }
-  & :is(.aq-mark, .aq-rail) { grid-area: 4 / 1; }
-  &[data-screening=true] :is(.aq-theatre, .aq-bar) { --aq-screen-progress: 1; }
   @variant motion-safe {
-    --bezel-lead: var(--duration-tooltip-extend);
-    --bezel-travel: calc(var(--duration-notice) + var(--duration-control));
-    --controls-in: calc(var(--bezel-travel) - var(--duration-tooltip-retract));
-    & :is(.aq-theatre, .aq-bar) { transition: --aq-screen-progress var(--bezel-travel) var(--ease-bezel); }
-    &[data-screening=true] .aq-viewport::after {
-      transition: opacity var(--duration-tooltip-retract) ease-out calc(var(--bezel-lead) + var(--bezel-travel));
+    & :is(.aq-lobby, .aq-viewport > .aq-body, .aq-rail) {
+      transition: opacity var(--duration-control) ease-out var(--duration-tooltip-retract);
     }
-    &[data-screening=true] :is(.aq-theatre, .aq-bar) { transition-delay: var(--bezel-lead); }
+    & :is(.aq-lobby[inert], .aq-theatre[inert] .aq-viewport > .aq-body, .aq-theatre[inert] .aq-rail) {
+      transition: opacity var(--duration-tooltip-extend) linear;
+    }
   }
 }
 
@@ -2333,26 +2198,14 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   @media (pointer: coarse) {
     @container aqua (height < 240px) {
       & .aq-body { @apply py-(--space-1); }
-      & .aq-log { @apply py-0; }
+      & .aq-log { @apply py-(--space-2); }
+      &:has(.aq-reply-mount:not([inert])) {
+        --aq-toolbar: 0px;
+        & .aq-bar { @apply hidden; }
+      }
     }
   }
   &[inert] .aq-orbit { animation-play-state: paused; }
-  &[inert] :is(.aq-bar > *, .aq-body, .aq-mark) { @apply opacity-0; }
-  @variant motion-safe {
-    & :is(.aq-bar > *, .aq-body, .aq-mark) {
-      transition: opacity var(--duration-picker-item) ease-out var(--controls-in);
-    }
-    &[inert] :is(.aq-bar > *, .aq-body, .aq-mark) { transition: opacity var(--duration-preview) ease-in-out; }
-  }
-}
-
-@utility aq-theatre {
-  &[inert] .aq-viewport::after, &[inert] :is(.aq-body, .aq-rail) { @apply opacity-0; }
-  @variant motion-safe {
-    & .aq-rail { transition: opacity var(--duration-picker-item) ease-out var(--controls-in); }
-    &[inert] .aq-body { transition: opacity var(--controls-in) ease-in; }
-    &[inert] .aq-rail { transition: opacity var(--duration-preview) ease-in-out; }
-  }
 }
 
 @utility aqua-brushed {
@@ -2360,8 +2213,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 }
 
 @utility aq-bar {
-  border-radius: 9px 9px 2px 2px;
-  box-shadow: 0 0 0 2px var(--lounge-seam), inset 0 1px var(--lounge-highlight);
   & .aq-start > button { @apply grid items-stretch self-stretch; margin-block: 4px 6px; }
   @media (pointer: coarse) {
     & .aq-start > button { margin-block: 0; }
@@ -2369,11 +2220,8 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 }
 
 @utility aq-body {
-  border-radius: 0 0 7px 7px;
-  box-shadow: 0 0 0 2px var(--lounge-seam);
   &[data-watch=true] {
-    @apply relative block gap-0 overflow-hidden p-0 rounded-(--screen-radius);
-    box-shadow: none;
+    @apply relative block gap-0 overflow-hidden p-0;
     background: var(--lounge-video);
   }
 }
@@ -2498,7 +2346,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     text-shadow: 0 1px var(--lip);
   }
   button[data-tone=danger] && { color: var(--status-danger-text); }
-  [data-finish='Tape deck'] & > span { font: 1.45em/1 var(--lounge-script); }
+  [data-finish='Tape deck'] & > span { font: 400 1.45em/1 var(--lounge-script); font-synthesis-weight: none; text-shadow: none; @apply antialiased; }
   [data-finish='Tape deck'] button:enabled:hover && { @apply filter-none; box-shadow: var(--key-shadow); }
   [data-finish='Tape deck'] button:enabled:is(:active, [data-pressed]) &&& {
     transform: translateY(2px);
@@ -2516,83 +2364,17 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 
 @utility aqua-scroll { scrollbar-width: thin; scrollbar-color: var(--lounge-primary) var(--lounge-faint); }
 
-@utility aq-mark {
-  & i {
-    @apply grid place-content-center size-[1em];
-    transform: rotate(-27deg);
-    border-radius: 100%;
-    background: currentColor;
-  }
-  & i::before {
-    @apply h-[0.56em] w-[1.7em];
-    border-radius: 100%;
-    content: '';
-    border: 1px solid;
-  }
-}
-
 @utility aq-date {
   &::after, &::before { @apply h-px flex-1; content: ''; background: var(--lounge-rim); }
 }
 
 @utility aq-viewport {
-  --aq-screen-progress: inherit;
-  --bottom: calc(var(--remaining) * var(--aq-footer) + var(--aq-screen-progress) * (var(--rail-bottom) - var(--space-2)));
-  --corner: calc(var(--aq-screen-progress) * (var(--screen-radius) + var(--space-2)));
-  --remaining: calc(1 - var(--aq-screen-progress));
   --screen-radius: clamp(9px, 1.8cqw, 20px);
-  --top: calc(var(--screen-edge) + var(--remaining) * (var(--aq-toolbar) + var(--aq-seam) + var(--space-2)));
   background: var(--lounge-video);
-  clip-path: inset(var(--top) var(--screen-edge) var(--bottom) round var(--corner) var(--corner) calc(var(--corner) + var(--remaining) * 7px) calc(var(--corner) + var(--remaining) * 7px));
-  &::after {
-    @apply pointer-events-none decoration rounded-(--screen-radius);
-    inset: var(--aq-bezel) var(--aq-bezel) var(--rail-bottom);
-    --aq-rim-shadow: 0 0 0 var(--space-1) var(--lounge-seam), 0 1px 0 var(--space-2) var(--lounge-case-highlight), 0 -1px 0 var(--space-2) var(--lounge-case-shadow);
-    box-shadow: var(--aq-rim-shadow);
-  }
+  clip-path: inset(0 0 var(--rail-bottom) round var(--screen-radius));
+  .aq-theatre[inert] & { clip-path: inset(var(--aq-toolbar) 0 0 round var(--screen-radius)); }
   & > .aq-body { @apply h-full; }
-  @media (min-width: 1024px) and (pointer: fine) {
-    @supports (clip-path: shape(evenodd from 0 0, move to 0 0, arc by 1px 1px of 1px cw, close)) {
-      @container style(--aq-screen-progress: 1) {
-        .aq-unit:not(:fullscreen, :popover-open) &:has(.aq-browser video) {
-          isolation: isolate;
-          background: none;
-          clip-path: none;
-          pointer-events: none;
-          & > .aq-body { pointer-events: auto; border-radius: 0; }
-          &::before {
-            @apply decoration inset-0 z-1 pointer-events-auto;
-            --screen-edge: var(--aq-bezel);
-            --top: var(--aq-bezel);
-            --bottom: var(--rail-bottom);
-            --corner: var(--screen-radius);
-            --right: calc(100% - var(--screen-edge));
-            --base: calc(100% - var(--bottom));
-            --back: calc(-1 * var(--corner));
-            background: var(--lounge-case-grain), var(--lounge-case);
-            clip-path: shape(evenodd from var(--screen-edge) var(--top),
-              hline to var(--right), vline to var(--base), hline to var(--screen-edge), close,
-              move to calc(var(--screen-edge) + var(--corner)) var(--top),
-              hline to calc(var(--right) - var(--corner)), arc by var(--corner) var(--corner) of var(--corner) cw,
-              vline to calc(var(--base) - var(--corner)), arc by var(--back) var(--corner) of var(--corner) cw,
-              hline to calc(var(--screen-edge) + var(--corner)), arc by var(--back) var(--back) of var(--corner) cw,
-              vline to calc(var(--top) + var(--corner)), arc by var(--corner) var(--back) of var(--corner) cw, close);
-          }
-          &::after {
-            z-index: 2;
-            clip-path: inset(calc(-1 * var(--space-2)) round var(--corner));
-            box-shadow: var(--aq-rim-shadow), 0 0 0 var(--screen-radius) var(--lounge-video);
-          }
-        }
-      }
-    }
-  }
-
-  @variant motion-safe {
-    & > .aq-body {
-      transition: opacity calc(var(--duration-picker) + var(--duration-tooltip-retract)) ease-out var(--duration-preview);
-    }
-  }
+  @variant motion-safe { transition: clip-path var(--duration-picker) var(--ease-bezel); }
 }
 
 @utility aq-float-area {

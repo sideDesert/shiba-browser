@@ -1,3 +1,4 @@
+import { ActiveRoom, Projector } from './active-room'
 import { Transmission, type ScreeningHost } from './transmission'
 import { Gradient } from '../../../shared/gradient'
 import type { RoomStatus } from '../../../features/rooms/room-contracts'
@@ -127,10 +128,7 @@ export function Toolbar({ host, count, current, open, screen, directLabel, showI
       </Action>
     })}
     <div className={aqua.start}>
-      {joining ? <span className="relative self-stretch flex items-center aqua-narrow:hidden" aria-hidden>
-        <Icon name="projector" />
-        <i className="absolute left-[94%] top-[10%] h-[80%] w-[95%] pointer-events-none bg-linear-to-r from-(--lounge-gold) to-transparent [clip-path:polygon(0_45%,100%_0,100%_100%,0_62%)] opacity-75"/>
-      </span> : <Icon name="projector" />}
+      {joining ? <Projector toolbar /> : <Icon name="projector" />}
       <Key size="screening" primary disabled={busy} onClick={screen}>{label}</Key>
     </div>
   </header>
@@ -138,7 +136,7 @@ export function Toolbar({ host, count, current, open, screen, directLabel, showI
 
 export function RailButton({ ref, ...props }: Pick<ComponentProps<typeof AnalogButton>,
   'pressed' | 'onClick' | 'label' | 'children' | 'tone' | 'aria-expanded'> & { ref?: Ref<HTMLDivElement> }) {
-  return <div ref={ref} data-window-variant="tomoshibi">
+  return <div ref={ref} data-window-variant="hibari">
     <AnalogButton size={props['aria-expanded'] !== undefined ? 'rail-menu' : props.tone === 'danger' ? 'rail-wide' : 'rail'} light="amber" {...props} />
   </div>
 }
@@ -166,23 +164,22 @@ export function Panel({ title, folder, children, center = false, selection }: Pa
   </Container>
 }
 
-type RowData = { name: string; icon: IconName; status?: RoomStatus }
+type RowData = { unread?: number; name: string; icon: IconName; status?: RoomStatus }
 
-export function Row({ name, icon, status, active = false, click, optionId }: RowData & {
+export function Row({ name, icon, status, unread, active = false, click, optionId }: RowData & {
   active?: boolean; click: () => void; optionId?: string
 }) {
   const state = optionId === undefined ? { 'aria-pressed': active } : {
     id: optionId, role: 'option', 'aria-selected': active, tabIndex: -1,
     onMouseDown: (event: React.MouseEvent) => event.preventDefault(),
   }
+  if (unread || status === 'screening' || status === 'call') {
+    return <ActiveRoom name={name} icon={icon} unread={unread} status={status} onClick={click} {...state} />
+  }
   return <Action onClick={click} {...state}>
     <span className={aqua.row + (optionId === undefined ? '' : ' pointer-coarse:[&&]:min-h-(--toolbar-touch-height)')}>
       <Icon name={icon} />
       <span className={aqua.label} title={name}>{name}</span>
-      {(status === 'screening' || status === 'call') && <span role="img"
-        aria-label={status === 'screening' ? 'Screening' : 'In call'}
-        title={status === 'screening' ? 'Screening' : 'In call'}
-        className={aqua.presence} data-state={status} />}
     </span>
   </Action>
 }

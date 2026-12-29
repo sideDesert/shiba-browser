@@ -218,7 +218,7 @@ export async function discover(page, profile, dir, index, frames, errors) {
           await shot((await tab.getAttribute('aria-label')) === 'Appearance' ? 'settings' : 'settings-' + slugify(await tab.innerText()))
         }
       } else {
-        await page.getByLabel(entry + ' window', { exact: true }).waitFor()
+        await page.getByLabel(entry === 'Radio' ? 'Meridian Acoustics MR 071' : entry + ' window', { exact: true }).waitFor()
         await shot(slugify(entry))
       }
     } catch (error) {

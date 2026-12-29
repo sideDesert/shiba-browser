@@ -26,8 +26,9 @@ test('production builds exclude the playground route, modules, styles and assets
   const files = await readdir(client, { recursive: true })
   assert.ok(!files.some(file => file.startsWith('catalog-') || file.startsWith('playground-') || file.startsWith('prototypes/')))
   const movies = files.filter(file => file.endsWith('.mp4'))
-  assert.equal(movies.length, 1)
-  assert.ok(movies[0].startsWith('watch-party-'))
+  const tours = ['friday-night', 'settings', 'radio', 'desert']
+  assert.equal(movies.length, tours.length)
+  for (const tour of tours) assert.ok(movies.some(file => file.startsWith(tour + '-')))
   for (const file of files.filter(file => file.endsWith('.css'))) {
     const source = await readFile(new URL(file, client), 'utf8')
     assert.ok(!source.includes('proto-picker'))

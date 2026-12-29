@@ -27,12 +27,12 @@ export type AccountSource = {
   logout?: () => void | Promise<void>
 }
 
-export function useAccount(source?: AccountSource) {
+export function useAccount(source?: AccountSource, guest = false) {
   const [sample, save] = useState<Draft>({ name: 'Rowan' })
   const saved = source && source.profile
   const profile: Draft = saved && saved.phase === 'ready' ? { name: saved.displayName, portrait: saved.avatarUrl || undefined } : sample
   const [state, dispatch] = useReducer(updateAccount, initialAccount)
-  const signedOut = state.phase === 'signed-out'
+  const signedOut = guest || state.phase === 'signed-out'
   const draft = signedOut ? profile : state.changes ?? profile
   const busy = state.phase === 'saving' || state.phase === 'reading-image'
   const destination = state.phase === 'confirming' || state.phase === 'saving' ? state.destination : undefined
@@ -53,7 +53,7 @@ export function useAccount(source?: AccountSource) {
     if (exit) exit()
   }
   return {
-    source, draft, dirty, commit, notify, signedOut, busy, dispatch, destination,
+    guest, source, draft, dirty, commit, notify, signedOut, busy, dispatch, destination,
     prompt: destination !== undefined,
     notice: state.phase === 'editing' ? state.notice : undefined,
     edit: (draft: Draft) => dispatch({ type: 'edit', draft }),
@@ -138,6 +138,7 @@ export function AccountControls({ account, active, onExit }: { account: Account;
     {logout}
   </>
   if (source && dataOpen) return <AccountData source={source} active={active} back={() => setDataOpen(false)} />
+  if (account.guest) return <GlyphText>Sign in through Lounge</GlyphText>
   if (signedOut) return <Action run={() => dispatch({ type: 'sign-in' })}>Sign in with Google</Action>
   if (prompt) return <>
     <GlyphText>UNSAVED CHANGES</GlyphText>

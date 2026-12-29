@@ -5,14 +5,18 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { RoutePending } from '../features/auth/route-pending'
 import { createFileRoute, Outlet, useMatch } from '@tanstack/react-router'
 import { requireDesktopSession } from '../features/auth/require-session'
+import { Console } from '../application/application'
+import { Gate } from '../manual/gate'
 import { LiveApplication } from '../features/lounge/live-application'
 
 export const Route = createFileRoute('/_desktop')({
   headers: () => ({ 'Cache-Control': 'private, no-store' }),
   beforeLoad: async ({ location, context }) => {
-    const chat = new URLSearchParams(location.searchStr).get('chat') === 'true'
+    const search = new URLSearchParams(location.searchStr)
+    const chat = location.pathname.startsWith('/rooms/') && search.get('chat') === 'true'
     const destination = location.pathname + (chat ? '?chat=true' : '')
-    return { session: await requireDesktopSession(context.queryClient, destination) }
+    const session = await requireDesktopSession(context.queryClient, destination)
+    return { session, handbook: location.pathname === '/welcome', lounge: location.pathname === '/' && search.get('app') === 'lounge' }
   },
   pendingMs: 180,
   pendingMinMs: 0,
@@ -21,8 +25,24 @@ export const Route = createFileRoute('/_desktop')({
 })
 
 function DesktopRoute() {
-  const { session } = Route.useRouteContext()
+  const { session, lounge } = Route.useRouteContext()
+  if (!session) return <GuestDesktop lounge={lounge} />
   return <DesktopSession key={session.userId} userId={session.userId} />
+}
+
+function GuestDesktop({ lounge }: { lounge: boolean }) {
+  const [greet, setGreet] = useState(false)
+  useEffect(() => {
+    if (lounge || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    try {
+      if (localStorage.getItem('shiba.guest.greeted')) return
+      localStorage.setItem('shiba.guest.greeted', '1')
+      setGreet(true)
+    } catch { return }
+  }, [lounge])
+  return <div data-lounge-theme="dark" className="contents">
+    <Console initiallyPowered guest greet={greet} initialApp={lounge ? 'Lounge' : 'Handbook'} lounge={<Gate />} />
+  </div>
 }
 
 function DesktopSession({ userId }: { userId?: string }) {

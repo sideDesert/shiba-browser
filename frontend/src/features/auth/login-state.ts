@@ -11,6 +11,7 @@ export type LoginSearch = { error?: LoginIssue; next?: string }
 
 export function roomDestination(value: unknown) {
   if (typeof value !== 'string') return undefined
+  if (value === '/?app=lounge') return value
   if (isInvitePath(value)) return value
   const prefix = '/rooms/'
   const chat = '?chat=true'

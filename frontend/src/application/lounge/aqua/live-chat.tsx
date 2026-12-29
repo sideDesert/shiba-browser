@@ -59,12 +59,12 @@ export const Message = memo(function Message({ message, previous, icon, acceptCa
           <Key size="compact" onClick={() => acceptCall(call)}>{'code' in call ? 'Join room and call' : 'Join call'}</Key>
           : invitation ? <a href={invite.pathname}>Open room invitation</a> : <MessageText message={message} />}
       </div>
-      <Key size="icon" aria-label={'Reply to ' + from} {...keepDraftFocus(input)} onClick={() => {
+      <Key size="messageAction" aria-label={'Reply to ' + from} {...keepDraftFocus(input)} onClick={() => {
         setReply(message)
         if (input.current) input.current.focus({ preventScroll: true })
-      }}><ReplyIcon size={16} aria-hidden /></Key>
-      {roomId && <Key size="icon" aria-label="Message options" {...keepDraftFocus(input)} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-        <MenuDotsIcon size={16} aria-hidden />
+      }}><ReplyIcon size={14} aria-hidden /></Key>
+      {roomId && <Key size="messageAction" aria-label="Message options" {...keepDraftFocus(input)} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        <MenuDotsIcon size={14} aria-hidden />
       </Key>}
       <time>{clock.format(time)}</time>
     </div>
@@ -234,11 +234,11 @@ const DraftControls = memo(function DraftControls({ session, input, userId, foll
     {picker.popup}
     <DraftField session={session} input={input} chat={chat} picker={picker} cancel={cancel} />
     <PictureFile ref={pickerFile} onFile={chat.pick} />
-    <Key size="icon" aria-label="Attach image" disabled={uploading || chat.sending || !!chat.failedText}
+    <Key size="attach" aria-label="Attach image" disabled={uploading || chat.sending || !!chat.failedText}
       onClick={() => { if (pickerFile.current) pickerFile.current.click() }}>
       <PaperclipIcon size={18} aria-hidden />
     </Key>
-    <Key primary type="submit" aria-label="Send" {...retainFocus} aria-busy={chat.sending || undefined} disabled={!chat.canSend}
+    <Key size="send" primary type="submit" aria-label="Send" {...retainFocus} aria-busy={chat.sending || undefined} disabled={!chat.canSend}
       onTouchEndCapture={event => {
         if (!chat.canSend && input.current === document.activeElement) event.preventDefault()
       }}>

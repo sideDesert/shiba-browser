@@ -1,5 +1,5 @@
 import { observeSize } from '../../lib/observe-size'
-import { type ReactNode, memo, useEffect, useRef, useState } from 'react'
+import { type ReactNode, memo, useEffect, useId, useRef, useState } from 'react'
 import { matrixPath } from './matrix-path'
 
 const glyphTextClasses = `glyph-text inline-flex max-w-full align-middle [filter:drop-shadow(0_0_var(--bloom)_currentColor)]
@@ -51,19 +51,27 @@ const columns: Record<string, number[]> = {
   製: [1206, 1173, 703, 1941, 1206, 1216, 398, 640, 656, 1424, 1183],
   '✦': [8,28,127,28,8], '!': [95], '?': [2,1,81,9,6], '>': [65,34,20,8], '<': [8,20,34,65],
   '(': [28,34,65], ')': [65,34,28], '=': [20,20,20,20,20], ';': [80,48],
+  '‘': [3], '’': [3], '"': [3,0,3], '“': [3,0,3], '”': [3,0,3], '·': [8], '•': [8,28,8],
+  '–': [8,8,8,8,8], '—': [8,8,8,8,8,8,8], '→': [8,8,42,28,8], '←': [8,28,42,8,8],
+  '#': [20,62,20,62,20], '&': [54,73,85,34,80], '*': [20,8,62,8,20], '|': [127], '°': [2,5,2],
   '[': [127,65,65], ']': [65,65,127],
   '@': [62,65,93,85,94], '_': [64,64,64,64,64], '+': [8,8,62,8,8], "'": [3],
   '%': [99,19,8,100,99], ' ': [0,0,0], ':': [0,34,0], '.': [64], ',': [64,32], '-': [8,8,8], '/': [96,16,8,4,3],
 }
 
 const MatrixText = memo(function MatrixText({ children }: { children: string }) {
-  const glyphs = Array.from(children.normalize('NFKD'), char => columns[char])
-  if (glyphs.some(glyph => !glyph)) return <span className="screen-glyphs inline-flex max-w-full">{children}</span>
+  const dots = useId()
   const cells: number[] = []
   const denseOffsets: number[] = []
-  for (const glyph of glyphs) {
+  const extra: { x: number; char: string }[] = []
+  const text = Array.from(children.normalize('NFKC'), char => char >= 'ァ' && char <= 'ヿ' ? char.normalize('NFD') : char).join('')
+  for (const char of text) {
+    const glyph = columns[char]
     if (cells.length) cells.push(0)
-    if (glyph === columns.製) {
+    if (!glyph) {
+      extra.push({ x: cells.length, char })
+      cells.push(...Array(7).fill(0))
+    } else if (glyph === columns.製) {
       denseOffsets.push(cells.length)
       cells.push(...Array(7).fill(0))
     } else cells.push(...glyph)
@@ -72,6 +80,15 @@ const MatrixText = memo(function MatrixText({ children }: { children: string }) 
     style={{ width: 'calc(var(--pitch) * ' + cells.length + ')' }}>
     <span className="sr-only">{children}</span>
     <svg viewBox={'0 0 ' + cells.length + ' 7'} aria-hidden="true">
+      {extra.length > 0 && <>
+        <defs>
+          <pattern id={dots} patternUnits="userSpaceOnUse" width=".5" height=".5">
+            <circle cx=".25" cy=".25" r=".22" fill="currentColor" />
+          </pattern>
+        </defs>
+        {extra.map(({ x, char }) => <text key={x} x={x + 3.5} y="6" textAnchor="middle"
+          fontSize="7" fontWeight="bold" fill={'url(#' + dots + ')'}>{char}</text>)}
+      </>}
       <path d={matrixPath(cells)} stroke="currentColor" strokeWidth=".76" strokeLinecap="round" />
       {denseOffsets.map(x => <path key={x} transform={'translate(' + x + ' 0) scale(' + 7 / 11 + ')'}
         d={matrixPath(columns.製, 11)} stroke="currentColor" strokeWidth=".9" strokeLinecap="round" />)}
@@ -87,6 +104,16 @@ export function GlyphText({ children, emphasis = 'normal', scroll = false }: {
   if (!children) return null
   const text = <span className={glyphTextClasses} data-emphasis={emphasis}><MatrixText>{children}</MatrixText></span>
   return scroll ? <GlyphMarquee>{text}</GlyphMarquee> : text
+}
+
+export function GlyphParagraph({ children }: { children: string }) {
+  if (!children.includes(' ')) return <GlyphText>{children}</GlyphText>
+  return <>
+    <span className="sr-only">{children}</span>
+    <span className="flex flex-wrap gap-(--space-8)" aria-hidden="true">
+      {children.split(' ').filter(Boolean).map((word, i) => <GlyphText key={i}>{word}</GlyphText>)}
+    </span>
+  </>
 }
 
 export function GlyphMarquee({ children, onlyOverflow = false }: { children: ReactNode; onlyOverflow?: boolean }) {

@@ -1,3 +1,4 @@
+import { Lobby } from './lobby'
 import { ChatActivity } from '../../../features/rooms/chat/room-chat'
 import { observeSize } from '../../../lib/observe-size'
 import { useLoungeSound } from '../use-lounge-sound'
@@ -25,7 +26,7 @@ export function Frame({ watching = false, children, screen, overlay }: {
   return (
     <div className={aqua.unit} onClickCapture={sound}>
       <div className={aqua.case} data-screening={showing}>
-        {(screen || !watching) && <div className={aqua.lobby} inert={showing}>{children}</div>}
+        {(screen || !watching) && <Lobby className={aqua.lobby} watching={watching} inert={showing}>{children}</Lobby>}
         {(screen || watching) && (
           <div className={aqua.theatre} inert={!showing}>
             {screen ?? children}
@@ -72,12 +73,9 @@ export function TheatreLayout({ playing, fullscreen = false, title, children, st
     const controls = rail.current!
     const housing = controls.closest<HTMLElement>('.aq-case')
     if (!housing) return
-    const frame = housing.closest<HTMLElement>('.aqua-window')
     return observeSize(([entry]) => {
       const [box] = entry.borderBoxSize || []
       const height = box ? Math.round(box.blockSize) : controls.offsetHeight
-      const width = box ? box.inlineSize : controls.offsetWidth
-      if (frame && width) frame.style.setProperty('--aq-rail-width', width + 'px')
       if (height) housing.style.setProperty('--aq-rail-height', height + 'px')
     }, controls)
   }, [playing, fullscreen])

@@ -1,9 +1,10 @@
+import { HandbookIcon } from '../../manual/launcher'
 import { ChatActivity } from '../../features/rooms/chat/room-chat'
 import { GlyphText } from '../../components/ui/glyph-text'
 import { Skylark } from '../../components/ui/hibari-logo'
 import { FactoryMark } from '../../features/desktop/factory-mark'
 
-import { watchConsoleViewport, watchLoungeDock } from './console-size'
+import { watchConsoleViewport, watchDockPosition } from './console-size'
 import { svRoom } from './service-classes'
 import { useCarriage } from './carriage'
 import { warmReturn } from './shutter-motor'
@@ -29,14 +30,16 @@ export type LoungeProps = Notifications & {
 }
 
 export function Console({ initialApp, lounge, loungeDock, floatingScreening, appStatus, account, onLoungeVisible, onCloseLounge,
-  initiallyPowered = false, ...notifications }: LoungeProps & {
+  initiallyPowered = false, guest = false, greet = false, ...notifications }: LoungeProps & {
   initiallyPowered?: boolean
   initialApp?: DockApp
+  guest?: boolean
+  greet?: boolean
   account?: AccountSource
 }) {
   const { openLounge } = notifications
   const stack = useWindowStack<DockApp>(initialApp ? [initialApp] : openLounge ? ['Lounge'] : [])
-  const state = useSettings(account)
+  const state = useSettings(account, guest ? 'shiba.desktop.' : undefined, guest)
   const { value, wallpaper } = state.settings
   const brightness = value('brightness')
   const saturation = value('saturation')
@@ -46,6 +49,7 @@ export function Console({ initialApp, lounge, loungeDock, floatingScreening, app
   const active = stack.active
   const [region, setRegion] = useState(0)
   const statuses = {
+    Handbook: { text: "Owner's guide" },
     Radio: { text: 'Meridian Acoustics' },
     Settings: { text: state.tabLabel },
     Sidedesert: { text: 'Terminal' },
@@ -53,7 +57,9 @@ export function Console({ initialApp, lounge, loungeDock, floatingScreening, app
     ...appStatus,
   }
   const ignition = useRef<HTMLAudioElement>(null)
-  const [powerMode, setPowerMode] = useState<'off' | 'on' | 'startup'>(initiallyPowered ? 'on' : 'off')
+  const [powerMode, setPowerMode] = useState<'off' | 'on' | 'startup' | 'greeting'>(initiallyPowered ? 'on' : 'off')
+  useEffect(() => { if (greet) setPowerMode('greeting') }, [greet])
+  const greeting = powerMode === 'greeting'
   const power = powerMode !== 'off'
   const boot = powerMode === 'startup'
   const [volume, setVolume] = useState(65)
@@ -136,7 +142,7 @@ export function Console({ initialApp, lounge, loungeDock, floatingScreening, app
   const visible = power && !moving && active === 'Lounge'
   useLayoutEffect(() => {
     const front = shutter.current && shutter.current.querySelector<HTMLElement>('.sv-front')
-    if (front && power && (active === 'Lounge' || adaptDock)) return watchLoungeDock(front, adaptDock, active === 'Radio')
+    if (front && adaptDock) return watchDockPosition(front)
   }, [active, adaptDock, power, shutter])
   useEffect(() => { if (onLoungeVisible) onLoungeVisible(visible) }, [onLoungeVisible, visible])
   function playChime() {
@@ -214,7 +220,7 @@ export function Console({ initialApp, lounge, loungeDock, floatingScreening, app
           </div>
           <div aria-hidden="true" className="sv-shade pointer-events-none absolute inset-0 bg-(--dark) opacity-0 will-change-[opacity]" />
           <div className="sv-shutter absolute inset-0 overflow-clip bg-(--dark) [transform:translateX(0)]" ref={shutter} inert={open || moving}>
-            <div
+            <div inert={greeting}
               className={`sv-front service-desktop absolute inset-0 isolate flex flex-col justify-end bg-ink overflow-auto ${boot ? 'hibari-desktop motion-safe:animate-[hibari-reception_calc(2_*_var(--beat))_var(--ease-control)_var(--desktop-start)_both]' : ''}`}
               data-drag-surface=""
               data-adaptive={adaptDock || undefined}
@@ -244,9 +250,10 @@ export function Console({ initialApp, lounge, loungeDock, floatingScreening, app
                       [@media(max-width:600px)_and_(orientation:portrait)]:has-[.camera-dock]:flex-col`}>
                     <HardwareVolume.Provider value={volume}>
                       <div className={previewStage}>
+                        <HandbookIcon open={() => stack.open('Handbook')} />
                         <ChatActivity.Provider value={preparing ? 'preparing' : visible ? 'live' : 'background'}>
                           {windows.map((entry, index) => entry.id !== 'Settings' &&
-                            <AppWindow region={region} powered={power} lounge={lounge} key={entry.id} entry={entry} layer={index + 1} stack={stack} />)}
+                            <AppWindow account={account} onCloseLounge={onCloseLounge} region={region} powered={power} lounge={lounge} key={entry.id} entry={entry} layer={index + 1} stack={stack} />)}
                         </ChatActivity.Provider>
                       </div>
                       {stack.windows.some(entry => entry.id === 'Lounge' && !entry.minimized) && loungeDock}
@@ -256,7 +263,10 @@ export function Console({ initialApp, lounge, loungeDock, floatingScreening, app
                 </>
               )}
             </div>
-            {boot && <div className={`
+            {(boot || greeting) && <div onAnimationEnd={event => {
+              if (greeting && event.animationName === 'hibari-extinguish') setPowerMode('on')
+            }} className={`
+              ${greeting ? '[--lift-start:var(--duration-picker)] [--title-start:var(--beat)] [--chime-start:calc(2_*_var(--beat))] [--desktop-start:calc(4_*_var(--beat))]' : ''}
               hibari-ignition absolute inset-0 grid place-content-center justify-items-center gap-(--space-32)
               text-(--screen-phosphor)
             `}>
@@ -265,7 +275,7 @@ export function Console({ initialApp, lounge, loungeDock, floatingScreening, app
               <div className={`
                 hibari-origin animate-[hibari-light_var(--duration-picker)_linear_var(--chime-start)_both] motion-reduce:[animation:hibari-light_0s_linear_var(--title-start)_backwards]
                 motion-reduce:[animation-delay:var(--chime-start)]
-              `} onAnimationStart={playChime}><FactoryMark /></div>
+              `} onAnimationStart={greeting ? undefined : playChime}><FactoryMark /></div>
             </div>}
             <div aria-hidden="true" className="sv-raster [background:repeating-linear-gradient(transparent_0_2px,var(--dark)_2px_3px)] absolute inset-0 m-auto pointer-events-none opacity-0" />
             <div aria-hidden="true" hidden={!moving} className="sv-bloom max-h-full [backdrop-filter:blur(9px)_contrast(2.5)_brightness(.78)] absolute inset-0 m-auto pointer-events-none opacity-0 mix-blend-screen" />

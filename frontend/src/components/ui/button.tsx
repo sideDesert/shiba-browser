@@ -1,9 +1,11 @@
 import { settingsTarget } from './settings-target'
 import { Button as SDKButton } from '@ui-sdk/react/button'
-import type { ComponentProps } from 'react'
+import { Children, isValidElement, type ComponentProps, type ReactNode } from 'react'
+import { GlyphText } from './glyph-text'
 
 type ButtonProps = Omit<ComponentProps<typeof SDKButton>, 'className' | 'size'> & {
-  size?: 'latch' | 'display' | 'hardware' | 'row' | 'instrument' | 'settings' | 'video' | 'video-tile'
+  size?: 'chapter' | 'latch' | 'display' | 'hardware' | 'row' | 'instrument' | 'settings' | 'video' | 'video-tile'
+  reserveLabel?: string
   tone?: 'danger'
   className?: string
 }
@@ -32,11 +34,15 @@ const videoButton = `shiba-icon-button inline-flex flex-none items-center justif
   [&[data-sharing=true][aria-pressed=true]]:[box-shadow:0_0_8px_var(--lounge-gold-edge)]
   focus-visible:[outline:2px_solid_var(--button-overlay-default-text)] focus-visible:outline-offset-2`
 
-const display = `flex items-center justify-start gap-(--space-10) min-w-0 min-h-(--space-32) py-(--space-4) px-(--space-8)
+const display = `flex items-center gap-(--space-10) min-w-0 min-h-(--space-32) py-(--space-4)
   [background:transparent] border-0 text-inherit cursor-pointer text-left [box-shadow:none] rounded-xs
   [&:is(:hover,:focus-visible,[aria-pressed=true])]:text-(--screen-peak)
-  [&:is(:hover,:focus-visible,[aria-pressed=true])]:[background:color-mix(in_srgb,var(--screen-phosphor)_10%,transparent)]
-  focus-visible:[outline:1px_dotted_currentColor] focus-visible:-outline-offset-1 pointer-coarse:min-h-(--toolbar-touch-height)`
+  pointer-coarse:min-h-(--toolbar-touch-height) focus-visible:outline-none
+  [&>.display-label]:relative [&>.display-label]:min-w-0 [&>.display-label]:before:absolute
+  [&>.display-label]:before:rounded-xs [&>.display-label]:before:-inset-y-(--space-5)
+  [&>.display-label]:before:-inset-x-[min(0.7cqw,var(--space-6))]
+  enabled:hover:[&>.display-label]:before:[background:color-mix(in_srgb,var(--screen-phosphor)_10%,transparent)]
+  focus-visible:[&>.display-label]:before:[outline:1px_dotted_currentColor]`
 
 const latch = `screen-latch absolute inset-x-0 -bottom-(--space-8) w-full h-(--space-16) p-0 border-0
   [background:transparent] cursor-grab touch-none select-none outline-none active:cursor-grabbing
@@ -50,20 +56,48 @@ const touchArea = `pointer-coarse:after:absolute pointer-coarse:after:size-11
   pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:-translate-1/2`
 
 const sizes = {
+  chapter: display + ' px-0 justify-center',
   hardware: `appearance-none border-0 p-0 min-w-0 min-h-0 w-max h-max [background:transparent] outline-none [box-shadow:none] transform-none
     pointer-coarse:[.capacitor_&]:min-w-11 pointer-coarse:[.capacitor_&]:min-h-11 pointer-coarse:[.capacitor_&]:items-center
     pointer-coarse:[.capacitor_&]:-ml-2.5 pointer-coarse:[.capacitor_&]:pl-2.5 pointer-coarse:[.capacitor_&]:rounded-none
     pointer-coarse:[.capacitor_&]:before:hidden pointer-coarse:[.capacitor_&]:z-1`,
-  display,
+  display: display + ' px-(--space-8)',
   latch,
-  row: 'h-auto p-0 [font:inherit] pointer-coarse:[.aq-unit_&]:min-h-11 pointer-coarse:[.aq-unit_&]:min-w-11',
+  row: 'h-auto p-0 [font:inherit] pointer-coarse:[.aq-sheet_&]:min-h-(--toolbar-touch-height)! pointer-coarse:[&:has(>.aq-row)]:text-(length:--text-base) pointer-coarse:[&:has(>.aq-row)]:leading-[1.2] pointer-coarse:[.aq-unit_&]:min-h-11 pointer-coarse:[.aq-unit_&]:min-w-11',
   instrument: 'h-auto p-0 [font:inherit] ' + touchArea,
   settings: 'h-auto p-0 [font:inherit] ' + settingsTarget,
   video: videoButton + ' relative size-[28px] handheld:size-11 ' + touchArea,
   'video-tile': videoButton + ' relative size-(--space-24) ' + touchArea,
 }
 
-export function Button({ size, tone, className, ...props }: ButtonProps) {
+function displayLabel(text: string, pressed: ButtonProps['aria-pressed'], compact = false) {
+  if (pressed == null) return text
+  const gap = compact ? '' : ' '
+  const selected = pressed === true || pressed === 'true'
+  return (selected ? '[' : ' ') + gap + text + gap + (selected ? ']' : ' ')
+}
+
+export function Button({ size, tone, className, children, reserveLabel, ...props }: ButtonProps) {
+  const pressed = props['aria-pressed']
+  const renderLabels = (nodes: ReactNode) => Children.map(nodes, child => {
+    const glyph = isValidElement<ComponentProps<typeof GlyphText>>(child) && child.type === GlyphText
+    const text = glyph ? child.props.children : child
+    if (typeof text !== 'string') return child
+    if (size === 'chapter') return <>
+      <span className="display-label hidden @lg:flex [--pitch:min(2px,0.31cqw)]">
+        <GlyphText>{displayLabel(text.toUpperCase(), pressed)}</GlyphText>
+      </span>
+      <span className="display-label flex @lg:hidden [--pitch:min(1.5px,0.35cqw)]">
+        <GlyphText>{displayLabel(text, pressed, true)}</GlyphText>
+      </span>
+    </>
+    return <span className="display-label grid place-items-center [&>*]:col-start-1 [&>*]:row-start-1">
+      {reserveLabel && <span aria-hidden="true" className="invisible flex"><GlyphText>{displayLabel(reserveLabel, pressed)}</GlyphText></span>}
+      <GlyphText {...(glyph ? child.props : {})}>{displayLabel(text, pressed)}</GlyphText>
+    </span>
+  })
+  const content: ButtonProps['children'] = size !== 'chapter' && size !== 'display' ? children
+    : typeof children === 'function' ? state => renderLabels(children(state)) : renderLabels(children)
   return <SDKButton data-size={size} data-tone={tone}
-    className={[size && sizes[size], className].filter(Boolean).join(' ')} {...props} />
+    className={[size && sizes[size], className].filter(Boolean).join(' ')} {...props}>{content}</SDKButton>
 }

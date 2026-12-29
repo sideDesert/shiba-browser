@@ -77,5 +77,5 @@ export async function signOut(request: Request) {
   await disablePush().catch(() => undefined)
   clearSession()
   deleteCookie(stateCookie, cookieOptions(callbackPath))
-  return login()
+  return redirectTo('/?app=lounge')
 }

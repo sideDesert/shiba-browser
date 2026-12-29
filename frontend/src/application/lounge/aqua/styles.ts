@@ -7,21 +7,17 @@ export const aqua = {
   bubble: `aq-bubble relative isolate min-w-0 wrap-anywhere leading-[1.18]
     p-[calc(var(--space-em-15)_+_var(--space-1))_var(--space-em-80)] font-medium
     @max-[840px]/aqua:px-(--space-em-56)`,
-  aquaWindow: "aqua-window",
   case: `aq-case [--lounge-control-font-size:var(--aq-control-size)] [--aq-control-size:clamp(var(--type-body),min(1.7cqw,2.5cqh),var(--type-callout))]
     text-[length:var(--lounge-control-font-size)] leading-[1.2]
-    relative h-full rounded-[inherit] isolate`,
+    relative h-full overflow-clip isolate shiba-faceplate [background:var(--faceplate-texture)]`,
   panel: "aq-panel flex flex-col min-w-0 min-h-0 rounded-(--radius-relative-65) overflow-hidden",
-  lobby: `aq-lobby absolute inset-0 grid grid-cols-1
-    grid-rows-[var(--aq-toolbar)_var(--aq-seam)_minmax(0,1fr)_var(--aq-footer)]
-    p-[var(--aq-bezel)_var(--aq-bezel)_0] z-1`,
-  theatre: `aq-theatre absolute inset-0 grid grid-cols-1 p-[var(--aq-bezel)_var(--aq-bezel)_var(--space-4)]
-    grid-rows-[0px_0px_minmax(0,1fr)_auto]`,
+  lobby: 'aq-lobby absolute inset-0 grid grid-cols-1 grid-rows-[var(--aq-toolbar)_minmax(0,1fr)] z-1',
+  theatre: 'aq-theatre absolute inset-0 grid grid-cols-1 pb-(--space-4) grid-rows-[minmax(0,1fr)_auto]',
   bar: `aq-bar aqua-brushed grid grid-cols-[16%_repeat(4,1fr)_32%] items-stretch min-h-0
     @max-[535px]/aqua:grid-cols-[17%_repeat(4,minmax(0,1fr))_23%]
     pointer-coarse:@max-[310px]/aqua:[&&]:grid-cols-[16%_repeat(4,45px)_minmax(0,1fr)]`,
-  body: `aq-body aqua-brushed grid grid-cols-[23.5%_minmax(0,1fr)_26.5%] [--aq-gap:clamp(4px,0.5cqw,9px)]
-    gap-(--aq-gap) min-h-0 p-(--aq-gap) [--panel-cap:calc(clamp(22px,4.1cqh,38px)_+_2px)] pointer-coarse:[&&]:[--panel-cap:var(--toolbar-touch-height)]
+  body: `aq-body aqua-brushed grid data-[watch=false]:row-start-2 grid-cols-[23.5%_minmax(0,1fr)_26.5%] [--aq-gap:clamp(4px,0.5cqw,9px)]
+    pointer-coarse:aqua-narrow:data-[watch=false]:pb-(--space-24) gap-(--aq-gap) min-h-0 p-(--aq-gap) [--panel-cap:calc(clamp(22px,4.1cqh,38px)_+_2px)] pointer-coarse:[&&]:[--panel-cap:var(--toolbar-touch-height)]
     aqua-narrow:data-[watch=false]:grid-cols-[31%_minmax(0,1fr)] aqua-narrow:[&_aside:last-child]:hidden
     @max-[535px]/aqua:[&&[data-watch=false]]:grid-cols-1 @max-[535px]/aqua:[&_aside]:hidden
     [@container_aqua_(height_<_340px)]:[&&[data-watch=false]]:grid-cols-1
@@ -94,8 +90,6 @@ export const aqua = {
   idle: `aq-idle text-center h-full flex flex-col justify-center items-center gap-[1.5cqh] p-(--space-em-60) font-medium
     text-[length:var(--type-label)]`,
   computer: "aq-computer w-[90%] min-h-0 max-h-[82%] [filter:drop-shadow(0_4px_3px_var(--lounge-art-shadow))]",
-  mark: `aq-mark flex items-center font-extrabold text-[length:clamp(8px,min(1cqw,1.65cqh),13px)]
-    text-(--lounge-brand) gap-(--space-em-40) pl-(--space-em-40)`,
   chat: "aq-chat h-full grid grid-rows-[minmax(0,1fr)_auto]",
   date: `aq-date text-[length:var(--type-label)] flex items-center gap-(--space-em-60) text-(--lounge-muted)
     justify-center min-h-[3.4cqh]`,
@@ -111,19 +105,19 @@ export const aqua = {
   quote: `aq-quote text-[length:var(--type-scale-90)] p-[var(--space-em-20)_var(--space-em-60)]
     rounded-(--radius-relative-65)
     [box-shadow:inset_0_1px_2px_var(--lounge-inset),0_1px_var(--lounge-highlight)]
-    py-(--space-2)
+    py-(--space-4)
     pe-(--space-4) gap-(--space-4) items-center text-(--lounge-quote) [background:var(--raised)] flex
     justify-between col-span-full [&_span]:whitespace-nowrap [&_span]:overflow-hidden
     [&_span]:text-ellipsis`,
   compose: `aq-compose pointer-coarse:[&_input]:transform-gpu grid grid-cols-[minmax(0,1fr)_auto_auto] gap-(--space-em-45) items-center
-    [background:var(--stripe),var(--lounge-panel)] p-[var(--space-em-40)_var(--space-em-60)]
+    [background:var(--stripe),var(--lounge-panel)] p-(--space-em-40)
     [border-top:1px_solid_var(--lounge-panel)]
     @max-[535px]/aqua:gap-(--space-em-30) @max-[535px]/aqua:p-(--space-em-35)
-    [@container_aqua_(height_<_340px)]:py-(--space-em-15) pointer-coarse:[&&]:py-0 pointer-coarse:[&&]:gap-y-0`,
+    [@container_aqua_(height_<_340px)]:p-(--space-em-15) pointer-coarse:[&&]:gap-y-0`,
   shade: `aq-shade absolute inset-0 z-3 grid grid-cols-1 grid-rows-1 place-items-center
     [background:var(--lounge-scrim)]`,
-  viewport: "aq-viewport absolute inset-0 p-[var(--aq-bezel)_var(--aq-bezel)_var(--rail-bottom)]",
-  rail: `aq-rail justify-self-end handheld:justify-self-stretch gap-(--space-8) flex items-center justify-end py-[var(--space-4)_0]
+  viewport: "aq-viewport absolute inset-0 pb-(--rail-bottom)",
+  rail: `aq-rail justify-self-end handheld:justify-self-stretch gap-(--space-8) flex items-center justify-end px-(--space-12) pt-(--space-8) pb-(--space-4)
     min-h-[calc(var(--toolbar-control-height)_+_var(--space-8))] [&>div]:flex
     [&>.browser-rail-keys]:hidden flex-wrap pointer-coarse:pr-(--space-24) handheld:[&>.browser-rail-keys]:flex
     handheld:[&>.browser-rail-keys]:me-auto`,

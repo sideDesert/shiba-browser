@@ -1,4 +1,6 @@
-import { aqua } from './lounge/aqua/styles'
+import { Handbook } from '../manual/handbook'
+import { Profile } from './lounge/profile'
+import type { AccountSource } from './service/account-preview'
 import { flushSync } from 'react-dom'
 import { lazy, Suspense, type ReactNode } from 'react'
 import { Window } from '../components/ui/window'
@@ -38,13 +40,18 @@ function toggleLoungeZoom(handle: HTMLElement, toggle: () => void) {
   zoom.onfinish = zoom.oncancel = done
 }
 
-export function AppWindow({ entry, stack, layer, lounge, powered, region }: { powered: boolean; region: number; lounge: ReactNode; entry: WindowEntry<DockApp>; stack: Stack; layer: number }) {
+export function AppWindow({ entry, stack, layer, lounge, account, onCloseLounge, powered, region }: { account?: AccountSource; onCloseLounge?: () => void; powered: boolean; region: number; lounge: ReactNode; entry: WindowEntry<DockApp>; stack: Stack; layer: number }) {
   const { id, minimized, maximized } = entry
   const shared = {
     title: id, active: stack.active === id, hidden: minimized, maximized, zIndex: layer, onFocus: () => stack.open(id),
   }
   const maximize = () => stack.maximize(id)
-  if (id === 'Lounge') return <Window {...shared} variant="standard" className={aqua.aquaWindow}
+  if (id === 'Handbook') return <Window {...shared} variant="hibari" onMaximize={maximize}
+    onMinimize={() => stack.minimize(id)} onClose={() => stack.close(id)}>
+    <Handbook active={shared.active} hidden={minimized} launch={app => { stack.minimize(id); stack.open(app) }} />
+  </Window>
+  if (id === 'Lounge') return <Window {...shared} variant="lounge" actions={account && <Profile account={account} />}
+    onClose={() => { if (onCloseLounge) onCloseLounge(); stack.close(id) }} onMinimize={() => stack.minimize(id)}
     onDragRestore={() => flushSync(maximize)} onMaximize={event => toggleLoungeZoom(event.currentTarget, maximize)}>
     {lounge}
   </Window>

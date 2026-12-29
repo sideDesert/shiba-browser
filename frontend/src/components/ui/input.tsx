@@ -9,7 +9,7 @@ export const fieldChromeClasses = `forced-colors:focus-within:[--field-focus:Hig
 
 export const embeddedFieldClasses = '[&>:is(input,textarea):focus]:outline-none [&>:is(input,textarea):focus]:[box-shadow:none]'
 
-const fieldInputClasses = `w-full min-w-0 min-h-[34px] py-(--space-6) px-(--space-8) rounded-md [background:var(--raised)] text-(--text)
+const fieldInputClasses = `pointer-coarse:[&[data-field-size=message]]:min-h-11! w-full min-w-0 min-h-[34px] py-(--space-6) px-(--space-8) rounded-md [background:var(--raised)] text-(--text)
   handheld:min-h-[44px] handheld:text-(length:--text-base)
   [&.tomoshibi-input]:[font:400_var(--type-control)/var(--space-20)_Helvetica_Neue,Arial,sans-serif]
   handheld:[&.tomoshibi-input[data-field-size=message]]:text-(length:--text-base)
@@ -67,5 +67,5 @@ export function Input(props: InputProps) {
   const { kind, multiline, embedded, touchLabel, ...field } = props
   const input = <SDKInput {...field} data-shiba-field={embedded ? undefined : ''}
       className={embedded ? field.className : state => [fieldInputClasses, fieldChromeClasses, typeof field.className === 'function' ? field.className(state) : field.className].filter(Boolean).join(' ')} />
-  return touchLabel ? <Label className="contents pointer-coarse:[&&]:flex pointer-coarse:min-w-0 pointer-coarse:min-h-11 pointer-coarse:items-center">{input}</Label> : input
+  return touchLabel ? <Label className="contents pointer-coarse:[&&]:flex pointer-coarse:min-w-0 pointer-coarse:min-h-(--toolbar-touch-height) pointer-coarse:items-center">{input}</Label> : input
 }

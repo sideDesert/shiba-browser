@@ -219,7 +219,6 @@ export function Session({ initial = 'call', group = false, layout = 'Speaker', m
             <Panel title="Screening"><Screening status="idle" /></Panel>
           </aside>
         </div>
-        <div className={aqua.mark}><i />TOMOSHIBI</div>
         {!active && dialog}
       </Frame>} /></div>
   </QueryClientProvider>

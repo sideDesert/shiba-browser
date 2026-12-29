@@ -166,7 +166,7 @@ test('only a same-origin POST may clear the session', async () => {
     assert.equal(forbidden.headers.getSetCookie().length, 0)
   }
   const logout = await browser('/auth/logout', { method: 'POST', headers: { Origin: appOrigin } })
-  assertLoginRedirect(logout, '/login')
+  assertLoginRedirect(logout, '/?app=lounge')
   assert.equal(logout.headers.getSetCookie().length, 3)
   assert.ok(logout.headers.getSetCookie().every((cookie) => cookie.includes('Max-Age=0')))
 })
@@ -174,17 +174,19 @@ test('only a same-origin POST may clear the session', async () => {
 test('guests see the public tour, room links keep their destination, and signed-in users go home', async t => {
   mockBackend(t, () => Response.json({ display_name: 'Mina' }))
   const anonymous = await browser('/')
-  assert.equal(new URL(anonymous.headers.get('location'), appOrigin).pathname, '/welcome')
+  assert.equal(anonymous.status, 200)
+  assert.ok((await anonymous.text()).includes('Welcome to Shiba OS'))
+  const gate = await browser('/?app=lounge')
+  assert.equal(gate.status, 200)
+  assert.ok((await gate.text()).includes('Continue with Google'))
   const welcome = await browser('/welcome')
   assert.equal(welcome.status, 200)
-  const html = await welcome.text()
-  assert.ok(html.includes('What does Shiba save'))
-  assert.ok(html.includes('Screening demo'))
-  const video = html.split('<video').slice(1).map(tag => tag.split('>', 1)[0])
-  assert.ok(video.some(tag => tag.includes('watch-party') && tag.includes(' muted')))
-  const copy = html.toLowerCase()
-  assert.ok(!copy.includes('view full size'))
-  assert.ok(!copy.includes('free and open source'))
+  assert.ok((await welcome.text()).includes('Welcome to Shiba OS'))
+  const member = await browser('/welcome', { headers: { cookie: 'shiba_access=test' } })
+  assert.equal(member.status, 200)
+  assert.ok((await member.text()).includes('Welcome to Shiba OS'))
+  const privacy = await browser('/privacy')
+  assert.ok((await privacy.text()).includes('What does Shiba save'))
   const invitation = await browser('/join/test123')
   const signIn = new URL(invitation.headers.get('location'), appOrigin)
   assert.equal(signIn.pathname, '/login')
@@ -200,9 +202,10 @@ test('Google sign-in restores only a validated room destination bound to its OAu
     ? Response.redirect(destination, 307) : Response.json(tokens))
   const id = room.slice(7, 43)
   const valid = [id, id.toUpperCase()].flatMap(value => ['', '?chat=true'].map(query => '/rooms/' + value + query))
+  valid.push('/?app=lounge')
   const caseVariants = [['/ROOMS/' + id + '?chat=TRUE', room], ['/rooms/' + id + '?CHAT=TRUE', room]]
   const invalid = [
-    'https://external.example', '//external.example', '/settings',
+    'https://external.example', '//external.example', '/settings', '/?app=lounge&next=//external.example',
     ...['?chat=false', '?chat=true&other=1', '/extra', '#chat'].map(suffix => '/rooms/' + id + suffix),
     ...Array.from(id, (_, index) => '/rooms/' + id.slice(0, index) + 'g' + id.slice(index + 1)),
   ]

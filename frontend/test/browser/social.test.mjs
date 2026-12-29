@@ -407,7 +407,7 @@ test('iOS shows installation steps only in a browser tab', async t => {
   await button('Notifications').click()
   const install = button('Install Shiba')
   await install.tap()
-  const steps = page.getByText('Add to Home Screen', { exact: true })
+  const steps = page.getByRole('listitem').filter({ hasText: 'Scroll down and tap Add to Home Screen' })
   await steps.waitFor()
   assert.equal(await install.getAttribute('aria-expanded'), 'true')
   await install.tap()
