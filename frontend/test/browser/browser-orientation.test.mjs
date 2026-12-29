@@ -578,14 +578,23 @@ test('screening can move and resize across the camera column up to the desktop e
   const stage = await right(page.locator('.preview-stage'))
   const edge = await right(page.locator('.sv-front'))
   assert.ok(await right(frame) <= stage && stage < edge)
-  async function drag(handle, dx) {
+  async function drag(handle, dx, offset) {
     const box = await handle.boundingBox()
-    const x = box.x + box.width / 2
+    const x = box.x + (offset ?? box.width / 2)
     const y = box.y + box.height / 2
     await page.mouse.move(x, y)
     await page.mouse.down()
     await page.mouse.move(x + dx, y, { steps: 5 })
     await page.mouse.up()
+  }
+  for (const side of ['left', 'right']) {
+    const before = await frame.boundingBox()
+    const dx = side === 'left' ? 80 : -80
+    await drag(frame, dx, side === 'left' ? 10 : before.width - 10)
+    const after = await frame.boundingBox()
+    assert.ok(Math.abs(after.width - before.width + 80) <= 1, side)
+    assert.ok(Math.abs(after.x - before.x - (side === 'left' ? 80 : 0)) <= 1, side)
+    await drag(frame, -dx, side === 'left' ? 10 : after.width - 10)
   }
   const move = frame.locator('.window-move')
   await drag(move, 500)

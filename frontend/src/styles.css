@@ -2267,7 +2267,11 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     font-size: 0;
   }
   & > .window-move:active { @apply cursor-grabbing; }
-  & > :is(.window-move, .aq-unit) {
+  &:has(.aq-case[data-screening=true]) > :is([data-resize-handle=w], [data-resize-handle=e]) {
+    @apply block w-(--aq-bezel) [clip-path:none];
+    @media (pointer: coarse) { bottom: var(--window-titlebar-touch); }
+  }
+  & > :is(.window-move, .aq-unit, .window-grip) {
     --aq-bezel: clamp(7px, 1.15cqw, 16px);
     --aq-footer: clamp(16px, 3cqh, 24px);
     @media (pointer: coarse) { --aq-footer: var(--space-22); }
