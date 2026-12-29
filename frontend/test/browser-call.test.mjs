@@ -1,37 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DisconnectReason, RoomEvent } from 'livekit-client'
-import { createServer } from 'vite'
-
-async function offlineCall(t) {
-  const vite = await createServer({
-    configFile: false, ssr: { noExternal: ['livekit-client'] },
-    server: { middlewareMode: true, ws: false, watch: null },
-    plugins: [{
-      name: 'offline-room', enforce: 'pre',
-      resolveId: id => id === 'livekit-client' ? '\0offline-room' : null,
-      load: id => id === '\0offline-room' ? `
-        import { EventEmitter } from 'node:events'
-        export { ConnectionError, ConnectionErrorReason } from '${import.meta.resolve('livekit-client')}'
-        export const RoomEvent = ${JSON.stringify(RoomEvent)}
-        export const DisconnectReason = ${JSON.stringify(DisconnectReason)}
-        export const Track = { Source: { Microphone: 'microphone', Camera: 'camera', ScreenShare: 'screen_share' } }
-        export class Room extends EventEmitter {
-          remoteParticipants = new Map()
-          localParticipant = { identity: 'alice', getTrackPublication() {} }
-          async connect() {}
-          async disconnect() {}
-        }
-      ` : null,
-    }],
-  })
-  t.after(() => vite.close())
-  const { BrowserCall, connectedStageStatus } = await vite.ssrLoadModule('/src/features/rooms/media/browser-call.ts')
-  const { liveApi, LiveApiError } = await vite.ssrLoadModule('/src/features/rooms/live-api.ts')
-  const { createQueryClient } = await vite.ssrLoadModule('/src/lib/query.ts')
-  const { Room, ConnectionError } = await vite.ssrLoadModule('\0offline-room')
-  return { BrowserCall, connectedStageStatus, liveApi, LiveApiError, createQueryClient, Room, ConnectionError }
-}
+import { offlineCall } from './offline-call.mjs'
 
 test('screening starts with one admission through cold and warm media connections', async t => {
   const { BrowserCall, liveApi, LiveApiError, createQueryClient, Room, ConnectionError } = await offlineCall(t)
@@ -152,7 +122,7 @@ test('screening starts with one admission through cold and warm media connection
 })
 
 test('shared browser failures leave the media call usable', async t => {
-  const { BrowserCall, liveApi, createQueryClient, Room } = await offlineCall(t)
+  const { BrowserCall, liveApi, LiveApiError, createQueryClient, Room } = await offlineCall(t)
   async function setup(t) {
     t.mock.timers.enable({ apis: ['setTimeout'] })
     const call = new BrowserCall(createQueryClient(), 'room', () => {})
@@ -203,10 +173,13 @@ test('shared browser failures leave the media call usable', async t => {
     t.mock.timers.tick(12_000)
     await settle()
     assert.equal(call.getSnapshot().browserCommand, 'awaiting-stream')
+    assert.equal(call.canRetryBrowser(), false)
     t.mock.timers.tick(23_000)
     await settle()
     assert.equal(call.getSnapshot().browserCommand, 'idle')
+    assert.equal(call.canRetryBrowser(), true)
     await call.startBrowser()
+    assert.equal(call.canRetryBrowser(), false)
     assert.equal(start.mock.callCount(), 2)
     assert.equal(call.getSnapshot().error, '')
   })
@@ -279,14 +252,22 @@ test('shared browser failures leave the media call usable', async t => {
     const video = {}
     const browser = add('browser-alice-worker', video)
     add('input-browser-alice-old')
-    t.mock.timers.tick(25_000)
+    t.mock.timers.tick(24_999)
+    assert.equal(call.getSnapshot().error, '')
+    t.mock.timers.tick(1)
     assert.ok(call.getSnapshot().error.includes('controls'))
     assert.equal(call.getSnapshot().video, video)
     const input = add('input-' + browser.identity)
     assert.equal(call.getSnapshot().browserInputIdentity, input.identity)
     assert.equal(call.getSnapshot().error, '')
     await drop(input)
-    t.mock.timers.tick(25_000)
+    t.mock.timers.tick(5_999)
+    assert.equal(call.getSnapshot().error, '')
+    const replacement = add(input.identity)
+    t.mock.timers.tick(6_000)
+    assert.equal(call.getSnapshot().error, '')
+    await drop(replacement)
+    t.mock.timers.tick(6_000)
     assert.ok(call.getSnapshot().error.includes('controls'))
     add(input.identity)
     assert.equal(call.getSnapshot().error, '')
@@ -310,6 +291,7 @@ test('shared browser failures leave the media call usable', async t => {
     await drop(browser)
     t.mock.timers.tick(3_000)
     assert.ok(call.getSnapshot().error.includes('browser disconnected'))
+    assert.equal(call.canRetryBrowser(), true)
     assert.equal(call.connectedCallId, 'call')
     assert.equal(stop.mock.callCount(), 0)
     await call.startBrowser()
@@ -319,6 +301,66 @@ test('shared browser failures leave the media call usable', async t => {
     t.mock.timers.tick(180_000)
     assert.equal(call.getSnapshot().error, '')
     assert.equal(call.getSnapshot().browserInputIdentity, 'input-' + next.identity)
+  })
+
+  await t.test('an occupied worker after publisher loss gives the owner a stop path without readmission', async t => {
+    const { call, start, stop, add, drop } = await setup(t)
+    const browser = add('browser-alice-worker', {})
+    await drop(browser)
+    t.mock.timers.tick(3000)
+    start.mock.mockImplementationOnce(async () => { throw new LiveApiError(409, 'browser_exists', 'active') })
+    await call.startBrowser()
+    assert.ok(call.getSnapshot().error.includes('Stop Browser'))
+    assert.equal(call.canRetryBrowser(), false)
+    assert.equal(call.getSnapshot().browserCommand, 'awaiting-stream')
+    assert.equal(stop.mock.callCount(), 0)
+    await call.stopBrowser()
+    assert.equal(stop.mock.callCount(), 1)
+    assert.equal(call.getSnapshot().error, '')
+    await call.startBrowser()
+    add('browser-alice-new', {})
+    assert.equal(call.getSnapshot().browserOnline, true)
+    assert.equal(call.connectedCallId, 'call')
+  })
+
+  await t.test('a returning input helper rejects old field snapshots and stale send failures', async t => {
+    const { call, room, add, drop } = await setup(t)
+    const browser = add('browser-alice-worker', {})
+    const old = add('input-' + browser.identity)
+    const fields = new TextEncoder().encode(JSON.stringify({ width: 10, height: 10, fields: [[0, 0, 10, 10]] }))
+    const send = person => room.emit(RoomEvent.DataReceived, fields, person, 0, 'shiba.editable-fields')
+    const editable = () => call.isEditableBrowserPoint({ x: 0.5, y: 0.5 })
+    send(old)
+    assert.equal(editable(), true)
+    const pending = Promise.withResolvers()
+    room.localParticipant.publishData = t.mock.fn(() => pending.promise)
+    const key = { type: 'key_press', data: { key: 'x', mod: [] } }
+    const first = call.sendBrowserInput(key)
+    await drop(old)
+    await call.sendBrowserInput(key)
+    const current = add(old.identity)
+    assert.equal(editable(), false)
+    send(old)
+    assert.equal(editable(), false)
+    pending.reject(new Error('old packet'))
+    await first
+    assert.equal(call.getSnapshot().error, '')
+    assert.equal(room.localParticipant.publishData.mock.callCount(), 1)
+    room.localParticipant.sid = 'owner'
+    current.sid = 'first'
+    send(current)
+    assert.equal(editable(), true)
+    const publish = room.localParticipant.publishData = t.mock.fn(async () => {})
+    await call.sendBrowserInput(key)
+    assert.equal(publish.mock.calls[0].arguments[1].topic, 'shiba.input.owner.first')
+    current.sid = 'second'
+    assert.equal(editable(), false)
+    await call.sendBrowserInput(key)
+    assert.equal(publish.mock.calls[1].arguments[1].topic, 'shiba.input.owner.second')
+    send(current)
+    room.emit(RoomEvent.Reconnecting)
+    room.emit(RoomEvent.Reconnected)
+    assert.equal(editable(), false)
   })
 
   await t.test('reconnect, explicit stop and leave cancel obsolete stream deadlines', async t => {

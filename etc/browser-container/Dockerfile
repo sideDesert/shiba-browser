@@ -74,6 +74,7 @@ RUN set -eu; \
 FROM browser
 COPY --from=build /out/ /usr/local/bin/
 COPY --chmod=755 resize-display /usr/local/bin/resize-display
+COPY --chmod=755 pointer-ready /usr/local/bin/pointer-ready
 COPY --chmod=755 entrypoint.sh /entrypoint.sh
 COPY editable-fields.py tab_limit.py /usr/local/lib/shiba/
 

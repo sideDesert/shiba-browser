@@ -1,0 +1,19 @@
+#!/usr/bin/python3
+"""Fail closed if a crashed input helper left a button pressed on the display."""
+
+from ctypes import CDLL, byref, c_int, c_uint, c_ulong, c_void_p
+
+x11 = CDLL("libX11.so.6")
+x11.XOpenDisplay.restype = c_void_p
+display = c_void_p(x11.XOpenDisplay(None))
+if not display:
+    raise SystemExit(1)
+
+x11.XDefaultRootWindow.restype = c_ulong
+root = c_ulong(x11.XDefaultRootWindow(display))
+mask = c_uint()
+outputs = [c_ulong(), c_ulong(), c_int(), c_int(), c_int(), c_int(), mask]
+ok = x11.XQueryPointer(display, root, *(byref(field) for field in outputs))
+x11.XCloseDisplay(display)
+button_mask = 0x1F00  # X11 Button1Mask through Button5Mask
+raise SystemExit(0 if ok and not (mask.value & button_mask) else 1)

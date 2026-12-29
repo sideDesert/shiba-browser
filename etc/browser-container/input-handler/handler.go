@@ -35,8 +35,11 @@ func NewInputHandler(display, masterIdentity string) (*InputHandler, error) {
 }
 
 func (h *InputHandler) HandleInput(senderIdentity string, data []byte) *ClipboardMessage {
+	return h.handleInput(senderIdentity, data, nil)
+}
+
+func (h *InputHandler) handleInput(senderIdentity string, data []byte, current func() bool) *ClipboardMessage {
 	if senderIdentity != h.masterIdentity {
-		log.Printf("Ignoring input from non-master: %s (expected: %s)", senderIdentity, h.masterIdentity)
 		return nil
 	}
 
@@ -48,6 +51,10 @@ func (h *InputHandler) HandleInput(senderIdentity string, data []byte) *Clipboar
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	// A preceding X command can finish after the sender or publisher has gone.
+	if current != nil && !current() {
+		return nil
+	}
 	// Only the legacy sender uses application-level sequence numbers.
 	if msg.Seq > 0 {
 		if msg.Seq <= h.lastSeq {

@@ -42,9 +42,16 @@ export function useLiveScreening({ room, inviteDirect, background, browse, resto
   const browser = browserControls(state)
   const watching = !background && inCall && (browser.active || !!video || sharing)
   const previous = useRef({ call, inCall })
+  const retry = !background && call.canRetryBrowser()
   useEffect(() => {
-    if (error) toast.error(error, { id: 'screening-' + id })
-  }, [id, error])
+    if (!error) return
+    const key = 'screening-' + id
+    const action = retry ? { label: 'Retry', onAction: () => {
+      if (call.canRetryBrowser() && call.getSnapshot().error === error) void call.startBrowser()
+    } } : undefined
+    toast.error(error, { id: key, action })
+    if (connected) return () => toast.dismiss(key)
+  }, [call, id, error, retry, connected])
   useEffect(() => {
     const last = previous.current
     previous.current = { call, inCall }

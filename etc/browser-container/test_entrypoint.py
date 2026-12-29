@@ -36,7 +36,12 @@ case ${0##*/} in
     *) exit 99 ;;
 esac
 if [[ "$FAIL" == shutdown-stuck && "$role" == browser ]]; then trap '' TERM; fi
-: > "$role"
+echo "$BASHPID" >> "$role"
+if [[ "$role" == input ]]; then
+    if [[ "$FAIL" == recover && "$INPUT_RETRIES" == 0 ]]; then exit "$STATUS"; fi
+    if [[ "$FAIL" == recover ]]; then : > recovered; fi
+    if [[ "$FAIL" == *-backoff ]]; then exit "$STATUS"; fi
+fi
 if [[ "$FAIL" == "early-$role" ]]; then exit "$STATUS"; fi
 if [[ "$FAIL" == "$role" ]]; then
     until [[ -f input && -f publisher ]]; do /bin/sleep 0.01; done
@@ -50,6 +55,11 @@ read -r <>hold
 # startup check with the child instead of relying on machine speed.
 DRIVER = r"""
 sleep() {
+    if [[ -n "${INPUT_HANDLER_PID+x}" && -z "$INPUT_HANDLER_PID" && "$1" != 0.1 ]]; then
+        echo "$1" >> delays
+        if [[ "$FAIL" == publisher-backoff ]]; then kill -TERM "$GSTREAMER_PID"; fi
+        if [[ "$FAIL" == *-backoff ]]; then read -r <>hold; fi
+    fi
     if [[ "$FAIL" == timeout ]]; then SECONDS=$((SECONDS + 16)); fi
     if [[ "$1" == 0.1 ]]; then
         /bin/sleep 0.01
@@ -62,15 +72,21 @@ sleep() {
         fi
     fi
 }
-# Prove that the shell observes children already dead before wait -n.
-if [[ "$FAIL" == early-input || "$FAIL" == early-publisher ]]; then
-    wait() {
-        if [[ "$1" == -n ]]; then
-            local pid="$INPUT_HANDLER_PID"
-            if [[ "$FAIL" == early-publisher ]]; then pid="$GSTREAMER_PID"; fi
-            while kill -0 "$pid" 2>/dev/null; do /bin/sleep 0.01; done
+# Force early exits before the first supervisor check. Once the input
+# helper is unavailable, end capture to exercise the normal cleanup path.
+if [[ "$FAIL" == early-* || "$FAIL" == input ]]; then
+    kill() {
+        if [[ "$1" == -0 && -n "${GSTREAMER_PID:-}" && "$2" == "$GSTREAMER_PID" ]]; then
+            if [[ -z "$INPUT_HANDLER_PID" && -z "$INPUT_RETRY_PID" && -z "${LIVEKIT_INPUT_TOKEN+x}" ]]; then
+                builtin kill -0 "$CHROME_PID" || exit 44
+                builtin kill -TERM "$GSTREAMER_PID"
+            elif [[ "$FAIL" == early-* ]]; then
+                local pid="$INPUT_HANDLER_PID"
+                if [[ "$FAIL" == early-publisher ]]; then pid="$GSTREAMER_PID"; fi
+                while builtin kill -0 "$pid" 2>/dev/null; do /bin/sleep 0.01; done
+            fi
         fi
-        builtin wait "$@"
+        builtin kill "$@"
     }
 fi
 source "$1"
@@ -78,7 +94,7 @@ source "$1"
 
 
 class WorkerEntrypointTest(unittest.TestCase):
-    def check_worker(self, fail, status, code, expected):
+    def check_worker(self, fail, status, code, expected, delays=()):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             os.mkfifo(root / "hold")
@@ -100,9 +116,10 @@ class WorkerEntrypointTest(unittest.TestCase):
                 text=True, start_new_session=True,
             )
             try:
-                if fail.startswith("shutdown"):
+                if fail.startswith("shutdown") or fail == "recover":
+                    marker = {"shutdown-backoff": "delays", "recover": "recovered"}.get(fail, "input")
                     for _ in range(500):
-                        if (root / "input").exists() and (root / "publisher").exists():
+                        if (root / marker).exists() and (root / "publisher").exists():
                             break
                         try:
                             worker.wait(0.01)
@@ -110,6 +127,7 @@ class WorkerEntrypointTest(unittest.TestCase):
                             continue
                         self.fail("worker stopped before shutdown")
                     self.assertTrue((root / "publisher").exists())
+                    self.assertTrue((root / marker).exists())
                     worker.terminate()
                 log, _ = worker.communicate(timeout=10)
             finally:
@@ -125,6 +143,16 @@ class WorkerEntrypointTest(unittest.TestCase):
                              ["worker_exit " + expected], log)
             self.assertEqual((root / "resized").exists(), fail not in ("timeout", "early-xvfb"))
 
+            if fail in ("input", "early-input", "recover", "shutdown-backoff", "publisher-backoff"):
+                attempts = (root / "input").read_text().splitlines()
+                self.assertEqual(len(attempts), 1 if fail.endswith("-backoff") else 1 + len(delays))
+                self.assertEqual(len(set(attempts)), len(attempts))
+                for role in ("browser", "publisher", "xvfb"):
+                    self.assertEqual(len((root / role).read_text().splitlines()), 1)
+                path = root / "delays"
+                self.assertEqual(tuple(map(int, path.read_text().splitlines())) if path.exists() else (), delays)
+                self.assertEqual("reason=unavailable" in log, fail in ("input", "early-input"))
+
     def test_startup(self):
         self.check_worker("timeout", 0, 1, "component=xvfb reason=readiness_timeout status=1")
         self.check_worker("early-xvfb", 7, 1, "component=xvfb reason=early_exit status=7")
@@ -132,7 +160,7 @@ class WorkerEntrypointTest(unittest.TestCase):
         self.check_worker("early-browser", 0, 1, "component=browser reason=early_exit status=0")
 
     def test_display_retry_then_child_exit(self):
-        for role, status in (("browser", 0), ("browser", 137), ("publisher", 21), ("input", 0), ("xvfb", 8)):
+        for role, status in (("browser", 0), ("browser", 137), ("publisher", 21), ("xvfb", 8)):
             with self.subTest(role=role, status=status):
                 reason = "clean_exit" if status == 0 else "exited"
                 self.check_worker(role, status, status,
@@ -143,5 +171,19 @@ class WorkerEntrypointTest(unittest.TestCase):
         self.check_worker("shutdown-stuck", 0, 0, "component=worker reason=shutdown status=0")
 
     def test_child_already_exited_before_wait(self):
-        self.check_worker("early-input", 16, 16, "component=input reason=exited status=16")
+        self.check_worker("early-input", 16, 143, "component=publisher reason=exited status=143")
         self.check_worker("early-publisher", 0, 0, "component=publisher reason=clean_exit status=0")
+
+    def test_input_isolation(self):
+        for status in (0, 1, 77, 143):
+            with self.subTest(status=status):
+                self.check_worker("input", status, 143, "component=publisher reason=exited status=143")
+
+    def test_bounded_recovery(self):
+        self.check_worker("recover", 75, 0, "component=worker reason=shutdown status=0", (1,))
+        for status in (75, 137):
+            self.check_worker("input", status, 143, "component=publisher reason=exited status=143", (1, 3))
+
+    def test_backoff_does_not_delay_shutdown_or_restart_input_after_publisher_loss(self):
+        self.check_worker("shutdown-backoff", 75, 0, "component=worker reason=shutdown status=0", (1,))
+        self.check_worker("publisher-backoff", 75, 143, "component=publisher reason=exited status=143", (1,))

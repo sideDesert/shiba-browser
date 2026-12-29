@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 var keyMap = map[string]string{
@@ -45,25 +47,38 @@ var keyMap = map[string]string{
 }
 
 type XdotoolExecutor struct {
-	display string
+	display   string
+	onTimeout func()
 }
 
 func NewXdotoolExecutor(display string) *XdotoolExecutor {
 	return &XdotoolExecutor{display: display}
 }
 
-func (x *XdotoolExecutor) command(args ...string) *exec.Cmd {
-	cmd := exec.Command("xdotool", args...)
+func (x *XdotoolExecutor) command(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "xdotool", args...)
 	cmd.Env = append(os.Environ(), fmt.Sprintf("DISPLAY=%s", x.display))
 	return cmd
 }
 
+func (x *XdotoolExecutor) checkTimeout(ctx context.Context) {
+	if ctx.Err() == context.DeadlineExceeded && x.onTimeout != nil {
+		x.onTimeout()
+	}
+}
+
 func (x *XdotoolExecutor) run(args ...string) error {
-	return x.command(args...).Run()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	defer x.checkTimeout(ctx)
+	return x.command(ctx, args...).Run()
 }
 
 func (x *XdotoolExecutor) DisplaySize() (width, height int, err error) {
-	output, err := x.command("getdisplaygeometry").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	defer x.checkTimeout(ctx)
+	output, err := x.command(ctx, "getdisplaygeometry").Output()
 	if err != nil {
 		return 0, 0, err
 	}

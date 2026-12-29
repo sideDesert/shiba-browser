@@ -11,18 +11,21 @@ import (
 
 const editableFieldsTopic = "shiba.editable-fields"
 
-func (h *InputHandler) publishEditableFields(ctx context.Context, room *lksdk.Room, requests <-chan struct{}) {
+func (h *InputHandler) publishEditableFields(ctx context.Context, room *lksdk.Room, requests <-chan func() bool) {
 	var nextSample time.Time
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-requests:
+		case current := <-requests:
 			if time.Now().Before(nextSample) {
 				continue
 			}
 			nextSample = time.Now().Add(400 * time.Millisecond)
 			payload := h.editableFields(ctx)
+			if !current() {
+				continue
+			}
 			_ = room.LocalParticipant.PublishDataPacket(lksdk.UserData(payload),
 				lksdk.WithDataPublishTopic(editableFieldsTopic),
 				lksdk.WithDataPublishReliable(true),

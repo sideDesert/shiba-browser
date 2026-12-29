@@ -7,63 +7,91 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	lksdk "github.com/livekit/server-sdk-go/v2"
 )
 
 func main() {
-	log.SetFlags(log.LstdFlags | log.Lshortfile)
+	os.Exit(run())
+}
 
+func run() int {
 	livekitURL := os.Getenv("LIVEKIT_URL")
 	livekitToken := os.Getenv("LIVEKIT_TOKEN")
-	masterIdentity := os.Getenv("MASTER_IDENTITY")
+	os.Unsetenv("LIVEKIT_TOKEN")
+	owner := os.Getenv("MASTER_IDENTITY")
+	publisher := os.Getenv("PARTICIPANT_IDENTITY")
+	roomName := os.Getenv("ROOM_NAME")
 	display := os.Getenv("DISPLAY")
-
 	if display == "" {
 		display = ":99"
 	}
-
-	if livekitURL == "" || livekitToken == "" {
-		log.Fatal("LIVEKIT_URL and LIVEKIT_TOKEN environment variables are required")
+	if livekitURL == "" || livekitToken == "" || owner == "" || publisher == "" || roomName == "" {
+		log.Print("Missing input session configuration")
+		return denied
 	}
-
-	if masterIdentity == "" {
-		log.Fatal("MASTER_IDENTITY environment variable is required")
-	}
-
-	log.Printf("Starting input handler...")
-	log.Printf("LiveKit URL: %s", livekitURL)
-	log.Printf("Master Identity: %s", masterIdentity)
-	log.Printf("Display: %s", display)
-
-	handler, err := NewInputHandler(display, masterIdentity)
+	handler, err := NewInputHandler(display, owner)
 	if err != nil {
-		log.Fatalf("Could not read X display size: %v", err)
+		log.Print("Could not read X display size")
+		return 1
 	}
 
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	queue := newInputQueue()
+	handler.xdotool.onTimeout = queue.invalidate
 	var room *lksdk.Room
-	fieldRequests := make(chan struct{}, 1)
-	roomCallback := &lksdk.RoomCallback{
+	// Drop packets during owner grace, on an old session or without the paired
+	// publisher. Only the backend controls who may currently publish data.
+	authorized := func(sender *lksdk.RemoteParticipant) bool {
+		return sender != nil && ctx.Err() == nil && room.ConnectionState() == lksdk.ConnectionStateConnected &&
+			room.Name() == roomName && room.LocalParticipant.Identity() == "input-"+publisher &&
+			room.GetParticipantByIdentity(publisher) != nil && room.GetParticipantByIdentity(owner) == sender &&
+			sender.Permissions().GetCanPublishData()
+	}
+	disconnected := make(chan lksdk.DisconnectionReason, 1)
+	fieldRequests := make(chan func() bool, 1)
+	room = lksdk.NewRoom(&lksdk.RoomCallback{
 		OnParticipantDisconnected: func(participant *lksdk.RemoteParticipant) {
-			if string(participant.Identity()) == masterIdentity {
-				handler.releaseHeldButton()
+			if participant.Identity() == owner || participant.Identity() == publisher {
+				queue.reset()
 			}
 		},
-		OnReconnecting: handler.releaseHeldButton,
-		OnDisconnected: handler.releaseHeldButton,
+		OnReconnecting: queue.reset,
+		OnDisconnectedWithReason: func(reason lksdk.DisconnectionReason) {
+			select {
+			case disconnected <- reason:
+			default:
+			}
+		},
 		ParticipantCallback: lksdk.ParticipantCallback{
 			OnDataPacket: func(data lksdk.DataPacket, params lksdk.DataReceiveParams) {
-				if userData, ok := data.(*lksdk.UserDataPacket); ok {
-					if userData.Topic == editableFieldsTopic {
-						if string(params.SenderIdentity) == masterIdentity {
-							select {
-							case fieldRequests <- struct{}{}:
-							default:
-							}
-						}
-						return
+				userData, ok := data.(*lksdk.UserDataPacket)
+				if !ok || params.SenderIdentity != owner || params.Sender == nil {
+					return
+				}
+				generation := queue.generation.Load()
+				sid, helperSID := params.Sender.SID(), room.LocalParticipant.SID()
+				if !matchesTopic(userData.Topic, sid, helperSID) || len(userData.Payload) > maxClipboardPacketBytes {
+					return
+				}
+				current := func() bool {
+					return generation == queue.generation.Load() && sid == params.Sender.SID() &&
+						helperSID == room.LocalParticipant.SID() && authorized(params.Sender)
+				}
+				if !current() {
+					return
+				}
+				if userData.Topic == editableFieldsTopic {
+					select {
+					case fieldRequests <- current:
+					default:
 					}
-					if reply := handler.HandleInput(string(params.SenderIdentity), userData.Payload); reply != nil {
+					return
+				}
+				queue.offer(generation, func() {
+					if reply := handler.handleInput(owner, userData.Payload, current); reply != nil && current() {
 						payload, _ := json.Marshal(reply)
 						if len(payload) > maxClipboardPacketBytes {
 							reply.Text = nil
@@ -73,37 +101,69 @@ func main() {
 						if err := room.LocalParticipant.PublishDataPacket(lksdk.UserData(payload),
 							lksdk.WithDataPublishTopic(clipboardTopic),
 							lksdk.WithDataPublishReliable(true),
-							lksdk.WithDataPublishDestination([]string{masterIdentity}),
+							lksdk.WithDataPublishDestination([]string{owner}),
 						); err != nil {
-							log.Printf("Could not send clipboard reply: %v", err)
+							log.Print("Could not send clipboard reply")
 						}
 					}
-				}
+				})
 			},
 		},
+	})
+
+	retry := os.Getenv("INPUT_RETRIES") != "0"
+	if retry && !retryWindow(livekitToken, owner, publisher, roomName, time.Now()) {
+		log.Print("Input retry unavailable for this startup grant")
+		return denied
 	}
-
-	room = lksdk.NewRoom(roomCallback)
-	if err := room.JoinWithToken(livekitURL, livekitToken, lksdk.WithAutoSubscribe(false)); err != nil {
-		log.Fatalf("Failed to connect to room: %v", err)
+	if retry && !pointerReady(ctx) {
+		log.Print("Input retry stopped because pointer release could not be confirmed")
+		return denied
 	}
-	defer room.Disconnect()
-
-	log.Printf("Connected to LiveKit room: %s", room.Name())
-	log.Printf("Waiting for input events from master...")
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go handler.publishEditableFields(ctx, room, fieldRequests)
-
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
-
+	joined := make(chan error, 1)
+	go func() {
+		joined <- room.JoinWithToken(livekitURL, livekitToken, lksdk.WithAutoSubscribe(false))
+	}()
 	select {
-	case sig := <-sigChan:
-		log.Printf("Received signal: %v", sig)
 	case <-ctx.Done():
+		return 0
+	case reason := <-disconnected:
+		return disconnectStatus(reason)
+	case <-time.After(20 * time.Second):
+		log.Print("Input join timed out")
+		return transient
+	case err := <-joined:
+		if err != nil {
+			select {
+			case reason := <-disconnected:
+				return disconnectStatus(reason)
+			default:
+				return connectStatus(err)
+			}
+		}
 	}
 
-	log.Println("Input handler shutting down...")
+	// Only a live, authorized owner can keep a newly restarted helper.
+	// Existing SDK sessions may still resume through the normal owner grace.
+	if retry {
+		controller := room.GetParticipantByIdentity(owner)
+		if controller == nil || !controller.Permissions().GetCanPublishData() {
+			log.Print("Input retry stopped without a current controller")
+			room.Disconnect()
+			return denied
+		}
+	}
+
+	log.Print("Input connected")
+	go queue.run(ctx, handler.releaseHeldButton)
+	go handler.publishEditableFields(ctx, room, fieldRequests)
+	select {
+	case <-ctx.Done():
+		room.Disconnect()
+		return 0
+	case reason := <-disconnected:
+		stop()
+		handler.releaseHeldButton()
+		return disconnectStatus(reason)
+	}
 }

@@ -18,7 +18,7 @@ type Snapshot = ReturnType<typeof readMedia> & { phase: Phase; error: string; br
 const initial: Snapshot = {
   phase: 'idle', error: '', browserCommand: 'idle',
   video: undefined, audio: [], cameras: [], camera: false, microphone: false, sharing: false, audioBlocked: false,
-  browserOnline: false, hasBrowserVideo: false, controlsBrowser: false, browserInputIdentity: undefined,
+  browserOnline: false, hasBrowserVideo: false, controlsBrowser: false, browserInputIdentity: undefined, browserInput: undefined,
 }
 
 export function browserControls({ browserCommand, browserOnline, controlsBrowser }: Snapshot) {
@@ -86,11 +86,12 @@ function readMedia(room: Room, source: typeof Track.Source, browserPod?: string)
   const legacy = browser && browser.length === 'browser-'.length + 36
   const controlsBrowser = Boolean(browser && me.identity &&
     (legacy ? browserPod === ownPod : browser.startsWith(ownPod + '-')))
+  const browserInput = controlsBrowser && browserVideo ? room.remoteParticipants.get('input-' + browser) : undefined
   return {
     video: browserVideo ?? remoteScreen ?? local,
     audio, cameras, controlsBrowser,
     browserOnline: Boolean(browser), hasBrowserVideo: Boolean(browserVideo),
-    browserInputIdentity: controlsBrowser && browserVideo && room.remoteParticipants.has('input-' + browser) ? 'input-' + browser : undefined,
+    browserInput, browserInputIdentity: browserInput && browserInput.identity,
     camera: me.isCameraEnabled,
     microphone: me.isMicrophoneEnabled,
     sharing: Boolean(local),
@@ -102,10 +103,11 @@ const encoder = new TextEncoder()
 const sendError = 'Could not send input to the shared browser.'
 const browserGone = 'The shared browser disconnected. Choose Start Browser to try again.'
 const startupFailed = 'The shared browser did not connect. Try starting it again.'
+const stillRunning = 'The browser is still running. If the picture does not return, choose Stop Browser, then Start Browser.'
 const missingVideo = 'The shared browser has no video.'
 const missingInput = 'Shared browser controls are unavailable.'
 const restart = ' Stop the browser and start it again to retry.'
-type Copy = { id: string; sender: string; finish: (text?: string, error?: string) => void }
+type Copy = { binding?: string; id: string; sender: string; finish: (text?: string, error?: string) => void }
 
 export class BrowserCall extends Session<Snapshot> {
   private generation = 0
@@ -117,8 +119,9 @@ export class BrowserCall extends Session<Snapshot> {
   private cancelStartup?: () => void
   private warningTimer?: ReturnType<typeof setTimeout>
   private browserWarning = ''
+  private inputSession = 0
   private clipboardCopy?: Copy
-  private editableFields?: { sender: string; expires: number; snapshot: EditableFields }
+  private editableFields?: { binding?: string; sender: string; expires: number; snapshot: EditableFields }
   private changing = new Set<Device>()
 
   constructor(
@@ -130,7 +133,13 @@ export class BrowserCall extends Session<Snapshot> {
   protected transition(next: Snapshot) {
     const waiting = next.browserOnline ? 'awaiting-stream' : 'awaiting-departure'
     if (next.browserCommand === waiting) next.browserCommand = 'idle'
-    if (next.browserOnline && next.error === startupFailed) next.error = ''
+    if (next.browserOnline && (next.error === startupFailed || next.error === stillRunning)) next.error = ''
+    if (next.browserInput !== this.state.browserInput || next.phase !== this.state.phase) {
+      this.inputSession++
+      this.editableFields = undefined
+      if (this.clipboardCopy) this.clipboardCopy.finish()
+      if (next.error === sendError) next.error = ''
+    }
     if (this.cancelStartup && (next.phase !== 'connected' || next.browserCommand !== 'awaiting-stream')) this.cancelStartup()
     this.watchBrowser(next)
     if (next.browserCommand === this.state.browserCommand) return
@@ -176,8 +185,10 @@ export class BrowserCall extends Session<Snapshot> {
     clearTimeout(this.warningTimer)
     if (next.error === this.browserWarning) next.error = ''
     this.browserWarning = warning
-    if (warning) this.warningTimer = setTimeout(() => this.update({ error: warning }),
-      warning === browserGone ? 3_000 : 25_000)
+    if (!warning) return
+    const lostInput = this.state.browserInputIdentity && warning === missingInput + restart
+    const delay = warning === browserGone ? 3_000 : lostInput ? 6_000 : 25_000
+    this.warningTimer = setTimeout(() => this.update({ error: warning }), delay)
   }
 
   watch() {
@@ -338,14 +349,14 @@ export class BrowserCall extends Session<Snapshot> {
         void this.leave(reason === DisconnectReason.DUPLICATE_IDENTITY ? 'Call continued in another tab.' : 'The media connection closed.')
       })
       .on(events.DataReceived, (payload, participant, _kind, topic) => {
-        if (this.room !== room || !participant) return
+        if (this.room !== room || !participant || participant !== this.state.browserInput ||
+          this.state.phase !== 'connected') return
         if (topic === editableFieldsTopic) {
-          if (this.state.phase === 'connected' &&
-            participant.identity === this.state.browserInputIdentity) this.receiveEditableFields(participant.identity, payload)
+          this.receiveEditableFields(participant.identity, payload)
           return
         }
         const copy = this.clipboardCopy
-        if (!copy || topic !== clipboardTopic ||
+        if (!copy || topic !== clipboardTopic || copy.binding !== this.inputBinding() ||
           participant.identity !== copy.sender || this.state.browserInputIdentity !== copy.sender ||
           payload.byteLength > maxClipboardPacketBytes) return
         try {
@@ -399,13 +410,13 @@ export class BrowserCall extends Session<Snapshot> {
         !Number.isInteger(snapshot.height) || snapshot.height < 1 ||
         !Array.isArray(snapshot.fields) || snapshot.fields.length > 64 ||
         !snapshot.fields.every(rect => Array.isArray(rect) && rect.length === 4 && rect.every(Number.isInteger))) return
-      this.editableFields = { sender, expires: performance.now() + 1400, snapshot }
+      this.editableFields = { binding: this.inputBinding(), sender, expires: performance.now() + 1400, snapshot }
     } catch {}
   }
 
   isEditableBrowserPoint({ x, y }: { x: number; y: number }) {
     const fields = this.editableFields
-    if (!fields || this.state.phase !== 'connected' ||
+    if (!fields || fields.binding !== this.inputBinding() || this.state.phase !== 'connected' ||
       fields.sender !== this.state.browserInputIdentity || performance.now() >= fields.expires) return false
     const { width, height } = fields.snapshot
     const px = Math.round(x * (width - 1))
@@ -413,9 +424,17 @@ export class BrowserCall extends Session<Snapshot> {
     return fields.snapshot.fields.some(([left, top, right, bottom]) => px >= left && px < right && py >= top && py < bottom)
   }
 
+  private inputBinding() {
+    const owner = this.room && this.room.localParticipant.sid
+    const helper = this.state.browserInput && this.state.browserInput.sid
+    return owner && helper ? `shiba.input.${owner}.${helper}` : undefined
+  }
+
   sendBrowserInput = async (input: ControlPadInput) => {
     const { room } = this
     const { phase, browserInputIdentity: sender } = this.state
+    const session = this.inputSession
+    const topic = this.inputBinding()
     if (!room || phase !== 'connected' || !sender) return
     if (input.type === 'scroll_normalized' || input.type === 'resize') this.editableFields = undefined
     const copy = input.type === 'clipboard_copy' ? this.beginCopy(room, sender) : undefined
@@ -424,10 +443,10 @@ export class BrowserCall extends Session<Snapshot> {
     if (input.type === 'clipboard_paste' && payload.byteLength > maxClipboardPacketBytes)
       return this.update({ error: 'This text is too large to paste into the shared browser (15 KiB per transfer).' })
     try {
-      await room.localParticipant.publishData(payload, { reliable: true, destinationIdentities: [sender] })
-      if (!copy && this.room === room && this.state.error === sendError) this.update({ error: '' })
+      await room.localParticipant.publishData(payload, { ...(topic ? { topic } : {}), reliable: true, destinationIdentities: [sender] })
+      if (!copy && this.inputSession === session && topic === this.inputBinding() && this.room === room && this.state.error === sendError) this.update({ error: '' })
     } catch {
-      if (this.room !== room) return
+      if (this.room !== room || this.inputSession !== session || topic !== this.inputBinding()) return
       if (copy && this.clipboardCopy === copy) copy.finish(undefined, 'Could not send copy to the shared browser.')
       if (!copy && this.state.phase === 'connected') this.update({ error: sendError })
     }
@@ -450,20 +469,26 @@ export class BrowserCall extends Session<Snapshot> {
         window.clearTimeout(timeout)
         if (text !== undefined) resolve(new Blob([text], { type: 'text/plain' }))
         else reject(new Error(error ?? ''))
-        if (error) this.update({ error })
+        if (error && this.clipboardCopy && this.clipboardCopy.binding === this.inputBinding()) this.update({ error })
       }
-      this.clipboardCopy = { id, sender, finish }
+      this.clipboardCopy = { binding: this.inputBinding(), id, sender, finish }
     })
     const pending = this.clipboardCopy!
     void contents.catch(() => {})
     void navigator.clipboard.write([new ClipboardItem({ 'text/plain': contents })]).catch(() => {
-      if (this.room !== room || this.clipboardCopy !== pending || phase === 'cancelled') return
+      if (this.room !== room || this.clipboardCopy !== pending || pending.binding !== this.inputBinding() || phase === 'cancelled') return
       pending.finish()
       this.update({ error: 'Could not write to your clipboard. Check your browser permissions.' })
     }).finally(() => {
       if (this.clipboardCopy === pending) this.clipboardCopy = undefined
     })
     return pending
+  }
+
+  canRetryBrowser() {
+    const { phase, error, browserOnline, browserCommand } = this.state
+    return phase === 'connected' && !browserOnline && browserCommand === 'idle' &&
+      (error === startupFailed || error === browserGone)
   }
 
   startBrowser = () => this.changeBrowser('start')
@@ -475,13 +500,17 @@ export class BrowserCall extends Session<Snapshot> {
     const { busy, active, canStop } = browserControls(state)
     const start = action === 'start'
     if (busy || (start ? active : !canStop)) return
+    const recovering = this.browserWarning === browserGone
     const command = start ? liveApi.startBrowser : liveApi.stopBrowser
     this.update({ browserCommand: start ? 'starting' : 'stopping', error: '' })
     try {
       await this.mutate(() => command(roomId, callId))
     } catch (cause) {
       const exists = start && cause instanceof LiveApiError && cause.code === 'browser_exists'
-      if (this.room === room && !exists) return this.update({
+      if (this.room !== room) return
+      if (exists && recovering && !this.state.browserOnline)
+        return this.update({ browserCommand: 'awaiting-stream', error: stillRunning })
+      if (!exists) return this.update({
         browserCommand: this.state.browserOnline ? 'idle' : state.browserCommand,
         error: message(cause, 'Could not ' + action + ' the browser.'),
       })

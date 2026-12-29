@@ -27,6 +27,7 @@ func (h *InputHandler) resize(data json.RawMessage) {
 	if output, err := cmd.CombinedOutput(); err != nil {
 		log.Printf("Resize failed: %v: %s", err, output)
 	}
+	h.xdotool.checkTimeout(ctx)
 	width, actualHeight, err := h.xdotool.DisplaySize()
 	if err != nil {
 		log.Printf("Could not read resized display: %v", err)

@@ -18,7 +18,7 @@ child_status=
 cleanup() {
     trap - EXIT TERM INT
     printf 'worker_exit component=%s reason=%s status=%d\n' "$component" "$reason" "${child_status:-$1}" >&2
-    for pid in "${INPUT_HANDLER_PID:-}" "${GSTREAMER_PID:-}" "${CHROME_PID:-}"; do
+    for pid in "${INPUT_RETRY_PID:-}" "${INPUT_HANDLER_PID:-}" "${GSTREAMER_PID:-}" "${CHROME_PID:-}"; do
         if [[ -n "$pid" ]]; then
             kill -TERM "$pid" 2>/dev/null || true
         fi
@@ -134,22 +134,19 @@ echo "Browser started"
 # --------------------------------------------------
 # Start input handler (receives control events via LiveKit data channel)
 # --------------------------------------------------
-if [ -n "$MASTER_IDENTITY" ] && [ -n "$LIVEKIT_INPUT_TOKEN" ]; then
-    echo "Starting input handler..."
-    export LIVEKIT_URL="${LIVEKIT_URL}"
-    export MASTER_IDENTITY="${MASTER_IDENTITY}"
-    BROWSER_PID="$CHROME_PID" LIVEKIT_TOKEN="$LIVEKIT_INPUT_TOKEN" input-handler &
+export LIVEKIT_URL MASTER_IDENTITY
+input_retries=0
+INPUT_RETRY_PID=
+start_input() {
+    BROWSER_PID="$CHROME_PID" LIVEKIT_TOKEN="$LIVEKIT_INPUT_TOKEN" INPUT_RETRIES="$input_retries" input-handler &
     INPUT_HANDLER_PID=$!
-else
-    echo "WARNING: Browser input credentials are missing, input handler disabled"
-fi
+}
+start_input
 
 # --------------------------------------------------
 # gstreamer-publisher: Xvfb + PulseAudio -> LiveKit
 # --------------------------------------------------
 echo "Starting gstreamer-publisher..."
-
-export LIVEKIT_URL="${LIVEKIT_URL}"
 
 gstreamer-publisher --token "${LIVEKIT_TOKEN}" \
     -- \
@@ -164,16 +161,59 @@ gstreamer-publisher --token "${LIVEKIT_TOKEN}" \
 
 GSTREAMER_PID=$!
 
-# Only report the known component and exit status. A signal alone cannot identify OOM.
-status=0
-wait -n -p exited "$GSTREAMER_PID" "$CHROME_PID" "$INPUT_HANDLER_PID" "$XVFB_PID" 2>/dev/null || status=$?
-case "${exited:-}" in
-    "$GSTREAMER_PID") component=publisher ;;
-    "$CHROME_PID") component=browser ;;
-    "$INPUT_HANDLER_PID") component=input ;;
-    "$XVFB_PID") component=xvfb ;;
-    *) component=supervisor ;;
-esac
-reason=exited
-if (( status == 0 )); then reason=clean_exit; fi
-exit "$status"
+# Bash 5.2 wait -n can skip children that exited before the wait began.
+# Check the known PIDs and wait for each exited child explicitly. A timed
+# builtin read on a private pipe avoids repeatedly spawning sleep processes.
+exec {idle}<> <(:)
+while true; do
+    children=("$GSTREAMER_PID" "$CHROME_PID" "$XVFB_PID")
+    if [[ -n "$INPUT_HANDLER_PID" ]]; then children+=("$INPUT_HANDLER_PID"); fi
+    if [[ -n "$INPUT_RETRY_PID" ]]; then children+=("$INPUT_RETRY_PID"); fi
+    status=0
+    while true; do
+        for exited in "${children[@]}"; do
+            if ! kill -0 "$exited" 2>/dev/null; then
+                wait "$exited" 2>/dev/null || status=$?
+                break 2
+            fi
+        done
+        read -r -t 0.25 -u "$idle" || true
+    done
+    case "${exited:-unknown}" in
+        "$GSTREAMER_PID") component=publisher ;;
+        "$CHROME_PID") component=browser ;;
+        "$XVFB_PID") component=xvfb ;;
+        "$INPUT_RETRY_PID")
+            INPUT_RETRY_PID=
+            if (( status == 0 )) && kill -0 "$GSTREAMER_PID" 2>/dev/null &&
+                kill -0 "$CHROME_PID" 2>/dev/null && kill -0 "$XVFB_PID" 2>/dev/null; then
+                start_input
+            fi
+            continue
+            ;;
+        "$INPUT_HANDLER_PID")
+            # An input-only fault must not end a healthy screening. The helper
+            # checks the original grant before rejoining. Never retry a kick,
+            # clean shutdown, denied grant, or unclassified nonzero exit.
+            INPUT_HANDLER_PID=
+            case "$status" in
+                75|134|135|136|137|139)
+                    if (( input_retries < 2 )); then
+                        input_retries=$((input_retries + 1))
+                        printf 'worker_event component=input reason=retry status=%d attempt=%d\n' "$status" "$input_retries" >&2
+                        sleep "$((2 * input_retries - 1))" &
+                        INPUT_RETRY_PID=$!
+                        continue
+                    fi
+                    ;;
+            esac
+            printf 'worker_event component=input reason=unavailable status=%d\n' "$status" >&2
+            unset LIVEKIT_INPUT_TOKEN
+            continue
+            ;;
+        *) component=supervisor ;;
+    esac
+    reason=exited
+    if (( status == 0 )); then reason=clean_exit; fi
+    exit "$status"
+done
