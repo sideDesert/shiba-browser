@@ -33,6 +33,27 @@ func routeID(w http.ResponseWriter, r *http.Request, parameter, code, message st
 	return id, true
 }
 
+func authenticatedRoute(w http.ResponseWriter, r *http.Request, code, message string) (uuid.UUID, uuid.UUID, bool) {
+	uid, ok := authenticatedUser(w, r)
+	if !ok {
+		return uuid.Nil, uuid.Nil, false
+	}
+	id, ok := routeID(w, r, "id", code, message)
+	return uid, id, ok
+}
+
+func chatroomRoute(w http.ResponseWriter, r *http.Request) (uuid.UUID, uuid.UUID, bool) {
+	return authenticatedRoute(w, r, "invalid_chatroom_id", "invalid chatroom ID format")
+}
+
+func callRoute(w http.ResponseWriter, r *http.Request) (uuid.UUID, uuid.UUID, bool) {
+	return authenticatedRoute(w, r, "invalid_call_id", "invalid call ID format")
+}
+
+func messageRoute(w http.ResponseWriter, r *http.Request) (uuid.UUID, uuid.UUID, bool) {
+	return authenticatedRoute(w, r, "invalid_message_id", "invalid message ID format")
+}
+
 func decodeJSON(w http.ResponseWriter, r *http.Request, input any) bool {
 	if err := json.NewDecoder(r.Body).Decode(input); err != nil {
 		Error(w, http.StatusBadRequest, "invalid_request", "invalid JSON body")

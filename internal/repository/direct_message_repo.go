@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"shiba/internal/models"
@@ -35,11 +36,13 @@ func NewDirectMessageRepository(pool *pgxpool.Pool) *DirectMessageRepository {
 
 func (r *DirectMessageRepository) History(ctx context.Context, user, peer uuid.UUID) ([]DirectMessage, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT m.id, m.sender_id, u.display_name, m.content, m.created_at, `+directReply+`
+		SELECT `+directReply+`, m.id, m.sender_id, u.display_name, m.content, m.created_at
 		FROM (
-			SELECT id, sender_id, content, created_at, reply_to_id
-			FROM direct_messages
-			WHERE (sender_id = $1 AND recipient_id = $2) OR (sender_id = $2 AND recipient_id = $1)
+			(SELECT * FROM direct_messages WHERE sender_id = $1 AND recipient_id = $2
+			 ORDER BY created_at DESC, id DESC LIMIT 100)
+			UNION ALL
+			(SELECT * FROM direct_messages WHERE sender_id = $2 AND recipient_id = $1
+			 ORDER BY created_at DESC, id DESC LIMIT 100)
 			ORDER BY created_at DESC, id DESC
 			LIMIT 100
 		) AS m JOIN users u ON u.id = m.sender_id
@@ -48,17 +51,7 @@ func (r *DirectMessageRepository) History(ctx context.Context, user, peer uuid.U
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	messages := []DirectMessage{}
-	for rows.Next() {
-		var message DirectMessage
-		if err := rows.Scan(&message.ID, &message.UserID, &message.Author, &message.Content, &message.CreatedAt, &message.Reply); err != nil {
-			return nil, err
-		}
-		messages = append(messages, message)
-	}
-	return messages, rows.Err()
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[DirectMessage])
 }
 
 func (r *DirectMessageRepository) Send(ctx context.Context, user, peer uuid.UUID, content string) (DirectMessage, error) {
@@ -77,8 +70,8 @@ func (r *DirectMessageRepository) SendReply(ctx context.Context, user, peer uuid
 			))
 			RETURNING id, sender_id, content, created_at, reply_to_id
 		)
-		SELECT m.id, m.sender_id, u.display_name, m.content, m.created_at, `+directReply+`
+		SELECT `+directReply+`, m.id, m.sender_id, u.display_name, m.content, m.created_at
 		FROM message m JOIN users u ON u.id = m.sender_id
-	`, user, peer, content, reply).Scan(&message.ID, &message.UserID, &message.Author, &message.Content, &message.CreatedAt, &message.Reply)
+	`, user, peer, content, reply).Scan(&message.Reply, &message.ID, &message.UserID, &message.Author, &message.Content, &message.CreatedAt)
 	return message, err
 }

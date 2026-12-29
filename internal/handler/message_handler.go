@@ -25,12 +25,7 @@ func NewMessageHandler(messageService *service.MessageService, publisher *nats.P
 }
 
 func (h *MessageHandler) GetMessages(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	uid, chatroomID, ok := chatroomRoute(w, r)
 	if !ok {
 		return
 	}
@@ -59,12 +54,7 @@ func (h *MessageHandler) GetMessages(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *MessageHandler) SendMessage(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	uid, chatroomID, ok := chatroomRoute(w, r)
 	if !ok {
 		return
 	}
@@ -95,12 +85,7 @@ func (h *MessageHandler) SendMessage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *MessageHandler) EditMessage(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	messageID, ok := routeID(w, r, "id", "invalid_message_id", "invalid message ID format")
+	uid, messageID, ok := messageRoute(w, r)
 	if !ok {
 		return
 	}
@@ -131,12 +116,7 @@ func (h *MessageHandler) EditMessage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *MessageHandler) DeleteMessage(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	messageID, ok := routeID(w, r, "id", "invalid_message_id", "invalid message ID format")
+	uid, messageID, ok := messageRoute(w, r)
 	if !ok {
 		return
 	}
@@ -165,12 +145,7 @@ func (h *MessageHandler) DeleteMessage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *MessageHandler) MarkAsRead(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	messageID, ok := routeID(w, r, "id", "invalid_message_id", "invalid message ID format")
+	uid, messageID, ok := messageRoute(w, r)
 	if !ok {
 		return
 	}
@@ -192,12 +167,7 @@ func (h *MessageHandler) MarkAsRead(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *MessageHandler) GetReadReceipts(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	messageID, ok := routeID(w, r, "id", "invalid_message_id", "invalid message ID format")
+	uid, messageID, ok := messageRoute(w, r)
 	if !ok {
 		return
 	}

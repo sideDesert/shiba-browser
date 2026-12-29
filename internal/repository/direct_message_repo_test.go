@@ -3,6 +3,7 @@ package repository_test
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -62,5 +63,46 @@ func TestDirectMessagesBelongToThePair(t *testing.T) {
 	}
 	if _, err := messages.Send(ctx, alice.ID, bob.ID, "after removal"); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("expected new messages after removal to be rejected, got %v", err)
+	}
+}
+
+func TestDirectHistoryLimitsThePairBeforeReversing(t *testing.T) {
+	pool := testutil.GetTestDB(t)
+	defer pool.Close()
+	testutil.CleanupDB(t, pool)
+	ctx := context.Background()
+	a := testutil.CreateTestUser(t, pool, "Alice").ID
+	b := testutil.CreateTestUser(t, pool, "Bob").ID
+	repo := repository.NewDirectMessageRepository(pool)
+	if empty, err := repo.History(ctx, a, b); err != nil || empty == nil || len(empty) != 0 {
+		t.Fatalf("empty history must encode as []: %v, %v", empty, err)
+	}
+
+	// All rows share a timestamp. Each direction alone exceeds the page size.
+	_, err := pool.Exec(ctx, `
+		INSERT INTO direct_messages (id, sender_id, recipient_id, content, reply_to_id)
+		SELECT lpad(to_hex(i),32,'0')::uuid,
+			CASE WHEN i%2=0 THEN $1::uuid ELSE $2::uuid END,
+			CASE WHEN i%2=0 THEN $2::uuid ELSE $1::uuid END, i::text,
+			CASE WHEN i=240 THEN lpad('1',32,'0')::uuid END
+		FROM generate_series(1,240) i
+	`, a, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		page, err := repo.History(ctx, a, b)
+		if err != nil || len(page) != 100 {
+			t.Fatalf("history length %d, error %v", len(page), err)
+		}
+		for i, msg := range page {
+			if msg.Content != strconv.Itoa(141+i) {
+				t.Fatalf("unexpected row %d at %d", msg.ID[15], i)
+			}
+		}
+		if reply := page[99].Reply; reply == nil || reply.Content != "1" || reply.Author != "Bob" {
+			t.Fatalf("missing reply outside the page: %v", reply)
+		}
+		a, b = b, a
 	}
 }

@@ -86,12 +86,7 @@ func (h *ChatroomHandler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ChatroomHandler) Get(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	uid, chatroomID, ok := chatroomRoute(w, r)
 	if !ok {
 		return
 	}
@@ -113,12 +108,7 @@ func (h *ChatroomHandler) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ChatroomHandler) Update(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	uid, chatroomID, ok := chatroomRoute(w, r)
 	if !ok {
 		return
 	}
@@ -150,12 +140,7 @@ func (h *ChatroomHandler) Update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ChatroomHandler) Delete(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	uid, chatroomID, ok := chatroomRoute(w, r)
 	if !ok {
 		return
 	}
@@ -209,12 +194,7 @@ func (h *ChatroomHandler) Join(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ChatroomHandler) Leave(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	uid, chatroomID, ok := chatroomRoute(w, r)
 	if !ok {
 		return
 	}
@@ -237,11 +217,7 @@ func (h *ChatroomHandler) Leave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ChatroomHandler) GetInvite(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-	id, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	uid, id, ok := chatroomRoute(w, r)
 	if !ok {
 		return
 	}
@@ -261,12 +237,7 @@ func (h *ChatroomHandler) GetInvite(w http.ResponseWriter, r *http.Request) {
 
 func (h *ChatroomHandler) RegenerateInvite(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	uid, chatroomID, ok := chatroomRoute(w, r)
 	if !ok {
 		return
 	}
@@ -321,12 +292,7 @@ func (h *ChatroomHandler) AddFriends(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ChatroomHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	uid, chatroomID, ok := chatroomRoute(w, r)
 	if !ok {
 		return
 	}
@@ -353,12 +319,7 @@ func (h *ChatroomHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ChatroomHandler) UpdateMemberRole(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	uid, chatroomID, ok := chatroomRoute(w, r)
 	if !ok {
 		return
 	}
@@ -398,12 +359,7 @@ func (h *ChatroomHandler) UpdateMemberRole(w http.ResponseWriter, r *http.Reques
 }
 
 func (h *ChatroomHandler) KickMember(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	uid, chatroomID, ok := chatroomRoute(w, r)
 	if !ok {
 		return
 	}
@@ -433,12 +389,7 @@ func (h *ChatroomHandler) KickMember(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ChatroomHandler) BanMember(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	uid, chatroomID, ok := chatroomRoute(w, r)
 	if !ok {
 		return
 	}
@@ -468,11 +419,7 @@ func (h *ChatroomHandler) BanMember(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ChatroomHandler) LeaveWithReconciliation(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	uid, chatroomID, ok := chatroomRoute(w, r)
 	if !ok {
 		return
 	}

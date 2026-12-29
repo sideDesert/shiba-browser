@@ -234,6 +234,14 @@ func TestFriendshipRepository_GetPendingRequests(t *testing.T) {
 	repo.CreateFriendRequest(context.Background(), user2.ID, user1.ID)
 	repo.CreateFriendRequest(context.Background(), user3.ID, user1.ID)
 
+	sent, err := repo.GetSentRequestsForUser(context.Background(), user2.ID)
+	if err != nil || len(sent) != 1 || sent[0].FromUser != nil || sent[0].ToUser == nil || sent[0].ToUser.ID != user1.ID {
+		t.Fatalf("incorrect outgoing request: %v, %v", sent, err)
+	}
+	if empty, err := repo.GetSentRequestsForUser(context.Background(), user1.ID); err != nil || empty != nil {
+		t.Fatalf("expected nil outgoing requests, got %v, %v", empty, err)
+	}
+
 	t.Run("returns pending requests with sender info", func(t *testing.T) {
 		requests, err := repo.GetPendingRequestsForUser(context.Background(), user1.ID)
 		if err != nil {

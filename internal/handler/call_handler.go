@@ -32,12 +32,7 @@ func NewCallHandler(
 }
 
 func (h *CallHandler) GetActiveCall(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	uid, chatroomID, ok := chatroomRoute(w, r)
 	if !ok {
 		return
 	}
@@ -62,12 +57,7 @@ func (h *CallHandler) GetActiveCall(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CallHandler) StartCall(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	uid, chatroomID, ok := chatroomRoute(w, r)
 	if !ok {
 		return
 	}
@@ -97,12 +87,7 @@ func (h *CallHandler) StartCall(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CallHandler) JoinCall(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	uid, chatroomID, ok := chatroomRoute(w, r)
 	if !ok {
 		return
 	}
@@ -132,12 +117,7 @@ func (h *CallHandler) JoinCall(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CallHandler) LeaveCall(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	uid, chatroomID, ok := chatroomRoute(w, r)
 	if !ok {
 		return
 	}
@@ -179,12 +159,7 @@ func (h *CallHandler) LeaveCall(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CallHandler) EndCall(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	chatroomID, ok := routeID(w, r, "id", "invalid_chatroom_id", "invalid chatroom ID format")
+	uid, chatroomID, ok := chatroomRoute(w, r)
 	if !ok {
 		return
 	}
@@ -222,12 +197,7 @@ func (h *CallHandler) EndCall(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CallHandler) MuteParticipant(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	callID, ok := routeID(w, r, "id", "invalid_call_id", "invalid call ID format")
+	uid, callID, ok := callRoute(w, r)
 	if !ok {
 		return
 	}
@@ -282,12 +252,7 @@ func (h *CallHandler) MuteParticipant(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CallHandler) KickFromCall(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	callID, ok := routeID(w, r, "id", "invalid_call_id", "invalid call ID format")
+	uid, callID, ok := callRoute(w, r)
 	if !ok {
 		return
 	}
@@ -350,11 +315,7 @@ func browserCommandError(w http.ResponseWriter, err error) {
 // The publisher can observe track readiness after browser launch. Send only
 // a refresh hint: clients still read the authoritative LiveKit presence.
 func (h *CallHandler) ScreeningChanged(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-	callID, ok := routeID(w, r, "id", "invalid_call_id", "invalid call ID format")
+	uid, callID, ok := callRoute(w, r)
 	if !ok {
 		return
 	}
@@ -381,12 +342,7 @@ func (h *CallHandler) ScreeningChanged(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CallHandler) StartBrowser(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	callID, ok := routeID(w, r, "id", "invalid_call_id", "invalid call ID format")
+	uid, callID, ok := callRoute(w, r)
 	if !ok {
 		return
 	}
@@ -418,12 +374,7 @@ func (h *CallHandler) StartBrowser(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CallHandler) StopBrowser(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	callID, ok := routeID(w, r, "id", "invalid_call_id", "invalid call ID format")
+	uid, callID, ok := callRoute(w, r)
 	if !ok {
 		return
 	}
@@ -457,12 +408,7 @@ func (h *CallHandler) StopBrowser(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CallHandler) GetBrowserStatus(w http.ResponseWriter, r *http.Request) {
-	uid, ok := authenticatedUser(w, r)
-	if !ok {
-		return
-	}
-
-	callID, ok := routeID(w, r, "id", "invalid_call_id", "invalid call ID format")
+	uid, callID, ok := callRoute(w, r)
 	if !ok {
 		return
 	}

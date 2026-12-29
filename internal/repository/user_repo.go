@@ -96,15 +96,7 @@ func (r *UserRepository) Search(ctx context.Context, query string, limit int) ([
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	users := make([]*models.User, 0)
-	for rows.Next() {
-		user, err := scanUser(rows)
-		if err != nil {
-			return nil, err
-		}
-		users = append(users, user)
-	}
-	return users, rows.Err()
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*models.User, error) {
+		return scanUser(row)
+	})
 }

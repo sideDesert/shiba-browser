@@ -95,15 +95,16 @@ func (r *MessageRepository) GetByID(ctx context.Context, id uuid.UUID) (*models.
 	return message, nil
 }
 
-func (r *MessageRepository) GetByIDWithUser(ctx context.Context, id uuid.UUID) (*models.Message, error) {
-	message := &models.Message{User: &models.User{}}
-	err := r.pool.QueryRow(ctx, `
-		SELECT m.id, m.chatroom_id, m.user_id, m.content, m.is_edited, m.is_deleted, m.created_at, m.updated_at, `+messageContext+`,
+const messagesWithUser = `
+		SELECT m.id, m.chatroom_id, m.user_id, m.content, m.is_edited, m.is_deleted, m.created_at, m.updated_at, ` + messageContext + `,
 		       u.id, u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
 		FROM chat_messages m
 		JOIN users u ON u.id = m.user_id
-		WHERE m.id = $1
-	`, id).Scan(
+`
+
+func scanMessageWithUser(row pgx.Row) (*models.Message, error) {
+	message := &models.Message{User: &models.User{}}
+	err := row.Scan(
 		&message.ID, &message.ChatroomID, &message.UserID, &message.Content,
 		&message.IsEdited, &message.IsDeleted, &message.CreatedAt, &message.UpdatedAt,
 		&message.Mentions, &message.Reply, &message.User.ID, &message.User.GoogleID, &message.User.Email,
@@ -117,58 +118,28 @@ func (r *MessageRepository) GetByIDWithUser(ctx context.Context, id uuid.UUID) (
 	if err != nil {
 		return nil, err
 	}
-
 	return message, nil
 }
 
+func (r *MessageRepository) GetByIDWithUser(ctx context.Context, id uuid.UUID) (*models.Message, error) {
+	return scanMessageWithUser(r.pool.QueryRow(ctx, messagesWithUser+" WHERE m.id = $1", id))
+}
+
 func (r *MessageRepository) GetMessages(ctx context.Context, chatroomID uuid.UUID, limit int, before *time.Time) ([]*models.Message, error) {
+	const history = messagesWithUser + " WHERE m.chatroom_id = $1"
 	var rows pgx.Rows
 	var err error
-
 	if before != nil {
-		rows, err = r.pool.Query(ctx, `
-			SELECT m.id, m.chatroom_id, m.user_id, m.content, m.is_edited, m.is_deleted, m.created_at, m.updated_at, `+messageContext+`,
-			       u.id, u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
-			FROM chat_messages m
-			JOIN users u ON u.id = m.user_id
-			WHERE m.chatroom_id = $1 AND m.created_at < $2
-			ORDER BY m.created_at DESC
-			LIMIT $3
-		`, chatroomID, before, limit+1) // +1 to check if there are more
+		rows, err = r.pool.Query(ctx, history+" AND m.created_at < $2 ORDER BY m.created_at DESC LIMIT $3", chatroomID, before, limit+1)
 	} else {
-		rows, err = r.pool.Query(ctx, `
-			SELECT m.id, m.chatroom_id, m.user_id, m.content, m.is_edited, m.is_deleted, m.created_at, m.updated_at, `+messageContext+`,
-			       u.id, u.google_id, u.email, u.display_name, u.avatar_url, u.created_at, u.updated_at
-			FROM chat_messages m
-			JOIN users u ON u.id = m.user_id
-			WHERE m.chatroom_id = $1
-			ORDER BY m.created_at DESC
-			LIMIT $2
-		`, chatroomID, limit+1)
+		rows, err = r.pool.Query(ctx, history+" ORDER BY m.created_at DESC LIMIT $2", chatroomID, limit+1)
 	}
-
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	var messages []*models.Message
-	for rows.Next() {
-		m := &models.Message{User: &models.User{}}
-		err := rows.Scan(
-			&m.ID, &m.ChatroomID, &m.UserID, &m.Content,
-			&m.IsEdited, &m.IsDeleted, &m.CreatedAt, &m.UpdatedAt,
-			&m.Mentions, &m.Reply, &m.User.ID, &m.User.GoogleID, &m.User.Email,
-			&m.User.DisplayName, &m.User.AvatarURL,
-			&m.User.CreatedAt, &m.User.UpdatedAt,
-		)
-		if err != nil {
-			return nil, err
-		}
-		messages = append(messages, m)
-	}
-
-	return messages, rows.Err()
+	return pgx.AppendRows([]*models.Message(nil), rows, func(row pgx.CollectableRow) (*models.Message, error) {
+		return scanMessageWithUser(row)
+	})
 }
 
 func (r *MessageRepository) Update(ctx context.Context, id uuid.UUID, content string) (*models.Message, error) {
@@ -257,24 +228,16 @@ func (r *MessageRepository) GetReadReceipts(ctx context.Context, messageID uuid.
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	var receipts []*models.MessageReadReceipt
-	for rows.Next() {
+	return pgx.AppendRows([]*models.MessageReadReceipt(nil), rows, func(row pgx.CollectableRow) (*models.MessageReadReceipt, error) {
 		rr := &models.MessageReadReceipt{User: &models.User{}}
-		err := rows.Scan(
+		err := row.Scan(
 			&rr.ID, &rr.MessageID, &rr.UserID, &rr.ReadAt,
 			&rr.User.ID, &rr.User.GoogleID, &rr.User.Email,
 			&rr.User.DisplayName, &rr.User.AvatarURL,
 			&rr.User.CreatedAt, &rr.User.UpdatedAt,
 		)
-		if err != nil {
-			return nil, err
-		}
-		receipts = append(receipts, rr)
-	}
-
-	return receipts, rows.Err()
+		return rr, err
+	})
 }
 
 func (r *MessageRepository) GetUnreadCount(ctx context.Context, chatroomID, userID uuid.UUID) (int, error) {
