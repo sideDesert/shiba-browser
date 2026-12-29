@@ -1,3 +1,4 @@
+import { mutedPage } from './muted-page.mjs'
 import { outputDirectory, signIn, profiles as deviceProfiles, withProfile, conversation } from './preview.mjs'
 import { coverage, gaps } from './flow-coverage.mjs'
 import { paths } from './flow-paths.mjs'
@@ -26,7 +27,7 @@ const run = profile => withProfile(profile, profiles[profile], light, async (bro
   async function restart() {
     if (page) await page.context().close()
     fixture = { ...conversation(match), messageTime: '2026-01-02T12:00:00Z', notifications: [] }
-    page = await browser.newPage({
+    page = await mutedPage(browser, {
       ...options,
       timezoneId: 'UTC',
       reducedMotion: 'reduce',

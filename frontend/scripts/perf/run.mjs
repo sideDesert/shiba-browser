@@ -1,3 +1,4 @@
+import { mutedPage } from '../muted-page.mjs'
 import { chromium, webkit, devices } from 'playwright-core'
 import { appendFile, mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -97,7 +98,7 @@ async function trial(origin, journey, run) {
   try {
     fixture = { ...conversation(match), notifications: [], messageTime: '2026-01-02T12:00:00Z' }
     if (module.prepare) module.prepare(fixture)
-    page = await browser.newPage({
+    page = await mutedPage(browser, {
       viewport: { width, height }, deviceScaleFactor: scale, hasTouch: touch, isMobile: touch,
       timezoneId: 'UTC', colorScheme: settings.light ? 'light' : 'dark', reducedMotion: 'no-preference',
     })

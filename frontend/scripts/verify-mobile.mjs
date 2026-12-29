@@ -1,3 +1,4 @@
+import { mutedPage } from './muted-page.mjs'
 import { outputDirectory, signIn } from './preview.mjs'
 import { writeFile } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
@@ -23,7 +24,7 @@ const browser = await webkit.launch({ headless: !process.env.SHIBA_HEADED })
 let input
 try {
   const origin = target || await startSocialPreview(() => fixture)
-  const page = await browser.newPage(device)
+  const page = await mutedPage(browser, device)
   page.setDefaultTimeout(4000)
   page.on('pageerror', error => issues.push(error.message))
   page.on('console', message => {

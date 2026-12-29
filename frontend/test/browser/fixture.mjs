@@ -1,3 +1,4 @@
+import { mutedPage } from '../../scripts/muted-page.mjs'
 import { pcmPlugin } from '../../scripts/pcm.ts'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
@@ -8,7 +9,7 @@ import react from '@vitejs/plugin-react'
 export async function testPage(t, options, engine = chromium) {
   const browser = await engine.launch()
   t.after(() => browser.close())
-  return browser.newPage(options)
+  return mutedPage(browser, options)
 }
 
 export async function serveFixture(t, name, source, mount, extraEntries = []) {

@@ -1,3 +1,4 @@
+import { mutedPage } from '../../scripts/muted-page.mjs'
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { chromium, webkit } from 'playwright-core'
@@ -89,7 +90,7 @@ for (const [engine, browserType] of [['Chromium', chromium], ['WebKit', webkit]]
     test(engine + (direct ? ' direct' : ' group') + ' sends once per tap without dismissing the keyboard', async t => {
       fixture = { ...reset(), accepted: true }
       const browser = await browserType.launch()
-      const page = await browser.newPage({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })
+      const page = await mutedPage(browser, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })
       t.after(async () => {
         try {
           const trace = await page.evaluate(() => window.keyboard && window.keyboard.trace)

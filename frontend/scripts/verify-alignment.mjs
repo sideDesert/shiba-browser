@@ -1,3 +1,4 @@
+import { mutedPage } from './muted-page.mjs'
 import { outputDirectory, signIn, profiles as deviceProfiles, withProfile, conversation } from './preview.mjs'
 import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -32,7 +33,7 @@ const frames = [], errors = []
 const fixture = { ...conversation(host), sent: Boolean(audit) }
 const origin = await startSocialPreview(() => fixture)
 const run = profile => withProfile(profile, profiles[profile], light, async (browser, options) => {
-  const page = await browser.newPage(options)
+  const page = await mutedPage(browser, options)
   page.setDefaultTimeout(12000)
   page.on('pageerror', (e) => errors.push({ profile, error: e.message }))
   await signIn(page, origin)

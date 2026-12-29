@@ -1,3 +1,4 @@
+import { mutedPage } from '../../scripts/muted-page.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { preview } from 'vite'
@@ -9,7 +10,7 @@ test('the landing page links to the demo, privacy and sign-in', async t => {
   const browser = await webkit.launch()
   t.after(() => browser.close())
   for (const device of ['iPhone 15', 'iPad Pro 11 landscape']) {
-    const page = await browser.newPage(devices[device])
+    const page = await mutedPage(browser, devices[device])
     page.setDefaultTimeout(8000)
     await page.goto('http://127.0.0.1:' + server.httpServer.address().port + '/welcome')
     await page.evaluate(() => document.fonts.ready)
@@ -34,7 +35,7 @@ test('the welcome demo waits for meaningful visibility and respects pause and re
   t.after(() => server.close())
   const browser = await chromium.launch()
   t.after(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 1280, height: 700 } })
+  const page = await mutedPage(browser, { viewport: { width: 1280, height: 700 } })
   let requests = 0
   page.on('request', request => { if (request.resourceType() === 'media') requests++ })
   await page.goto('http://127.0.0.1:' + server.httpServer.address().port + '/welcome')

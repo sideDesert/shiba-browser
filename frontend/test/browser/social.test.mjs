@@ -1,3 +1,4 @@
+import { muteContext } from '../../scripts/muted-page.mjs'
 import { loungeNavigationTests } from './lounge-navigation.mjs'
 import { smallSettingsTests } from './small-settings.mjs'
 import { observeShutter } from './shutter-observer.mjs'
@@ -21,6 +22,7 @@ async function session(t, mobile = false, path = '/', options = {}) {
   const browser = await (mobile ? webkit : chromium).launch()
   t.after(() => browser.close())
   const context = await browser.newContext(mobile ? devices['iPhone 15'] : { viewport: { width: 1320, height: 840 }, ...options })
+  await muteContext(context)
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
