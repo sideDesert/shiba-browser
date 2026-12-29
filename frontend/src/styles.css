@@ -579,10 +579,10 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   --lounge-brushed: url("./components/ui/brushed-aluminium.svg");
   --lounge-bubble-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 70'%3E%3Cpath d='M43 70Q43 0 115 0H120V70Z'/%3E%3C/svg%3E")
       left top/1.2em 0.7em,
-    linear-gradient(black 0 0) 0.43em center/.77em calc(100% - 1.36em),
+    linear-gradient(black 0 0) 0.43em center/.77em calc(100% - 1.2em),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 70'%3E%3Cpath d='M43 0H120V70Q82 70 65 54Q45 68 0 65Q41 52 43 0Z'/%3E%3C/svg%3E")
       left bottom/1.2em 0.7em,
-    linear-gradient(black 0 0) 1.18em 0/100% 100%;
+    linear-gradient(black 0 0) 1em 0/100% 100%;
   --lounge-primary: var(--lounge-primary-default);
   --lounge-on-primary: white;
   --lounge-text: var(--lounge-text-light);
