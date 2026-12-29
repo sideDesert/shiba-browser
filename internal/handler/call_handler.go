@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
+
 	"shiba/internal/nats"
 	"shiba/internal/repository"
 	"shiba/internal/service"
@@ -338,6 +340,8 @@ func browserCommandError(w http.ResponseWriter, err error) {
 		Error(w, 403, "forbidden", "you can only control your own browser")
 	case errors.Is(err, repository.ErrBrowserBusy):
 		Error(w, 409, "browser_busy", "Another browser operation is in progress. Try again shortly.")
+	case errors.Is(err, service.ErrBrowserChanged):
+		Error(w, 409, "browser_changed", "The shared browser changed or closed. Check the current browser before stopping it.")
 	default:
 		Error(w, 503, "browser_unavailable", "Could not confirm the browser operation. Check the call before trying again.")
 	}
@@ -432,7 +436,16 @@ func (h *CallHandler) StopBrowser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = h.containerService.StopBrowser(ctx, callID, uid)
+	var attempt string
+	if values := r.Header.Values("X-Browser-Attempt"); len(values) != 0 {
+		id, parseErr := uuid.Parse(values[0])
+		if len(values) != 1 || parseErr != nil || id == uuid.Nil || id.String() != values[0] {
+			Error(w, 400, "invalid_browser_attempt", "Invalid browser attempt.")
+			return
+		}
+		attempt = values[0]
+	}
+	err = h.containerService.StopBrowserAttempt(ctx, callID, uid, attempt)
 	if err != nil {
 		browserCommandError(w, err)
 		return

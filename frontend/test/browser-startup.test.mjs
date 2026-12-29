@@ -22,6 +22,55 @@ test('startup checks only run for the waiting owner and never automatically rest
     return { call, room: connect.mock.calls[0].this, status, request, stop, advance }
   }
 
+  await t.test('Stop targets the accepted launch before publication', async t => {
+    const attempt = 'dfe90f57-a148-41c2-95c2-c47ddc04bd07'
+    const { call, stop } = await launch(t, async () => attempt)
+    await call.stopBrowser()
+    assert.deepEqual(stop.mock.calls[0].arguments, ['room', 'call', attempt])
+    assert.equal(call.getSnapshot().browserCommand, 'idle')
+  })
+
+  await t.test('a failed profile check explains the failure and allows an explicit retry only', async t => {
+    const { call, status, request, advance } = await launch(t)
+    status.mock.mockImplementationOnce(async () => ({ callId: 'call', terminal: true, profileUnavailable: true }))
+    await advance(6000)
+    assert.match(call.getSnapshot().error, /profile/)
+    assert.equal(call.canRetryBrowser(), true)
+    await advance(180000)
+    assert.equal(request.mock.callCount(), 1)
+    await call.startBrowser()
+    assert.equal(request.mock.callCount(), 2)
+  })
+
+  for (const outcome of ['conflict', 'before', 'after']) {
+    await t.test('a replacement remains controllable across Stop acknowledgement: ' + outcome, async t => {
+      const { call, room, stop } = await launch(t)
+      const publish = attempt => {
+        const browser = { identity: 'browser-alice-' + attempt, videoTrackPublications: new Map(), audioTrackPublications: new Map() }
+        room.remoteParticipants.clear()
+        room.remoteParticipants.set(browser.identity, browser)
+        room.emit(RoomEvent.ParticipantConnected, browser)
+      }
+      const first = 'dfe90f57-a148-41c2-95c2-c47ddc04bd07'
+      const second = '64f70145-8efa-47e7-8a6b-366850614e34'
+      publish(first)
+      stop.mock.mockImplementationOnce(async () => {
+        if (outcome !== 'after') publish(second)
+        if (outcome === 'conflict') throw new LiveApiError(409, 'browser_changed', 'Browser changed.')
+      })
+      await call.stopBrowser()
+      if (outcome === 'after') {
+        assert.equal(call.getSnapshot().browserCommand, 'awaiting-departure')
+        publish(second)
+      }
+      assert.deepEqual(stop.mock.calls[0].arguments, ['room', 'call', first])
+      assert.equal(call.getSnapshot().browserCommand, 'idle')
+      assert.equal(call.getSnapshot().error, outcome === 'conflict' ? 'Browser changed.' : '')
+      await call.stopBrowser()
+      assert.deepEqual(stop.mock.calls[1].arguments, ['room', 'call', second])
+    })
+  }
+
   await t.test('a failure after the former last check offers retry after reconnect', async t => {
     const { call, room, status, request, advance } = await launch(t)
     await advance(6000)

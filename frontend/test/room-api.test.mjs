@@ -440,6 +440,10 @@ test('worker probes bind room and active call without querying the full screenin
     assert.equal(response.headers.get('cache-control'), 'private, no-store')
     assert.deepEqual(await response.json(), { callId, terminal, delayed })
   }
+  status = { chatroom_id: room, is_active: false, container: {
+    call_id: callId, phase: 'Failed', profile_unavailable: true, private_detail: 'not for the client',
+  } }
+  assert.deepEqual(await (await probe()).json(), { callId, terminal: true, delayed: false, profileUnavailable: true })
   status = { chatroom_id: room, is_active: true }
   assert.equal((await (await probe()).json()).terminal, false)
   status.is_active = false
@@ -497,4 +501,36 @@ test('browser start carries the revision from the authenticated call lookup only
   assert.equal((await start()).status, 204)
   revision = undefined
   assert.equal((await start()).status, 204)
+})
+
+test('Stop preserves the worker selected at the time of the click through a concurrent restart', async t => {
+  const callId = '49ccc35b-6044-45a3-987c-184cb07bba02'
+  const first = 'dfe90f57-a148-41c2-95c2-c47ddc04bd07'
+  const second = '64f70145-8efa-47e7-8a6b-366850614e34'
+  const stopped = []
+  let current = first
+  backend(t, (path, options) => {
+    const call = { id: callId, browser_container: { pod_name: 'browser-alice', attempt_id: current } }
+    if (path === roomPath + '/call') return Response.json({ call })
+    if (path === roomPath + '/call/join') return Response.json({ call, token: 'test', livekit_url: 'wss://sfu.example' })
+    if (path.endsWith('/browser/start')) return Response.json({ container: { attempt_id: first } }, { status: 201 })
+    assert.equal(path, '/api/calls/' + callId + '/browser/stop')
+    const target = options.headers['x-browser-attempt']
+    stopped.push(target)
+    if (target !== current) return Response.json({ error: 'browser_changed', message: 'Browser changed.' }, { status: 409 })
+    return Response.json({})
+  })
+  assert.equal((await browser('start-browser', { body: { callId } })).status, 204)
+  const started = await browser('start-browser', { body: { callId, includeAttempt: true } })
+  assert.equal(await started.json(), first)
+  assert.equal((await (await browser('join-call', { body: {} })).json()).browserAttempt, first)
+  current = second
+  const stop = attempt => browser('stop-browser', { body: { callId, attempt } })
+  assert.equal((await stop('invalid')).status, 400)
+  const stale = await stop(first)
+  assert.equal(stale.status, 409)
+  assert.equal((await stale.json()).code, 'browser_changed')
+  assert.equal((await stop(second)).status, 204)
+  assert.equal((await stop(undefined)).status, 204)
+  assert.deepEqual(stopped, [second, second])
 })

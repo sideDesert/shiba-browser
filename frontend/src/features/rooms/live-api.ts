@@ -56,12 +56,17 @@ export const liveApi = {
   activeCall: query('call', z.string().nullable()),
   browserStartup: (id: string, callId: string, signal: AbortSignal) =>
     api.get(endpoint('browser-startup', id) + '&callId=' + encodeURIComponent(callId),
-      z.object({ callId: z.uuid(), terminal: z.boolean(), delayed: z.boolean().optional() }), { signal }),
+      z.object({
+        callId: z.uuid(), terminal: z.boolean(), delayed: z.boolean().optional(),
+        attempt: z.uuid().optional(), profileUnavailable: z.boolean().optional(),
+      }), { signal }),
   joinCall: (id: string) => api.post(endpoint('join-call', id), {}, callSchema),
   startCall: (id: string) => api.post(endpoint('start-call', id), {}, callSchema),
   screeningChanged: (id: string, callId: string) => command('screening-changed', id, { callId }),
-  startBrowser: (id: string, callId: string) => command('start-browser', id, { callId }),
-  stopBrowser: (id: string, callId: string) => command('stop-browser', id, { callId }),
+  startBrowser: (id: string, callId: string) =>
+    api.post(endpoint('start-browser', id), { callId, includeAttempt: true }, z.uuid().optional()),
+  stopBrowser: (id: string, callId: string, attempt?: string) =>
+    command('stop-browser', id, attempt ? { callId, attempt } : { callId }),
   leaveCall: (id: string, callId: string) =>
     api.post(endpoint('leave-call', id), { callId }, z.void(), { keepalive: true }),
   subscribe(roomId: string, onChange: (change: RoomChange) => void) {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,6 +24,7 @@ var (
 	ErrContainerConfigCreationFailed = errors.New("could not create in cluster config")
 	ErrContainerCreationFailed       = errors.New("could not create a new container")
 	ErrBrowserAlreadyActive          = errors.New("browser already active in call")
+	ErrBrowserChanged                = errors.New("browser changed or closed")
 	ErrCannotControlBrowser          = errors.New("you can only control your own browser")
 	ErrContainerStartFailed          = errors.New("failed to start browser container")
 	ErrBrowserPodCreationFailed      = errors.New("failed to create browser pod")
@@ -213,15 +215,30 @@ func tokenRef(name, key string) *corev1.EnvVarSource {
 }
 
 func (s *ContainerService) StopBrowser(ctx context.Context, callID, userID uuid.UUID) error {
+	return s.StopBrowserAttempt(ctx, callID, userID, "")
+}
+
+// The caller can bind Stop to the exact worker it saw. Pod names and owners
+// survive restarts, while the publisher identity is unique to one launch.
+func (s *ContainerService) StopBrowserAttempt(ctx context.Context, callID, userID uuid.UUID, attempt string) error {
 	// Serialize the observation of an empty slot with launches on all replicas.
 	// Otherwise Stop can succeed while a slow Start is still creating the pod.
 	err := s.chatroomRepo.WithBrowserStop(ctx, userID, callID, func(string) error {
 		pod, err := s.podForCall(ctx, callID)
-		if err != nil || pod == nil {
+		if err != nil {
 			return err
+		}
+		if pod == nil {
+			if attempt != "" {
+				return ErrBrowserChanged
+			}
+			return nil
 		}
 		if pod.Labels[userLabel] != userID.String() || pod.Name != browserPodName(userID) {
 			return ErrCannotControlBrowser
+		}
+		if attempt != "" && attempt != browserAttemptID(pod) {
+			return ErrBrowserChanged
 		}
 		if pod.DeletionTimestamp != nil {
 			return nil
@@ -288,6 +305,10 @@ func (s *ContainerService) getBrowser(ctx context.Context, callID uuid.UUID) (*m
 	return browserFromPod(callID, pod), nil
 }
 
+func browserAttemptID(pod *corev1.Pod) string {
+	return strings.TrimPrefix(browserAttempt(pod), pod.Name+"-")
+}
+
 func browserFromPod(callID uuid.UUID, pod *corev1.Pod) *models.BrowserContainer {
 	phase := string(pod.Status.Phase)
 	if pod.DeletionTimestamp != nil {
@@ -297,9 +318,21 @@ func browserFromPod(callID uuid.UUID, pod *corev1.Pod) *models.BrowserContainer 
 	} else if phase == "" {
 		phase = string(corev1.PodPending)
 	}
-	return &models.BrowserContainer{
-		CallID:  callID,
-		PodName: pod.Name,
-		Phase:   phase,
+	browser := &models.BrowserContainer{
+		CallID:    callID,
+		PodName:   pod.Name,
+		AttemptID: browserAttemptID(pod),
+		Phase:     phase,
 	}
+	// Only expose the worker's fixed failure signal. Termination messages
+	// may otherwise contain private details and must stay out of responses.
+	if phase == string(corev1.PodFailed) {
+		for _, c := range pod.Status.ContainerStatuses {
+			end := c.State.Terminated
+			if c.Name == "shiba-browser" && end != nil && end.ExitCode == 1 && end.Message == "shiba:profile_unavailable" {
+				browser.ProfileUnavailable = true
+			}
+		}
+	}
+	return browser
 }

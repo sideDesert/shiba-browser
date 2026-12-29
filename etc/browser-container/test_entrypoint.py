@@ -39,7 +39,12 @@ case ${0##*/} in
     mktemp) echo "$PWD"; exit 0 ;;
     dbus-daemon|dbus-send) exit 19 ;;
     Xvfb) role=xvfb ;;
-    python3) role=browser ;;
+    python3)
+        if [[ "$1" == /usr/local/lib/shiba/profile_ready.py ]]; then
+            [[ "$2" == /data/chromium && "$FAIL" != profile ]]
+            exit
+        fi
+        role=browser ;;
     gstreamer-publisher) role=publisher ;;
     input-handler) role=input ;;
     xdotool)
@@ -150,8 +155,11 @@ class WorkerEntrypointTest(unittest.TestCase):
             env = {key: "private-marker-" + key for key in
                    ("LIVEKIT_TOKEN", "LIVEKIT_INPUT_TOKEN", "MASTER_IDENTITY",
                     "PARTICIPANT_IDENTITY", "ROOM_NAME", "LIVEKIT_URL")}
+            script = root / "entrypoint.sh"
+            script.write_text(ENTRYPOINT.read_text().replace("/dev/termination-log", str(root / "termination")))
+            (root / "termination").touch()
             worker = subprocess.Popen(
-                ["/bin/bash", "-c", DRIVER, "test", str(ENTRYPOINT)],
+                ["/bin/bash", "-c", DRIVER, "test", str(script)],
                 cwd=root, env=dict(env, PATH=directory, FAIL=fail, STATUS=str(status)),
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, start_new_session=True,
@@ -184,6 +192,12 @@ class WorkerEntrypointTest(unittest.TestCase):
                              fail == "shutdown-stuck", log)
             self.assertEqual([line for line in log.splitlines() if line.startswith("worker_exit")],
                              ["worker_exit " + expected], log)
+            if fail == "profile":
+                self.assertEqual((root / "termination").read_text(), "shiba:profile_unavailable")
+                for role in ("xvfb", "browser", "input", "publisher"):
+                    self.assertFalse((root / role).exists(), log)
+                return
+            self.assertEqual((root / "termination").read_text(), "")
             self.assertEqual((root / "resized").exists(), fail not in ("timeout", "early-xvfb"))
 
             self.assertFalse((root / "premature").exists(), log)
@@ -206,6 +220,7 @@ class WorkerEntrypointTest(unittest.TestCase):
                 self.assertEqual("reason=unavailable" in log, fail in ("input", "early-input"))
 
     def test_startup(self):
+        self.check_worker("profile", 0, 1, "component=profile reason=profile_unavailable status=1")
         self.check_worker("timeout", 0, 1, "component=xvfb reason=readiness_timeout status=1")
         self.check_worker("early-xvfb", 7, 1, "component=xvfb reason=early_exit status=7")
         self.check_worker("early-browser", 9, 1, "component=browser reason=early_exit status=9")

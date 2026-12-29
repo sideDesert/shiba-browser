@@ -37,7 +37,7 @@ export const tombstone = z.object({ id: z.string(), is_deleted: z.literal(true) 
 export const moderation = z.object({
   id: z.uuid(), browser: z.boolean(), participants: z.array(z.object({ user_id: z.uuid(), is_muted: z.boolean() })),
 })
-export const callSchema = z.object({ callId: z.string(), token: z.string(), url: z.string(), browserPod: z.string().optional() })
+export const callSchema = z.object({ callId: z.string(), token: z.string(), url: z.string(), browserPod: z.string().optional(), browserAttempt: z.uuid().optional() })
 
 export type GroupMember = z.infer<typeof roomMemberSchema>
 export type LiveRoom = z.infer<typeof roomSchema>

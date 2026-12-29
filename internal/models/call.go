@@ -36,10 +36,12 @@ type CallParticipant struct {
 }
 
 type BrowserContainer struct {
-	ChatroomID uuid.UUID `json:"-"`
-	CallID     uuid.UUID `json:"call_id"`
-	PodName    string    `json:"pod_name"`
-	Phase      string    `json:"phase"`
+	ChatroomID         uuid.UUID `json:"-"`
+	CallID             uuid.UUID `json:"call_id"`
+	PodName            string    `json:"pod_name"`
+	AttemptID          string    `json:"attempt_id,omitempty"`
+	ProfileUnavailable bool      `json:"profile_unavailable,omitempty"`
+	Phase              string    `json:"phase"`
 }
 
 type StartCallResponse struct {

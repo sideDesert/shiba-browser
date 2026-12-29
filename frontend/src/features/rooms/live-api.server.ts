@@ -28,11 +28,11 @@ const backendMessage = messageSchema.pick({ id: true, content: true, reply: true
 }).transform(({ user_id, user, created_at, ...message }) => ({
   ...message, userId: user_id, author: user.display_name, portrait: httpsPicture(user.avatar_url), createdAt: created_at,
 }))
-const activeCall = z.object({ call: z.object({ id: callSchema.shape.callId, browser_revision: z.string().optional(), browser_container: z.object({ pod_name: z.string() }).nullish() }) })
+const activeCall = z.object({ call: z.object({ id: callSchema.shape.callId, browser_revision: z.string().optional(), browser_container: z.object({ pod_name: z.string(), attempt_id: z.uuid().optional() }).nullish() }) })
 const admission = activeCall.extend({ token: callSchema.shape.token, livekit_url: callSchema.shape.url })
   .transform(({ call, token, livekit_url }) => ({
     callId: call.id, token, url: process.env.SHIBA_PUBLIC_LIVEKIT_URL || livekit_url,
-    browserPod: call.browser_container ? call.browser_container.pod_name : undefined,
+    browserPod: call.browser_container?.pod_name, browserAttempt: call.browser_container?.attempt_id,
   }))
 const messageEntry = z.union([tombstone, backendMessage])
 const history = z.object({ messages: z.array(messageEntry).nullable() }).transform(({ messages }) => (messages ?? []).reverse())
@@ -43,7 +43,9 @@ const callDetails = z.object({ call: z.object({ id: moderation.shape.id, partici
 const browserStatus = z.object({ is_active: z.boolean() })
 const startupStatus = browserStatus.extend({
   chatroom_id: z.uuid().optional(),
-  container: z.object({ call_id: z.uuid(), phase: z.string() }).nullish(),
+  container: z.object({
+    call_id: z.uuid(), phase: z.string(), attempt_id: z.uuid().optional(), profile_unavailable: z.boolean().optional(),
+  }).nullish(),
 })
 const terminalPhase = (phase: string) => phase === 'Failed' || phase === 'Succeeded' || phase === 'Expired'
 const browserStartup = z.object({ call: z.object({
@@ -186,6 +188,8 @@ async function dispatch(request: Request) {
       return {
         callId,
         terminal: !status.is_active && (!container || terminalPhase(container.phase)),
+        attempt: container?.attempt_id,
+        profileUnavailable: container?.profile_unavailable,
         delayed: status.is_active && (phase === 'Delayed' || phase === 'Unschedulable'),
       }
     }
@@ -223,12 +227,18 @@ const message = (id: unknown) => '/api/messages/' + required(uuid, id, 'Select a
 const memberPath = (room: string, id: unknown) => room + '/members/' + required(uuid, id, 'Choose a valid room member.')
 const participant = (id: unknown) => required(uuid, id, 'Choose a valid participant.')
 
-function control(run: (call: { path: string; memberId: unknown; room: string; revision?: string }) => Promise<Response>): Command {
-  return async (room, { callId, memberId }) => {
+function control(run: (call: {
+  path: string; memberId: unknown; room: string; revision?: string; currentAttempt?: string
+}, body: Record<string, unknown>) => Promise<Response>): Command {
+  return async (room, body) => {
+    const { callId, memberId } = body
     if (typeof callId !== 'string' || !isRoomId(callId)) throw invalid('Select a valid call.')
     const { call } = await backend(room + '/call', activeCall)
     if (call.id !== callId) throw invalid('This call is no longer active.')
-    return run({ path: '/api/calls/' + call.id, memberId, room, revision: call.browser_revision })
+    return run({
+      path: '/api/calls/' + call.id, memberId, room, revision: call.browser_revision,
+      currentAttempt: call.browser_container?.attempt_id,
+    }, body)
   }
 }
 
@@ -266,10 +276,24 @@ const commands: Record<string, Command> = {
     (callId === undefined ? '' : '?call_id=' + required(uuid, callId, 'Select a valid call.'))),
   'end-call': control(({ room }) => change(room + '/call/end')),
   'screening-changed': (_, { callId }) => change('/api/calls/' + required(uuid, callId, 'Select a valid call.') + '/presence'),
-  'start-browser': control(({ path, revision }) => change(path + '/browser/start', {
-    ...posted(), headers: revision ? { 'X-Browser-Revision': revision } : {},
-  })),
-  'stop-browser': control(({ path }) => change(path + '/browser/stop')),
+  'start-browser': control(async ({ path, revision }, { includeAttempt }) => {
+    const options: RequestInit = { ...posted(), headers: revision ? { 'X-Browser-Revision': revision } : {} }
+    // Older clients expect an empty response.
+    if (includeAttempt !== true) return change(path + '/browser/start', options)
+    const result = await backend(path + '/browser/start', z.object({
+      container: z.object({ attempt_id: z.uuid().optional() }).optional(),
+    }), options)
+    return result.container?.attempt_id ? json(result.container.attempt_id) : noContent()
+  }),
+  'stop-browser': control(({ path, currentAttempt }, { attempt }) => {
+    // Never retarget an older command to a replacement found during lookup.
+    const target = attempt === undefined ? currentAttempt : required(uuid, attempt, 'Invalid browser session.')
+    if (currentAttempt && target !== currentAttempt)
+      throw new RequestFailure(409, 'The shared browser changed. Check it before stopping it.', 'browser_changed')
+    return change(path + '/browser/stop', {
+      ...posted(), headers: target ? { 'X-Browser-Attempt': target } : {},
+    })
+  }),
   kick: control(({ path, memberId }) => change(path + '/kick/' + participant(memberId))),
   mute: control(({ path, memberId }) => change(path + '/mute/' + participant(memberId), posted({ muted: true }))),
   unmute: control(({ path, memberId }) => change(path + '/mute/' + participant(memberId), posted({ muted: false }))),

@@ -66,7 +66,13 @@ retry_readiness() {
 export -n LIVEKIT_TOKEN LIVEKIT_INPUT_TOKEN
 component=profile
 umask 077
-mkdir -p /data/chromium
+if ! python3 /usr/local/lib/shiba/profile_ready.py /data/chromium; then
+    reason=profile_unavailable
+    if [[ -f /dev/termination-log && -w /dev/termination-log ]]; then
+        printf '%s' shiba:profile_unavailable > /dev/termination-log || true
+    fi
+    exit 1
+fi
 XDG_RUNTIME_DIR="$(mktemp -d)"
 export XDG_RUNTIME_DIR
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
