@@ -212,6 +212,14 @@ const keys = {
   center: ['Tune station, hold to adjust volume', 'top-[31%] left-[31%]'],
 }
 export type Key = keyof typeof keys
+
+const pressTransform: Record<Key, string> = {
+  menu: 'rotateX(6deg)',
+  prev: 'rotateY(-6deg)',
+  next: 'rotateY(6deg)',
+  play: 'rotateX(-6deg)',
+  center: 'scale(.975)',
+}
 type DialProps = {
   stationCount: number
   position: number
@@ -244,7 +252,7 @@ export function Dial({ stationCount, position, silent, volume, onKey, onTurn, on
   const mark = Math.round((angle * ticksPerStation) / degreesPerStation)
   const notch = useRef(mark)
   const scrolling = useRef<number | undefined>(undefined)
-  const [dragging, setDragging] = useState(false)
+  const [pressed, setPressed] = useState<Key>()
   useEffect(
     () => () => {
       clearTimeout(scrolling.current)
@@ -277,6 +285,7 @@ export function Dial({ stationCount, position, silent, volume, onKey, onTurn, on
     }
     prepareTicks()
     held.current = drag
+    setPressed(key)
     clearTimeout(scrolling.current)
     if (key === 'center')
       drag.timer = window.setTimeout(() => {
@@ -289,7 +298,10 @@ export function Dial({ stationCount, position, silent, volume, onKey, onTurn, on
   function move(e: PointerEvent<HTMLDivElement>) {
     const drag = held.current
     if (!drag || drag.id !== e.pointerId) return
-    if (Math.hypot(e.clientX - drag.originX, e.clientY - drag.originY) >= 4) drag.moved = true
+    if (!drag.moved && Math.hypot(e.clientX - drag.originX, e.clientY - drag.originY) >= 4) {
+      drag.moved = true
+      setPressed(undefined)
+    }
     if (drag.key === 'center' && drag.level === undefined) return
     const a = Math.atan2(e.clientY - drag.y, e.clientX - drag.x)
     const delta = drag.last === null ? 0 : a - drag.last
@@ -297,7 +309,6 @@ export function Dial({ stationCount, position, silent, volume, onKey, onTurn, on
     const radians = Math.atan2(Math.sin(delta), Math.cos(delta))
     if (!radians) return
     drag.turned = true
-    setDragging(true)
     if (drag.level !== undefined) {
       setVolumeAngle((value) => value + (radians * 180) / Math.PI)
       drag.level = Math.min(100, Math.max(0, drag.level + radians * 25))
@@ -309,7 +320,7 @@ export function Dial({ stationCount, position, silent, volume, onKey, onTurn, on
     if (!drag || drag.id !== e.pointerId) return
     clearTimeout(drag.timer)
     held.current = null
-    setDragging(false)
+    setPressed(undefined)
     if (drag.level !== undefined) {
       notch.current = Math.round(position * ticksPerStation)
       setVolumeAngle(0)
@@ -321,7 +332,7 @@ export function Dial({ stationCount, position, silent, volume, onKey, onTurn, on
   return (
     <div
       data-dial=""
-      className="relative aspect-square touch-none select-none cursor-grab active:cursor-grabbing rounded-circle shadow-[.35cqw_1.4cqw_.7cqw_var(--hardware-shade-136),1.1cqw_2.7cqw_3.4cqw_var(--hardware-shade-136)]"
+      className="relative aspect-square touch-none select-none cursor-grab active:cursor-grabbing rounded-circle"
       onPointerDown={start}
       onPointerMove={move}
       onPointerUp={finish}
@@ -335,16 +346,24 @@ export function Dial({ stationCount, position, silent, volume, onKey, onTurn, on
         scrolling.current = window.setTimeout(onRelease, 100)
       }}
     >
-      <WheelFace />
-      <div data-ring="" className="absolute inset-0 pointer-events-none" style={{ transform: `rotate(${angle}deg)` }}>
-        <Ring />
-      </div>
       <div
         aria-hidden="true"
-        className="absolute inset-0 rounded-circle pointer-events-none
-        [mask-image:radial-gradient(closest-side,transparent_91%,var(--hardware-ink)_93%)]
-        bg-linear-to-br from-(--hardware-glint-204) via-transparent via-40% to-(--hardware-shade-153)"
-      />
+        className={`pointer-events-none absolute inset-0 rounded-circle motion-reduce:transform-none! motion-safe:transition-[transform,box-shadow] ease-(--ease-control) ${pressed
+          ? 'duration-[calc(var(--duration-control)/4)] shadow-[0_.4cqw_.6cqw_var(--hardware-shade-136)]'
+          : 'duration-(--duration-control) shadow-[.35cqw_1.4cqw_.7cqw_var(--hardware-shade-136),1.1cqw_2.7cqw_3.4cqw_var(--hardware-shade-136)]'}`}
+        style={{ transform: pressed ? `perspective(100cqw) translateY(1%) ${pressTransform[pressed]}` : undefined }}
+      >
+        <WheelFace />
+        <div data-ring="" className="absolute inset-0 pointer-events-none" style={{ transform: `rotate(${angle}deg)` }}>
+          <Ring />
+        </div>
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 rounded-circle pointer-events-none
+          [mask-image:radial-gradient(closest-side,transparent_91%,var(--hardware-ink)_93%)]
+          bg-linear-to-br from-(--hardware-glint-204) via-transparent via-40% to-(--hardware-shade-153)"
+        />
+      </div>
       {(Object.keys(keys) as Key[]).map((key) => (
         <div
           key={key}
@@ -353,7 +372,12 @@ export function Dial({ stationCount, position, silent, volume, onKey, onTurn, on
           <Button
             size="row"
             data-key={key}
-            className={`border-0 bg-transparent rounded-circle cursor-pointer ${dragging ? '' : 'active:bg-(--window-shade)'} focus-visible:outline-2`}
+            className="border-0 bg-transparent rounded-circle cursor-pointer not-focus-visible:outline-none focus-visible:outline-2"
+            onKeyDown={(e) => {
+              if (e.key === ' ' || e.key === 'Enter') setPressed(key)
+            }}
+            onKeyUp={() => setPressed(undefined)}
+            onBlur={() => { if (!held.current) setPressed(undefined) }}
             aria-label={key === 'play' && silent ? 'Resume radio' : keys[key][0]}
             onClick={(e) => {
               if (!e.detail) onKey(key)
