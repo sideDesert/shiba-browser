@@ -65,7 +65,8 @@ def decide(app, count, action, x, y, on_close=None):
     frames = list(children(app))
     frame = next((f for f in reversed(frames) if state(f, A.StateType.ACTIVE)), None)
     if not frame:
-        return action not in ("tab", "window") and not (0 <= y < 42 and x < 250)
+        end = 284 if action == "middle" else 270
+        return action not in ("tab", "window") and not (0 <= y < 42 and x < end)
     if action not in ("tab", "window"):
         root = frame.get_child_at_index(0)
         if root.get_role() == A.Role.MENU_BAR:
@@ -86,7 +87,14 @@ def decide(app, count, action, x, y, on_close=None):
         for popup in children(frame):
             if popup.get_role() == A.Role.ALERT:
                 for item in matches(popup, A.Role.LIST_ITEM):
-                    if hit(item) and (action == "middle" or not matches(item, A.Role.LIST_ITEM)):
+                    # The close control is a child at the edge of the row.
+                    # Chrome 159 reports a section here, 143 a nested list item.
+                    if action == "activate":
+                        # Focus belongs to the close action inside its wrapper,
+                        # never to the entire row at the same time.
+                        if any(hit(n) for c in children(item) for n in (c, *children(c))):
+                            return closing(1)
+                    elif hit(item) and (action == "middle" or any(hit(c) for c in children(item))):
                         return closing(1)
         if action not in ("middle", "pointer", "activate"):
             return True

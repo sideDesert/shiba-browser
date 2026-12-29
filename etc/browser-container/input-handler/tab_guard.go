@@ -20,8 +20,13 @@ func (exec *XdotoolExecutor) allowAction(action string, x, y int) bool {
 		return answer == '1'
 	}
 	// On a bridge failure, preserve ordinary page input, block explicit
-	// close shortcuts and protect the first tab in the default Xvfb strip.
-	if action == "tab" || action == "window" || y >= 0 && y < 42 && x < 250 {
+	// close shortcuts and cover the shifted × in Chrome 159. Middle
+	// clicks can close anywhere on the tab, including its right edge.
+	end := 270
+	if strings.HasSuffix(action, "middle") {
+		end = 284
+	}
+	if action == "tab" || action == "window" || y >= 0 && y < 42 && x < end {
 		return false
 	}
 	// X11 gives native Chrome menus their own untitled windows. If the

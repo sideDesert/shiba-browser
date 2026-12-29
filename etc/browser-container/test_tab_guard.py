@@ -90,3 +90,26 @@ class TabGuardTest(unittest.TestCase):
             self.assertFalse(guard.decide(app, count, 'activate', -1, -1))
             self.assertFalse(guard.decide(app, count, key, -1, -1))
             self.assertTrue(guard.decide(app, count, 'pointer', 165, 280))
+
+    def test_tab_search_distinguishes_row_and_close_control(self):
+        for role in (R.SECTION, R.LIST_ITEM):
+            close = Node(role, rect=(282, 155, 24, 24))
+            button = Node(R.SECTION, close, rect=(282, 155, 24, 24))
+            row = Node(R.LIST_ITEM, button, rect=(6, 143, 320, 48))
+            frame = Node(R.FRAME, window(True).children[0], Node(R.ALERT, row), states=[S.ACTIVE])
+            app = Node(R.APPLICATION, frame)
+            self.assertTrue(guard.decide(app, 1, "pointer", 144, 167))
+            self.assertFalse(guard.decide(app, 1, "middle", 144, 167))
+            self.assertFalse(guard.decide(app, 1, "pointer", 294, 167))
+            self.assertTrue(guard.decide(app, 2, "pointer", 294, 167))
+            row.states = [S.FOCUSED]
+            self.assertTrue(guard.decide(app, 1, "activate", -1, -1))
+            row.states = []
+            close.states = [S.FOCUSED]
+            self.assertFalse(guard.decide(app, 1, "activate", -1, -1))
+            self.assertTrue(guard.decide(app, 2, "activate", -1, -1))
+
+    def test_chrome_159_strip_offset_without_active_window(self):
+        app = Node(R.APPLICATION, window(True, active=False))
+        self.assertFalse(guard.decide(app, 1, "pointer", 256, 20))
+        self.assertTrue(guard.decide(app, 1, "pointer", 292, 20))

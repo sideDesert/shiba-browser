@@ -56,11 +56,15 @@ func TestGuardBeforeInput(t *testing.T) {
 	// Unavailable guard: preserve page interaction, never assume an extra tab.
 	x.Key("w", []string{"Control"})
 	x.ButtonAt(224, 21, 1, "click")
+	x.ButtonAt(256, 20, 1, "click")
+	x.ButtonAt(269, 20, 1, "click")
+	x.ButtonAt(276, 20, 2, "click")
+	x.ButtonAt(278, 20, 1, "click")
 	x.ButtonAt(224, 478, 1, "click")
 	x.Type("x")
 	x.Key("Enter", nil)
 	output, err := os.ReadFile(filepath.Join(dir, "log"))
-	if err != nil || string(output) != "type --clearmodifiers -- private\nmousemove 224 478 click 1\ntype --clearmodifiers -- x\nkey Return\n" {
+	if err != nil || string(output) != "type --clearmodifiers -- private\nmousemove 278 20 click 1\nmousemove 224 478 click 1\ntype --clearmodifiers -- x\nkey Return\n" {
 		t.Fatalf("dispatched %q: %v", output, err)
 	}
 }

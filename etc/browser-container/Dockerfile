@@ -4,6 +4,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libgstreamer1.0-dev \
     libgstreamer-plugins-base1.0-dev \
     libgstreamer-plugins-bad1.0-dev \
+    libxdo-dev libxrandr-dev \
     pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
@@ -27,6 +28,9 @@ COPY input-handler/go.mod input-handler/go.sum ./
 RUN go mod download
 COPY input-handler/*.go ./
 RUN go build -o /out/input-handler .
+
+COPY resize-display.c ./
+RUN cc -O2 -Wall -Wextra -Werror -o /out/resize-display resize-display.c -lxdo -lXrandr -lX11
 
 FROM debian:trixie-slim AS system
 
@@ -98,7 +102,6 @@ RUN --mount=from=chrome-index,source=/var/lib/apt/lists,target=/var/lib/apt/list
 FROM browser AS release
 COPY --from=build /out/ /usr/local/bin/
 COPY --from=build /src/publisher/LICENSE /src/publisher/NOTICE /usr/local/share/doc/gstreamer-publisher/
-COPY --chmod=755 resize-display /usr/local/bin/resize-display
 COPY --chmod=755 pointer-ready /usr/local/bin/pointer-ready
 COPY --chmod=755 entrypoint.sh /entrypoint.sh
 COPY editable-fields.py tab_limit.py tab_guard.py profile_ready.py /usr/local/lib/shiba/
@@ -120,5 +123,8 @@ RUN set -eu; \
     && gst-inspect-1.0 pulsesrc >/dev/null \
     && gst-inspect-1.0 x264enc >/dev/null \
     && gst-inspect-1.0 opusenc >/dev/null
+
+RUN --mount=type=bind,source=tests/test_resize_display.py,target=/tmp/verify_resize.py \
+    python3 -B /tmp/verify_resize.py
 
 ENTRYPOINT ["/entrypoint.sh"]
