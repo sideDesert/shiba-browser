@@ -1,4 +1,4 @@
-"""Run the worker shell offline. Only the display probe's timeout is real."""
+"""Run the worker shell offline. The timeout wrapper and process lifetimes are real."""
 
 import os
 import signal
@@ -15,7 +15,27 @@ ENTRYPOINT = Path(__file__).resolve().with_name("entrypoint.sh")
 STANDIN = r"""#!/bin/bash
 set -eu
 case ${0##*/} in
-    mkdir|pactl|pulseaudio) exit 0 ;;
+    mkdir|pulseaudio) exit 0 ;;
+    pactl)
+        case "$1" in
+            info)
+                if [[ ! -f audio_probe ]]; then : > audio_probe; exit 1; fi
+                [[ "$FAIL" != audio-timeout ]]
+                : > server_ready ;;
+            load-module)
+                [[ -f server_ready && ! -f loaded ]]
+                : > loaded ;;
+            set-default-sink)
+                [[ -f loaded && "$2" == virtual_speaker && "$FAIL" != sink-timeout ]]
+                : > selected ;;
+            get-source-mute)
+                [[ -f selected && "$2" == virtual_speaker.monitor ]]
+                if [[ ! -f monitor_probe ]]; then : > monitor_probe; exit 1; fi
+                [[ "$FAIL" != monitor-timeout ]]
+                : > audio_ready ;;
+            *) exit 99 ;;
+        esac
+        exit 0 ;;
     mktemp) echo "$PWD"; exit 0 ;;
     dbus-daemon|dbus-send) exit 19 ;;
     Xvfb) role=xvfb ;;
@@ -23,6 +43,15 @@ case ${0##*/} in
     gstreamer-publisher) role=publisher ;;
     input-handler) role=input ;;
     xdotool)
+        if [[ "$1" == search ]]; then
+            [[ -s browser && "$FAIL" != early-browser ]]
+            [[ "$*" == "search --sync --onlyvisible --all --pid $(<browser) --limit 1 --class ^(google-chrome(-stable)?|chromium)$" ]]
+            if [[ ! -f window_probe ]]; then : > window_probe; exit 1; fi
+            [[ "$FAIL" != window-timeout && "$FAIL" != cancel-window ]]
+            : > window_ready
+            echo 42
+            exit 0
+        fi
         [[ "$*" == getdisplaygeometry ]]
         if [[ ! -f first_probe ]]; then : > first_probe; exit 1; fi
         [[ -f xvfb && "$FAIL" != timeout && "$FAIL" != early-xvfb ]]
@@ -36,6 +65,11 @@ case ${0##*/} in
     *) exit 99 ;;
 esac
 if [[ "$FAIL" == shutdown-stuck && "$role" == browser ]]; then trap '' TERM; fi
+if [[ "$role" == browser && ! -f audio_ready ]] ||
+    [[ "$role" == @(input|publisher) && ! -f window_ready ]]; then
+    : > premature
+    exit 91
+fi
 echo "$BASHPID" >> "$role"
 if [[ "$role" == input ]]; then
     if [[ "$FAIL" == recover && "$INPUT_RETRIES" == 0 ]]; then exit "$STATUS"; fi
@@ -51,25 +85,27 @@ fi
 read -r <>hold
 """
 
-# Advance Bash's deadlines only in the timeout cases. Synchronize the browser
-# startup check with the child instead of relying on machine speed.
+# Advance Bash's deadlines only at the stalled probe or during cleanup.
 DRIVER = r"""
 sleep() {
     if [[ -n "${INPUT_HANDLER_PID+x}" && -z "$INPUT_HANDLER_PID" && "$1" != 0.1 ]]; then
         echo "$1" >> delays
-        if [[ "$FAIL" == publisher-backoff ]]; then kill -TERM "$GSTREAMER_PID"; fi
+        if [[ "$FAIL" == publisher-backoff ]]; then
+            # The input failure can win the race with the publisher stand-in's
+            # first instruction. Inject its death only once it has started.
+            until [[ -s publisher ]]; do /bin/sleep 0.01; done
+            kill -TERM "$GSTREAMER_PID"
+        fi
         if [[ "$FAIL" == *-backoff ]]; then read -r <>hold; fi
     fi
-    if [[ "$FAIL" == timeout ]]; then SECONDS=$((SECONDS + 16)); fi
+    if [[ "$FAIL" == timeout || "$FAIL" == "$component-timeout" ||
+        ("$FAIL" == @(monitor|sink)-timeout && -f loaded) ||
+        ("$FAIL" == window-timeout && -f window_probe) ]]; then
+        SECONDS=$((SECONDS + 31))
+    fi
     if [[ "$1" == 0.1 ]]; then
         /bin/sleep 0.01
-        if [[ "$FAIL" == shutdown-stuck ]]; then SECONDS=$((SECONDS + 11)); fi
-    fi
-    if [[ "$1" == 5 ]]; then
-        until [[ -f browser ]]; do /bin/sleep 0.01; done
-        if [[ "$FAIL" == early-browser ]]; then
-            while kill -0 "$CHROME_PID" 2>/dev/null; do /bin/sleep 0.01; done
-        fi
+        if [[ "$FAIL" == shutdown-stuck && "$reason" == shutdown ]]; then SECONDS=$((SECONDS + 11)); fi
     fi
 }
 # Force early exits before the first supervisor check. Once the input
@@ -116,17 +152,19 @@ class WorkerEntrypointTest(unittest.TestCase):
                 text=True, start_new_session=True,
             )
             try:
-                if fail.startswith("shutdown") or fail == "recover":
-                    marker = {"shutdown-backoff": "delays", "recover": "recovered"}.get(fail, "input")
+                if fail.startswith("shutdown") or fail in ("recover", "cancel-window"):
+                    marker = {"shutdown-backoff": "delays", "recover": "recovered",
+                              "cancel-window": "window_probe"}.get(fail, "input")
+                    required = root / ("browser" if fail == "cancel-window" else "publisher")
                     for _ in range(500):
-                        if (root / marker).exists() and (root / "publisher").exists():
+                        if (root / marker).exists() and required.exists():
                             break
                         try:
                             worker.wait(0.01)
                         except subprocess.TimeoutExpired:
                             continue
                         self.fail("worker stopped before shutdown")
-                    self.assertTrue((root / "publisher").exists())
+                    self.assertTrue(required.exists())
                     self.assertTrue((root / marker).exists())
                     worker.terminate()
                 log, _ = worker.communicate(timeout=10)
@@ -143,6 +181,15 @@ class WorkerEntrypointTest(unittest.TestCase):
                              ["worker_exit " + expected], log)
             self.assertEqual((root / "resized").exists(), fail not in ("timeout", "early-xvfb"))
 
+            self.assertFalse((root / "premature").exists(), log)
+            if fail in ("timeout", "early-xvfb", "early-browser", "cancel-window") or fail.endswith("-timeout"):
+                for role in ("publisher", "input"):
+                    self.assertFalse((root / role).exists(), log)
+                if fail.startswith(("audio-", "sink-", "monitor-")):
+                    self.assertFalse((root / "browser").exists(), log)
+            else:
+                for ready in ("audio_ready", "window_ready"):
+                    self.assertTrue((root / ready).exists(), log)
             if fail in ("input", "early-input", "recover", "shutdown-backoff", "publisher-backoff"):
                 attempts = (root / "input").read_text().splitlines()
                 self.assertEqual(len(attempts), 1 if fail.endswith("-backoff") else 1 + len(delays))
@@ -158,6 +205,15 @@ class WorkerEntrypointTest(unittest.TestCase):
         self.check_worker("early-xvfb", 7, 1, "component=xvfb reason=early_exit status=7")
         self.check_worker("early-browser", 9, 1, "component=browser reason=early_exit status=9")
         self.check_worker("early-browser", 0, 1, "component=browser reason=early_exit status=0")
+
+    def test_readiness_timeout_never_exposes_input_or_capture(self):
+        for stage in ("audio", "sink", "monitor", "window"):
+            with self.subTest(stage=stage):
+                component = "browser" if stage == "window" else "audio"
+                self.check_worker(stage + "-timeout", 0, 1, f"component={component} reason=readiness_timeout status=1")
+
+    def test_cancel_during_startup(self):
+        self.check_worker("cancel-window", 0, 0, "component=worker reason=shutdown status=0")
 
     def test_display_retry_then_child_exit(self):
         for role, status in (("browser", 0), ("browser", 137), ("publisher", 21), ("xvfb", 8)):

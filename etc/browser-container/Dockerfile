@@ -82,4 +82,11 @@ RUN useradd --uid 1000 --create-home --user-group browser && mkdir /data && chow
 ENV HOME=/home/browser
 USER browser
 
+# Populate the runtime user's plugin registry once per image, before the
+# publisher has to compete with Chrome for CPU on every cold launch.
+RUN gst-inspect-1.0 ximagesrc >/dev/null \
+    && gst-inspect-1.0 pulsesrc >/dev/null \
+    && gst-inspect-1.0 x264enc >/dev/null \
+    && gst-inspect-1.0 opusenc >/dev/null
+
 ENTRYPOINT ["/entrypoint.sh"]

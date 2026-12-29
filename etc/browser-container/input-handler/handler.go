@@ -12,6 +12,7 @@ type InputHandler struct {
 	xdotool          *XdotoolExecutor
 	displayWidth     int
 	displayHeight    int
+	resizeIncomplete bool
 	masterIdentity   string
 	lastSeq          uint32
 	heldButton       int

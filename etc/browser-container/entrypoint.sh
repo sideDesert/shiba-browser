@@ -54,6 +54,14 @@ require_started() {
     fi
 }
 
+retry_readiness() {
+    if (( SECONDS >= deadline )); then
+        reason=readiness_timeout
+        exit 1
+    fi
+    sleep 0.1
+}
+
 : "${LIVEKIT_INPUT_TOKEN:?missing input token}" "${LIVEKIT_TOKEN:?missing publisher token}" "${MASTER_IDENTITY:?missing owner}"
 export -n LIVEKIT_TOKEN LIVEKIT_INPUT_TOKEN
 component=profile
@@ -78,11 +86,7 @@ XVFB_PID=$!
 deadline=$((SECONDS + 15))
 until timeout -k 1 1 xdotool getdisplaygeometry >/dev/null 2>&1; do
     require_started "$XVFB_PID"
-    if (( SECONDS >= deadline )); then
-        reason=readiness_timeout
-        exit 1
-    fi
-    sleep 0.1
+    retry_readiness
 done
 require_started "$XVFB_PID"
 component=resize
@@ -98,11 +102,19 @@ dbus-send --session --print-reply --reply-timeout=1500 \
 # --------------------------------------------------
 # Audio setup (PulseAudio with virtual sink)
 # --------------------------------------------------
+component=audio
 echo "Setting up PulseAudio..."
-pulseaudio --start --exit-idle-time=-1 || true
-pactl load-module module-null-sink sink_name=virtual_speaker sink_properties=device.description="Virtual_Speaker" || true
-pactl set-default-sink virtual_speaker || true
-sleep 1
+timeout -k 1 5 pulseaudio --start --exit-idle-time=-1 || true
+deadline=$((SECONDS + 10))
+until timeout -k 1 1 pactl info >/dev/null 2>&1; do
+    retry_readiness
+done
+timeout -k 1 3 pactl load-module module-null-sink sink_name=virtual_speaker sink_properties=device.description="Virtual_Speaker" || true
+# Chrome needs the sink selected and pulsesrc needs its monitor to exist.
+until timeout -k 1 1 pactl set-default-sink virtual_speaker >/dev/null 2>&1 &&
+    timeout -k 1 1 pactl get-source-mute virtual_speaker.monitor >/dev/null 2>&1; do
+    retry_readiness
+done
 
 # --------------------------------------------------
 # Launch the browser (fullscreen, 1920x1080)
@@ -124,10 +136,13 @@ python3 /usr/local/lib/shiba/tab_limit.py shiba-browser \
   https://google.com &
 CHROME_PID=$!
 
-# Give the browser time to render
-sleep 5
-
-# Verify the browser is running
+# Wait for the mapped window used by resize-display, not a page load.
+deadline=$((SECONDS + 30))
+until timeout -k 1 1 xdotool search --sync --onlyvisible --all --pid "$CHROME_PID" --limit 1 \
+    --class '^(google-chrome(-stable)?|chromium)$' >/dev/null 2>&1; do
+    require_started "$CHROME_PID"
+    retry_readiness
+done
 require_started "$CHROME_PID"
 echo "Browser started"
 
