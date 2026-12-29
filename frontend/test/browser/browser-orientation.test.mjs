@@ -282,6 +282,17 @@ test('participant video resizes in the dock, clamps on rotation and keeps its si
   assert.deepEqual(await page.evaluate(() => [inputs, leaves]), [[], 0])
 })
 
+test('desktop window drag handle leaves the full expand button clickable', async t => {
+  const load = await serveFixture(t, 'screening', fixture, '<main></main>', ['src/application/service/service.tsx'])
+  const page = await load(t, chromium, { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' }, 15000)
+  const expand = page.getByRole('button', { name: 'Expand browser stream' })
+  await expand.waitFor()
+  const handle = await page.locator('.aqua-window > .window-move').boundingBox()
+  assert.ok(handle.width > 0 && handle.x + handle.width <= (await expand.boundingBox()).x)
+  await expand.click()
+  await page.waitForFunction(() => document.fullscreenElement)
+})
+
 test('native fullscreen keeps a draggable camera and restores the dock on exit', async t => {
   const page = await open(t, chromium)
   const camera = page.locator('.aq-unit video[aria-label="Maya camera"]')

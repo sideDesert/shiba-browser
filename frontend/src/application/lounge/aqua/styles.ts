@@ -123,7 +123,7 @@ export const aqua = {
   shade: `aq-shade absolute inset-0 z-3 grid grid-cols-1 grid-rows-1 place-items-center
     [background:var(--lounge-scrim)]`,
   viewport: "aq-viewport absolute inset-0 p-[var(--aq-bezel)_var(--aq-bezel)_var(--rail-bottom)]",
-  rail: `aq-rail gap-(--space-8) flex items-center justify-end py-[var(--space-4)_0]
+  rail: `aq-rail justify-self-end handheld:justify-self-stretch gap-(--space-8) flex items-center justify-end py-[var(--space-4)_0]
     min-h-[calc(var(--toolbar-control-height)_+_var(--space-8))] [&>div]:flex
     [&>.browser-rail-keys]:hidden flex-wrap pointer-coarse:pr-(--space-24) handheld:[&>.browser-rail-keys]:flex
     handheld:[&>.browser-rail-keys]:me-auto`,

@@ -2225,6 +2225,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 }
 
 @utility aqua-window {
+  --aq-rail-width: 100%;
   .preview-stage .desk-window& {
     backdrop-filter: none;
     @apply grid-rows-1 rounded-(--radius-hardware-12);
@@ -2246,7 +2247,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   }
   &:has(.aq-shade) > .window-move { pointer-events: none; }
   &:has(.aq-case[data-screening=true]) > .window-move {
-    inset: auto 204px 6px var(--aq-bezel);
+    inset: auto calc(var(--aq-bezel) + var(--aq-rail-width) + var(--space-4)) 6px var(--aq-bezel);
     height: var(--toolbar-control-height);
   }
   @variant handheld {

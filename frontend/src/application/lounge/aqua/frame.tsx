@@ -72,9 +72,12 @@ export function TheatreLayout({ playing, fullscreen = false, title, children, st
     const controls = rail.current!
     const housing = controls.closest<HTMLElement>('.aq-case')
     if (!housing) return
+    const frame = housing.closest<HTMLElement>('.aqua-window')
     return observeSize(([entry]) => {
       const [box] = entry.borderBoxSize || []
       const height = box ? Math.round(box.blockSize) : controls.offsetHeight
+      const width = box?.inlineSize ?? controls.offsetWidth
+      if (width) frame?.style.setProperty('--aq-rail-width', width + 'px')
       if (height) housing.style.setProperty('--aq-rail-height', height + 'px')
     }, controls)
   }, [playing, fullscreen])
