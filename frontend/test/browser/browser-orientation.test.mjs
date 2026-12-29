@@ -588,3 +588,32 @@ test('call transitions retain camera tiles and distinguish active sharing from h
     await update({ sharing: false })
   }
 })
+
+test('screening can move and resize across the camera column up to the desktop edge', async t => {
+  const load = await serveFixture(t, 'screening', fixture, '<main></main>', ['src/application/service/service.tsx'])
+  const page = await load(t, chromium, { viewport: { width: 1787, height: 1025 }, reducedMotion: 'reduce' }, 12000)
+  await page.locator('.camera-dock > .dock-base').waitFor()
+  const frame = page.locator('.aqua-window')
+  const right = async locator => {
+    const box = await locator.boundingBox()
+    return box.x + box.width
+  }
+  const stage = await right(page.locator('.preview-stage'))
+  const edge = await right(page.locator('.sv-front'))
+  assert.ok(await right(frame) <= stage && stage < edge)
+  async function drag(handle, dx) {
+    const box = await handle.boundingBox()
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + dx, y, { steps: 5 })
+    await page.mouse.up()
+  }
+  const move = frame.locator('.window-move')
+  await drag(move, 500)
+  assert.ok(Math.abs(await right(frame) - edge) <= 1)
+  await drag(move, -500)
+  await drag(frame.locator('[data-resize-handle=e]'), 500)
+  assert.ok(Math.abs(await right(frame) - edge) <= 1)
+})

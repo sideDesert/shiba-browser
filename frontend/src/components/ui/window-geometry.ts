@@ -27,7 +27,9 @@ export const windowGeometry = definePrimitive({
       return {
         left: area.left - workspace.left,
         top: area.top - workspace.top,
-        right: stage.clientWidth + area.right - workspace.right,
+        right: root.dataset.windowVariant === 'standard'
+          ? area.right - stage.getBoundingClientRect().left
+          : stage.clientWidth + area.right - workspace.right,
         bottom: stage.clientHeight + area.bottom - workspace.bottom,
       }
     }
