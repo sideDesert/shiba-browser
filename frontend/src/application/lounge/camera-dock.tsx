@@ -4,7 +4,7 @@ import { useCameraSize } from './use-camera-size'
 import { Speaker } from './speaker'
 import { observeSize } from '../../lib/observe-size'
 import { cameraBounds, dragSurface, usePanelDrag } from './panel-drag'
-import { camera } from './camera-styles'
+import { camera, cameraEdges } from './camera-styles'
 import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { AltArrowDownIcon, AltArrowUpIcon, EndCallIcon, MaximizeIcon, PinIcon, PinOffIcon, VideocameraIcon, VideocameraOffIcon } from '@solar-icons/react/linear'
 import { DockBase } from '../../features/desktop/dock-base'
@@ -221,6 +221,15 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
   const controlsId = useId()
   const list = useRef<HTMLUListElement>(null)
   const size = useCameraSize(list, present, pinned)
+  useLayoutEffect(() => {
+    const panel = dock.current
+    if (!panel) return
+    const next = size.anchor(panel)
+    if (!next) return
+    position.current = next
+    panel.dataset.floating = 'true'
+    placePanel(panel)
+  }, [size.share, size.heightLimit])
   const lastTiles = useRef<Participant[]>([])
   useLayoutEffect(() => {
     if (!present) lastTiles.current = []
@@ -284,6 +293,8 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
             </CallButton>
           </div>
         </OsTooltipRail>
+        {!size.handheld && Object.entries(cameraEdges).map(([edge, classes]) =>
+          <span key={edge} aria-hidden data-edge={edge} className={'absolute z-2 pointer-coarse:hidden ' + classes} {...size.edgeHandle} />)}
       </DockBase>
     </aside>
   </>

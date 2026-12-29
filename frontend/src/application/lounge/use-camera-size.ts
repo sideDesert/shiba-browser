@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
+import { cameraBounds, dragSurface } from './panel-drag'
 import { observeSize } from '../../lib/observe-size'
 import { cameraRange, cameraShare, cameraWidth } from './camera-size'
 
@@ -11,11 +12,15 @@ export function useCameraSize(list: RefObject<HTMLUListElement | null>, present:
   const [range, setRange] = useState(limits)
   const width = cameraWidth(range, share)
   const grip = useRef<{ start: number; width: number } | null>(null)
+  const [heightLimit, setHeightLimit] = useState<number>()
+  const edge = useRef<{ rect: DOMRect; scrollable: boolean; x: number; y: number; dx: number; dy: number; width: number; ratio: number } | null>(null)
   const moved = useRef(false)
   const pinching = useRef(false)
   useLayoutEffect(() => {
     if (!present) return
     const update = () => {
+      setHeightLimit(undefined)
+      edge.current = null
       grip.current = null
       pinching.current = false
       const next = limits()
@@ -75,10 +80,51 @@ export function useCameraSize(list: RefObject<HTMLUListElement | null>, present:
     }
   }, [list, present, range])
 
+  const edgeHandle = {
+    onPointerDown(event: PointerEvent<HTMLSpanElement>) {
+      if (!event.isPrimary || event.button !== 0 || event.pointerType === 'touch') return
+      event.stopPropagation()
+      const target = event.currentTarget
+      const side = target.dataset.edge!
+      const rect = cameraBounds(target.closest<HTMLElement>('.camera-dock')!)
+      const dx = side.includes('w') ? -1 : side.includes('e') ? 1 : 0
+      const dy = side.includes('n') ? -1 : side.includes('s') ? 1 : 0
+      const count = Math.max(1, list.current ? list.current.childElementCount : 1)
+      const scrollable = !!list.current && list.current.scrollHeight > list.current.clientHeight
+      edge.current = { rect, scrollable, x: event.clientX, y: event.clientY, dx, dy, width, ratio: (range.portrait ? 1 : count) / 1.6 }
+      target.setPointerCapture(event.pointerId)
+    },
+    onPointerMove(event: PointerEvent<HTMLSpanElement>) {
+      const start = edge.current
+      if (!start || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+      const horizontal = (event.clientX - start.x) * start.dx
+      const vertical = (event.clientY - start.y) * start.dy
+      if (start.scrollable && start.dy) {
+        setHeightLimit(Math.max(range.min, start.rect.height + vertical))
+        if (!start.dx) return
+      }
+      const delta = start.scrollable || Math.abs(horizontal) > Math.abs(vertical) ? horizontal : vertical / start.ratio
+      resize(cameraShare(range, start.width + delta))
+    },
+    onLostPointerCapture() { edge.current = null },
+  }
+  function anchor(panel: HTMLElement) {
+    const start = edge.current
+    if (!start) return
+    const area = dragSurface(panel).getBoundingClientRect()
+    const rect = cameraBounds(panel)
+    const fraction = (offset: number, space: number) => Math.min(1, Math.max(0, offset / Math.max(1, space)))
+    return {
+      x: fraction(start.rect.left - area.left + (start.rect.width - rect.width) * (1 - start.dx) / 2, area.width - rect.width),
+      y: fraction(start.rect.top - area.top + (start.rect.height - rect.height) * (1 - start.dy) / 2, area.height - rect.height),
+    }
+  }
+
   const coordinate = (e: PointerEvent) => range.portrait ? e.clientY : e.clientX
   const handle = {
     onPointerDown(e: PointerEvent<HTMLButtonElement>) {
       if (!e.isPrimary || e.button !== 0) return
+      setHeightLimit(undefined)
       moved.current = false
       grip.current = { start: coordinate(e), width }
       e.currentTarget.setPointerCapture(e.pointerId)
@@ -98,6 +144,7 @@ export function useCameraSize(list: RefObject<HTMLUListElement | null>, present:
       const next = { Home: range.min, End: range.max, ArrowUp: width + 16, ArrowRight: width + 16,
         ArrowDown: width - 16, ArrowLeft: width - 16 }[e.key]
       if (next === undefined) return
+      setHeightLimit(undefined)
       e.preventDefault()
       resize(cameraShare(range, next))
     },
@@ -106,5 +153,6 @@ export function useCameraSize(list: RefObject<HTMLUListElement | null>, present:
     '--camera-tile-width': width + 'px',
     '--camera-width': width * (range.portrait ? 2 : 1) + 74 + 'px',
   } : { [range.portrait ? '--camera-tile-width' : '--camera-width']: width + 'px' }) as CSSProperties
-  return { handle, style, pinching, share, resize, handheld: range.handheld }
+  if (heightLimit !== undefined) style.maxHeight = `min(92%, 660px, ${heightLimit}px)`
+  return { handle, edgeHandle, anchor, heightLimit, style, pinching, share, resize, handheld: range.handheld }
 }

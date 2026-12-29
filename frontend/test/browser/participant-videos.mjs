@@ -137,3 +137,34 @@ export async function checkCallTooltips(page, dock) {
   }
   await page.mouse.move(0, 0)
 }
+
+export async function checkCameraEdges(page, dock) {
+  const grip = dock.getByRole('button', { name: 'Resize participant videos' })
+  await grip.press('End')
+  await settle(page)
+  async function shrink(side, scrollable = false) {
+    const initial = await dock.boundingBox()
+    const handle = await dock.locator('[data-edge="' + side + '"]').boundingBox()
+    const x = handle.x + handle.width / 2
+    const y = handle.y + handle.height / 2
+    const dx = side.includes('w') ? 1 : side.includes('e') ? -1 : 0
+    const dy = side.includes('n') ? 1 : side.includes('s') ? -1 : 0
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + dx * 45, y + dy * 45, { steps: 5 })
+    await page.mouse.up()
+    await settle(page)
+    const box = await dock.boundingBox()
+    const details = JSON.stringify({ side, initial, box })
+    if (scrollable) assert.ok(box.height < initial.height - 40, details)
+    else assert.ok(box.width < initial.width - 20, details)
+    if (dx) assert.ok(Math.abs(box.x - initial.x + (dx > 0 ? box.width - initial.width : 0)) < 2, details)
+    if (dy) assert.ok(Math.abs(box.y - initial.y + (dy > 0 ? box.height - initial.height : 0)) < 2, details)
+    await grip.press('End')
+    await settle(page)
+  }
+  await shrink('n', true)
+  await page.evaluate(() => window.changeCall({ cameras: [{ id: 'local', name: 'You' }] }))
+  await dock.locator('.camera-tile:only-child').waitFor()
+  for (const side of ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se']) await shrink(side)
+}

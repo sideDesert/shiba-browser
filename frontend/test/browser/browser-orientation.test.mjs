@@ -1,4 +1,4 @@
-import { checkCallTooltips, checkFeeds, checkCameraToggle, checkResizedKeyboard, checkPanelDrag, pinchPanel } from './participant-videos.mjs'
+import { checkCameraEdges, checkCallTooltips, checkFeeds, checkCameraToggle, checkResizedKeyboard, checkPanelDrag, pinchPanel } from './participant-videos.mjs'
 import { checkChatKeyboard } from './chat-keyboard.mjs'
 import { checkTouchTarget } from './touch-target.mjs'
 import assert from 'node:assert/strict'
@@ -564,8 +564,8 @@ test('camera glass follows the dock clip and keeps reduced-motion tiles visible'
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await tile.hover({ trial: true })
   assert.ok((await glass()).includes('blur('))
+  await checkCameraEdges(page, dock)
 })
-
 test('camera dock reaches both edges and stays at the right edge on resize', async t => {
   const page = await open(t, chromium, { viewport: { width: 1280, height: 900 } })
   const dock = page.locator('.camera-dock > .dock-base')
@@ -590,7 +590,7 @@ test('camera dock reaches both edges and stays at the right edge on resize', asy
   }, side)
   for (const side of ['left', 'right']) {
     const box = await dock.boundingBox()
-    await page.mouse.move(box.x + 5, box.y + 20)
+    await page.mouse.move(box.x + 10, box.y + 30)
     await page.mouse.down()
     await page.mouse.move(side === 'left' ? 0 : 1279, 450, { steps: 5 })
     await page.mouse.up()
