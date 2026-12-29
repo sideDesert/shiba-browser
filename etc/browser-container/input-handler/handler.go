@@ -112,14 +112,33 @@ func (h *InputHandler) handleMouseMove(data json.RawMessage) {
 	h.moveMouse(evt.X, evt.Y)
 }
 
-func (h *InputHandler) handleNormalizedPointer(eventType InputEventType, data json.RawMessage) {
-	var evt struct {
-		X      *float64 `json:"x"`
-		Y      *float64 `json:"y"`
-		Button int      `json:"btn"`
-		DeltaX float64  `json:"dx"`
-		DeltaY float64  `json:"dy"`
+type normalizedPointer struct {
+	X      *float64 `json:"x"`
+	Y      *float64 `json:"y"`
+	Button int      `json:"btn"`
+	DeltaX float64  `json:"dx"`
+	DeltaY float64  `json:"dy"`
+}
+
+// Only coalesce modern, expiring motion. Check button state at consumption,
+// after any preceding mouse-down or release has been applied.
+func (h *InputHandler) isHover(data []byte) bool {
+	var msg BrowserInputMessage
+	if json.Unmarshal(data, &msg) != nil || msg.Type != InputEventNormalizedMouseMove ||
+		msg.Seq != 0 || msg.ExpiresMS == nil || *msg.ExpiresMS <= helperMillis() {
+		return false
 	}
+	var evt normalizedPointer
+	if json.Unmarshal(msg.Data, &evt) != nil || evt.X == nil || evt.Y == nil || evt.Button != 0 {
+		return false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.heldButton == 0
+}
+
+func (h *InputHandler) handleNormalizedPointer(eventType InputEventType, data json.RawMessage) {
+	var evt normalizedPointer
 	if err := json.Unmarshal(data, &evt); err != nil {
 		log.Printf("Failed to parse normalized pointer input: %v", err)
 		return

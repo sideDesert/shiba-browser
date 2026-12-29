@@ -19,6 +19,8 @@ type queuedInput struct {
 	generation uint64
 	apply      func()
 	probe      bool
+	binding    string
+	hover      func() bool
 }
 
 func newInputQueue() *inputQueue {
@@ -41,8 +43,12 @@ func (q *inputQueue) reset() {
 }
 
 func (q *inputQueue) offer(generation uint64, apply func()) {
+	q.enqueue(queuedInput{generation: generation, apply: apply})
+}
+
+func (q *inputQueue) enqueue(event queuedInput) {
 	select {
-	case q.pending <- queuedInput{generation: generation, apply: apply}:
+	case q.pending <- event:
 	default:
 		// Never drop a mouse-up alone, leaving a drag active.
 		q.invalidate()
@@ -75,28 +81,52 @@ func (q *inputQueue) run(ctx context.Context, release func()) {
 			release()
 		}
 	}
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case input := <-q.pending:
-			reconcile()
-			current := ctx.Err() == nil && input.generation == previous && input.generation == q.generation.Load()
-			if input.probe {
-				if !current {
-					q.probing.Store(false)
-					continue
-				}
-				go func() {
-					defer q.probing.Store(false)
-					input.apply()
-				}()
-			} else if current && input.apply != nil {
-				input.apply()
-				reconcile()
+	var saved *queuedInput
+	for ctx.Err() == nil {
+		var input queuedInput
+		if saved != nil {
+			input = *saved
+		} else {
+			select {
+			case <-ctx.Done():
+				return
+			case input = <-q.pending:
 			}
 		}
+		reconcile()
+		input, saved = q.latest(input)
+		current := ctx.Err() == nil && input.generation == previous && input.generation == q.generation.Load()
+		if input.probe {
+			if !current {
+				q.probing.Store(false)
+				continue
+			}
+			go func() {
+				defer q.probing.Store(false)
+				input.apply()
+			}()
+		} else if current && input.apply != nil {
+			input.apply()
+			reconcile()
+		}
 	}
+}
+
+// Only this consumer reads pending. Collapse a finite snapshot of adjacent
+// idle moves, retaining the first different command for the next iteration.
+func (q *inputQueue) latest(input queuedInput) (queuedInput, *queuedInput) {
+	backlog := len(q.pending)
+	if backlog == 0 || input.hover == nil || !input.hover() {
+		return input, nil
+	}
+	for ; backlog > 0; backlog-- {
+		next := <-q.pending
+		if next.generation != input.generation || next.binding != input.binding || next.hover == nil || !next.hover() {
+			return input, &next
+		}
+		input = next
+	}
+	return input, nil
 }
 
 func matchesTopic(topic, ownerSID, helperSID string) bool {

@@ -115,6 +115,11 @@ if [[ "$FAIL" == early-* || "$FAIL" == input ]]; then
         if [[ "$1" == -0 && -n "${GSTREAMER_PID:-}" && "$2" == "$GSTREAMER_PID" ]]; then
             if [[ -z "$INPUT_HANDLER_PID" && -z "$INPUT_RETRY_PID" && -z "${LIVEKIT_INPUT_TOKEN+x}" ]]; then
                 builtin kill -0 "$CHROME_PID" || exit 44
+                # Early input failure can beat the publisher stand-in to its
+                # first instruction. Let it record the PID we assert below.
+                while [[ ! -s publisher ]] && builtin kill -0 "$GSTREAMER_PID" 2>/dev/null; do
+                    /bin/sleep 0.01
+                done
                 builtin kill -TERM "$GSTREAMER_PID"
             elif [[ "$FAIL" == early-* ]]; then
                 local pid="$INPUT_HANDLER_PID"

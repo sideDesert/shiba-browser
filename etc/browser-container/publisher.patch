@@ -1,0 +1,153 @@
+--- a/track.go
++++ b/track.go
+@@ -14,0 +15 @@
++// Modified by Shiba to preserve capture timing and handle decoder refresh requests.
+@@ -16,0 +18,4 @@
++// #cgo pkg-config: gstreamer-video-1.0
++// #include <gst/video/video-event.h>
++import "C"
++
+@@ -20,0 +26 @@
++	"runtime"
+@@ -22,0 +29 @@
++	"unsafe"
+@@ -34,6 +41,10 @@
+-	track       *lksdk.LocalTrack
+-	sink        *app.Sink
+-	mimeType    string
+-	publication *lksdk.LocalTrackPublication
+-	isEnded     atomic.Bool
+-	onEOS       func()
++	track                 *lksdk.LocalTrack
++	sink                  *app.Sink
++	mimeType              string
++	publication           *lksdk.LocalTrackPublication
++	isEnded               atomic.Bool
++	refresh               atomic.Bool
++	lastRefresh           time.Time
++	lastCapture           time.Duration
++	lastSample, timestamp time.Time
++	onEOS                 func()
+@@ -115,9 +126,15 @@
+-	duration := buffer.Duration()
+-	// pts := buffer.PresentationTimestamp()
+-	// ts := time.Duration(segment.ToRunningTime(gst.FormatTime, uint64(pts)))
+-
+-	err := t.track.WriteSample(media.Sample{
+-		Data:     buffer.Bytes(),
+-		Duration: time.Duration(duration),
+-	}, nil)
+-
++	sample := media.Sample{Data: buffer.Bytes(), Duration: time.Duration(buffer.Duration())}
++	if t.mimeType == webrtc.MimeTypeH264 {
++		now := time.Now()
++		if t.needsRefresh(now, buffer.HasFlags(gst.BufferFlagDeltaUnit)) {
++			event := C.gst_video_event_new_upstream_force_key_unit(C.GST_CLOCK_TIME_NONE, C.TRUE, 0)
++			t.sink.Element.SendEvent(gst.FromGstEventUnsafeFull(unsafe.Pointer(event)))
++		}
++		capture := time.Duration(-1)
++		if pts := buffer.PresentationTimestamp(); pts != gst.ClockTimeNone {
++			capture = time.Duration(segment.ToRunningTime(gst.FormatTime, uint64(pts)))
++		}
++		runtime.KeepAlive(s) // Segment borrows storage from the sample.
++		t.stamp(&sample, now, capture)
++	}
++	err := t.track.WriteSample(sample, nil)
+@@ -135 +152,39 @@
+-	// TODO: handle PLI by instructing the encoder to send a keyframe
++	if t.mimeType == webrtc.MimeTypeH264 {
++		switch packet.(type) {
++		case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
++			t.refresh.Store(true)
++		}
++	}
++}
++
++// Only the streaming thread calls needsRefresh. Coalesce requests even during
++// cooldown. A natural keyframe satisfies any outstanding request.
++func (t *publisherTrack) needsRefresh(now time.Time, delta bool) bool {
++	if !delta {
++		t.refresh.Store(false)
++		return false
++	}
++	if now.Sub(t.lastRefresh) < time.Second || !t.refresh.Swap(false) {
++		return false
++	}
++	t.lastRefresh = now
++	return true
++}
++
++// ximagesrc's buffer duration can cover only the remainder of a frame slot.
++// Preserve elapsed capture time instead. Rebase on missing or reset segments
++// using monotonic callback spacing so WriteSample never sees time go backwards.
++func (t *publisherTrack) stamp(sample *media.Sample, now time.Time, capture time.Duration) {
++	if t.lastSample.IsZero() {
++		t.timestamp = time.Unix(0, 0)
++	} else {
++		step := capture - t.lastCapture
++		if t.lastCapture < 0 || capture <= t.lastCapture || step >= 6*time.Hour {
++			step = now.Sub(t.lastSample)
++		}
++		t.timestamp = t.timestamp.Add(max(step, time.Millisecond))
++	}
++	t.lastCapture, t.lastSample = capture, now
++	sample.Timestamp = t.timestamp
++	// The pinned SDK treats zero as a header and Duration as a minimum RTP step.
++	sample.Duration = time.Millisecond
+--- /dev/null
++++ b/track_test.go
+@@ -0,0 +1,54 @@
++package main
++
++import (
++	"testing"
++	"time"
++
++	"github.com/pion/rtcp"
++	"github.com/pion/webrtc/v4"
++	"github.com/pion/webrtc/v4/pkg/media"
++)
++
++func TestRefresh(t *testing.T) {
++	var video publisherTrack
++	video.mimeType = webrtc.MimeTypeH264
++	now := time.Unix(1, 0)
++	video.onRTCP(&rtcp.ReceiverReport{})
++	if video.needsRefresh(now, true) {
++		t.Fatal("refresh without PLI or FIR")
++	}
++	video.onRTCP(&rtcp.PictureLossIndication{})
++	if !video.needsRefresh(now, true) {
++		t.Fatal("PLI ignored")
++	}
++	for range 100 {
++		video.onRTCP(&rtcp.FullIntraRequest{})
++	}
++	if video.needsRefresh(now.Add(999*time.Millisecond), true) || !video.needsRefresh(now.Add(time.Second), true) || video.needsRefresh(now.Add(2*time.Second), true) {
++		t.Fatal("refresh burst was not coalesced")
++	}
++	video.onRTCP(&rtcp.PictureLossIndication{})
++	if video.needsRefresh(now.Add(3*time.Second), false) || video.needsRefresh(now.Add(4*time.Second), true) {
++		t.Fatal("redundant refresh after keyframe")
++	}
++	audio := publisherTrack{mimeType: webrtc.MimeTypeOpus}
++	audio.onRTCP(&rtcp.PictureLossIndication{})
++	if audio.needsRefresh(now, true) {
++		t.Fatal("audio received video feedback")
++	}
++}
++
++func TestCaptureClock(t *testing.T) {
++	var video publisherTrack
++	var last time.Time
++	for i, tc := range []struct{ capture, step int }{
++		{1000, 0}, {1230, 230}, {1240, 10}, {9240, 8000}, {0, 40}, {0, 40}, {100, 100}, {-1, 40}, {500, 40}, {700, 200},
++	} {
++		sample := media.Sample{Duration: 8 * time.Millisecond}
++		video.stamp(&sample, time.Unix(1, 0).Add(time.Duration(i)*40*time.Millisecond), time.Duration(tc.capture)*time.Millisecond)
++		if sample.Duration != time.Millisecond || sample.Timestamp.IsZero() || (i > 0 && sample.Timestamp.Sub(last) != time.Duration(tc.step)*time.Millisecond) {
++			t.Fatalf("step %d: got %v, duration %v", i, sample.Timestamp.Sub(last), sample.Duration)
++		}
++		last = sample.Timestamp
++	}
++}

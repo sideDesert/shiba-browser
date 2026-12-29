@@ -116,7 +116,7 @@ func run() int {
 					}
 					return
 				}
-				queue.offer(generation, func() {
+				apply := func() {
 					if reply := handler.handleInput(owner, userData.Payload, current); reply != nil && current() {
 						payload, _ := json.Marshal(reply)
 						if len(payload) > maxClipboardPacketBytes {
@@ -132,6 +132,16 @@ func run() int {
 							log.Print("Could not send clipboard reply")
 						}
 					}
+				}
+				if userData.Topic == "" {
+					queue.offer(generation, apply)
+					return
+				}
+				queue.enqueue(queuedInput{
+					generation: generation,
+					apply:      apply,
+					binding:    userData.Topic,
+					hover:      func() bool { return current() && handler.isHover(userData.Payload) },
 				})
 			},
 		},

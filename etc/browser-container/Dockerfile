@@ -7,8 +7,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
-RUN GOTOOLCHAIN=go1.26.0 GOBIN=/out \
-    go install github.com/livekit/gstreamer-publisher@v0.0.0-20260605221640-3cc870ffb429
+# Apply the H.264 timing and keyframe fix to the exact audited publisher.
+# Check the source digest before applying the zero-context patch.
+WORKDIR /src/publisher
+ARG PUBLISHER=github.com/livekit/gstreamer-publisher@v0.0.0-20260605221640-3cc870ffb429
+RUN export GOTOOLCHAIN=go1.26.0 \
+    && go mod download "$PUBLISHER" \
+    && cp -R "$(go env GOMODCACHE)/$PUBLISHER/." . \
+    && go mod download
+COPY publisher.patch /src/publisher.patch
+RUN export GOTOOLCHAIN=go1.26.0 \
+    && echo 'ddfac5b215ef493211f1079bf03f41ed58759ef3dd095e40501fbed35311929f  track.go' | sha256sum -c - \
+    && git apply --unidiff-zero /src/publisher.patch \
+    && go test ./... \
+    && go build -o /out/gstreamer-publisher .
 
 WORKDIR /src/input-handler
 COPY input-handler/go.mod input-handler/go.sum ./
@@ -73,6 +85,7 @@ RUN set -eu; \
 
 FROM browser
 COPY --from=build /out/ /usr/local/bin/
+COPY --from=build /src/publisher/LICENSE /src/publisher/NOTICE /usr/local/share/doc/gstreamer-publisher/
 COPY --chmod=755 resize-display /usr/local/bin/resize-display
 COPY --chmod=755 pointer-ready /usr/local/bin/pointer-ready
 COPY --chmod=755 entrypoint.sh /entrypoint.sh
