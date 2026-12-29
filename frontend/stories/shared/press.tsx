@@ -2,7 +2,7 @@ import { useState, type ComponentProps } from 'react'
 import { expect, fireEvent, waitFor } from 'storybook/test'
 import { Button } from '../../src/components/ui/button'
 import { Key } from '../../src/components/ui/aqua-key'
-import { Toggle, ToggleIcon } from '../../src/components/ui/toggle'
+import { Toggle } from '../../src/components/ui/toggle'
 import { AnalogButton } from '../../src/components/ui/analog-button'
 import { AnalogSlider } from '../../src/components/ui/analog-slider'
 import { Checkbox } from '../../src/components/ui/checkbox'
@@ -79,7 +79,7 @@ export function View({ subject, state }: Sample) {
         </AnalogButton>
       ) : (
         <Toggle {...toggle} aria-label="Power">
-          {subject === 'ToggleIcon' ? <ToggleIcon>{mark}</ToggleIcon> : 'Power'}
+          Power
         </Toggle>
       )}
     </div>

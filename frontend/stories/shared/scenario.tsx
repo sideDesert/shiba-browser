@@ -12,7 +12,7 @@ export function scenarios(View: ComponentType<Sample>, check: Check, subject: st
       <main className="grid min-h-dvh place-items-center bg-(--workbench) text-(--text)">
         <div
           className={
-            ['Window', 'TitleBar', 'ResizeHandles', 'WindowDetails'].includes(subject)
+            subject === 'Window'
               ? 'relative h-dvh w-full'
               : 'grid w-full max-w-sm min-w-0 gap-4 p-6'
           }

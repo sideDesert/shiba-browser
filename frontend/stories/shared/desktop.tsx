@@ -2,20 +2,13 @@ import { useState } from 'react'
 import { expect, waitFor } from 'storybook/test'
 import { AppBase } from '../../src/components/ui/app-base'
 import { BrandMark } from '../../src/components/ui/brand-mark'
-import { Window, WindowAction, WindowDetails } from '../../src/components/ui/window'
+import { Window } from '../../src/components/ui/window'
 import { OsTooltipRail, OsTooltip } from '../../src/components/ui/os-tooltip'
 import { Key } from '../../src/components/ui/aqua-key'
 import { drag, type Sample, type Check } from './scenario'
 
-export function View({ subject, state, text = 'SHIBA FM' }: Sample) {
+export function View({ subject, state }: Sample) {
   const [mode, change] = useState(state)
-  const [pressed, toggle] = useState(state === 'Pressed')
-  const action = (
-    <WindowAction label="Pin" pressed={pressed} onClick={() => toggle(!pressed)}>
-      <BrandMark size="badge" />
-    </WindowAction>
-  )
-  if (subject === 'WindowAction') return <OsTooltipRail>{action}</OsTooltipRail>
   if (subject === 'AppBase')
     return (
       <OsTooltipRail>
@@ -47,9 +40,8 @@ export function View({ subject, state, text = 'SHIBA FM' }: Sample) {
         onClose={() => change('Closed')}
         onMaximize={() => change(mode === 'Maximized' ? 'Active' : 'Maximized')}
         onMinimize={() => change('Hidden')}
-        actions={action}
       >
-        <WindowDetails heading={text} caption="Live from Tokyo" />
+        SHIBA FM
       </Window>
     </>
   )
@@ -57,17 +49,15 @@ export function View({ subject, state, text = 'SHIBA FM' }: Sample) {
 
 export const check: Check = async ({ args: { subject, state }, canvas, canvasElement, userEvent }) => {
   const button = (name: string) => canvas.getByRole('button', { name })
-  if (subject === 'AppBase' || subject === 'WindowAction') {
-    const target = button(subject === 'AppBase' ? 'Radio' : 'Pin')
-    const active = state === 'Pressed' || state === 'Active'
+  if (subject === 'AppBase') {
+    const target = button('Radio')
+    const active = state === 'Active'
     await userEvent.hover(target)
-    await expect(await canvas.findByRole('tooltip')).toHaveTextContent(subject === 'AppBase' ? 'Radio' : 'Pin')
-    if (subject === 'AppBase') {
-      await expect(target).toHaveAttribute('data-running', String(state !== 'Closed'))
-      if (state === 'Closed') {
-        await userEvent.unhover(target)
-        return
-      }
+    await expect(await canvas.findByRole('tooltip')).toHaveTextContent('Radio')
+    await expect(target).toHaveAttribute('data-running', String(state !== 'Closed'))
+    if (state === 'Closed') {
+      await userEvent.unhover(target)
+      return
     }
     await userEvent.click(target)
     await expect(target).toHaveAttribute('aria-pressed', String(!active))
@@ -77,7 +67,6 @@ export const check: Check = async ({ args: { subject, state }, canvas, canvasEle
     return
   }
   const frame = canvasElement.querySelector<HTMLElement>('.desk-window')!
-  if (subject === 'WindowDetails') return void (await expect(canvas.getByText('Live from Tokyo')).toBeVisible())
   if (state === 'Hidden') {
     await expect(frame).not.toBeVisible()
     await userEvent.click(button('Restore'))

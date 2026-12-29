@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { expect, fireEvent, waitFor } from 'storybook/test'
-import { Field, Label } from '../../src/components/ui/field'
+import { Field } from '../../src/components/ui/field'
 import { Input } from '../../src/components/ui/input'
 import { GlyphInput } from '../../src/components/ui/glyph-input'
 import { GlyphScreen } from '../../src/components/ui/glyph-screen'
@@ -52,13 +52,6 @@ export function View(props: Sample) {
       <GlyphScreen>
         <GlyphInput {...attributes} aria-label="Name" />
       </GlyphScreen>
-    )
-  if (subject === 'Label')
-    return (
-      <Label>
-        Name
-        <Input {...attributes} />
-      </Label>
     )
   return (
     <Field label="Name">
