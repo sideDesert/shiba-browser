@@ -168,3 +168,30 @@ export async function checkCameraEdges(page, dock) {
   await dock.locator('.camera-tile:only-child').waitFor()
   for (const side of ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se']) await shrink(side)
 }
+
+export async function checkFullscreenEdges(page) {
+  const tile = page.locator('.aq-unit .camera-tile')
+  await tile.getByLabel('You camera').waitFor()
+  await tile.dblclick()
+  await settle(page)
+  for (const side of ['nw', 'se', 'n', 's', 'w', 'e', 'ne', 'sw']) {
+    const start = await tile.boundingBox()
+    const dx = side.includes('w') ? 1 : side.includes('e') ? -1 : 0
+    const dy = side.includes('n') ? 1 : side.includes('s') ? -1 : 0
+    const x = start.x + start.width / 2 - dx * (start.width / 2 - (dy ? 9 : 3))
+    const y = start.y + start.height / 2 - dy * (start.height / 2 - (dx ? 9 : 3))
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + dx * 64, y + dy * 40, { steps: 5 })
+    await settle(page)
+    const box = await tile.boundingBox()
+    const details = JSON.stringify({ side, start, box })
+    assert.ok(Math.abs(start.width - box.width - 64) < 2, details)
+    assert.ok(Math.abs(box.x - start.x - (1 + dx) * 32) < 2, details)
+    assert.ok(Math.abs(box.y - start.y - (1 + dy) * 20) < 2, details)
+    await page.mouse.move(x, y, { steps: 5 })
+    await page.mouse.up()
+    await settle(page)
+    assert.ok(Math.abs((await tile.boundingBox()).width - start.width) < 2)
+  }
+}

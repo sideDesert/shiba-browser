@@ -1,5 +1,6 @@
-import { useRef, useState, type ReactNode, type TouchEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react'
 import { cameraShare, cameraWidth, speakerRange } from './camera-size'
+import { useCameraEdges } from './camera-edges'
 import { usePanelDrag } from './panel-drag'
 import { DockBase } from '../../features/desktop/dock-base'
 import { camera } from './camera-styles'
@@ -13,16 +14,26 @@ export function Speaker({ children, detached = false, share, onResize }: {
   const [localShare, setLocalShare] = useState<number>()
   const size = cameraWidth(speakerRange, share ?? localShare)
   const resize = (scale: number) => (onResize ?? setLocalShare)(cameraShare(speakerRange, scale))
+  const panel = useRef<HTMLDivElement>(null)
+  const unit = () => detached ? Math.max(7, innerWidth * .0085)
+    : Math.max(5.5, panel.current!.parentElement!.parentElement!.clientWidth / 100)
+  const { handles, anchor, edge } = useCameraEdges(target => {
+    const rect = target.parentElement!.getBoundingClientRect()
+    return { rect, width: rect.width, ratio: rect.height / rect.width }
+  }, width => { if (width !== undefined) resize(width / unit()) })
+  useLayoutEffect(() => {
+    const tile = panel.current
+    if (!tile || !edge.current) return
+    const next = anchor(tile.parentElement!.getBoundingClientRect(), tile.getBoundingClientRect())
+    if (next) place(next)
+  }, [size])
   const pinch = useRef(0)
   function zoom(e: TouchEvent) {
     if (e.touches.length !== 2) return
     const a = e.touches[0], b = e.touches[1]
     const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
     if (e.type === 'touchstart') {
-      const panel = e.currentTarget
-      const unit = detached ? Math.max(7, innerWidth * .0085)
-        : Math.max(5.5, panel.parentElement!.parentElement!.clientWidth / 100)
-      pinch.current = panel.getBoundingClientRect().width / unit / Math.max(distance, 1)
+      pinch.current = e.currentTarget.getBoundingClientRect().width / unit() / Math.max(distance, 1)
     } else if (pinch.current) resize(distance * pinch.current)
   }
   const x = position ? position.x * 100 + '%' : 'var(--inset-x,100%)'
@@ -48,9 +59,10 @@ export function Speaker({ children, detached = false, share, onResize }: {
     </>
   }
   return <div className={aqua.floatArea}>
-    <ul {...events} className="aq-float-slot pointer-events-auto absolute cursor-grab active:cursor-grabbing touch-none"
+    <div ref={panel} {...events} className="aq-float-slot pointer-events-auto absolute cursor-grab active:cursor-grabbing touch-none"
       style={{ width: 'min(100%, 85cqh, max(' + size * 5.5 + 'px, ' + size + 'cqw))', ...location }}>
-      {children}
-    </ul>
+      <ul>{children}</ul>
+      {handles}
+    </div>
   </div>
 }

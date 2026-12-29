@@ -1,4 +1,4 @@
-import { checkCameraEdges, checkCallTooltips, checkFeeds, checkCameraToggle, checkResizedKeyboard, checkPanelDrag, pinchPanel } from './participant-videos.mjs'
+import { checkCameraEdges, checkFullscreenEdges, checkCallTooltips, checkFeeds, checkCameraToggle, checkResizedKeyboard, checkPanelDrag, pinchPanel } from './participant-videos.mjs'
 import { checkChatKeyboard } from './chat-keyboard.mjs'
 import { checkTouchTarget } from './touch-target.mjs'
 import assert from 'node:assert/strict'
@@ -299,7 +299,7 @@ test('native fullscreen keeps a draggable camera and restores the dock on exit',
   await camera.waitFor()
   await checkVideoAttachments(page, 0, 2)
   await page.evaluate(() => window.setMayaCamera(false))
-  await page.locator('.aq-unit video[aria-label="You camera"]').waitFor()
+  await checkFullscreenEdges(page)
   await checkVideoAttachments(page, 0, 2)
   await page.evaluate(() => window.setMayaCamera(true))
   await camera.waitFor()
