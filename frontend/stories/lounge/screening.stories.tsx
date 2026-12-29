@@ -104,8 +104,10 @@ export const CallButton: StoryObj = {
   },
 }
 function Dock({ leaving = false, empty = false }) {
+  const view = VideoDock.useCameraView()
   return (
     <VideoDock.CameraDock
+      view={view}
       participants={empty ? [] : participants}
       leaving={leaving}
       leave={leave}

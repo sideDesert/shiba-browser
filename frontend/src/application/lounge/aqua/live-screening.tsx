@@ -1,7 +1,7 @@
 import { aqua } from './styles'
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { UserPlusIcon, FullScreenIcon, MicrophoneIcon, MicrophoneOffIcon, MinimizeIcon, MonitorIcon, VideocameraIcon, VideocameraOffIcon, VolumeLoudIcon } from '@solar-icons/react/linear'
+import { CameraIcon, MenuDotsIcon, UserPlusIcon, FullScreenIcon, MicrophoneIcon, MicrophoneOffIcon, MinimizeIcon, MonitorIcon, VideocameraIcon, VideocameraOffIcon, VolumeLoudIcon } from '@solar-icons/react/linear'
 import { toast } from '../../../components/ui/toast'
 import rainyWindow from './rainy-window.webp'
 import rainyStill from './rainy-window-still.webp'
@@ -14,9 +14,11 @@ import type { LiveRoom } from '../../../features/rooms/live-api'
 import { BrowserCall, browserControls, connectedStageStatus } from '../../../features/rooms/media/browser-call'
 import type { BrowserProblem } from '../../../features/rooms/media/browser-health'
 import { callMedia } from '../../../features/rooms/media/call-media'
-import { Audio, Video } from '../../../features/rooms/media/tracks'
+import { Video } from '../../../features/rooms/media/tracks'
 import { useSound } from '../../../shared/audio/use-sound'
-import { CallButton, CameraDock } from '../camera-dock'
+import { CallButton, CameraDock, useCameraView } from '../camera-dock'
+import type { CallMenu } from './audio-mixer'
+import { CallPlayback } from './call-playback'
 import { TheatreLayout } from './frame'
 import { FloatingScreening } from '../floating-screening'
 import { Key, BrowserStop, RailButton } from './parts'
@@ -61,6 +63,8 @@ export function useLiveScreening({ room, inviteDirect, background, browse, resto
     if (last.call === call && last.inCall && !inCall) onLeave()
   }, [call, inCall, onLeave])
 
+  const view = useCameraView(inCall)
+  const [menu, open] = useState<CallMenu>()
   const [inviteId, setInviteId] = useState<string>()
   const callId = inviteDirect ? call.connectedCallId : undefined
   if (!inCall && inviteId) setInviteId(undefined)
@@ -102,21 +106,34 @@ export function useLiveScreening({ room, inviteDirect, background, browse, resto
         <Video track={video} label="Shared browser video" />
       </FloatingScreening>
     : null
-  const dock = !floating && <CameraDock key={id} fullscreenStage={fullscreen && watching ? stage : null} open={inCall} leave={() => void call.leave()} leaving={phase === 'leaving'} status={status || (sharing ? 'Sharing your screen' : undefined)}
+  if (menu && (!inCall || floating || invitation)) open(undefined)
+  const overlay = inCall && <>
+    <CallPlayback key={id} audio={state.audio} cameras={state.cameras} view={view} menu={menu} open={open} fullscreen={fullscreen} />
+    {invitation}
+  </>
+  function more() {
+    setInviteId(undefined)
+    open(menu ? undefined : 'More controls')
+  }
+  const dock = !floating && <CameraDock key={id} view={view} fullscreenStage={fullscreen && watching ? stage : null} open={inCall} leave={() => void call.leave()} leaving={phase === 'leaving'} status={status || (sharing ? 'Sharing your screen' : undefined)}
     participants={state.cameras.map((tile, index) => ({
       id: tile.id, name: tile.name,
       media: tile.video && <Video track={tile.video} label={tile.name + ' camera'} />,
       local: index === 0,
     }))}
-    controls={<CallControls connected={connected} microphone={microphone} camera={state.camera}
-      sharing={sharing} browserActive={browser.active} audioBlocked={state.audioBlocked && !!state.audio.length}
-      toggleDevice={call.toggleDevice} enableAudio={call.enableAudio}
-      invite={callId && room ? () => setInviteId(callId) : undefined} />}
+    controls={<>
+      <CallControls connected={connected} microphone={microphone} camera={state.camera}
+        sharing={sharing} browserActive={browser.active} audioBlocked={state.audioBlocked && !!state.audio.length}
+        toggleDevice={call.toggleDevice} enableAudio={call.enableAudio}
+        invite={callId && room ? () => setInviteId(callId) : undefined} />
+      {!watching && <CallButton label="More controls" disabled={!connected} aria-expanded={!!menu} onClick={more}>
+        <MenuDotsIcon size={16} />
+      </CallButton>}
+    </>}
   />
 
   function screen(thread: ReactNode) {
     return <Session call={call}>
-      {state.audio.map(({ id, track }) => <Audio key={id} track={track} />)}
       <TheatreLayout playing={watching} fullscreen={fullscreen} title={room ? room.name : ''}
         stage={<div ref={setStage} className={aqua.browser + ' relative grid place-items-center overflow-hidden [container-type:size] has-[+.aq-float-area:not([inert])]:[--inset-x:0%]'}>
           {watching && video && browse && !fullscreen && <div className="absolute top-(--space-8) left-(--space-8) z-1">
@@ -133,6 +150,12 @@ export function useLiveScreening({ room, inviteDirect, background, browse, resto
         </div>}
         controls={<>
           {send && <MobileKeyboard key={browserInputIdentity} send={send} inputRef={keyboardInput} />}
+          {watching && (fullscreen ? <>
+            <RailButton label="Audio mixer" onClick={() => open('Audio mixer')}><VolumeLoudIcon size={18} /></RailButton>
+            <RailButton label="Cameras" onClick={() => open('Cameras')}><CameraIcon size={18} /></RailButton>
+          </> : <RailButton label="More controls" aria-expanded={!!menu} pressed={!!menu} onClick={more}>
+            <MenuDotsIcon size={18} />
+          </RailButton>)}
           {watching && <Fullscreen fullscreen={fullscreen} setFullscreen={setFullscreen} />}
           {connected && browser.canStop && !browser.busy && <BrowserStop stop={call.stopBrowser} />}
         </>}>
@@ -141,7 +164,7 @@ export function useLiveScreening({ room, inviteDirect, background, browse, resto
     </Session>
   }
 
-  return { ...(floating && { floating }), invitation, watching, streaming: !!video, inCall, dock, screen, start, busy: inCall && !connected, callSize: connected ? state.cameras.length : undefined }
+  return { ...(floating && { floating }), overlay, watching, streaming: !!video, inCall, dock, screen, start, busy: inCall && !connected, callSize: connected ? state.cameras.length : undefined }
 }
 
 export function CallControls({ connected, microphone, camera, sharing, audioBlocked, browserActive, toggleDevice, enableAudio, invite }: {

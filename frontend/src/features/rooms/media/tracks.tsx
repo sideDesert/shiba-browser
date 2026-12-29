@@ -33,9 +33,9 @@ export function Video({ track, label, controlled = false, onInput, onTouchTap }:
   return controlled ? <ControlPad aspectRatio={ratio} onInput={onInput} onTouchTap={onTouchTap}>{video}</ControlPad> : video
 }
 
-export function Audio({ track }: { track: RemoteAudioTrack }) {
+export function Audio({ track, gain = 1 }: { track: RemoteAudioTrack; gain?: number }) {
   const volume = useContext(HardwareVolume)
   const ref = useTrack<HTMLAudioElement>(track)
-  useLayoutEffect(() => track.setVolume(volume / 100), [track, volume])
+  useLayoutEffect(() => track.setVolume(volume / 100 * gain), [track, volume, gain])
   return <audio autoPlay ref={ref} hidden />
 }

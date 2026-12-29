@@ -1,15 +1,11 @@
-import { isRoomId } from '../../../lib/identifiers'
+import { changedSpeakers, isViewer, readMedia } from './media-snapshot'
 import { BrowserHealth, type BrowserProblem } from './browser-health'
 import { Session } from '../../../lib/session'
 import type { QueryClient } from '@tanstack/react-query'
 import { activeCall, roomList } from '../room-queries'
-import type { Participant, RemoteAudioTrack, Room, Track } from 'livekit-client'
+import type { Participant, Room } from 'livekit-client'
 import type { ControlPadInput } from '../../browser/use-control-pad'
 import { liveApi, LiveApiError } from '../live-api'
-
-function isViewer(person: { identity: string }) {
-  return isRoomId(person.identity)
-}
 
 type Phase = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'leaving'
 type Device = 'camera' | 'microphone' | 'screen'
@@ -49,59 +45,6 @@ const maxClipboardPacketBytes = 15 * 1024
 const decoder = new TextDecoder()
 
 type EditableFields = { width: number; height: number; fields: [number, number, number, number][] }
-
-function readMedia(room: Room, source: typeof Track.Source, browserPod?: string) {
-  const me = room.localParticipant
-  const { videoTrack: local } = me.getTrackPublication(source.ScreenShare) ?? {}
-  const camera = (person: Participant) => {
-    const publication = person.getTrackPublication(source.Camera)
-    return {
-      id: person.identity,
-      name: person === me ? 'You' : person.name || person.identity,
-      video: publication && !publication.isMuted ? publication.videoTrack : undefined,
-    }
-  }
-  const cameras = [camera(me)]
-  const audio: { id: string; track: RemoteAudioTrack; voice: boolean }[] = []
-  let browser: string | undefined
-  let browserVideo: Track | undefined
-  let remoteScreen: Track | undefined
-  for (const person of room.remoteParticipants.values()) {
-    if (isViewer(person)) cameras.push(camera(person))
-    if (!browser && person.identity.startsWith('browser-')) browser = person.identity
-    for (const { isMuted, videoTrack, source: kind } of person.videoTrackPublications.values()) {
-      if (isMuted || !videoTrack) continue
-      if (person.identity === browser) browserVideo ??= videoTrack
-      if (kind === source.ScreenShare && isViewer(person)) remoteScreen ??= videoTrack
-    }
-    let microphone: (typeof audio)[number] | undefined
-    for (const { isMuted, audioTrack, trackSid, source: kind } of person.audioTrackPublications.values()) {
-      if (!audioTrack || !('setVolume' in audioTrack)) continue
-      const voice = isViewer(person) && kind === source.Microphone
-      const input = { id: trackSid, track: audioTrack, voice }
-      if (voice) microphone = isMuted ? undefined : input
-      else if (!isMuted) audio.push(input)
-    }
-    if (microphone) audio.push(microphone)
-  }
-  const ownPod = 'browser-' + me.identity
-  const legacy = browser && browser.length === 'browser-'.length + 36
-  const controlsBrowser = Boolean(browser && me.identity &&
-    (legacy ? browserPod === ownPod : browser.startsWith(ownPod + '-')))
-  const attempt = controlsBrowser && browser && browser.slice(ownPod.length + 1)
-  const browserInput = controlsBrowser && browserVideo ? room.remoteParticipants.get('input-' + browser) : undefined
-  return {
-    video: browserVideo ?? remoteScreen ?? local,
-    audio, cameras, controlsBrowser,
-    browserAttempt: attempt && isRoomId(attempt) ? attempt : undefined,
-    browserOnline: Boolean(browser), hasBrowserVideo: Boolean(browserVideo),
-    browserInput, browserInputIdentity: browserInput && browserInput.identity,
-    camera: me.isCameraEnabled,
-    microphone: me.isMicrophoneEnabled,
-    sharing: Boolean(local),
-    audioBlocked: !room.canPlaybackAudio,
-  }
-}
 
 const encoder = new TextEncoder()
 const sendError = 'Could not send input to the shared browser.'
@@ -329,7 +272,10 @@ export class BrowserCall extends Session<Snapshot> {
         if (this.admission === admission) this.admission = undefined
       })
       if (!credentials || generation !== this.generation) return
-      const room = new sdk.Room({ adaptiveStream: true, dynacast: true, webAudioMix: true })
+      const room = new sdk.Room({
+        adaptiveStream: true, dynacast: true, webAudioMix: true,
+        publishDefaults: { stopMicTrackOnMute: true },
+      })
       this.room = room
       await this.attach(room, sdk, credentials)
       if (this.room !== room) return
@@ -383,6 +329,11 @@ export class BrowserCall extends Session<Snapshot> {
     for (const event of [events.TrackSubscribed, events.LocalTrackPublished, events.LocalTrackUnpublished,
       events.TrackMuted, events.TrackUnmuted, events.AudioPlaybackStatusChanged] as const) room.on(event, sync)
     room.on(events.TrackUnsubscribed, () => queueMicrotask(sync))
+      .on(events.ActiveSpeakersChanged, () => {
+        if (this.room !== room || this.state.phase !== 'connected') return
+        const audio = changedSpeakers(room, this.state.audio)
+        if (audio) this.update({ audio })
+      })
       .on(events.ParticipantConnected, presence('join'))
       .on(events.ParticipantDisconnected, person => queueMicrotask(() => departed(person)))
       .on(events.Reconnecting, () => this.room === room && this.update({ phase: 'reconnecting' }))

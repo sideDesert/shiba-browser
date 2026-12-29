@@ -138,7 +138,20 @@ function expandLounge(dock: HTMLElement, exit: Animation) {
   return () => animations.forEach(animation => animation.cancel())
 }
 
-export function CameraDock({ open = true, leave, leaving, participants, controls, status, fullscreenStage }: {
+export function useCameraView(active = true) {
+  const [pinned, setPinned] = useState<string>()
+  const [hidden, setHidden] = useState<string[]>([])
+  if (!active && pinned) setPinned(undefined)
+  if (!active && hidden.length) setHidden([])
+  return {
+    pinned, hidden,
+    pin: (id: string) => setPinned(pinned === id ? undefined : id),
+    toggle: (id: string) => setHidden(ids => ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id]),
+  }
+}
+
+export function CameraDock({ open = true, leave, leaving, participants, controls, status, fullscreenStage, view }: {
+  view: ReturnType<typeof useCameraView>
   fullscreenStage?: HTMLElement | null
   open?: boolean
   leave: () => void
@@ -217,8 +230,7 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
       placePanel(panel)
     }, panel, workspace, dragSurface(panel), toggle)
   }, [present])
-  const [pinned, setPinned] = useState<string>()
-  const [hidden, setHidden] = useState<string[]>([])
+  const { pinned, hidden } = view
   const visible = (person: Participant) => person.local || !hidden.includes(person.id)
   const videos = fullscreenStage ? participants.filter(person => person.media && visible(person)) : []
   const speaker = videos.find(person => person.id === pinned) ?? videos.find(person => !person.local) ?? videos[0]
@@ -226,6 +238,9 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
   const controlsId = useId()
   const list = useRef<HTMLUListElement>(null)
   const size = useCameraSize(list, present, expanded, pinned)
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTo(0, 0)
+  }, [pinned])
   useLayoutEffect(() => {
     if (dock.current && !compact) placePanel(dock.current)
   }, [size.box, compact])
@@ -258,12 +273,8 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
               pending={!participants.length} status={person.local ? status : undefined}
               visible={visible(person)} covered={!!fullscreenStage}
               destination={speaker === person ? fullscreenCamera : undefined}
-              toggle={() => setHidden(ids => ids.includes(person.id) ? ids.filter(id => id !== person.id) : [...ids, person.id])}
-              pinned={pinned === person.id}
-              pin={() => {
-                setPinned(pinned === person.id ? undefined : person.id)
-                if (list.current) list.current.scrollTo(0, 0)
-              }} />)}
+              toggle={() => view.toggle(person.id)}
+              pinned={pinned === person.id} pin={() => view.pin(person.id)} />)}
           </ul>
           <div ref={visibility} className="camera-visibility hidden shrink-0 self-center" onMouseDown={event => event.preventDefault()}>
             <CallButton aria-expanded={revealed} aria-controls={rosterId}

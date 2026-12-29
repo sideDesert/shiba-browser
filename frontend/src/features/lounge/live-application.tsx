@@ -455,7 +455,7 @@ export function ConnectedLounge({ onLogout, startLounge, userId, routeRoom, canU
     appStatus={{ Lounge: { text: room ? count + ' members' : peer ? 'Direct chat' : 'Lounge', action: call.watching ? undefined :
       { label: count + ' members', open: () => show('Members') } } }}
     floatingScreening={call.floating} loungeDock={call.dock}
-    lounge={<Frame overlay={call.invitation} watching={call.watching} screen={call.screen(call.watching ? thread : null)}>
+    lounge={<Frame overlay={call.overlay} watching={call.watching} screen={call.screen(call.watching ? thread : null)}>
       <Toolbar host={host ? { name: host.name, icon: icon(host.id) } : undefined}
         directLabel={call.floating ? 'Return to Screening' : away || awayFromDirect ? 'Return to Call' : peer && !call.inCall && !showInvites ? privateCall.label : undefined}
         showInvites={showInvites} count={received.length + invites.length + (session && !session.solo && !session.accepted ? 1 : 0)} status={status} open={show} current={title}

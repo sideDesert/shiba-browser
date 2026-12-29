@@ -15,6 +15,8 @@ export async function offlineCall(t) {
         export const DisconnectReason = ${JSON.stringify(DisconnectReason)}
         export const Track = { Source: { Microphone: 'microphone', Camera: 'camera', ScreenShare: 'screen_share' } }
         export class Room extends EventEmitter {
+          constructor(options) { super(); this.options = options }
+          canPlaybackAudio = true
           remoteParticipants = new Map()
           localParticipant = {
             identity: 'alice', getTrackPublication() {},

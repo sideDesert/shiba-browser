@@ -4,8 +4,9 @@ import { Gradient } from '../../../shared/gradient'
 import type { RoomStatus } from '../../../features/rooms/room-contracts'
 import { aqua } from './styles'
 import { animateOrbit, orbit } from './orbit'
-import { memo, useEffect, useRef, useSyncExternalStore, useId, useState, type ComponentProps, type ReactNode, type Ref } from 'react'
-import { AltArrowDownIcon } from '@solar-icons/react/linear'
+import { observeSize } from '../../../lib/observe-size'
+import { memo, useEffect, useLayoutEffect, useRef, useSyncExternalStore, useId, useState, type ComponentProps, type ReactNode, type Ref } from 'react'
+import { AltArrowDownIcon, StopIcon } from '@solar-icons/react/linear'
 import { matrixDot, matrixPath } from '../../../components/ui/matrix-path'
 import { GlyphScreen } from '../../../components/ui/glyph-screen'
 import { GlyphText } from '../../../components/ui/glyph-text'
@@ -134,15 +135,23 @@ export function Toolbar({ host, count, current, open, screen, directLabel, showI
   </header>
 }
 
-export function RailButton({ ref, ...props }: Pick<ComponentProps<typeof AnalogButton>,
-  'pressed' | 'onClick' | 'label' | 'children' | 'tone' | 'aria-expanded'> & { ref?: Ref<HTMLDivElement> }) {
+export function RailButton({ ref, compact, ...props }: Pick<ComponentProps<typeof AnalogButton>,
+  'pressed' | 'onClick' | 'label' | 'children' | 'tone' | 'aria-expanded'> & { ref?: Ref<HTMLDivElement>; compact?: boolean }) {
   return <div ref={ref} data-window-variant="hibari">
-    <AnalogButton size={props['aria-expanded'] !== undefined ? 'rail-menu' : props.tone === 'danger' ? 'rail-wide' : 'rail'} light="amber" {...props} />
+    <AnalogButton size={props['aria-expanded'] !== undefined ? 'rail-menu' : props.tone === 'danger' && !compact ? 'rail-wide' : 'rail'} light="amber" {...props} />
   </div>
 }
 
 export function BrowserStop({ stop }: { stop: () => void }) {
-  return <RailButton tone="danger" label="Stop Browser" onClick={stop}>Stop Browser</RailButton>
+  const ref = useRef<HTMLDivElement>(null)
+  const [compact, setCompact] = useState(false)
+  useLayoutEffect(() => {
+    const unit = ref.current && ref.current.closest('.aq-unit')
+    if (unit) return observeSize(([entry]) => setCompact(entry.contentRect.width < 376), unit)
+  }, [])
+  return <RailButton ref={ref} compact={compact} tone="danger" label="Stop Browser" onClick={stop}>
+    {compact ? <StopIcon size={18} /> : 'Stop Browser'}
+  </RailButton>
 }
 
 type PanelProps = { title: string; folder?: ReactNode; children: ReactNode; center?: boolean; selection?: object }

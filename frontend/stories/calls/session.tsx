@@ -21,12 +21,12 @@ import { participants } from '../lounge/cameras'
 import { Filmstrip } from './filmstrip'
 import { Speaker } from '../../src/application/lounge/speaker'
 import { SideBySide } from './side-by-side'
-import { Mixer, useMix } from './mixer'
+import { Mixer, MoreControls, useMix, type CallMenu } from '../../src/application/lounge/aqua/audio-mixer'
 import { cinemaLayout, idleCinema, overlayControls, useCinemaControls, useFullscreen, windowedLayout } from './fullscreen'
 import type { Layout } from './picker'
 
 type Phase = 'chat' | 'call' | 'screening'
-type Menu = Tool | 'More controls' | 'Audio mixer' | 'Cameras' | 'Invitations'
+type Menu = Tool | CallMenu | 'Invitations'
 export type Options = { initial?: Phase; group?: boolean; layout?: Layout; menu?: Menu; expanded?: boolean; pinned?: string; camera?: boolean; microphone?: boolean; hidden?: boolean }
 const rooms = [{ name: 'Film Club', id: 'Film Club', icon: 'film' as const }]
 const friends = (['maya', 'theo', 'nina'] as const).map((icon, i) => ({ icon, id: participants[i].id, name: participants[i].name }))
@@ -58,7 +58,7 @@ export function Session({ initial = 'call', group = false, layout = 'Speaker', m
   const people = participants.slice(0, 3).filter(p => groupChat || name === p.name || guests.includes(p.name))
   const speaker = people[Math.floor(tick / 2) % people.length]
   const current = people.find(p => p.name === pin) ?? speaker
-  const mix = useMix(active && tick % 2 === 0 ? speaker.name : undefined)
+  const mix = useMix(active && tick % 2 === 0 ? [speaker.id] : [])
   useLayoutEffect(() => {
     const ids = new Map<string, string>()
     const disconnect = connectPreview(ids)
@@ -106,11 +106,9 @@ export function Session({ initial = 'call', group = false, layout = 'Speaker', m
   const list = sheet === 'Rooms' ? rooms : sheet === 'Friends' ? friends : [...rooms, ...friends]
   const dialog = sheet && <div className={aqua.dialogMount}>
     <Sheet title={sheet} close={() => show(undefined)}>
-      {sheet === 'More controls' ? <>
-        <Key onClick={() => show('Audio mixer')}>Audio mixer</Key>
-        <Key onClick={() => show('Cameras')}>Cameras</Key>
+      {sheet === 'More controls' ? <MoreControls open={show}>
         {modeInMenu && <Key onClick={() => { switchMode(); show(undefined) }}>{mode}</Key>}
-      </> : sheet === 'Audio mixer' ? <Mixer names={people.map(p => p.name)} mix={mix} />
+      </MoreControls> : sheet === 'Audio mixer' ? <Mixer people={people} mix={mix} />
         : sheet === 'Cameras' ? <>
           <SheetSection title="View">
             {(['Speaker', 'Filmstrip', 'Side by side', ...(film ? ['Hidden'] as const : [])] as const).map(item =>
@@ -134,15 +132,15 @@ export function Session({ initial = 'call', group = false, layout = 'Speaker', m
   const Mic = mic ? MicrophoneIcon : MicrophoneOffIcon
   const Cam = cameraOn ? VideocameraIcon : VideocameraOffIcon
   const Full = full ? MinimizeIcon : FullScreenIcon
-  const talking = tick % 2 === 0 && mix.gain(speaker.name) > 0 && mix.gain('Friends') > 0
+  const talking = mix.talking
   const all = [...people.filter(p => film || p !== current), ...(!film && cameraOn && selfView ? [self] : [])]
   const tiles = (view === 'Speaker' ? film ? [current] : cameraOn && selfView ? [self] : [] : all).map(p =>
     <li key={p.id} className={camera.cameraTile + (view === 'Filmstrip' ? '' : ' w-full!')}>
       {p.media}
-      <span>{p.name === pin && <PinIcon size={14} />}{p.name}{mix.muted[p.name] && <VolumeCrossIcon size={14} />}{p === speaker && talking && <VolumeLoudIcon size={14} />}</span>
+      <span>{p.name === pin && <PinIcon size={14} />}{p.name}{mix.muted[p.id] && <VolumeCrossIcon size={14} />}{p === speaker && talking && <VolumeLoudIcon size={14} />}</span>
       {p !== self && <div className={camera.cameraActions}>
-        <CallButton tile label={(mix.muted[p.name] ? 'Unmute ' : 'Mute ') + p.name + ' for me'} pressed={!!mix.muted[p.name]} onClick={() => mix.flip(p.name)}>
-          {mix.muted[p.name] ? <VolumeCrossIcon size={14} /> : <VolumeLoudIcon size={14} />}
+        <CallButton tile label={(mix.muted[p.id] ? 'Unmute ' : 'Mute ') + p.name + ' for me'} pressed={!!mix.muted[p.id]} onClick={() => mix.flip(p.id)}>
+          {mix.muted[p.id] ? <VolumeCrossIcon size={14} /> : <VolumeLoudIcon size={14} />}
         </CallButton>
         <CallButton tile label={(pin === p.name ? 'Unpin ' : 'Pin ') + p.name}
           onClick={() => { focus(pin === p.name ? '' : p.name); setView('Speaker') }}>

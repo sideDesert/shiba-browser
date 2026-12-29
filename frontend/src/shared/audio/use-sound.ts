@@ -3,14 +3,17 @@ import { isMotor, renderSound, type HardwareSound, type Sound } from './rain-gar
 import { playRecording, type Recording } from './recording'
 
 type SoundEvent = 'message' | 'invite' | 'request' | 'remote' | 'join' | 'leave'
-type Preference = SoundEvent | 'all' | 'startup' | 'dial'
+type Preference = SoundEvent | 'all' | 'startup' | 'dial' | 'ducking'
 const key = (event: Preference) => 'shiba.sound.' + event
 
 const temporary = new Map<Preference, boolean>()
 
 export function soundEnabled(event: Preference) {
   if (temporary.has(event)) return temporary.get(event)!
-  try { return localStorage.getItem(key(event)) !== 'off' } catch { return true }
+  try {
+    const value = localStorage.getItem(key(event))
+    return event === 'ducking' ? value === 'on' : value !== 'off'
+  } catch { return event !== 'ducking' }
 }
 
 function subscribe(listener: () => void) {
@@ -23,7 +26,7 @@ function subscribe(listener: () => void) {
 }
 
 export function useSoundPreference(event: Preference) {
-  const enabled = useSyncExternalStore(subscribe, () => soundEnabled(event), () => true)
+  const enabled = useSyncExternalStore(subscribe, () => soundEnabled(event), () => event !== 'ducking')
   function setEnabled(value: boolean) {
     try {
       localStorage.setItem(key(event), value ? 'on' : 'off')

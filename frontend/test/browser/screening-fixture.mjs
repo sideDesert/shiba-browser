@@ -55,17 +55,17 @@ export const fixture = `
       audio: [{ id: 'test-audio', track: { attach() {}, detach() {}, setVolume: level => { window.mediaVolume = level } } }] })
   }
   function Session() {
-    const { screen, watching, dock } = useLiveScreening({
+    const { screen, watching, dock, overlay } = useLiveScreening({
       room: { id: 'test', name: full ? 'Friday movie night with a very long room name' : 'Test', role: 'member' },
       onStart() {}, onLeave() { window.leaves++ }
     })
     if (full) return h('div', { 'data-lounge-theme':'dark' }, h(Console, {
       initiallyPowered:true, initialApp:'Lounge', loungeDock:dock,
-      lounge:h(Frame, { watching, screen:screen(h(LiveChat, { source:'group:test', userId:'local', drafts })) }, null)
+      lounge:h(Frame, { watching, overlay, screen:screen(h(LiveChat, { source:'group:test', userId:'local', drafts })) }, null)
     }))
     return h('div', { className:'sv-front' },
       h('div', { className:aqua.aquaWindow, style:{ height:'70dvh', containerType:'size' } },
-        h(Frame, { watching, screen:screen('Live chat') }, 'Lobby')), dock)
+        h(Frame, { watching, overlay, screen:screen('Live chat') }, 'Lobby')), dock)
   }
   createRoot(document.querySelector('main')).render(h(QueryClientProvider, { client: new QueryClient() }, h(Session)))
 `

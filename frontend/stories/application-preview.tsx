@@ -11,7 +11,7 @@ import { TheatreLayout } from '../src/application/lounge/aqua/frame'
 import { CallControls } from '../src/application/lounge/aqua/live-screening'
 import { FloatingScreening } from '../src/application/lounge/floating-screening'
 import { Key } from '../src/components/ui/aqua-key'
-import { CameraDock } from '../src/application/lounge/camera-dock'
+import { CameraDock, useCameraView } from '../src/application/lounge/camera-dock'
 import { participants } from './lounge/cameras'
 import { connectPreview, selfId, type Scenario } from './application-data'
 
@@ -26,6 +26,7 @@ const usePreviewScreening: ComponentProps<typeof ConnectedLounge>['useScreening'
     onLeave()
   }
   const inCall = phase !== 'lobby'
+  const view = useCameraView(inCall)
   useEffect(() => {
     if (!inCall) return
     function leave(event: KeyboardEvent) {
@@ -36,12 +37,12 @@ const usePreviewScreening: ComponentProps<typeof ConnectedLounge>['useScreening'
   }, [inCall,onLeave])
   return {
     ...(streaming && background && restore && {floating:<FloatingScreening title={room ? room.name : 'Screening'} restore={restore}><BrowserPreview/></FloatingScreening>}),
-    invitation: null, watching, streaming, inCall, busy: false, callSize: inCall ? participants.length : undefined,
+    overlay: false, watching, streaming, inCall, busy: false, callSize: inCall ? participants.length : undefined,
     start: mode => {
       onStart()
       setPhase(mode==='call' || (!inCall && room && room.screeningState === 'call') ? 'call' : 'screening')
     },
-    dock: <CameraDock participants={participants} open={inCall} leave={leaveCall} controls={<CallControls
+    dock: <CameraDock view={view} participants={participants} open={inCall} leave={leaveCall} controls={<CallControls
       connected microphone={devices.microphone} camera={devices.camera} sharing={devices.screen}
       toggleDevice={key=>set(prev=>({...prev,[key]:!prev[key]}))} browserActive={streaming} audioBlocked={false} enableAudio={()=>{}}/>} />,
     screen: thread => <Theatre playing={watching} browse={browse} title={room ? room.name : ''} stop={() => setPhase('call')}>{thread}</Theatre>,
