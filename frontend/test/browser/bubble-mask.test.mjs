@@ -15,7 +15,6 @@ test('fractional Lounge bubble masks keep both gradients continuous', async t =>
   await signIn(page, origin)
   await page.goto(origin)
   await page.getByRole('button', { name: 'Lounge', exact: true }).click()
-  // Keep text geometry but expose the gradient under the first letter.
   await page.addStyleTag({ content: '.aq-bubble {color:transparent!important} .aq-bubble > * {visibility:hidden}' })
   for (const own of [true, false]) {
     const bubble = page.locator(`.aq-bubble[data-own="${own}"]`)
@@ -26,7 +25,6 @@ test('fractional Lounge bubble masks keep both gradients continuous', async t =>
       const { data, info: { width, height } } = await sharp(image).removeAlpha().raw().toBuffer({ resolveWithObject: true })
       const em = size * scale
       for (let y = 0; y < height; y++) {
-        // Near the rim, start past the curved corner and tail.
         const start = Math.min(y, height - 1 - y) < em * 0.33 ? 0.7 : 0.28
         const row = data.subarray(y * width * 3)
         const reference = Math.floor(width / 2) * 3
