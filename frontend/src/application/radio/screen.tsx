@@ -337,7 +337,11 @@ export function Screen({
           <span role="img" aria-label={status} className="grid w-[3.4cqw] shrink-0 place-items-center">
             {status === 'playing' ? (
               <span className="size-[2.1cqw] rounded-circle bg-(--hardware-red-stripe)" />
-            ) : status === 'loading' ? '…' : status === 'error' ? '!' : '▶'}
+            ) : status === 'loading' ? (
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="w-full motion-safe:animate-spin">
+                <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeDasharray="46 17" />
+              </svg>
+            ) : status === 'error' ? '!' : '▶'}
           </span>
           {spoken ? <span className="flex-1" /> : <SongTitle key={song.file} title={song.title} artist={song.artist} />}
           <span className="w-[32%] shrink-0 rounded-full h-[1.8cqw] bg-(--hardware-steel-face) overflow-hidden">
