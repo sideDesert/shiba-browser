@@ -20,15 +20,17 @@ Each feature owns its transitions. React Query owns request status where the req
 | [Subscription](../frontend/src/features/rooms/live-api-events.server.ts) | Connecting → subscribing → live. Only a matching acknowledgement opens the stream. Cancellation, failure, expiry and room deletion end it once. |
 | [History refresh](../frontend/src/features/rooms/chat/room-chat.ts) | Idle → queued → idle. Closing or deleting the room prevents a queued refresh from firing. |
 | [Lounge navigation](../frontend/src/features/lounge/navigation.ts) | Sheets can cover a search. Choosing a conversation clears both. Leaving a room URL preserves the newly selected conversation. |
-| [Chat session](../frontend/src/features/rooms/chat/room-chat.ts) | Attached sessions poll until connected and resume polling on disconnect. A detached session retains pending work. Deletion aborts uploads, clears the draft and ignores late results. |
+| [Chat session](../frontend/src/features/rooms/chat/room-chat.ts) | Overlapping Lounge and screening views share a session. Only the last view to close detaches it. Attached sessions poll until connected and resume polling on disconnect. Detaching preserves pending work. Deletion aborts uploads, clears the draft and ignores late results. |
 | [Attachments](../frontend/src/application/lounge/aqua/live-chat.tsx) | Invalid picks have no file. Upload failure keeps the file for retry even when another chat is open. Success appends the image to the draft. |
 | [Mentions](../frontend/src/features/rooms/chat/mention-picker.tsx) | A collapsed caret starts tracking. Selection changes reset the highlighted option. Escape and insertion dismiss it. |
 | [Invitation](../frontend/src/routes/join.$code.tsx) | The join mutation stays pending through navigation and exposes retryable failures. |
 | [Media devices](../frontend/src/features/rooms/media/browser-call.ts) | Each device can be enabling, disabling or idle. Repeated toggles during a change are ignored. Leaving clears pending operations. Late events from the old room are ignored. |
+| [Leave call](../frontend/src/features/rooms/media/browser-call.ts) | Leave stops local capture and resets the call immediately, even offline. Server cleanup is best effort. A new admission to the same room waits for cleanup or its ten-second deadline. A late admission cannot send Leave after that deadline. |
 | [Keyboard lock](../frontend/src/features/browser/use-control-pad.ts) | Fullscreen focus requests the Escape key. Rejection allows retry. Blur releases the lock and invalidates the outstanding request. |
 | [Friend directory](../frontend/src/features/lounge/management.tsx) | Two characters start a debounce. Only the current query can become ready. Changing the query clears the pending unfriend confirmation. |
 | [Sheets and replies](../frontend/src/application/lounge/aqua/reveal.tsx) | A visible panel retains its content during exit. Completion hides only that exit, so reopening wins. |
 | [Screening frame](../frontend/src/application/lounge/aqua/frame.tsx) and [camera dock](../frontend/src/application/lounge/camera-dock.tsx) | Preview readiness gates the lobby-to-screening transition. The dock stays mounted during exit and ignores stale completion after reopening. |
+| [Camera layout](../frontend/src/application/lounge/camera-dock.tsx) | The camera overlay reads the display bounds. Showing, hiding, moving or resizing the overlay or its controls must never move or resize Lounge, the desktop workspace or the floating chat. |
 
 ## Desktop
 
@@ -40,9 +42,11 @@ Each feature owns its transitions. React Query owns request status where the req
 | [Read receipts](../frontend/src/features/desktop/use-notifications.ts) | Each message stays pending through marking and refresh. Switching conversations preserves other in-flight receipts. |
 | [Command line](../frontend/src/application/command-line.ts) | Recall retains the original draft until returning to the end of history. Editing or completing leaves recall. |
 | [Action bar](../frontend/src/features/desktop/action-bar.tsx) and [notifications](../frontend/src/features/desktop/notification-drawer.tsx) | Closing remembers the panel. Toasts appear only while closed. Dismiss and restore run one at a time. |
-| [Latch](../frontend/src/features/desktop/screen-latch.tsx), [dial](../frontend/src/application/service/rig.tsx) and [window](../frontend/src/components/ui/window-geometry.ts) | Movement thresholds distinguish a press from a drag. A maximized window waits for drag intent before restoring. |
+| [Latch](../frontend/src/features/desktop/extended-glyph-screen.tsx), [dial](../frontend/src/application/service/rig.tsx) and [window](../frontend/src/components/ui/window-geometry.ts) | Movement thresholds distinguish a press from a drag. A maximized window waits for drag intent before restoring. |
 | [Tooltip](../frontend/src/components/ui/os-tooltip.tsx) and [copy button](../frontend/src/components/ui/copy-code-button.tsx) | Tooltips retain their target while retracting. Copy feedback belongs to the copied value and expires after success. |
 
 [Connection tests](../internal/ws/lifecycle_test.go), [media tests](../frontend/test/browser-call.test.mjs), [frontend transition tests](../frontend/test/state-transitions.test.mjs) and [Go lifecycle tests](../internal/service/lifecycle_test.go) exercise the main guards and recovery paths.
 
 [Session tests](../frontend/test/auth-session.test.mjs) and [refresh tests](../internal/handler/auth_refresh_test.go) cover renewal and outages. [Removal tests](../internal/service/screening_removal_test.go) cover rollback and retry. [Chat tests](../frontend/test/chat-session.test.mjs) cover detachment and deletion during pending work.
+
+[Leave tests](../frontend/test/browser-leave.test.mjs) cover offline cleanup and rejoining. [Control pad tests](../frontend/test/browser/control-pad.test.mjs) check Lounge bounds during calls. [Call navigation tests](../frontend/test/browser/call-navigation.test.mjs) check that changing chats keeps the call active. [Room event tests](../frontend/test/room-events.test.mjs) cover both view closing orders.
