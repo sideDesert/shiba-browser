@@ -409,7 +409,14 @@ test('screening keeps controls and floating chat usable over bright video', asyn
       const bounds = await page.evaluate(() => {
         const rect = selector => document.querySelector(selector).getBoundingClientRect()
         const rail = rect('.aq-rail'), panel = rect('.aq-float'), input = rect('.aq-compose')
+        const camera = document.querySelectorAll('.camera-dock > .dock-base, .camera-controls button, .camera-toggle button')
+        const collision = Array.from(camera).some(node => {
+          const area = node.getBoundingClientRect()
+          return [rect('.aq-float .aq-heading'), input].some(chat =>
+            area.left < chat.right && area.right > chat.left && area.top < chat.bottom && area.bottom > chat.top)
+        })
         return {
+          collision,
           railOverflow: document.querySelector('.aq-rail').scrollWidth - document.querySelector('.aq-rail').clientWidth,
           controlsOverlap: rect('.camera-actions').bottom > rect('.camera-tile > span').top,
           clipped: input.bottom > panel.bottom || input.right > panel.right || panel.bottom > rail.top,
@@ -417,8 +424,9 @@ test('screening keeps controls and floating chat usable over bright video', asyn
           logHeight: rect('.aq-log').height,
         }
       })
-      assert.ok(bounds.railOverflow <= 1 && !bounds.controlsOverlap && !bounds.clipped && !bounds.hidden && bounds.logHeight > 0,
+      assert.ok(!bounds.collision && bounds.railOverflow <= 1 && !bounds.controlsOverlap && !bounds.clipped && !bounds.hidden && bounds.logHeight > 0,
         width + 'x' + height + ' ' + JSON.stringify(bounds))
+      if (options.hasTouch) await checkTouchTarget(button('Close room chat'))
       if (width === sizes[0][0]) {
         for (const theme of ['dark', 'light']) {
           await page.locator('[data-lounge-theme]').evaluate((node, value) => { node.dataset.loungeTheme = value }, theme)
@@ -432,6 +440,16 @@ test('screening keeps controls and floating chat usable over bright video', asyn
         }
       }
       const field = page.getByRole('textbox', { name: 'Message' })
+      if (await button('Hide call controls').isVisible()) {
+        for (const name of ['Mute mic', 'Turn camera off', 'Leave call', 'Hide call controls']) await checkTouchTarget(button(name))
+        const chat = page.locator('.aq-float')
+        const original = await chat.boundingBox()
+        await button('Hide call controls').tap()
+        assert.deepEqual(await chat.boundingBox(), original)
+        await checkTouchTarget(showControls)
+        await showControls.tap()
+        assert.deepEqual(await chat.boundingBox(), original)
+      }
       if (width === 320 || width === 568) await checkChatKeyboard(field, width === 320 ? 302 : 156)
       await field.fill('Keep this draft')
       await button('Close room chat').click()
@@ -530,20 +548,21 @@ test('call transitions retain camera tiles and distinguish active sharing from h
   const height = () => dock.evaluate(node => node.offsetHeight)
   const leave = dock.getByRole('button', { name: 'Leave call' })
   const connected = await height()
-  await update({ phase: 'leaving', cameras: [], video: null, browserOnline: false })
-  await dock.getByText('Leaving…').waitFor()
-  assert.ok(await leave.isDisabled())
+  await update({ phase: 'reconnecting', cameras: [], video: null, browserOnline: false })
+  await dock.getByText('Reconnecting…').waitFor()
+  assert.ok(await leave.isEnabled())
   assert.equal(await dock.locator('video').count(), 0)
   assert.equal(await height(), connected)
-  await update({ phase: 'idle' })
+  await leave.click()
   await dock.waitFor({ state: 'hidden' })
+  await page.waitForFunction(() => window.leaves === 1)
   await update({ phase: 'connecting' })
   await dock.getByText('Connecting…').waitFor()
   const joining = await height()
-  await update({ phase: 'connected', cameras: [{ id: 'local', name: 'You' }], camera: false })
+  await update({ phase: 'connected', cameras: [{ id: 'local', name: 'You' }], microphone: true, camera: false })
   await dock.getByText('You').waitFor()
   assert.equal(await height(), joining)
-  const mic = dock.getByRole('button', { name: 'Mute mic' })
+  const mic = dock.getByRole('button', { name: 'Mute mic', exact: true })
   const camera = dock.getByRole('button', { name: 'Turn camera on' })
   const fill = button => button.evaluate(el => getComputedStyle(el).background)
   for (const theme of ['light', 'dark']) {

@@ -97,48 +97,6 @@ export function Camera({ person, pinned, pin, visible, toggle, status, pending, 
   </li>
 }
 
-function expandLounge(dock: HTMLElement, exit: Animation) {
-  const body = dock.parentElement && dock.parentElement.querySelector<HTMLElement>('.aqua-window .aq-lobby > .aq-body')
-  if (!body || !exit.effect || getComputedStyle(dock).getPropertyValue('--camera-offset').trim() === '0px') return
-  const sides = Array.from(body.querySelectorAll<HTMLElement>(':scope > .aq-stack'))
-  if (sides.length !== 2) return
-  const { duration } = exit.effect.getComputedTiming()
-  if (typeof duration !== 'number' || !duration) return
-  const widths = () => sides.map(side => side.getBoundingClientRect().width)
-  const before = widths()
-  if (before.every(Boolean)) return
-
-  const time = exit.currentTime ?? 0
-  const gap = () => parseFloat(getComputedStyle(body).columnGap)
-  const initialGap = gap()
-  exit.currentTime = duration
-  const after = widths()
-  const finalGap = gap()
-  exit.currentTime = time
-  if (!after.some((width, i) => width && !before[i])) return
-
-  const columns = ([left, right]: number[]) =>
-    `${left}px minmax(0, 1fr)${after[1] ? ` ${right}px` : ''}`
-  const easing = (exit.effect as KeyframeEffect).getKeyframes()[0].easing
-  const animations = [body.animate(
-    {
-      gridTemplateColumns: [columns(before), columns(after)],
-      columnGap: [before[0] ? initialGap / 2 + 'px' : '0px', finalGap + 'px'],
-    },
-    { duration, easing, fill: 'both' },
-  )]
-  sides.forEach((side, i) => {
-    if (!after[i] || before[i]) return
-    animations.push(side.animate({
-      display: ['grid', 'grid'],
-      overflow: ['clip', 'clip'],
-      gridTemplateColumns: [after[i] + 'px', after[i] + 'px'],
-    }, { duration, fill: 'both' }))
-  })
-  animations.forEach(animation => { animation.currentTime = time })
-  return () => animations.forEach(animation => animation.cancel())
-}
-
 export function useCameraView(active = true) {
   const [pinned, setPinned] = useState<string>()
   const [hidden, setHidden] = useState<string[]>([])
@@ -151,12 +109,11 @@ export function useCameraView(active = true) {
   }
 }
 
-export function CameraDock({ open = true, leave, leaving, participants, controls, status, fullscreenStage, view }: {
+export function CameraDock({ open = true, leave, participants, controls, status, fullscreenStage, view }: {
   view: ReturnType<typeof useCameraView>
   fullscreenStage?: HTMLElement | null
   open?: boolean
   leave: () => void
-  leaving?: boolean
   participants: Participant[]
   controls?: ReactNode
   status?: string
@@ -192,10 +149,6 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
   useLayoutEffect(() => {
     const el = dock.current
     if (!el) return
-    const footer = el.parentElement && el.parentElement.nextElementSibling
-    if (footer instanceof HTMLElement && footer.matches('.desktop-dock')) {
-      el.style.setProperty('--camera-height-delta', (footer.offsetHeight - el.offsetHeight) + 'px')
-    }
     if (open) {
       setExpanded(false)
       return setPresence('visible')
@@ -203,11 +156,10 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
     const exit = el.getAnimations().find(a => a instanceof CSSAnimation && a.animationName === 'aq-camera-out')
     if (!exit) return setPresence('hidden')
     setPresence('exiting')
-    const cleanup = expandLounge(el, exit)
     let active = true
-    const finish = () => { if (active) { if (cleanup) cleanup(); setPresence('hidden') } }
+    const finish = () => { if (active) setPresence('hidden') }
     exit.finished.then(finish, finish)
-    return () => { active = false; if (cleanup) cleanup() }
+    return () => { active = false }
   }, [open])
   useLayoutEffect(() => {
     const panel = dock.current
@@ -227,9 +179,7 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
       panel.style.setProperty('--surface-width', area.width + 'px')
       panel.style.setProperty('--surface-height', area.height + 'px')
       setRevealed(false)
-      const reserve = getComputedStyle(workspace).flexDirection === 'column' ? 160 : 0
-      if (reserve && !position.current) workspace.style.setProperty('--camera-dock-height', panel.offsetHeight + 'px')
-      panel.style.setProperty('--camera-limit', Math.max(108, workspace.clientHeight - reserve - 80) + 'px')
+      panel.style.setProperty('--camera-limit', Math.max(108, workspace.clientHeight - 80) + 'px')
       placePanel(panel)
     }, panel, workspace, dragSurface(panel), toggle)
   }, [present])
@@ -299,7 +249,7 @@ export function CameraDock({ open = true, leave, leaving, participants, controls
         <OsTooltipRail placement="window">
           <div id={controlsId} className={camera.cameraControls + (expanded ? '' : ' handheld:any-pointer-coarse:hidden')}>
             {controls}
-            <CallButton label="Leave call" tone="danger" disabled={leaving} onClick={leave}>
+            <CallButton label="Leave call" tone="danger" onClick={leave}>
               <EndCallIcon size={16} aria-hidden />
             </CallButton>
           </div>

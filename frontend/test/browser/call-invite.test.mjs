@@ -24,13 +24,29 @@ const fixture = `
   const present = { id: 'mike', name: 'Mike' }
   const events = window.events = []
   window.run = (recipient, direct = false) => {
+    const client = createQueryClient()
+    window.refreshDirect = () => client.refetchQueries({ queryKey: ['direct-session'] })
     let active = null
-    liveApi.directSession = async () => active
-    liveApi.changeDirect = async command => {
-      events.push(command)
-      active = { id: room.id, peer: present.id, name: present.name, outgoing: true, mode: 'call', accepted: true, roomReady: true }
+    liveApi.directSession = async () => {
+      if (window.offline) throw Error('Connection lost')
       return active
     }
+    liveApi.changeDirect = async command => {
+      events.push(command)
+      if (command.action === 'end') return new Promise((resolve, reject) => {
+        window.finishEnd = () => resolve(null)
+        window.failEnd = () => {
+          window.offline = true
+          reject(Error('Connection lost'))
+        }
+      })
+      if (command.action === 'invite') return active
+      const id = active ? crypto.randomUUID() : room.id
+      active = { id, peer: present.id, name: present.name, outgoing: true, mode: 'call', accepted: true, roomReady: true }
+      return active
+    }
+    liveApi.leaveCall = async () => {}
+    liveApi.screeningChanged = async () => {}
     let joined = !recipient && !direct
     const me = recipient ? friend : caller
     const friends = recipient ? [caller] : [present, friend, outsider]
@@ -58,7 +74,7 @@ const fixture = `
       return h('div', { className:'sv-front', 'data-finish': 'Tape deck', 'data-lounge-theme': 'dark' },
         h('div', { className:'aqua-window', style:{ height:'65dvh', containerType:'size' } }, lounge), loungeDock)
     }
-    createRoot(document.querySelector('main')).render(h(QueryClientProvider, { client: createQueryClient() },
+    createRoot(document.querySelector('main')).render(h(QueryClientProvider, { client },
       h(ConnectedLounge, { userId: me.id, Shell, canUpload:false, useScreening:useLiveScreening })))
   }
 `
@@ -93,6 +109,36 @@ test('only direct calls offer guest invitations and existing room links still op
   const actions = await page.evaluate(() => events)
   assert.deepEqual(actions.at(-1), { action: 'invite', id: roomId, callId, guest: 'bob' })
   assert.ok(!actions.includes('left') && !actions.includes('code'))
+  await t.test('an offline direct end dismisses the call and cannot close its replacement', async () => {
+    if (await show.isVisible()) await show.click()
+    await button('Leave call').click()
+    await page.waitForFunction(() => !!window.finishEnd)
+    await page.locator('.camera-dock').waitFor({ state: 'hidden' })
+    await page.evaluate(() => window.refreshDirect())
+    await button('Call / Screen').click()
+    await button('Call').click()
+    await page.locator('.camera-dock').waitFor()
+    await page.evaluate(async () => {
+      window.finishEnd()
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    })
+    assert.ok(await page.locator('.camera-dock').isVisible())
+    const ends = await page.evaluate(() => events.filter(event => event.action === 'end'))
+    assert.deepEqual(ends, [{ action: 'end', id: roomId }])
+  })
+  await t.test('a rejected direct end never rejoins when the original session is returned', async () => {
+    if (await show.isVisible()) await show.click()
+    await button('Leave call').click()
+    await page.waitForFunction(() => events.filter(event => event.action === 'end').length === 2)
+    await page.evaluate(() => window.failEnd())
+    await button('Call / Screen').waitFor()
+    await page.evaluate(() => {
+      window.offline = false
+      return window.refreshDirect()
+    })
+    await button('View call').waitFor()
+    assert.equal(await page.locator('.camera-dock').count(), 0)
+  })
   const outsider = new URL(page.url()).origin + '/join/invite_code?call=' + callId
   await page.reload({ timeout: 90000 })
   await run(outsider)

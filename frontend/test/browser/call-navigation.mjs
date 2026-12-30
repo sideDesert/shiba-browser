@@ -2,7 +2,15 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { serveFixture } from './fixture.mjs'
 
-export const fixture = `
+const isolatedShell = `
+  function Shell({ lounge, loungeDock, onLoungeVisible }) {
+    useEffect(() => onLoungeVisible(true), [onLoungeVisible])
+    return h('main', { style: { display: 'flex', height: '100vh' } },
+      h('div', { style: { flex: 1, minWidth: 0, containerType: 'size' } }, lounge), loungeDock)
+  }
+`
+
+export const callFixture = (shell = isolatedShell, setup = '') => `
   import '/src/styles.css'
   import { createElement as h, useEffect, useState } from 'react'
   import { createRoot } from 'react-dom/client'
@@ -22,11 +30,7 @@ export const fixture = `
     return { callId: 'live' }
   }
   liveApi.leaveCall = async (id, call) => events.push('leave:' + id + ':' + call)
-  function Shell({ lounge, loungeDock, onLoungeVisible }) {
-    useEffect(() => onLoungeVisible(true), [onLoungeVisible])
-    return h('main', { style: { display: 'flex', height: '100vh' } },
-      h('div', { style: { flex: 1, minWidth: 0, containerType: 'size' } }, lounge), loungeDock)
-  }
+  ${shell}
   function App() {
     const [routeRoom, route] = useState()
     return h(ConnectedLounge, {
@@ -73,6 +77,7 @@ export const fixture = `
       })
     }
     room.disconnect = async () => events.push('disconnect')
+    ${setup}
     room.localParticipant.setCameraEnabled = async enabled => {
       Object.defineProperty(room.localParticipant, 'isCameraEnabled', { configurable: true, value: enabled })
     }
@@ -84,6 +89,8 @@ export const fixture = `
   }
   createRoot(document.body).render(h(QueryClientProvider, { client: createQueryClient() }, h(App)))
 `
+
+export const fixture = callFixture()
 
 export async function openCallNavigation(t, engine = chromium) {
   const open = await serveFixture(t, 'call-navigation', fixture, undefined, ['src/features/lounge/live-application.tsx'])

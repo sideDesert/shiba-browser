@@ -99,7 +99,7 @@ export function useLiveScreening({ room, inviteDirect, background, browse, resto
     const field = keyboardInput.current
     if (field && call.isEditableBrowserPoint(point)) field.focus({ preventScroll: true })
   }
-  const status = phase === 'connecting' ? 'Connecting…' : phase === 'reconnecting' ? 'Reconnecting…' : phase === 'leaving' ? 'Leaving…' : undefined
+  const status = phase === 'connecting' ? 'Connecting…' : phase === 'reconnecting' ? 'Reconnecting…' : undefined
   const [fullscreen, setFullscreen] = useState(false)
   const floating = background && inCall && video && restore
     ? <FloatingScreening title={room ? room.name : 'Screening'} restore={restore}>
@@ -115,7 +115,7 @@ export function useLiveScreening({ room, inviteDirect, background, browse, resto
     setInviteId(undefined)
     open(menu ? undefined : 'More controls')
   }
-  const dock = !floating && <CameraDock key={id} view={view} fullscreenStage={fullscreen && watching ? stage : null} open={inCall} leave={() => void call.leave()} leaving={phase === 'leaving'} status={status || (sharing ? 'Sharing your screen' : undefined)}
+  const dock = !floating && <CameraDock key={id} view={view} fullscreenStage={fullscreen && watching ? stage : null} open={inCall} leave={() => call.leave()} status={status || (sharing ? 'Sharing your screen' : undefined)}
     participants={state.cameras.map((tile, index) => ({
       id: tile.id, name: tile.name,
       media: tile.video && <Video track={tile.video} label={tile.name + ' camera'} />,

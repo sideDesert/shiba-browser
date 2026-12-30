@@ -103,35 +103,48 @@ export const CallButton: StoryObj = {
     await expect(leave).toHaveBeenCalledOnce()
   },
 }
-function Dock({ leaving = false, empty = false }) {
-  const view = VideoDock.useCameraView()
+function Dock({ reconnecting = false, empty = false }) {
+  const [open, setOpen] = useState(true)
+  const view = VideoDock.useCameraView(open)
   return (
     <VideoDock.CameraDock
       view={view}
+      open={open}
       participants={empty ? [] : participants}
-      leaving={leaving}
-      leave={leave}
-      controls={<DeviceControls />}
+      status={reconnecting ? 'Reconnecting…' : undefined}
+      leave={() => setOpen(false)}
+      controls={<DeviceControls connected={!reconnecting} />}
     />
   )
 }
+const revealControls: Play = async ({ canvas, userEvent }) => {
+  const show = canvas.queryByRole('button', { name: 'Show call controls' })
+  if (show) await userEvent.click(show)
+  await expect(canvas.getByRole('button', { name: 'Leave call' })).toBeEnabled()
+}
 export const CameraDock: StoryObj = {
   render: () => <Dock />,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByLabelText('Show call controls'))
-    await expect(canvas.getByLabelText('Hide call controls')).toHaveAttribute('aria-expanded', 'true')
-    const size = canvas.getByLabelText('Resize participant videos')
+  play: async context => {
+    await revealControls(context)
+    const { canvas, userEvent } = context
+    const size = canvas.getByLabelText('Resize participant panel from right')
     const dock = canvas.getByLabelText('Participants')
+    const width = dock.firstElementChild!.getBoundingClientRect().width
     size.focus()
-    await userEvent.keyboard('{Home}')
-    const min = dock.style.cssText
-    await userEvent.keyboard('{End}')
-    await waitFor(() => expect(dock.style.cssText).not.toEqual(min))
-    await userEvent.click(size)
-    await waitFor(() => expect(dock.style.cssText).toEqual(min))
+    await userEvent.keyboard('{ArrowLeft}')
+    await waitFor(() => expect(dock.firstElementChild!.getBoundingClientRect().width).toBeLessThan(width))
   },
 }
-export const Leaving = () => <Dock leaving />
+export const Reconnecting: StoryObj = {
+  render: () => <Dock reconnecting empty />,
+  play: async context => {
+    await revealControls(context)
+    const { canvas, userEvent } = context
+    await expect(canvas.getByText('Reconnecting…')).toBeVisible()
+    await userEvent.click(canvas.getByLabelText('Leave call'))
+    await waitFor(() => expect(canvas.queryByLabelText('Participants')).toBeNull())
+  },
+}
 export const PendingCamera = () => <Dock empty />
 function Tile({ covered = false }: { covered?: boolean }) {
   const [pinned, pin] = useState(false)

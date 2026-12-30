@@ -19,7 +19,7 @@ export async function offlineCall(t) {
           canPlaybackAudio = true
           remoteParticipants = new Map()
           localParticipant = {
-            identity: 'alice', getTrackPublication() {},
+            identity: 'alice', trackPublications: new Map(), getTrackPublication() {},
             async setCameraEnabled(enabled) { this.isCameraEnabled = enabled },
             async setMicrophoneEnabled(enabled) { this.isMicrophoneEnabled = enabled },
           }

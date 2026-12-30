@@ -666,12 +666,12 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 
 @keyframes aq-camera-in {
   to { clip-path: inset(-24px round var(--space-24)); }
-  from { clip-path: inset(50% 0 round var(--space-24)); margin-inline-end: var(--camera-offset); margin-bottom: var(--camera-bottom); }
+  from { clip-path: inset(50% 0 round var(--space-24)); }
 }
 
 @keyframes aq-camera-out {
   from { clip-path: inset(-24px round var(--space-24)); }
-  to { clip-path: inset(50% 0 round var(--space-24)); margin-inline-end: var(--camera-offset); margin-bottom: var(--camera-bottom); }
+  to { clip-path: inset(50% 0 round var(--space-24)); }
 }
 
 @keyframes aq-zoom-out {
@@ -1561,7 +1561,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   }
   &[data-occluded]:has(:is(.browser-rail-keys textarea, .aq-float input, .aq-compose input):focus) {
     @apply top-(--visible-top) h-(--visible-height) grid-rows-1;
-    & .sv-front { @apply overflow-clip; }
     & .sv-fixed { @apply hidden; }
     & .camera-dock:has(.camera-visibility) {
       @apply absolute top-(--space-6) right-(--space-6) left-auto z-3 h-auto w-fit max-w-[94%] p-0;
@@ -1931,35 +1930,61 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   @variant handheld { & .desktop-dock { @apply transform-gpu; } }
   & .dock-base { width: min(100%, var(--dock-length)); }
   & .preview-stage { @apply min-h-0 min-w-0 flex-1 overflow-visible; }
-  & .sv-workspace:has(.aq-case[data-screening=true]) {
-    @apply relative;
+  & .sv-workspace {
     & > .preview-stage:has(.aq-shade) { @apply z-2; }
     & > .camera-dock { @apply absolute z-1; }
   }
-  & .sv-workspace:has(.aq-case[data-screening=true]):not(:where([data-occluded] *)) {
+  & .sv-workspace:not(:where([data-occluded] *)) {
     & > .camera-dock:not([data-sized]) {
-      --camera-clearance: calc(var(--aq-rail-height, var(--toolbar-touch-height)) + var(--space-16));
-      right: 3%;
-      bottom: calc(2% + var(--camera-clearance));
+      --camera-clearance: calc(var(--aq-rail-height, var(--toolbar-touch-height) + var(--space-24)) + var(--space-16));
       max-height: min(660px, 96% - var(--window-titlebar-height) - var(--camera-clearance));
-      @media (max-width:600px) and (orientation:portrait) { right: auto; }
+      &:not([data-floating]) {
+        right: 3%;
+        @variant handheld {
+          @media (orientation: landscape) { bottom: calc(2% + var(--camera-clearance)); }
+        }
+      }
+    }
+    @media (max-width:660px) and (orientation:portrait) {
+      &:has(.aq-case[data-screening=false]) > .camera-dock:not([data-sized]) {
+        max-height: min(660px, 96% - 2 * var(--camera-clearance));
+      }
+    }
+    &:has(.aq-case[data-screening=true]) > .camera-dock:not([data-floating]) {
+      bottom: calc(2% + var(--camera-clearance));
     }
     &:has(.aq-float-area:not([inert])) > .camera-dock:not([data-floating]) {
       left: 3%;
       right: auto;
       @media (max-width:600px) and (orientation:portrait) {
-        top: calc(2% + var(--window-titlebar-height));
-        bottom: auto;
+        --chat-clearance: calc(var(--toolbar-touch-height) + var(--space-10));
+        bottom: max(30%, 2% + var(--camera-clearance) + var(--chat-clearance));
+        max-height: min(36%, 96% - var(--window-titlebar-height) - var(--camera-clearance) - 2 * var(--chat-clearance));
+        @media (max-height:640px) {
+          &:where([data-position=Bottom]:not([data-hide]):not(:has(.aqua-window[data-zoom=true])) *) {
+            bottom: calc(100% - var(--surface-height) + var(--space-2));
+            max-height: calc(var(--surface-height) - 100%);
+          }
+          &:has(.camera-toggle [aria-expanded=true]) {
+            & > .dock-base { @apply flex-row-reverse items-center gap-(--space-6) p-(--space-8); }
+            & .camera-roster { @apply flex-1; }
+            & .camera-controls { @apply mt-0 grid grid-flow-col grid-rows-[repeat(2,max-content)]; }
+            & .camera-tile { @apply min-h-16 max-w-full; }
+          }
+        }
+      }
+      @media (max-width:600px) and (orientation:landscape) {
+        left: var(--space-4);
+        max-width: min(37%, var(--camera-width));
+        & > .dock-base { @apply p-(--space-6); }
+        & .camera-tile { @apply max-w-full; }
+        &:has(.camera-controls > :nth-child(4)) {
+          --camera-clearance: calc(var(--aq-rail-height, var(--toolbar-touch-height)) + var(--space-8));
+          & > .dock-base { @apply py-(--space-3); }
+          & .camera-controls { @apply mt-(--space-4) gap-(--space-4); }
+        }
       }
     }
-    @media (max-width:600px) and (orientation:portrait) {
-      &:has(> .camera-dock:not([data-floating])) .aq-unit:not(:fullscreen, :popover-open) .aq-float-area {
-        top: clamp(0px, var(--camera-dock-height, 0px) + var(--space-6), 100% - 120px);
-      }
-    }
-  }
-  @variant motion-safe {
-    &:has(.camera-dock) { @apply overflow-clip; }
   }
   @variant side-dock {
     &:not([data-position=Left]) { @apply flex-row; }
@@ -2002,9 +2027,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     &[data-position=Bottom] { --reveal-edge: calc(100% - var(--space-12)) 0 0; }
     &[data-position=Left] { --reveal-edge: 0 calc(100% - var(--space-12)) 0 0; }
     &[data-position=Right] { --reveal-edge: 0 0 0 calc(100% - var(--space-12)); }
-  }
-  @media (max-width:600px), (max-height:500px) {
-    &:has(.camera-dock) .desktop-dock { @apply invisible absolute w-full; }
   }
 }
 
@@ -2452,6 +2474,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
       width: min(var(--camera-tile-width), max(98px, calc(var(--camera-limit, 60dvh) * var(--camera-ratio, 1.6))));
     }
     & .camera-actions { @apply top-(--space-12) right-(--space-12); }
+    & .camera-controls, & .camera-toggle { @apply relative z-4; }
     & .camera-tile > span, & .camera-toggle { @apply touch-none; }
     & ul { @apply items-center; }
     & .dock-base { @apply touch-none; }
@@ -2472,7 +2495,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   }
   & ul:has(> li:only-child) { @apply touch-none; }
   & > .dock-base:active { @apply cursor-grabbing; }
-  &[data-floating] { @apply relative z-1; }
+  &[data-floating] { @apply absolute top-0 left-0 z-1; }
   &&[data-sized] {
     @apply absolute top-0 left-0 p-0 max-w-none max-h-none;
     width: min(var(--panel-width), var(--surface-width));
@@ -2493,19 +2516,11 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   @variant motion-safe {
     .sv-workspace:has(.aqua-window) > & {
       animation: aq-camera-in calc(var(--duration-picker) + var(--duration-control)) ease-in-out both;
-      --camera-bottom: 0px;
-      --camera-offset: calc(-1 * var(--camera-width));
       @media (min-width:1024px) and (pointer:fine) {
         &:not([inert]):not([data-floating]) > .dock-base { backdrop-filter: none; }
       }
     }
     .sv-workspace:has(.aqua-window) > &[inert] { animation-name: aq-camera-out; }
-    @media (max-width:600px) and (orientation:portrait) {
-      .sv-workspace:has(.aqua-window) > & {
-        --camera-bottom: var(--camera-height-delta, 0px);
-        --camera-offset: 0px;
-      }
-    }
   }
 }
 

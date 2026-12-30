@@ -28,7 +28,8 @@ const send = (action: string) => (id: string, content: string, context?: Message
 export const liveApi = {
   directSession: (signal: AbortSignal, watching?: string) => api.get(endpoint('session', watching), directSession, { signal }),
   changeDirect: (body: z.infer<typeof directCommand>) =>
-    api.post(endpoint('session'), body, directSession, { keepalive: body.action === 'end' }),
+    api.post(endpoint('session'), body, directSession,
+      body.action === 'end' ? { keepalive: true, signal: AbortSignal.timeout(10_000) } : undefined),
   moderation: query('moderation', moderation),
   manageCall: (id: string, callId: string, action: 'end-call' | 'mute' | 'unmute' | 'kick', memberId?: string) =>
     command(action, id, memberId ? { callId, memberId } : { callId }),
@@ -67,8 +68,8 @@ export const liveApi = {
     api.post(endpoint('start-browser', id), { callId, includeAttempt: true }, z.uuid().optional()),
   stopBrowser: (id: string, callId: string, attempt?: string) =>
     command('stop-browser', id, attempt ? { callId, attempt } : { callId }),
-  leaveCall: (id: string, callId: string) =>
-    api.post(endpoint('leave-call', id), { callId }, z.void(), { keepalive: true }),
+  leaveCall: (id: string, callId: string, signal: AbortSignal) =>
+    api.post(endpoint('leave-call', id), { callId }, z.void(), { keepalive: true, signal }),
   subscribe(roomId: string, onChange: (change: RoomChange) => void) {
     const events = new EventSource(endpoint('events', roomId))
     events.onmessage = ({ data }) => {

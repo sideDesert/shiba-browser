@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { chromium, webkit, devices } from 'playwright-core'
 import { serveFixture } from './fixture.mjs'
+import { callFixture } from './call-navigation.mjs'
 import { pinchPanel } from './participant-videos.mjs'
 import { fixture } from './screening-fixture.mjs'
+import { checkTouchTarget } from './touch-target.mjs'
 
 test('shared browser forwards mobile gestures', async t => {
   const load = await serveFixture(t, 'pad', `
@@ -168,6 +170,7 @@ test('touching a remote editable field focuses the local keyboard', async t => {
 
 async function watchStage(page) {
   const stage = page.locator('.aq-browser')
+  const lounge = page.locator('.aqua-window')
   await page.waitForFunction(() => {
     const rail = document.querySelector('.aq-rail')
     const view = document.querySelector('.aq-browser').getBoundingClientRect()
@@ -176,13 +179,110 @@ async function watchStage(page) {
       Math.abs(size.width * view.height / (size.height * view.width) - 1) < .01
   })
   const initial = await stage.boundingBox()
+  const windowBounds = await lounge.boundingBox()
   await page.evaluate(() => { sizes.length = 0 })
   return async action => {
     await page.waitForTimeout(350)
     assert.deepEqual(await stage.boundingBox(), initial, action + ' moved the browser')
+    assert.deepEqual(await lounge.boundingBox(), windowBounds, action + ' moved Lounge')
     assert.deepEqual(await page.evaluate(() => sizes), [], action + ' sent a browser resize')
   }
 }
+
+test('Lounge stays put during a call and clears the camera while offline', async t => {
+  const session = callFixture(`
+    import { Console } from '/src/application/service/service.tsx'
+    function Shell(props) {
+      return h(Console, { ...props, initiallyPowered: true, initialApp: 'Lounge' })
+    }
+  `, `
+    window.dropConnection = () => {
+      const pending = () => new Promise(() => {})
+      room.disconnect = pending
+      liveApi.leaveCall = pending
+      window.reconnect = () => room.emit('reconnected')
+      room.emit('reconnecting')
+    }
+  `)
+  const load = await serveFixture(t, 'call-layout', session, '<main></main>', [
+    'src/features/lounge/live-application.tsx', 'src/application/service/service.tsx',
+  ])
+  const phone = { viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true }
+  const desktop = { viewport: { width: 1440, height: 900 } }
+  for (const [engine, options] of [[webkit, phone], [chromium, phone], [chromium, desktop]]) {
+    await t.test(engine.name() + ' ' + options.viewport.width, async t => {
+      const page = await load(t, engine, { ...options, reducedMotion: engine === webkit ? 'reduce' : 'no-preference' }, 90000)
+      page.setDefaultTimeout(12000)
+      const button = name => page.getByRole('button', { name, exact: true })
+      const dock = page.locator('.camera-dock > .dock-base')
+      if (options.isMobile) await button('Rooms').click()
+      await page.getByText('Late Show', { exact: true }).first().click()
+      await button('Join Call').waitFor()
+      await page.getByRole('dialog').waitFor({ state: 'hidden' })
+      await page.evaluate(async () => {
+        await document.fonts.ready
+        const bounds = () => ['.preview-stage', '.aqua-window', '.aq-body', '.desktop-dock'].map(selector => {
+          const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect()
+          return { selector, x, y, width, height }
+        })
+        const initial = bounds()
+        const sample = () => {
+          const current = bounds()
+          if (JSON.stringify(initial) !== JSON.stringify(current)) window.shift = { initial, current }
+          else requestAnimationFrame(sample)
+        }
+        requestAnimationFrame(sample)
+      })
+      await button('Join Call').click()
+      await page.waitForFunction(() => window.events.includes('mic:true'))
+      const show = button('Show call controls')
+      const leave = button('Leave call')
+      if (options.isMobile) {
+        const collapsed = await dock.boundingBox()
+        await show.tap()
+        assert.ok((await dock.boundingBox()).height > collapsed.height)
+        await checkTouchTarget(leave)
+        const message = page.getByRole('textbox', { name: 'Message' })
+        await checkTouchTarget(message)
+        await message.fill('Still here')
+        await checkTouchTarget(button('Send'))
+        await button('Send').tap()
+        await page.locator('.aq-bubble').filter({ hasText: 'Still here' }).waitFor()
+        await button('Hide call controls').tap()
+        if (engine === chromium) {
+          const tile = dock.locator('li').first()
+          const start = await tile.boundingBox()
+          const cdp = await page.context().newCDPSession(page)
+          await pinchPanel(page, cdp, tile, [20, 25, 30])
+          assert.ok((await tile.boundingBox()).width > start.width)
+        }
+      }
+      const handle = await dock.locator('li > span').first().boundingBox()
+      const x = handle.x + handle.width / 2, y = handle.y + handle.height / 2
+      const before = await dock.boundingBox()
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x - 30, y - 55, { steps: 4 })
+      await page.mouse.up()
+      const moved = await dock.boundingBox()
+      assert.ok(moved.y < before.y)
+      await dock.locator('[data-edge=n]').press('Shift+ArrowUp')
+      assert.ok((await dock.boundingBox()).height > moved.height)
+      if (await show.isVisible()) await show.tap()
+      await page.context().setOffline(true)
+      await page.evaluate(() => window.dropConnection())
+      await dock.getByText('Reconnecting…').waitFor()
+      await leave.click()
+      await dock.waitFor({ state: 'detached', timeout: 3000 })
+      await page.waitForFunction(() => window.callMedia.closed === 1)
+      await page.context().setOffline(false)
+      await page.evaluate(() => window.reconnect())
+      await button('Join Call').waitFor()
+      assert.equal(await page.locator('.camera-dock, audio[autoplay]').count(), 0)
+      assert.equal(await page.evaluate(() => window.shift), undefined)
+    })
+  }
+})
 
 test('participant video changes never resize the shared browser', async t => {
   const load = await serveFixture(t, 'screening', fixture, '<main></main>', ['src/application/service/service.tsx'])

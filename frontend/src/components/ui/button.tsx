@@ -66,7 +66,8 @@ const sizes = {
   row: 'h-auto p-0 [font:inherit] pointer-coarse:[.aq-sheet_&]:min-h-(--toolbar-touch-height)! pointer-coarse:[&:has(>.aq-row)]:text-(length:--text-base) pointer-coarse:[&:has(>.aq-row)]:leading-[1.2] pointer-coarse:[.aq-unit_&]:min-h-11 pointer-coarse:[.aq-unit_&]:min-w-11',
   instrument: 'h-auto p-0 [font:inherit] ' + touchArea,
   settings: 'h-auto p-0 [font:inherit] ' + settingsTarget,
-  video: videoButton + ' relative size-[28px] handheld:size-11 ' + touchArea,
+  video: videoButton + ' relative size-[28px] handheld:size-11 ' + touchArea +
+    ' handheld:pointer-coarse:after:-inset-px handheld:pointer-coarse:after:size-auto handheld:pointer-coarse:after:translate-none',
   'video-tile': videoButton + ' relative size-(--space-24) ' + touchArea,
 }
 

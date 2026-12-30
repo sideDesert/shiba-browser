@@ -221,7 +221,7 @@ export function Console({ initialApp, lounge, loungeDock, floatingScreening, app
           <div aria-hidden="true" className="sv-shade pointer-events-none absolute inset-0 bg-(--dark) opacity-0 will-change-[opacity]" />
           <div className="sv-shutter absolute inset-0 overflow-clip bg-(--dark) [transform:translateX(0)]" ref={shutter} inert={open || moving}>
             <div inert={greeting}
-              className={`sv-front service-desktop absolute inset-0 isolate flex flex-col justify-end bg-ink overflow-auto ${boot ? 'hibari-desktop motion-safe:animate-[hibari-reception_calc(2_*_var(--beat))_var(--ease-control)_var(--desktop-start)_both]' : ''}`}
+              className={`sv-front service-desktop absolute inset-0 isolate flex flex-col justify-end bg-ink overflow-clip ${boot ? 'hibari-desktop motion-safe:animate-[hibari-reception_calc(2_*_var(--beat))_var(--ease-control)_var(--desktop-start)_both]' : ''}`}
               data-drag-surface=""
               data-adaptive={adaptDock || undefined}
               data-position={adaptDock ? undefined : dockPosition}
@@ -244,9 +244,8 @@ export function Console({ initialApp, lounge, loungeDock, floatingScreening, app
                     }}
                   />
                   <HardwareVolume.Provider value={volume}>
-                    <div className={`sv-workspace z-2 flex flex-1 min-w-0 min-h-0 pointer-coarse:transform-gpu
-                        [&_.aqua-window[inert]]:opacity-0 [&_.aqua-window[inert]_.aq-display_*]:[animation-play-state:paused]
-                        [@media(max-width:600px)_and_(orientation:portrait)]:has-[.camera-dock]:flex-col`}>
+                    <div className={`sv-workspace relative z-2 flex flex-1 min-w-0 min-h-0 pointer-coarse:transform-gpu
+                        [&_.aqua-window[inert]]:opacity-0 [&_.aqua-window[inert]_.aq-display_*]:[animation-play-state:paused]`}>
                       <div className={previewStage}>
                         <HandbookIcon open={() => stack.open('Handbook')} />
                         <ChatActivity.Provider value={preparing ? 'preparing' : visible ? 'live' : 'background'}>

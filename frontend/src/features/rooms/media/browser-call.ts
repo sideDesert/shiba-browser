@@ -7,8 +7,9 @@ import type { Participant, Room } from 'livekit-client'
 import type { ControlPadInput } from '../../browser/use-control-pad'
 import { liveApi, LiveApiError } from '../live-api'
 
-type Phase = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'leaving'
+type Phase = 'idle' | 'connecting' | 'connected' | 'reconnecting'
 type Device = 'camera' | 'microphone' | 'screen'
+type Admission = Awaited<ReturnType<typeof liveApi.joinCall>>
 type BrowserCommand = 'idle' | 'starting' | 'awaiting-stream' | 'delayed' | 'stopping' | 'awaiting-departure'
 type Snapshot = ReturnType<typeof readMedia> & { phase: Phase; error: string; browserCommand: BrowserCommand }
 
@@ -59,12 +60,18 @@ const missingInput = 'Shared browser controls are unavailable.'
 const restart = ' Stop the browser and start it again to retry.'
 type Copy = { binding?: string; id: string; sender: string; finish: (text?: string, error?: string) => void }
 
+const departures = new Map<string, Promise<void>>()
+
+function stopCapture(room: Room) {
+  for (const { track } of room.localParticipant.trackPublications.values()) if (track) track.stop()
+}
+
 export class BrowserCall extends Session<Snapshot> {
   private generation = 0
   private room?: Room
   private callId?: string
   private pendingAttempt?: string
-  private admission?: Promise<Awaited<ReturnType<typeof liveApi.joinCall>> | undefined>
+  private admission?: Promise<Admission>
   private cancelRetry?: () => void
   private commandTimer?: ReturnType<typeof setTimeout>
   private startup?: { cancel: () => void; abort: () => void }
@@ -189,42 +196,49 @@ export class BrowserCall extends Session<Snapshot> {
     }
   }
 
-  private async depart(id: string, callId: string, room?: Room, immediate = false) {
-    const leaving = immediate ? liveApi.leaveCall(id, callId) : undefined
-    try {
-      if (leaving) await Promise.all([leaving, room && room.removeAllListeners().disconnect()])
-      else {
-        try {
-          if (room) await room.removeAllListeners().disconnect()
-        } finally {
-          await liveApi.leaveCall(id, callId)
-        }
-      }
-    } finally {
-      await this.client.invalidateQueries({ queryKey: roomList.queryKey })
+  private depart(id: string, target: string | Promise<Admission>, report: boolean) {
+    const { generation, client } = this
+    const controller = new AbortController()
+    const send = async () => {
+      const callId = typeof target === 'string' ? target : await target.then(result => result.callId, () => undefined)
+      if (callId && !controller.signal.aborted) await liveApi.leaveCall(id, callId, controller.signal)
     }
+    let timer: ReturnType<typeof setTimeout>
+    const deadline = new Promise<void>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort()
+        reject(controller.signal.reason)
+      }, 10_000)
+    })
+    const departure = Promise.race([send(), deadline]).catch(cause => {
+      if (report && generation === this.generation)
+        this.update({ error: message(cause, 'Could not confirm departure with the server.') })
+    }).finally(() => {
+      clearTimeout(timer)
+      if (departures.get(id) === departure) departures.delete(id)
+      void client.invalidateQueries({ queryKey: roomList.queryKey })
+    })
+    departures.set(id, departure)
   }
 
   leave = (error = '') => this.disconnect(error, false)
 
-  private async disconnect(error: string, immediate: boolean) {
-    if (!immediate && this.state.phase === 'leaving') return
-    const generation = ++this.generation
+  private disconnect(error: string, silent: boolean) {
+    this.generation++
     const { room, callId, roomId, admission } = this
-    this.room = this.callId = undefined
+    this.room = this.callId = this.admission = this.pendingAttempt = undefined
     if (this.cancelRetry) this.cancelRetry()
     this.changing.clear()
     clearTimeout(this.commandTimer)
     if (this.clipboardCopy) this.clipboardCopy.finish()
-    this.update(immediate ? initial : { ...initial, phase: 'leaving' })
-    try {
-      if (callId !== undefined && roomId) await this.depart(roomId, callId, room, immediate)
-      else if (room) await room.removeAllListeners().disconnect()
-      else if (admission) await admission
-    } catch (cause) {
-      error = message(cause, 'Could not confirm departure with the server.')
+    if (room) {
+      room.removeAllListeners()
+      stopCapture(room)
+      void room.disconnect().catch(() => {})
     }
-    if (!immediate && generation === this.generation) this.update({ ...initial, error })
+    const target = callId ?? admission
+    if (roomId && target) this.depart(roomId, target, !silent && !error)
+    this.update({ ...initial, error })
   }
 
   get connectedCallId() {
@@ -239,6 +253,9 @@ export class BrowserCall extends Session<Snapshot> {
     const generation = ++this.generation
     this.update({ error: '', phase: 'connecting' })
     try {
+      const departure = departures.get(id)
+      if (departure) await departure
+      if (generation !== this.generation) return
       const [sdk, existing] = await Promise.all([
         import('livekit-client'), action === 'start' ? null : liveApi.activeCall(id),
       ])
@@ -248,30 +265,16 @@ export class BrowserCall extends Session<Snapshot> {
         return
       }
       if (!existing && action === 'join') return this.ended(id, generation, '')
-      const join = () => this.mutate(() => liveApi.joinCall(id))
-      const request = existing ? join() : this.mutate(() => liveApi.startCall(id)).catch(error => {
-        if (error instanceof LiveApiError && error.status === 409) return join()
+      this.admission = existing ? liveApi.joinCall(id) : liveApi.startCall(id).catch(error => {
+        if (generation === this.generation && error instanceof LiveApiError && error.status === 409) return liveApi.joinCall(id)
         throw error
       })
-      const admission = request.then(async credentials => {
-        if (generation !== this.generation) {
-          await this.depart(id, credentials.callId)
-          return
-        }
-        if (expectedCallId && credentials.callId !== expectedCallId) {
-          await this.depart(id, credentials.callId)
-          if (generation === this.generation) this.update({ phase: 'idle', error: 'This call invitation has expired.' })
-          return
-        }
-        this.callId = credentials.callId
-        this.pendingAttempt = credentials.browserAttempt
-        return credentials
-      })
-      this.admission = admission
-      const credentials = await admission.finally(() => {
-        if (this.admission === admission) this.admission = undefined
-      })
-      if (!credentials || generation !== this.generation) return
+      const credentials = await this.admission
+      if (generation !== this.generation) return
+      this.admission = undefined
+      this.callId = credentials.callId
+      if (expectedCallId && credentials.callId !== expectedCallId) return this.leave('This call invitation has expired.')
+      this.pendingAttempt = credentials.browserAttempt
       const room = new sdk.Room({
         adaptiveStream: true, dynacast: true, webAudioMix: true,
         publishDefaults: { stopMicTrackOnMute: true },
@@ -287,6 +290,7 @@ export class BrowserCall extends Session<Snapshot> {
       else if (action === 'start') await this.startBrowser()
     } catch (error) {
       if (generation !== this.generation) return
+      this.admission = undefined
       if (action === 'join' && error instanceof LiveApiError && error.code === 'no_active_call') {
         return this.ended(id, generation, 'This screening has ended.')
       }
@@ -310,7 +314,7 @@ export class BrowserCall extends Session<Snapshot> {
   }
 
   private async attach(room: Room, sdk: typeof import('livekit-client'),
-    { url, token, browserPod }: Awaited<ReturnType<typeof liveApi.joinCall>>) {
+    { url, token, browserPod }: Admission) {
     const { RoomEvent: events, Track, DisconnectReason, ConnectionError, ConnectionErrorReason: reason } = sdk
     const refresh = (phase = this.state.phase) => {
       if (this.room === room) this.update({ phase, ...readMedia(room, Track.Source, browserPod) })
@@ -540,9 +544,9 @@ export class BrowserCall extends Session<Snapshot> {
     try {
       if (start) {
         this.pendingAttempt = undefined
-        const launched = await this.mutate(() => liveApi.startBrowser(roomId, callId))
+        const launched = await liveApi.startBrowser(roomId, callId)
         if (this.room === room) this.pendingAttempt = launched
-      } else await this.mutate(() => liveApi.stopBrowser(roomId, callId, attempt))
+      } else await liveApi.stopBrowser(roomId, callId, attempt)
     } catch (cause) {
       const exists = start && cause instanceof LiveApiError && cause.code === 'browser_exists'
       if (this.room !== room) return
@@ -593,7 +597,8 @@ export class BrowserCall extends Session<Snapshot> {
         : 'Screen sharing is unavailable in this browser.'
       this.update({ error })
     } finally {
-      if (this.room === room && device !== 'audio') changing.delete(device)
+      if (this.room !== room) stopCapture(room)
+      else if (device !== 'audio') changing.delete(device)
     }
   }
 }

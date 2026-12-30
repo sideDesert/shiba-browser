@@ -9,19 +9,19 @@ export function useDirectSession(userId: string | undefined, review: () => void,
   const client = useQueryClient()
   const key = ['direct-session', userId]
   const [owned, setOwned] = useState<string>()
+  const [dismissed, setDismissed] = useState<string>()
   const { data: result, refetch } = useQuery({
     queryKey: key, queryFn: ({ signal }) => liveApi.directSession(signal, owned),
     enabled: !!userId && typeof window !== 'undefined', retry: false,
     refetchInterval: query => query.state.data ? 2000 : 5000,
     refetchIntervalInBackground: true,
   })
-  const session = result && result.declined ? null : result
   const change = useMutation({
     mutationFn: liveApi.changeDirect,
-    onSuccess: async (next, command) => {
+    onSuccess: async next => {
       await client.cancelQueries({ queryKey: key })
       client.setQueryData(key, next)
-      if (command.action === 'end' || !next) setOwned(undefined)
+      if (!next) setOwned(undefined)
       else {
         setOwned(next.id)
         select(next.peer)
@@ -29,6 +29,7 @@ export function useDirectSession(userId: string | undefined, review: () => void,
     },
     onError: error => { toast.error(error.message); void refetch() },
   })
+  const session = result && (result.declined || result.id === dismissed) ? null : result
   const incoming = session && !session.outgoing && !session.accepted ? session : undefined
   const open = useEffectEvent(review)
   useEffect(() => {
@@ -54,7 +55,22 @@ export function useDirectSession(userId: string | undefined, review: () => void,
   const mode = active && (active.outgoing ? active.mode : ready.data ? 'join' as const : undefined)
   const label = !session ? 'Call / Screen' : !mine ? 'View call' : active ? 'Connecting…' : 'Calling…'
   const end = () => {
-    if (session && !change.isPending) change.mutate({ action: 'end', id: session.id })
+    if (!session || change.isPending) return
+    const { id } = session
+    setDismissed(id)
+    setOwned(undefined)
+    const finish = (next: typeof result) => {
+      const current = client.getQueryData<typeof result>(key)
+      if (!current || current.id !== id || current.accepted !== session.accepted) return false
+      void client.cancelQueries({ queryKey: key })
+      client.setQueryData(key, next)
+      return true
+    }
+    void liveApi.changeDirect({ action: 'end', id }).then(finish, error => {
+      if (!finish(null)) return
+      toast.error(error.message)
+      void refetch()
+    }).finally(() => setDismissed(previous => previous === id ? undefined : previous))
   }
   useEffect(() => {
     if (!owned) return
@@ -74,7 +90,11 @@ export function useConnectDirect(id: string | undefined, mode: 'call' | 'screeni
   start: (mode: 'call' | 'screening' | 'join') => void) {
   const started = useRef<string>(undefined)
   useEffect(() => {
-    if (!id || !mode || started.current === id) return
+    if (!id) {
+      started.current = undefined
+      return
+    }
+    if (!mode || started.current === id) return
     started.current = id
     start(mode)
   }, [id, mode, start])

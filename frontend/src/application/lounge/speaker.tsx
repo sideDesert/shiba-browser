@@ -51,14 +51,11 @@ export function Speaker({ children, detached = false, share, onResize }: {
   const location = { left: x, top: y, transform: 'translate(calc(-1 * ' + x + '), -' + y + ')' }
   if (detached) {
     const width = (scale: number) => 'min(48vw, 55vh, max(' + Math.max(thumbnailWidth, scale * 7) + 'px, ' + scale * .85 + 'vw))'
-    return <>
-      {position && <div aria-hidden className="shrink-0 aspect-[1.6]" style={{ width: width(23) }} />}
-      <aside {...events} aria-label="Participant video"
-        className={camera.cameraDock + ' aq-float-slot touch-none [&_ul]:touch-none! ' + (position ? 'absolute z-3' : '')}
-        style={{ width: width(size), ...(position && location) }}>
-        <DockBase><ul>{children}</ul></DockBase>
-      </aside>
-    </>
+    return <aside {...events} aria-label="Participant video"
+      className={camera.cameraDock + ' aq-float-slot touch-none [&_ul]:touch-none! ' + (position ? 'absolute z-3' : '')}
+      style={{ width: width(size), ...(position && location) }}>
+      <DockBase><ul>{children}</ul></DockBase>
+    </aside>
   }
   const minimum = preference === undefined ? speakerRange.initial * 5.5 : thumbnailWidth
   return <div className={aqua.floatArea + ' [container-type:size]'}>
