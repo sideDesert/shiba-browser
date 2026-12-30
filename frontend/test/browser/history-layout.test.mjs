@@ -5,7 +5,7 @@ import { signIn } from '../../scripts/preview.mjs'
 import { testPage } from './fixture.mjs'
 import { reset, startSocialPreview, stopSocialPreview } from './social-preview.mjs'
 
-test('long Lounge history preserves a reader across smooth scrolling, resizing and search', async t => {
+test('long Lounge history preserves a reader across smooth scrolling, sends, resizing and search', async t => {
   const fixture = reset()
   prepare(fixture)
   const origin = await startSocialPreview(() => fixture)
@@ -19,10 +19,23 @@ test('long Lounge history preserves a reader across smooth scrolling, resizing a
   const log = page.getByRole('log', { name: 'Messages' })
   const row = index => log.locator('[data-message-id]').nth(index)
   await row(99).waitFor()
-  await page.waitForFunction(() => {
-    const list = document.querySelector('.aq-log')
-    return list.clientHeight > 0 && list.scrollHeight - list.clientHeight - list.scrollTop <= 1
-  })
+  const latest = button('Latest messages')
+  const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  async function bottom() {
+    await latest.waitFor({ state: 'hidden' })
+    await log.evaluate(el => new Promise(resolve => {
+      const observer = new ResizeObserver(() => {
+        observer.disconnect()
+        resolve()
+      })
+      observer.observe(el)
+    }))
+    await page.waitForFunction(() => {
+      const list = document.querySelector('.aq-log')
+      return list.clientHeight > 0 && list.scrollHeight - list.clientHeight - list.scrollTop <= 1
+    })
+  }
+  await bottom()
   for (let i = 0; i < 2; i++) {
     const top = await log.evaluate(el => {
       const target = el.scrollTop - 3 * el.clientHeight
@@ -36,11 +49,59 @@ test('long Lounge history preserves a reader across smooth scrolling, resizing a
     const row = Array.from(el.children).find(item => item.offsetTop + item.offsetHeight > el.scrollTop + 1)
     return { id: row.dataset.messageId, offset: row.offsetTop - el.scrollTop, width: el.clientWidth }
   })
-  await row(42).evaluate(el => { el.parentElement.scrollTop = el.offsetTop + 3 })
-  await page.waitForFunction(() => {
-    const list = document.querySelector('.aq-log')
-    return Math.abs(list.children[42].offsetTop + 3 - list.scrollTop) <= 1
-  })
+  const input = page.getByRole('textbox', { name: 'Message', exact: true })
+  async function scrollBack() {
+    const delta = await log.evaluate(el => el.children[42].offsetTop + 3 - el.scrollTop)
+    await log.hover()
+    await page.mouse.wheel(0, delta)
+    await page.waitForFunction(() => {
+      const list = document.querySelector('.aq-log')
+      return Math.abs(list.children[42].offsetTop + 3 - list.scrollTop) <= 1
+    })
+    await settle()
+  }
+  async function checkReader(anchor) {
+    await settle()
+    const result = await read()
+    assert.equal(result.id, anchor.id)
+    assert.ok(Math.abs(result.offset - anchor.offset) <= 1)
+  }
+  await log.press('End')
+  await bottom()
+  await settle()
+  await input.fill('First send')
+  for (let i = 0; i < 3; i++) {
+    const next = 'Next message ' + i
+    const gate = Promise.withResolvers()
+    fixture.pendingGroupSend = gate.promise
+    fixture.messageTime = new Date(Date.UTC(2026, 1, 1, 0, i)).toISOString()
+    let pending
+    try {
+      await button('Send').click()
+      await button('Send').and(page.locator('[aria-busy=true]')).waitFor()
+      await page.keyboard.type(next)
+      await input.evaluate(el => el.setSelectionRange(1, 5, 'backward'))
+      if (i !== 1) {
+        await scrollBack()
+        pending = await read()
+        assert.equal(pending.id, await row(42).getAttribute('data-message-id'))
+      }
+    } finally {
+      gate.resolve()
+      delete fixture.pendingGroupSend
+    }
+    await row(100 + i).waitFor({ state: 'attached' })
+    if (pending) {
+      await checkReader(pending)
+      await latest.waitFor()
+    } else await bottom()
+    assert.deepEqual(await input.evaluate(el => [el.value, el === document.activeElement, el.selectionStart, el.selectionEnd, el.selectionDirection]),
+      [next, true, 1, 5, 'backward'])
+  }
+  await input.fill('')
+  await latest.click()
+  await bottom()
+  await scrollBack()
   const anchor = await read()
   for (const size of [{ width: 730, height: 520 }, viewport]) {
     await page.setViewportSize(size)
@@ -48,10 +109,7 @@ test('long Lounge history preserves a reader across smooth scrolling, resizing a
       const el = document.querySelector('.aq-log')
       return original ? el.clientWidth === width : el.clientWidth !== width
     }, { width: anchor.width, original: size === viewport })
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-    const result = await read()
-    assert.equal(result.id, anchor.id)
-    assert.ok(Math.abs(result.offset - anchor.offset) <= 1)
+    await checkReader(anchor)
   }
   await button('New Chat').click()
   await button('Search this chat').click()
@@ -68,5 +126,5 @@ test('long Lounge history preserves a reader across smooth scrolling, resizing a
   await reply.focus()
   await reply.press('Enter')
   await button('Cancel reply').waitFor()
-  assert.ok(await page.getByRole('textbox', { name: 'Message', exact: true }).evaluate(el => document.activeElement === el))
+  assert.ok(await input.evaluate(el => document.activeElement === el))
 })

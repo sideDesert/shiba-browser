@@ -39,9 +39,11 @@ export function createChatScroll(): StickToBottom {
         if (!frame) frame = requestAnimationFrame(clearResize)
       }
       function remember() {
-        if (!height || width !== log.clientWidth || height !== log.clientHeight || restored === log.scrollTop) return
+        if (!height || width !== log.clientWidth || height !== log.clientHeight || (anchor && restored === log.scrollTop)) return
         if (frame) return restore()
         restored = undefined
+        const { atBottom, following } = follow.get()
+        if (atBottom && !following && log.scrollHeight - height - log.scrollTop <= 1) follow.scrollToBottom()
         anchor = follow.get().following ? undefined : firstVisible(log)
       }
       function restore() {
