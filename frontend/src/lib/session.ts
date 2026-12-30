@@ -10,11 +10,6 @@ export abstract class Session<State extends object> {
     return () => { this.listeners.delete(listener) }
   }
 
-  protected mutate<T>(mutationFn: () => Promise<T>) {
-    const { client } = this
-    return client.getMutationCache().build(client, client.defaultMutationOptions({ mutationFn })).execute(undefined)
-  }
-
   protected abstract transition(next: State): void | false
 
   protected update(changes: Partial<State>) {

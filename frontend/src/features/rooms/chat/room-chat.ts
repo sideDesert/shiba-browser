@@ -367,7 +367,7 @@ class ChatSession extends Session<ChatState> {
     const cache = this.client.getQueryCache()
     const query = cache.find({ queryKey, exact: true })
     try {
-      const message = await this.mutate(async () => this.deleted ? undefined : this.post(this.target, payload, context))
+      const message = await Promise.resolve().then(() => this.deleted ? undefined : this.post(this.target, payload, context))
       if (!message || this.deleted) return false
       if (query && cache.get(query.queryHash) !== query) {
         this.discard()

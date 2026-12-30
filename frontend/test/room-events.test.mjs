@@ -174,6 +174,28 @@ test('the initial subscription keeps the first history response and checks once 
   assert.deepEqual([...new Set(seen)], ['initial', 'latest'])
 })
 
+test('a send allows same-turn teardown and posts on the next microtask without a cached mutation', async t => {
+  const client = createQueryClient()
+  const drafts = new Map()
+  const post = t.mock.method(liveApi, 'directSend', async (_, content) => ({ id: 'sent', content }))
+  const stale = openChat('direct:peer', client, drafts)
+  stale.setDraft('abandoned')
+  const abandoned = stale.send()
+  stale.discard()
+  assert.equal(await abandoned, false)
+  assert.equal(post.mock.callCount(), 0)
+
+  const chat = openChat('direct:peer', client, drafts)
+  chat.setDraft('hello')
+  const pending = chat.send()
+  assert.equal(post.mock.callCount(), 0)
+  await Promise.resolve()
+  assert.equal(post.mock.callCount(), 1)
+  assert.equal(client.isMutating(), 0)
+  assert.equal(await pending, true)
+  assert.equal(client.getQueryData(chat.history.queryKey)[0].content, 'hello')
+})
+
 test('direct acknowledgements catch up the active peer once without waiting or resetting the read deadline', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: 100_000 })
   const client = createQueryClient()

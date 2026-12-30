@@ -136,7 +136,9 @@ test('a caption retry keeps reply and mentions, reuses the upload and preserves 
   assert.equal(chat.snapshot().reply, reply)
   const reopened = openChat('group:room', client, drafts)
   const pending = reopened.send()
+  t.after(() => { retry.resolve(); return pending })
   await posting.promise
+  assert.equal(client.isMutating(), 0)
   assert.equal(await reopened.send(), false)
   assert.equal(fetch.mock.callCount(), 1)
   assert.equal(fetch.mock.calls[0].arguments[0], '/api/attachments?kind=group&target=room')
