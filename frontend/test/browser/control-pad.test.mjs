@@ -401,6 +401,17 @@ test('a paused browser resumes locally without activating the old page', async t
       async publishData(payload) { sent.push(JSON.parse(new TextDecoder().decode(payload)).type) }
     } }
     call.update({ phase: 'connected', browserInputIdentity: 'input-browser-test' })
+    window.pausedInputs = []
+    const recordPause = event => {
+      if (event.isTrusted && video.paused) pausedInputs.push(event.type)
+    }
+    pad.addEventListener('pointerdown', recordPause, true)
+    pad.addEventListener('keydown', recordPause, true)
+    // WebKit can resume the stream between page.evaluate and the trusted input.
+    window.pauseBefore = type => {
+      video.pause()
+      window.addEventListener(type, () => video.pause(), { capture: true, once: true })
+    }
     const stop = call.watchBrowserHealth(video, () => {})
     const controls = bindControls(pad, call.sendBrowserInput)
     const zoom = bindZoom(pad, call.sendBrowserInput)
@@ -438,17 +449,18 @@ test('a paused browser resumes locally without activating the old page', async t
       return new Promise(requestAnimationFrame)
     })
     assert.deepEqual(await inputs(), [])
-    await video.evaluate(el => {
-      el.pause()
+    await video.evaluate(() => {
+      pauseBefore('pointerdown')
       queue()
     })
     await video.tap()
     await running()
     assert.deepEqual(await inputs(), [])
-    await video.evaluate(el => el.pause())
+    await video.evaluate(() => pauseBefore('keydown'))
     await page.locator('div').focus()
     await page.keyboard.press('Enter')
     await running()
+    assert.deepEqual(await page.evaluate(() => pausedInputs), ['pointerdown', 'keydown'])
     assert.deepEqual(await inputs(), [])
     await video.tap()
     assert.deepEqual(await inputs(), ['click_normalized'])
