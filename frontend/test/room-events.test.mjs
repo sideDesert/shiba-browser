@@ -289,3 +289,76 @@ test('a direct poll that already returned the sent message needs no follow-up on
   assert.equal(read.mock.callCount(), 2)
   assert.deepEqual(client.getQueryData(chat.history.queryKey), [message])
 })
+
+for (const first of [0, 1]) {
+  const order = first ? 'overlay first' : 'lobby first'
+  test('overlapping DM views keep polling and catch up once when closing ' + order, async t => {
+    const client = createQueryClient()
+    t.after(() => client.clear())
+    const drafts = new Map()
+    const open = () => openChat('direct:peer', client, drafts)
+    const sent = { id: 'a', userId: 'me', createdAt: '2026-01-02T12:00:01Z', content: 'sent' }
+    const peer = { ...sent, id: 'b', userId: 'peer', content: 'received' }
+    const read = t.mock.method(liveApi, 'directHistory', async () => [sent, peer])
+    const post = t.mock.method(liveApi, 'directSend', async () => sent)
+    const chat = open()
+    const leave = [chat.connect(), open().connect()]
+    leave[first]()
+    assert.equal(chat.connection(), 'polling')
+    assert.equal(open(), chat)
+    client.setQueryData(chat.history.queryKey, [])
+    const observer = new QueryObserver(client, { ...chat.history, staleTime: Infinity })
+    t.after(observer.subscribe(() => {}))
+    assert.equal(read.mock.callCount(), 0)
+    chat.setDraft(sent.content)
+    assert.ok(await chat.send())
+    await tick()
+    assert.equal(post.mock.callCount(), 1)
+    assert.equal(read.mock.callCount(), 1)
+    assert.deepEqual(client.getQueryData(chat.history.queryKey), [sent, peer])
+    leave[1 - first]()
+    assert.equal(drafts.size, 0)
+    const close = chat.connect()
+    leave[0]()
+    leave[1]()
+    assert.equal(chat.connection(), 'polling')
+    let final
+    const unsubscribe = chat.subscribe(() => {
+      if (chat.connection() === 'detached') final = chat.connect()
+    })
+    close()
+    unsubscribe()
+    assert.equal(chat.connection(), 'polling')
+    final()
+    assert.equal(chat.connection(), 'detached')
+  })
+
+  test('overlapping group views share one stream and notify the survivor when closing ' + order, t => {
+    const client = createQueryClient()
+    const drafts = new Map()
+    const open = () => openChat('group:room', client, drafts)
+    let emit
+    const stop = t.mock.fn()
+    const subscribe = t.mock.method(liveApi, 'subscribe', (_, onChange) => { emit = onChange; return stop })
+    const removed = [t.mock.fn(), t.mock.fn()]
+    const chat = open()
+    const silent = chat.connect()
+    const close = chat.connect(removed[0])
+    emit('ready')
+    const leave = [close, open().connect(removed[1])]
+    assert.equal(subscribe.mock.callCount(), 1)
+    leave[first]()
+    assert.equal(stop.mock.callCount(), 0)
+    assert.equal(chat.connection(), 'connected')
+    emit('room-deleted')
+    emit('room-deleted')
+    assert.equal(removed[first].mock.callCount(), 0)
+    assert.equal(removed[1 - first].mock.callCount(), 1)
+    leave[1 - first]()
+    leave[1 - first]()
+    assert.equal(stop.mock.callCount(), 0)
+    silent()
+    assert.equal(stop.mock.callCount(), 1)
+    assert.equal(drafts.size, 0)
+  })
+}

@@ -222,8 +222,23 @@ class ChatSession extends Session<ChatState> {
     this.update({ ...initial, connection: 'deleted', reply: undefined, failedText: undefined, pendingText: undefined })
   }
 
+  private readonly views = new Set<{ onDeleted?: () => void }>()
+  private disconnect?: () => void
+
   connect = (onDeleted?: () => void) => {
     if (this.deleted) return
+    const view = { onDeleted }
+    this.views.add(view)
+    if (this.views.size === 1) this.disconnect = this.attach()
+    return () => {
+      if (!this.views.delete(view) || this.views.size) return
+      const stop = this.disconnect
+      this.disconnect = undefined
+      if (stop) stop()
+    }
+  }
+
+  private attach() {
     this.update({ connection: 'polling' })
     const detach = () => { this.update({ connection: 'detached' }) }
     const { client, target, history: { queryKey } } = this
@@ -272,7 +287,8 @@ class ChatSession extends Session<ChatState> {
       if (change === 'room-deleted') {
         this.discard()
         client.removeQueries({ queryKey: ['room', target] })
-        return onDeleted && onDeleted()
+        for (const { onDeleted } of this.views) if (onDeleted) return onDeleted()
+        return
       }
       if (change === 'offline') {
         opening = false
