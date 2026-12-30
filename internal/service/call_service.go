@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -77,8 +78,8 @@ func screeningState(call *models.Call, viewers map[uuid.UUID]bool) screeningPhas
 	return screeningLive
 }
 
-func (s *CallService) screening(ctx context.Context, chatroomID uuid.UUID) (*models.Call, screeningPhase, error) {
-	call, err := s.callRepo.GetActiveByChatroomID(ctx, chatroomID)
+func (s *CallService) screening(ctx context.Context, chatroomID, userID uuid.UUID, next *repository.Admission) (*models.Call, screeningPhase, error) {
+	call, err := s.callRepo.PrepareAdmission(ctx, chatroomID, userID, next)
 	if errors.Is(err, repository.ErrCallNotFound) {
 		return nil, screeningAbsent, nil
 	}
@@ -92,39 +93,47 @@ func (s *CallService) screening(ctx context.Context, chatroomID uuid.UUID) (*mod
 	return call, screeningState(call, viewers), nil
 }
 
-func (s *CallService) StartCall(ctx context.Context, chatroomID, userID uuid.UUID) (*models.StartCallResponse, error) {
+func (s *CallService) StartCall(ctx context.Context, chatroomID, userID uuid.UUID, admissionID *uuid.UUID) (*models.StartCallResponse, bool, error) {
 	member, err := s.chatroomRepo.GetMember(ctx, chatroomID, userID)
 	if err != nil {
 		if errors.Is(err, repository.ErrMemberNotFound) {
-			return nil, ErrNotChatroomMember
+			return nil, false, ErrNotChatroomMember
 		}
-		return nil, err
+		return nil, false, err
 	}
 
 	if member.IsBanned || !member.Role.CanStartCall() {
-		return nil, ErrCannotStartCall
+		return nil, false, ErrCannotStartCall
 	}
 
-	existing, phase, err := s.screening(ctx, chatroomID)
+	next := repository.Admission{ID: admissionID}
+	existing, phase, err := s.screening(ctx, chatroomID, userID, &next)
 	if err != nil {
-		return nil, err
+		return nil, false, err
+	}
+	join := func(active *models.Call) (*models.StartCallResponse, bool, error) {
+		resp, err := s.admit(ctx, active, member, next)
+		return (*models.StartCallResponse)(resp), true, err
 	}
 	switch phase {
 	case screeningLive:
-		return nil, repository.ErrCallAlreadyActive
+		if admissionID != nil {
+			return join(existing)
+		}
+		return nil, false, repository.ErrCallAlreadyActive
 	case screeningDormant:
 		if _, err := s.livekit.CreateRoom(ctx, existing.LiveKitRoom); err != nil {
-			return nil, fmt.Errorf("failed to create livekit room: %w", err)
+			return nil, false, fmt.Errorf("failed to create livekit room: %w", err)
 		}
-		admission, err := s.admit(ctx, existing, userID)
-		return (*models.StartCallResponse)(admission), err
+		admission, err := s.admit(ctx, existing, member, next)
+		return (*models.StartCallResponse)(admission), false, err
 	}
 
 	roomName := fmt.Sprintf("chatroom-%s-%s", chatroomID.String(), uuid.New().String()[:8])
 
 	_, err = s.livekit.CreateRoom(ctx, roomName)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create livekit room: %w", err)
+		return nil, false, fmt.Errorf("failed to create livekit room: %w", err)
 	}
 
 	call := &models.Call{
@@ -136,16 +145,24 @@ func (s *CallService) StartCall(ctx context.Context, chatroomID, userID uuid.UUI
 	err = s.callRepo.Create(ctx, call)
 	if err != nil {
 		_ = s.livekit.DeleteRoom(ctx, roomName)
-		return nil, err
+		if admissionID != nil && errors.Is(err, repository.ErrCallAlreadyActive) {
+			active, err := s.callRepo.GetActiveByChatroomID(ctx, chatroomID)
+			if err != nil {
+				return nil, false, err
+			}
+			return join(active)
+		}
+		return nil, false, err
 	}
 
-	admission, err := s.admit(ctx, call, userID)
+	admission, err := s.admit(ctx, call, member, next)
 	if err != nil {
-		_ = s.callRepo.EndCall(ctx, call.ID)
-		_ = s.livekit.DeleteRoom(ctx, roomName)
-		return nil, err
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		_ = s.leaveParticipant(cleanup, call.ID, nil)
+		return nil, false, err
 	}
-	return (*models.StartCallResponse)(admission), nil
+	return (*models.StartCallResponse)(admission), false, nil
 }
 
 func (s *CallService) GetActiveCall(ctx context.Context, chatroomID, userID uuid.UUID) (*models.Call, error) {
@@ -194,7 +211,7 @@ func (s *CallService) GetScreening(ctx context.Context, chatroomID, userID uuid.
 	return call, nil
 }
 
-func (s *CallService) JoinCall(ctx context.Context, chatroomID, userID uuid.UUID) (*models.JoinCallResponse, error) {
+func (s *CallService) JoinCall(ctx context.Context, chatroomID, userID uuid.UUID, admissionID *uuid.UUID) (*models.JoinCallResponse, error) {
 	member, err := s.chatroomRepo.GetMember(ctx, chatroomID, userID)
 	if err != nil {
 		if errors.Is(err, repository.ErrMemberNotFound) {
@@ -207,74 +224,51 @@ func (s *CallService) JoinCall(ctx context.Context, chatroomID, userID uuid.UUID
 		return nil, repository.ErrUserBanned
 	}
 
-	call, phase, err := s.screening(ctx, chatroomID)
+	next := repository.Admission{ID: admissionID}
+	call, phase, err := s.screening(ctx, chatroomID, userID, &next)
 	if err != nil {
 		return nil, err
 	}
 	if phase != screeningLive {
 		return nil, repository.ErrCallNotFound
 	}
-	return s.admit(ctx, call, userID)
+	return s.admit(ctx, call, member, next)
 }
 
-func (s *CallService) admit(ctx context.Context, call *models.Call, userID uuid.UUID) (*models.JoinCallResponse, error) {
-	_, err := s.callRepo.AddParticipant(ctx, call.ID, userID)
-	if err != nil && !errors.Is(err, repository.ErrAlreadyInCall) {
-		return nil, err
-	}
-
-	user, err := s.userRepo.GetByID(ctx, userID)
+func (s *CallService) admit(ctx context.Context, call *models.Call, member *models.ChatroomMember, next repository.Admission) (*models.JoinCallResponse, error) {
+	user, err := s.userRepo.GetByID(ctx, member.UserID)
 	if err != nil {
 		return nil, err
 	}
-
-	member, err := s.chatroomRepo.GetMember(ctx, call.ChatroomID, userID)
+	browser, err := s.browsers.getBrowser(ctx, call.ID)
 	if err != nil {
 		return nil, err
 	}
-	if member.IsBanned {
-		return nil, repository.ErrUserBanned
-	}
-	call, err = s.GetCallWithParticipants(ctx, call.ID)
-	if err != nil {
-		return nil, err
-	}
-
-	browser := call.BrowserContainer
-	rejoining := browser != nil && browser.PodName == browserPodName(userID) && browser.Phase == "Running"
-	token, err := s.livekit.GenerateParticipantToken(call.LiveKitRoom, userID.String(), user.DisplayName, member.Role.CanControlBrowser(), rejoining)
+	rejoining := browser != nil && browser.PodName == browserPodName(member.UserID) && browser.Phase == "Running"
+	token, err := s.livekit.GenerateParticipantToken(call.LiveKitRoom, member.UserID.String(), user.DisplayName, member.Role.CanControlBrowser(), rejoining)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate livekit token: %w", err)
 	}
-
-	return &models.JoinCallResponse{
-		Call:  call,
-		Token: token,
-	}, nil
+	participants, err := s.callRepo.AdmitParticipant(ctx, call.ID, member, next)
+	if err != nil {
+		return nil, err
+	}
+	call.Participants = participants
+	call.ParticipantCount = len(participants)
+	call.BrowserContainer = browser
+	return &models.JoinCallResponse{Call: call, Token: token}, nil
 }
 
-// LeaveCall removes a user from a call, auto-ending if last participant
-func (s *CallService) LeaveCall(ctx context.Context, callID, userID uuid.UUID) error {
-	call, err := s.callRepo.GetActiveByID(ctx, callID)
-	if err != nil {
+func (s *CallService) LeaveCall(ctx context.Context, callID, userID uuid.UUID, admissionID *uuid.UUID) error {
+	return s.leaveParticipant(ctx, callID, &repository.Departure{UserID: userID, AdmissionID: admissionID})
+}
+
+func (s *CallService) leaveParticipant(ctx context.Context, callID uuid.UUID, departing *repository.Departure) error {
+	room, err := s.callRepo.CloseIfEmpty(ctx, callID, departing)
+	if err != nil || room == "" {
 		return err
 	}
-
-	err = s.callRepo.RemoveParticipant(ctx, call.ID, userID)
-	if err != nil {
-		return err
-	}
-
-	count, err := s.callRepo.GetActiveParticipantCount(ctx, call.ID)
-	if err != nil {
-		return err
-	}
-
-	if count == 0 {
-		return s.endCallInternal(ctx, call)
-	}
-
-	return nil
+	return s.cleanupRetired(ctx, callID, room)
 }
 
 func (s *CallService) EndCall(ctx context.Context, callID, userID uuid.UUID) error {
@@ -304,21 +298,29 @@ func (s *CallService) endCallInternal(ctx context.Context, call *models.Call) er
 	if err := s.browsers.StopBrowserInternal(ctx, call.ID); err != nil {
 		return err
 	}
-
-	err := s.callRepo.EndCall(ctx, call.ID)
-	if err != nil {
+	if err := s.callRepo.EndCall(ctx, call.ID); err != nil {
 		return err
 	}
+	return s.cleanupRoom(ctx, call.ID, call.LiveKitRoom)
+}
 
-	// Catch a browser created between the first deletion and the end of the call.
-	browserErr := s.browsers.StopBrowserInternal(ctx, call.ID)
+func (s *CallService) cleanupRetired(ctx context.Context, id uuid.UUID, room string) error {
+	// Sweep again in cleanupRoom for a launch that finishes during the first deletion.
+	_ = s.stopRetiredBrowser(ctx, id)
+	return s.cleanupRoom(ctx, id, room)
+}
 
-	err = s.livekit.DeleteRoom(ctx, call.LiveKitRoom)
-	if err != nil {
-		// Log but don't fail - room might already be gone
-		// TODO: add proper logging
-	}
+func (s *CallService) stopRetiredBrowser(ctx context.Context, id uuid.UUID) error {
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	return s.browsers.StopBrowserInternal(cleanup, id)
+}
 
+func (s *CallService) cleanupRoom(ctx context.Context, id uuid.UUID, room string) error {
+	browserErr := s.stopRetiredBrowser(ctx, id)
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
+	_ = s.livekit.DeleteRoom(cleanup, room)
 	return browserErr
 }
 
@@ -385,30 +387,14 @@ func (s *CallService) KickFromCall(ctx context.Context, callID, targetUserID, ac
 		return errors.New("cannot kick yourself from call")
 	}
 
-	_, err = s.callRepo.GetParticipant(ctx, callID, targetUserID)
+	room, err := s.callRepo.CloseIfEmpty(ctx, callID, &repository.Departure{UserID: targetUserID, Moderated: true})
 	if err != nil {
 		return err
 	}
-
-	err = s.callRepo.RemoveParticipant(ctx, callID, targetUserID)
-	if err != nil {
-		return err
+	_ = s.livekit.RemoveParticipant(ctx, call.LiveKitRoom, targetUserID.String())
+	if room != "" {
+		return s.cleanupRetired(ctx, callID, room)
 	}
-
-	err = s.livekit.RemoveParticipant(ctx, call.LiveKitRoom, targetUserID.String())
-	if err != nil {
-		// TODO: add proper logging
-	}
-
-	count, err := s.callRepo.GetActiveParticipantCount(ctx, callID)
-	if err != nil {
-		return err
-	}
-
-	if count == 0 {
-		return s.endCallInternal(ctx, call)
-	}
-
 	return nil
 }
 

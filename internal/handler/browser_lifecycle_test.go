@@ -69,6 +69,17 @@ func newBrowserFixture(t *testing.T, tracer pgx.QueryTracer) browserFixture {
 	held, release := make(chan struct{}), make(chan struct{})
 	var first sync.Once
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/ListParticipants") {
+			out, _ := proto.Marshal(&lk.ListParticipantsResponse{Participants: []*lk.ParticipantInfo{{Sid: "connected", Identity: control.StartedBy.String(), State: lk.ParticipantInfo_ACTIVE}}})
+			w.Header().Set("Content-Type", "application/protobuf")
+			w.Write(out)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/DeleteRoom") {
+			w.Header().Set("Content-Type", "application/protobuf")
+			w.WriteHeader(200)
+			return
+		}
 		data, _ := io.ReadAll(r.Body)
 		var req lk.RoomParticipantIdentity
 		if err := proto.Unmarshal(data, &req); err != nil || !strings.HasSuffix(r.URL.Path, "/GetParticipant") {
@@ -103,9 +114,12 @@ func newBrowserFixture(t *testing.T, tracer pgx.QueryTracer) browserFixture {
 		calls := repository.NewCallRepository(p)
 		rooms := repository.NewChatroomRepository(p)
 		workers := service.NewContainerService(calls, rooms, media, k, "browser")
-		screens := service.NewCallService(calls, rooms, nil, media, workers)
+		screens := service.NewCallService(calls, rooms, repository.NewUserRepository(p), media, workers)
 		h := handler.NewCallHandler(screens, workers, nats.NewPublisher(&nats.Client{}, log.New(io.Discard, "", 0)))
 		r := chi.NewRouter()
+		r.Post("/{id}/join", h.JoinCall)
+		r.Post("/{id}/leave", h.LeaveCall)
+		r.Post("/{id}/call", h.StartCall)
 		r.Post("/{id}/presence", h.ScreeningChanged)
 		r.Post("/{id}/start", h.StartBrowser)
 		r.Post("/{id}/stop", h.StopBrowser)
@@ -219,4 +233,71 @@ func TestBrowserCommandsDuringLaunch(t *testing.T) {
 	if creates != 2 || deletes != 2 {
 		t.Errorf("pod creates=%d deletes=%d", creates, deletes)
 	}
+}
+
+func TestReplacementAdmission(t *testing.T) {
+	f := newBrowserFixture(t, nil)
+	ctx, call := t.Context(), f.control
+	calls := repository.NewCallRepository(f.pool)
+	send := func(api http.Handler, action, key, value string, status int) string {
+		t.Helper()
+		path := "/" + call.ChatroomID.String() + "/" + action
+		req := httptest.NewRequestWithContext(middleware.WithUserID(ctx, call.StartedBy.String()), "POST", path, nil)
+		if key != "" {
+			req.Header.Set(key, value)
+		}
+		w := httptest.NewRecorder()
+		api.ServeHTTP(w, req)
+		if w.Code != status {
+			t.Fatalf("%s returned %d, want %d", action, w.Code, status)
+		}
+		var result struct {
+			ID string `json:"admission_id"`
+		}
+		if w.Code == 200 {
+			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return result.ID
+	}
+	if send(f.a, "join", "", "", 200) != "" {
+		t.Fatal("legacy response gained an admission")
+	}
+	send(f.a, "call", "", "", 409)
+	old := send(f.a, "join", "X-Call-Admission", "1", 200)
+	if err := calls.SetParticipantMuted(ctx, call.ID, call.StartedBy, true); err != nil {
+		t.Fatal(err)
+	}
+	before, err := calls.GetParticipant(ctx, call.ID, call.StartedBy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stale repository.Admission
+	if _, err := calls.PrepareAdmission(ctx, call.ChatroomID, call.StartedBy, &stale); err != nil {
+		t.Fatal(err)
+	}
+	fresh := send(f.b, "call", "X-Call-Admission", "1", 200)
+	if fresh == "" || old == "" || fresh == old {
+		t.Fatal("admission was not rotated")
+	}
+	member, err := repository.NewChatroomRepository(f.pool).GetMember(ctx, call.ChatroomID, call.StartedBy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := calls.AdmitParticipant(ctx, call.ID, member, stale); err != repository.ErrStaleAdmission {
+		t.Fatalf("delayed join replaced the new admission: %v", err)
+	}
+	leave := "leave?call_id=" + call.ID.String()
+	const header = "X-Call-Admission-ID"
+	send(f.a, "leave", header, old, 400)
+	send(f.a, leave, header, "malformed", 400)
+	send(f.a, leave, header, old, 204)
+	send(f.a, leave, "", "", 204)
+	after, err := calls.GetParticipant(ctx, call.ID, call.StartedBy)
+	if err != nil || after.ID != before.ID || !after.JoinedAt.Equal(before.JoinedAt) || !after.IsMuted || after.LeftAt != nil {
+		t.Fatalf("replacement changed participant: %v", err)
+	}
+	send(f.b, leave, header, fresh, 200)
+	send(f.b, leave, header, fresh, 204)
 }

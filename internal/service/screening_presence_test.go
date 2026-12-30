@@ -97,16 +97,16 @@ func TestScreeningPresenceAfterDisconnect(t *testing.T) {
 			if list[0].ScreeningViewers != nil || !errors.Is(err, repository.ErrCallNotFound) {
 				t.Fatalf("a stale admission and worker must not count: %v, %v", list[0], err)
 			}
-			if _, err := screens.JoinCall(ctx, room.ID, guest.ID); !errors.Is(err, repository.ErrCallNotFound) {
+			if _, err := screens.JoinCall(ctx, room.ID, guest.ID, nil); !errors.Is(err, repository.ErrCallNotFound) {
 				t.Fatalf("member joined empty screening: %v", err)
 			}
-			if _, err := screens.JoinCall(ctx, room.ID, user.ID); !errors.Is(err, repository.ErrCallNotFound) {
+			if _, err := screens.JoinCall(ctx, room.ID, user.ID, nil); !errors.Is(err, repository.ErrCallNotFound) {
 				t.Fatalf("join restarted an empty screening as admin: %v", err)
 			}
 			if err := calls.RemoveParticipant(ctx, call.ID, user.ID); err != nil {
 				t.Fatal(err)
 			}
-			resumed, err := screens.StartCall(ctx, room.ID, guest.ID)
+			resumed, _, err := screens.StartCall(ctx, room.ID, guest.ID, nil)
 			if err != nil || resumed.Call.ID != call.ID || resumed.Token == "" {
 				t.Fatalf("member could not restart the empty screening: %v", err)
 			}
@@ -188,7 +188,7 @@ func TestThreePlayerPresenceAndAdmissionAgree(t *testing.T) {
 					t.Fatalf("case %d: expected %d viewers", combination, connected)
 				}
 				current, readErr := screens.GetScreening(ctx, room.ID, player.ID)
-				joined, joinErr := screens.JoinCall(ctx, room.ID, player.ID)
+				joined, joinErr := screens.JoinCall(ctx, room.ID, player.ID, nil)
 				if connected == 0 {
 					if !errors.Is(readErr, repository.ErrCallNotFound) || !errors.Is(joinErr, repository.ErrCallNotFound) {
 						t.Fatalf("idle room allowed read or join for %s: %v, %v", player.DisplayName, readErr, joinErr)

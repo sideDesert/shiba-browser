@@ -8,22 +8,28 @@ import (
 
 	"github.com/google/uuid"
 
+	"shiba/internal/models"
 	"shiba/internal/nats"
 	"shiba/internal/repository"
 	"shiba/internal/service"
 )
 
 var (
-	noActiveCall    = failure{repository.ErrCallNotFound, http.StatusNotFound, "no_active_call", "no active call in this chatroom"}
-	notCallMember   = failure{service.ErrNotChatroomMember, http.StatusForbidden, "not_member", "you are not a member of this chatroom"}
-	missingCall     = failure{repository.ErrCallNotFound, http.StatusNotFound, "call_not_found", "call not found"}
-	targetNotInCall = failure{repository.ErrNotInCall, http.StatusBadRequest, "not_in_call", "target user is not in this call"}
+	changedAdmission = failure{repository.ErrStaleAdmission, http.StatusPreconditionFailed, "admission_changed", "the call admission changed, please try again"}
+	noActiveCall     = failure{repository.ErrCallNotFound, http.StatusNotFound, "no_active_call", "no active call in this chatroom"}
+	notCallMember    = failure{service.ErrNotChatroomMember, http.StatusForbidden, "not_member", "you are not a member of this chatroom"}
+	missingCall      = failure{repository.ErrCallNotFound, http.StatusNotFound, "call_not_found", "call not found"}
+	targetNotInCall  = failure{repository.ErrNotInCall, http.StatusBadRequest, "not_in_call", "target user is not in this call"}
 )
 
 // Call services can wrap errors. Room and message routes match exact sentinels.
 func callFailed(w http.ResponseWriter, err error, cases ...failure) bool {
 	if err == nil {
 		return false
+	}
+	if errors.Is(err, repository.ErrCallBusy) {
+		Error(w, http.StatusServiceUnavailable, "call_busy", "the call is busy, please try again")
+		return true
 	}
 	for _, c := range cases {
 		if errors.Is(err, c.cause) {
@@ -69,14 +75,57 @@ func (h *CallHandler) GetActiveCall(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func newAdmission(w http.ResponseWriter, r *http.Request) (*uuid.UUID, bool) {
+	values := r.Header.Values("X-Call-Admission")
+	if len(values) == 0 {
+		return nil, true
+	}
+	if len(values) != 1 || values[0] != "1" {
+		Error(w, 400, "invalid_admission", "invalid call admission version")
+		return nil, false
+	}
+	id := uuid.New()
+	return &id, true
+}
+
+func departureID(w http.ResponseWriter, r *http.Request) (*uuid.UUID, bool) {
+	values := r.Header.Values("X-Call-Admission-ID")
+	if len(values) == 0 {
+		return nil, true
+	}
+	callIDs := r.URL.Query()["call_id"]
+	if len(values) == 1 && len(values[0]) == 36 && len(callIDs) == 1 {
+		id, err := uuid.Parse(values[0])
+		call, invalid := uuid.Parse(callIDs[0])
+		if err == nil && id.Version() == 4 && id.Variant() == uuid.RFC4122 && invalid == nil && call != uuid.Nil && call.String() == callIDs[0] {
+			return &id, true
+		}
+	}
+	Error(w, 400, "invalid_admission", "invalid call admission or call ID")
+	return nil, false
+}
+
+func (h *CallHandler) admitted(w http.ResponseWriter, status int, call *models.Call, token string, id *uuid.UUID) {
+	result := map[string]any{"call": call, "token": token, "livekit_url": h.callService.GetLiveKitURL()}
+	if id != nil {
+		result["admission_id"] = *id
+	}
+	JSON(w, status, result)
+}
+
 func (h *CallHandler) StartCall(w http.ResponseWriter, r *http.Request) {
 	uid, chatroomID, ok := chatroomRoute(w, r)
 	if !ok {
 		return
 	}
 
-	resp, err := h.callService.StartCall(r.Context(), chatroomID, uid)
+	id, ok := newAdmission(w, r)
+	if !ok {
+		return
+	}
+	resp, joined, err := h.callService.StartCall(r.Context(), chatroomID, uid, id)
 	if callFailed(w, err,
+		changedAdmission, noActiveCall,
 		failure{service.ErrCannotStartCall, http.StatusForbidden, "forbidden", "you cannot start a call in this room"},
 		notCallMember,
 		failure{repository.ErrCallAlreadyActive, http.StatusConflict, "call_exists", "a call is already active in this chatroom"},
@@ -84,13 +133,14 @@ func (h *CallHandler) StartCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if joined {
+		h.publisher.PublishParticipantJoined(chatroomID, resp.Call.ID, uid)
+		h.admitted(w, http.StatusOK, resp.Call, resp.Token, id)
+		return
+	}
 	h.publisher.PublishCallStarted(chatroomID, resp.Call)
 
-	JSON(w, http.StatusCreated, map[string]interface{}{
-		"call":        resp.Call,
-		"token":       resp.Token,
-		"livekit_url": h.callService.GetLiveKitURL(),
-	})
+	h.admitted(w, http.StatusCreated, resp.Call, resp.Token, id)
 }
 
 func (h *CallHandler) JoinCall(w http.ResponseWriter, r *http.Request) {
@@ -99,18 +149,18 @@ func (h *CallHandler) JoinCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp, err := h.callService.JoinCall(r.Context(), chatroomID, uid)
-	if callFailed(w, err, noActiveCall, notCallMember, roomBan) {
+	id, ok := newAdmission(w, r)
+	if !ok {
+		return
+	}
+	resp, err := h.callService.JoinCall(r.Context(), chatroomID, uid, id)
+	if callFailed(w, err, changedAdmission, noActiveCall, notCallMember, roomBan) {
 		return
 	}
 
 	h.publisher.PublishParticipantJoined(chatroomID, resp.Call.ID, uid)
 
-	JSON(w, http.StatusOK, map[string]interface{}{
-		"call":        resp.Call,
-		"token":       resp.Token,
-		"livekit_url": h.callService.GetLiveKitURL(),
-	})
+	h.admitted(w, http.StatusOK, resp.Call, resp.Token, id)
 }
 
 func (h *CallHandler) LeaveCall(w http.ResponseWriter, r *http.Request) {
@@ -119,9 +169,16 @@ func (h *CallHandler) LeaveCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get call ID before leaving for the event
+	admission, ok := departureID(w, r)
+	if !ok {
+		return
+	}
 	call, err := h.callService.GetActiveCall(r.Context(), chatroomID, uid)
-	if callFailed(w, err, noActiveCall) {
+	if admission != nil && errors.Is(err, repository.ErrCallNotFound) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if callFailed(w, err, noActiveCall, notCallMember) {
 		return
 	}
 
@@ -131,7 +188,11 @@ func (h *CallHandler) LeaveCall(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	err = h.callService.LeaveCall(r.Context(), callID, uid)
+	err = h.callService.LeaveCall(r.Context(), callID, uid, admission)
+	if errors.Is(err, repository.ErrStaleAdmission) || admission != nil && errors.Is(err, repository.ErrCallNotFound) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if callFailed(w, err,
 		noActiveCall,
 		failure{repository.ErrNotInCall, http.StatusBadRequest, "not_in_call", "you are not in this call"},

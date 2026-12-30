@@ -49,6 +49,9 @@ func main() {
 	if err := migrations.EnsureDirectGuests(ctx, db.Pool); err != nil {
 		logger.Fatalf("direct guest migration failed: %v", err)
 	}
+	if err := migrations.EnsureCallAdmissions(ctx, db.Pool); err != nil {
+		logger.Fatalf("call admission migration failed: %v", err)
+	}
 	sender, err := push.New(db.Pool, os.Getenv("VAPID_PRIVATE_KEY"), os.Getenv("VAPID_CONTACT"))
 	if err != nil {
 		logger.Fatal(err)

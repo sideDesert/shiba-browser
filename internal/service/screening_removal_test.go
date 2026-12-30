@@ -92,7 +92,7 @@ func TestScreeningMemberRemoval(t *testing.T) {
 			if _, err := screens.GetActiveCall(ctx, room.ID, guest.ID); !errors.Is(err, service.ErrNotChatroomMember) {
 				t.Fatalf("removed viewer can inspect screening: %v", err)
 			}
-			if _, err := screens.JoinCall(ctx, room.ID, guest.ID); !errors.Is(err, service.ErrNotChatroomMember) && !errors.Is(err, repository.ErrUserBanned) {
+			if _, err := screens.JoinCall(ctx, room.ID, guest.ID, nil); !errors.Is(err, service.ErrNotChatroomMember) && !errors.Is(err, repository.ErrUserBanned) {
 				t.Fatalf("removed viewer can rejoin: %v", err)
 			}
 			member, err = rooms.GetMember(ctx, room.ID, guest.ID)
