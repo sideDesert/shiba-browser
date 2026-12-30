@@ -10,6 +10,7 @@ import { liveApi, LiveApiError } from '../live-api'
 type Phase = 'idle' | 'connecting' | 'connected' | 'reconnecting'
 type Device = 'camera' | 'microphone' | 'screen'
 type Admission = Awaited<ReturnType<typeof liveApi.joinCall>>
+type CallIdentity = Pick<Admission, 'callId' | 'admissionId'>
 type BrowserCommand = 'idle' | 'starting' | 'awaiting-stream' | 'delayed' | 'stopping' | 'awaiting-departure'
 type Snapshot = ReturnType<typeof readMedia> & { phase: Phase; error: string; browserCommand: BrowserCommand }
 
@@ -69,7 +70,8 @@ function stopCapture(room: Room) {
 export class BrowserCall extends Session<Snapshot> {
   private generation = 0
   private room?: Room
-  private callId?: string
+  private admitted?: CallIdentity
+  private get callId() { return this.admitted && this.admitted.callId }
   private pendingAttempt?: string
   private admission?: Promise<Admission>
   private cancelRetry?: () => void
@@ -197,12 +199,12 @@ export class BrowserCall extends Session<Snapshot> {
     }
   }
 
-  private depart(id: string, target: string | Promise<Admission>, report: boolean) {
+  private depart(id: string, target: CallIdentity | Promise<Admission>, report: boolean) {
     const { generation, client } = this
     const controller = new AbortController()
     const send = async () => {
-      const callId = typeof target === 'string' ? target : await target.then(result => result.callId, () => undefined)
-      if (callId && !controller.signal.aborted) await liveApi.leaveCall(id, callId, controller.signal)
+      const call = 'callId' in target ? target : await target.catch(() => undefined)
+      if (call && !controller.signal.aborted) await liveApi.leaveCall(id, call.callId, controller.signal, call.admissionId)
     }
     let timer: ReturnType<typeof setTimeout>
     const deadline = new Promise<void>((_, reject) => {
@@ -226,8 +228,8 @@ export class BrowserCall extends Session<Snapshot> {
 
   private disconnect(error: string, silent: boolean) {
     this.generation++
-    const { room, callId, roomId, admission } = this
-    this.room = this.callId = this.admission = this.pendingAttempt = undefined
+    const { room, admitted, roomId, admission } = this
+    this.room = this.admitted = this.admission = this.pendingAttempt = undefined
     if (this.cancelRetry) this.cancelRetry()
     this.changing.clear()
     for (const track of this.publishing) track.stop()
@@ -239,7 +241,7 @@ export class BrowserCall extends Session<Snapshot> {
       stopCapture(room)
       void room.dispose().catch(() => {})
     }
-    const target = callId ?? admission
+    const target = admitted ?? admission
     if (roomId && target) this.depart(roomId, target, !silent && !error)
     this.update({ ...initial, error })
   }
@@ -275,7 +277,7 @@ export class BrowserCall extends Session<Snapshot> {
       const credentials = await this.admission
       if (generation !== this.generation) return
       this.admission = undefined
-      this.callId = credentials.callId
+      this.admitted = { callId: credentials.callId, admissionId: credentials.admissionId }
       if (expectedCallId && credentials.callId !== expectedCallId) return this.leave('This call invitation has expired.')
       this.pendingAttempt = credentials.browserAttempt
       const room = new sdk.Room({
@@ -349,7 +351,7 @@ export class BrowserCall extends Session<Snapshot> {
         if (this.room !== room || this.state.phase === 'connecting') return
         if (reason === DisconnectReason.DUPLICATE_IDENTITY || reason === DisconnectReason.PARTICIPANT_REMOVED ||
           reason === DisconnectReason.ROOM_DELETED || reason === DisconnectReason.ROOM_CLOSED) {
-          this.callId = undefined
+          this.admitted = undefined
           void this.client.invalidateQueries({ queryKey: roomList.queryKey })
         }
         void this.leave(reason === DisconnectReason.DUPLICATE_IDENTITY ? 'Call continued in another tab.' : 'The media connection closed.')

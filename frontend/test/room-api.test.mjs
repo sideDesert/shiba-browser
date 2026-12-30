@@ -607,3 +607,43 @@ test('an access renewal revalidates DM history under the new session', async t =
   stale = true
   assert.equal((await server.fetch(new Request(url, { headers }))).status, 502)
 })
+
+test('call admission IDs stay off URLs and are forwarded only for opted-in starts and joins', async t => {
+  const callId = 'afecf4bf-2b93-4119-aaba-9f09584a4282'
+  const admissionId = '8ef95cdf-8523-4eb7-aac3-e6434ca75328'
+  const seen = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const headers = new Headers(options.headers)
+    const optedIn = headers.get('X-Call-Admission')
+    seen.push([url.pathname + url.search, optedIn, headers.get('X-Call-Admission-ID')])
+    assert.equal(options.method, 'POST')
+    assert.equal(headers.get('Authorization'), 'Bearer ' + access)
+    if (url.pathname.endsWith('/leave')) return new Response(null, { status: 204 })
+    return Response.json({
+      call: { id: callId }, token: 'test', livekit_url: 'wss://sfu.example',
+      admission_id: optedIn ? admissionId : undefined,
+    })
+  })
+  for (const op of ['start', 'join']) {
+    const action = op + '-call'
+    assert.equal((await (await browser(action, { body: {} })).json()).admissionId, undefined)
+    const tagged = await browser(action, { body: { includeAdmission: true } })
+    assert.equal((await tagged.json()).admissionId, admissionId)
+    assert.equal((await browser('leave-call', { body: { callId, admissionId } })).status, 204)
+    assert.deepEqual(seen.splice(0), [
+      [roomPath + '/call/' + op, null, null],
+      [roomPath + '/call/' + op, '1', null],
+      [roomPath + '/call/leave?call_id=' + callId, null, admissionId],
+    ])
+  }
+  for (const body of [{ admissionId }, { callId, admissionId: null }, { callId, admissionId: 'invalid' }])
+    assert.equal((await browser('leave-call', { body })).status, 400)
+  assert.equal(seen.length, 0)
+})
+
+test('a busy call can be retried without exposing service details', async t => {
+  backend(t, () => Response.json({ error: 'call_busy', message: 'private detail' }, { status: 503 }))
+  const response = await browser('start-call', { body: { includeAdmission: true } })
+  assert.equal(response.status, 503)
+  assert.deepEqual(await response.json(), { code: 'call_busy', message: 'The call is busy. Please try again.' })
+})

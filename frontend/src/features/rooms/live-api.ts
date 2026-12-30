@@ -61,15 +61,15 @@ export const liveApi = {
         callId: z.uuid(), terminal: z.boolean(), delayed: z.boolean().optional(),
         attempt: z.uuid().optional(), profileUnavailable: z.boolean().optional(),
       }), { signal }),
-  joinCall: (id: string) => api.post(endpoint('join-call', id), {}, callSchema),
-  startCall: (id: string) => api.post(endpoint('start-call', id), {}, callSchema),
+  joinCall: (id: string) => api.post(endpoint('join-call', id), { includeAdmission: true }, callSchema),
+  startCall: (id: string) => api.post(endpoint('start-call', id), { includeAdmission: true }, callSchema),
   screeningChanged: (id: string, callId: string) => command('screening-changed', id, { callId }),
   startBrowser: (id: string, callId: string) =>
     api.post(endpoint('start-browser', id), { callId, includeAttempt: true }, z.uuid().optional()),
   stopBrowser: (id: string, callId: string, attempt?: string) =>
     command('stop-browser', id, attempt ? { callId, attempt } : { callId }),
-  leaveCall: (id: string, callId: string, signal: AbortSignal) =>
-    api.post(endpoint('leave-call', id), { callId }, z.void(), { keepalive: true, signal }),
+  leaveCall: (id: string, callId: string, signal: AbortSignal, admissionId?: string) =>
+    api.post(endpoint('leave-call', id), admissionId ? { callId, admissionId } : { callId }, z.void(), { keepalive: true, signal }),
   subscribe(roomId: string, onChange: (change: RoomChange) => void) {
     const events = new EventSource(endpoint('events', roomId))
     events.onmessage = ({ data }) => {

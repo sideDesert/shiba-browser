@@ -29,12 +29,13 @@ const backendMessage = messageSchema.pick({ id: true, content: true, reply: true
   ...message, userId: user_id, author: user.display_name, portrait: httpsPicture(user.avatar_url), createdAt: created_at,
 }))
 const activeCall = z.object({ call: z.object({ id: callSchema.shape.callId, browser_revision: z.string().optional(), browser_container: z.object({ pod_name: z.string(), attempt_id: z.uuid().optional() }).nullish() }) })
-const admission = activeCall.extend({ token: callSchema.shape.token, livekit_url: callSchema.shape.url })
-  .transform(({ call, token, livekit_url }) => ({
-    callId: call.id, token, url: process.env.SHIBA_PUBLIC_LIVEKIT_URL || livekit_url,
-    browserPod: call.browser_container ? call.browser_container.pod_name : undefined,
-    browserAttempt: call.browser_container ? call.browser_container.attempt_id : undefined,
-  }))
+const admission = activeCall.extend({
+  token: callSchema.shape.token, livekit_url: callSchema.shape.url, admission_id: callSchema.shape.admissionId,
+}).transform(({ call, token, livekit_url, admission_id }) => ({
+  callId: call.id, admissionId: admission_id, token, url: process.env.SHIBA_PUBLIC_LIVEKIT_URL || livekit_url,
+  browserPod: call.browser_container ? call.browser_container.pod_name : undefined,
+  browserAttempt: call.browser_container ? call.browser_container.attempt_id : undefined,
+}))
 const messageEntry = z.union([tombstone, backendMessage])
 const history = z.object({ messages: z.array(messageEntry).nullable() }).transform(({ messages }) => (messages ?? []).reverse())
 const visibleHistory = history.transform(entries => entries.filter(message => !('is_deleted' in message)))
@@ -85,6 +86,8 @@ const { read: backend, discard, open } = backendClient(async (response, path) =>
   if (status === 304) throw unavailable()
   if (status === 401) return new RequestFailure(401, 'Sign in to use a live room.', 'sign_in_required')
   const { error, message } = issueBody.safeParse(await response.json().catch(() => null)).data ?? {}
+  if (status === 503 && error === 'call_busy' && path.includes('/call/'))
+    return new RequestFailure(503, 'The call is busy. Please try again.', error)
   if (status < 500) return new RequestFailure(status, message || 'The room request failed.', error ?? 'room_error')
   if (status === 503 && error === 'browser_unavailable' && (path.endsWith('/browser/start') || path.endsWith('/browser/stop')))
     return new RequestFailure(503, 'Could not confirm the browser operation. Check the call before trying again.', error)
@@ -237,6 +240,12 @@ const message = (id: unknown) => '/api/messages/' + required(uuid, id, 'Select a
 const memberPath = (room: string, id: unknown) => room + '/members/' + required(uuid, id, 'Choose a valid room member.')
 const participant = (id: unknown) => required(uuid, id, 'Choose a valid participant.')
 
+function admit(action: 'start' | 'join'): Command {
+  return (room, { includeAdmission }) => backend(room + '/call/' + action, admission, {
+    ...posted(), headers: includeAdmission === true ? { 'X-Call-Admission': '1' } : {},
+  })
+}
+
 function control(run: (call: {
   path: string; memberId: unknown; room: string; revision?: string; currentAttempt?: string
 }, body: Record<string, unknown>) => Promise<Response>): Command {
@@ -280,10 +289,16 @@ const commands: Record<string, Command> = {
     const ids = required(friends, friendIds, 'Select between 1 and 50 friends.')
     return backend(room + '/members', addFriendsSchema, posted({ friend_ids: [...new Set(ids)] }))
   },
-  'start-call': room => backend(room + '/call/start', admission, posted()),
-  'join-call': room => backend(room + '/call/join', admission, posted()),
-  'leave-call': (room, { callId }) => change(room + '/call/leave' +
-    (callId === undefined ? '' : '?call_id=' + required(uuid, callId, 'Select a valid call.'))),
+  'start-call': admit('start'),
+  'join-call': admit('join'),
+  'leave-call': (room, { callId, admissionId }) => {
+    const path = room + '/call/leave'
+    if (callId === undefined && admissionId === undefined) return change(path)
+    const headers = new Headers()
+    if (admissionId !== undefined)
+      headers.set('X-Call-Admission-ID', required(callSchema.shape.admissionId.unwrap(), admissionId, 'Invalid call admission.'))
+    return change(path + '?call_id=' + required(uuid, callId, 'Select a valid call.'), { ...posted(), headers })
+  },
   'end-call': control(({ room }) => change(room + '/call/end')),
   'screening-changed': (_, { callId }) => change('/api/calls/' + required(uuid, callId, 'Select a valid call.') + '/presence'),
   'start-browser': control(async ({ path, revision }, { includeAttempt }) => {

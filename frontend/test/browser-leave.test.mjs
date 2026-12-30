@@ -132,7 +132,8 @@ test('an abandoned admission cannot send leave after another join to the same ca
   const sent = Promise.withResolvers()
   const admission = Promise.withResolvers()
   t.mock.method(liveApi, 'activeCall', async () => 'call')
-  const join = t.mock.method(liveApi, 'joinCall', async () => ({ callId: 'call' }))
+  const replacement = '013883f8-5bd2-4b65-b247-ad960867bea5'
+  const join = t.mock.method(liveApi, 'joinCall', async () => ({ callId: 'call', admissionId: replacement }))
   join.mock.mockImplementationOnce(() => {
     sent.resolve()
     return admission.promise
@@ -145,12 +146,13 @@ test('an abandoned admission cannot send leave after another join to the same ca
   const second = call.connect('join')
   t.mock.timers.tick(10_000)
   await second
-  admission.resolve({ callId: 'call' })
+  admission.resolve({ callId: 'call', admissionId: '57c57757-53cd-4651-a09e-e75c08543671' })
   await first
   assert.equal(call.connectedCallId, 'call')
   assert.equal(call.getSnapshot().error, '')
   assert.equal(leave.mock.callCount(), 0)
   call.leave()
+  assert.equal(leave.mock.calls[0].arguments[3], replacement)
 })
 
 test('a cancelled start conflict never joins or replays a browser launch when connectivity returns', async t => {
@@ -202,4 +204,73 @@ test('a cancelled start conflict never joins or replays a browser launch when co
   assert.equal(browser.mock.callCount(), 1)
   assert.equal(call.getSnapshot().phase, 'idle')
   assert.equal(call.getSnapshot().browserCommand, 'idle')
+})
+
+test('the call client asks for a fresh admission on every start or join and accepts an older server', async t => {
+  const { liveApi } = await offlineCall(t)
+  const callId = 'afecf4bf-2b93-4119-aaba-9f09584a4282'
+  const admissionId = '8ef95cdf-8523-4eb7-aac3-e6434ca75328'
+  const leaves = []
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    const action = new URL(path, 'https://example.test').searchParams.get('action')
+    assert.equal(path.includes(admissionId), false)
+    const body = JSON.parse(options.body)
+    if (action === 'leave-call') {
+      assert.ok(options.keepalive)
+      leaves.push(body)
+      return new Response(null, { status: 204 })
+    }
+    assert.deepEqual(body, { includeAdmission: true })
+    return Response.json({ callId, token: 'test', url: 'wss://sfu.example', admissionId: action === 'start-call' ? admissionId : undefined })
+  })
+  for (const admit of [liveApi.startCall, liveApi.joinCall]) {
+    const call = await admit('room')
+    await liveApi.leaveCall('room', call.callId, new AbortController().signal, call.admissionId)
+  }
+  assert.deepEqual(leaves, [{ callId, admissionId }, { callId }])
+})
+
+test('leaving during admission sends the returned admission ID', async t => {
+  const { BrowserCall, liveApi, createQueryClient } = await offlineCall(t)
+  const call = new BrowserCall(createQueryClient(), 'room', () => {})
+  const admissionId = '57c57757-53cd-4651-a09e-e75c08543671'
+  const sent = Promise.withResolvers()
+  const response = Promise.withResolvers()
+  const leave = t.mock.method(liveApi, 'leaveCall', async () => {})
+  t.mock.method(liveApi, 'activeCall', async () => 'call')
+  t.mock.method(liveApi, 'joinCall', async () => {
+    sent.resolve()
+    return response.promise
+  })
+  const pending = call.connect('join')
+  await sent.promise
+  call.leave()
+  response.resolve({ callId: 'call', admissionId })
+  await pending
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(leave.mock.callCount(), 1)
+  assert.equal(leave.mock.calls[0].arguments[3], admissionId)
+})
+
+test('a superseded start cannot join and replace an active caller', async t => {
+  const { BrowserCall, liveApi, LiveApiError, createQueryClient } = await offlineCall(t)
+  const call = new BrowserCall(createQueryClient(), 'room', () => {})
+  const changed = new LiveApiError(412, 'admission_changed', 'The call changed. Join again.')
+  const start = t.mock.method(liveApi, 'startCall', async () => {
+    throw new LiveApiError(409, 'call_exists', 'A call is already running.')
+  })
+  start.mock.mockImplementationOnce(async () => { throw changed })
+  const join = t.mock.method(liveApi, 'joinCall', async () => ({ callId: 'live' }))
+  const leave = t.mock.method(liveApi, 'leaveCall', async () => {})
+  await call.connect('start')
+  assert.equal(join.mock.callCount(), 0)
+  assert.equal(leave.mock.callCount(), 0)
+  assert.equal(call.getSnapshot().phase, 'idle')
+  assert.ok(call.getSnapshot().error)
+  await call.connect('start')
+  assert.equal(start.mock.callCount(), 2)
+  assert.equal(join.mock.callCount(), 1)
+  assert.equal(call.connectedCallId, 'live')
+  call.leave()
+  assert.equal(leave.mock.callCount(), 1)
 })
