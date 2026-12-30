@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var ErrDirectBusy = errors.New("a direct call is already pending or active")
@@ -155,50 +156,115 @@ func (r *ChatroomRepository) SweepDirect(ctx context.Context, present CheckViewe
 	return failed
 }
 
+type directTarget struct {
+	caller             uuid.UUID
+	recipient, call    uuid.NullUUID
+	next, expires      pgtype.Timestamptz
+	mode, room         string
+	due, ended, active bool
+}
+
+type directAdmission struct {
+	id, admissionID uuid.NullUUID
+	joined          pgtype.Timestamptz
+}
+
+type directObservation struct {
+	directTarget
+	host, peer directAdmission
+}
+
+const latestDirectCall = `SELECT id,livekit_room,is_active FROM calls WHERE chatroom_id=$1 ORDER BY (is_active IS TRUE) DESC,started_at DESC NULLS LAST,id DESC LIMIT 1`
+
+func observeDirect(ctx context.Context, tx pgx.Tx, id uuid.UUID) (directObservation, error) {
+	var d directObservation
+	err := tx.QueryRow(ctx, `
+		SELECT d.caller,d.recipient,d.mode,d.next_check,d.expires_at,
+			(coalesce(d.expires_at<=now(),false) AND (d.mode='call' OR d.next_check IS NULL)) OR NOT EXISTS
+			(SELECT 1 FROM friendships WHERE user_id=d.caller AND friend_id=d.recipient),coalesce(d.next_check<=now(),false),
+			c.id,coalesce(c.livekit_room,''),coalesce(c.is_active,false),
+			h.id,h.admission_id,h.joined_at,p.id,p.admission_id,p.joined_at
+		FROM direct_sessions d LEFT JOIN (`+latestDirectCall+`) c ON true
+		LEFT JOIN call_participants h ON h.call_id=c.id AND h.user_id=d.caller AND h.left_at IS NULL
+		LEFT JOIN call_participants p ON p.call_id=c.id AND p.user_id=d.recipient AND p.left_at IS NULL AND d.expires_at IS NULL
+		WHERE d.room_id=$1`, id).Scan(&d.caller, &d.recipient, &d.mode, &d.next, &d.expires, &d.ended, &d.due, &d.call, &d.room, &d.active,
+		&d.host.id, &d.host.admissionID, &d.host.joined, &d.peer.id, &d.peer.admissionID, &d.peer.joined)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return directObservation{}, nil
+	}
+	return d, err
+}
+
 func (r *ChatroomRepository) reconcileDirect(ctx context.Context, id uuid.UUID, present CheckViewers, remove DeleteMedia) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		var caller uuid.UUID
-		var recipient uuid.NullUUID
-		var ended, due bool
-		err := tx.QueryRow(ctx, `
-		SELECT caller,CASE WHEN mode='screening' AND expires_at IS NOT NULL THEN NULL ELSE recipient END,
-		(coalesce(expires_at<=now(),false) AND (mode='call' OR next_check IS NULL)) OR NOT EXISTS
-		(SELECT 1 FROM friendships WHERE user_id=caller AND friend_id=recipient),coalesce(next_check<=now(),false)
-		FROM direct_sessions WHERE room_id=$1 FOR UPDATE SKIP LOCKED`, id).Scan(&caller, &recipient, &ended, &due)
+		// Serialize sweepers before reading state. A hash collision only skips a tick.
+		var owner bool
+		if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(hashtext('shiba.direct.sweep'),hashtext($1::uuid::text))", id).Scan(&owner); err != nil || !owner {
+			return err
+		}
+		d, err := observeDirect(ctx, tx, id)
+		if err != nil || (!d.ended && !d.due) {
+			return err
+		}
+		if !d.ended && d.room != "" {
+			peer := d.recipient.UUID
+			if d.mode == "screening" && d.expires.Valid {
+				peer = uuid.Nil
+			}
+			connected, err := present(ctx, d.room, d.caller, peer)
+			if err == nil && !connected && ctx.Err() == nil {
+				connected, err = present(ctx, d.room, d.caller, peer)
+			}
+			if err != nil {
+				return err
+			}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if connected {
+				_, err = tx.Exec(ctx, `UPDATE direct_sessions SET next_check=now()+interval '45 seconds'
+					WHERE id=(SELECT id FROM direct_sessions WHERE room_id=$1 AND next_check=$2 AND expires_at IS NOT DISTINCT FROM $3
+					AND caller=$4 AND recipient IS NOT DISTINCT FROM $5 AND mode=$6
+					AND EXISTS (SELECT FROM friendships WHERE user_id=caller AND friend_id=recipient)
+					AND EXISTS (SELECT FROM (`+latestDirectCall+`) c WHERE c.id=$7 AND c.livekit_room=$8 AND coalesce(c.is_active,false)=$9)
+					FOR UPDATE SKIP LOCKED)`,
+					id, d.next, d.expires, d.caller, d.recipient, d.mode, d.call, d.room, d.active)
+				return err
+			}
+		}
+		err = tx.QueryRow(ctx, `SELECT d.id FROM direct_sessions d JOIN chatrooms r ON r.id=d.room_id
+			WHERE d.room_id=$1 FOR UPDATE OF d SKIP LOCKED FOR UPDATE OF r`, id).Scan(nil)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
-		if err != nil || (!ended && !due) {
+		if err != nil {
 			return err
 		}
-		if _, err = tx.Exec(ctx, "SELECT id FROM chatrooms WHERE id=$1 FOR UPDATE", id); err != nil {
-			return err
-		}
-		var call uuid.UUID
-		var room string
-		err = tx.QueryRow(ctx, `SELECT id,livekit_room FROM calls WHERE chatroom_id=$1 ORDER BY started_at DESC LIMIT 1 FOR UPDATE`, id).Scan(&call, &room)
+		var locked uuid.NullUUID
+		err = tx.QueryRow(ctx, latestDirectCall+" FOR UPDATE", id).Scan(&locked, nil, nil)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		if room != "" {
-			if !ended {
-				connected, err := present(ctx, room, caller, recipient.UUID)
-				if err != nil {
-					return err
-				}
-				if connected {
-					_, err = tx.Exec(ctx, `UPDATE direct_sessions SET next_check=now()+interval '45 seconds' WHERE id=$1`, id)
-					return err
-				}
-			}
+		if locked != d.call {
+			return nil
+		}
+		// A concurrent admission can commit while we wait on the call. Read again after its lock.
+		now, err := observeDirect(ctx, tx, id)
+		if err != nil || d.directTarget != now.directTarget {
+			return err
+		}
+		if !d.ended && ((now.host.id.Valid && now.host != d.host) || (now.peer.id.Valid && now.peer != d.peer)) {
+			return nil
+		}
+		if d.room != "" {
 			if r.StopRoomBrowser != nil {
-				if err := r.StopRoomBrowser(ctx, call); err != nil {
+				if err := r.StopRoomBrowser(ctx, d.call.UUID); err != nil {
 					return err
 				}
 			}
-			if err := remove(ctx, room); err != nil {
+			if err := remove(ctx, d.room); err != nil {
 				return err
 			}
 		}

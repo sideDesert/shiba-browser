@@ -123,19 +123,56 @@ func TestDirectSession(t *testing.T) {
 		t.Fatal(members)
 	}
 	sql("UPDATE direct_sessions SET next_check=now() WHERE id=$1", id)
-	connected := true
-	present := func(context.Context, string, uuid.UUID, uuid.UUID) (bool, error) { return connected, nil }
+	connected, checks := true, 0
+	present := func(context.Context, string, uuid.UUID, uuid.UUID) (bool, error) {
+		checks++
+		return connected, nil
+	}
 	stopped, removed := false, false
 	rooms.StopRoomBrowser = func(context.Context, uuid.UUID) error { stopped = true; return nil }
 	remove := func(context.Context, string) error { removed = true; return nil }
 	must(rooms.SweepDirect(ctx, present, remove))
-	if stopped || removed {
-		t.Fatal("live call stopped")
+	if checks != 1 || stopped || removed {
+		t.Fatal("live call rechecked or stopped")
 	}
-	connected = false
 	sql("UPDATE direct_sessions SET next_check=now() WHERE id=$1", id)
+	for _, confirmErr := range []error{errors.New("presence unavailable"), nil} {
+		checks = 0
+		rejoin := func(context.Context, string, uuid.UUID, uuid.UUID) (bool, error) {
+			checks++
+			if checks == 1 {
+				return false, nil
+			}
+			return confirmErr == nil, confirmErr
+		}
+		if err := rooms.SweepDirect(ctx, rejoin, remove); !errors.Is(err, confirmErr) || checks != 2 || stopped || removed {
+			t.Fatal("unconfirmed absence", err, checks, stopped, removed)
+		}
+	}
+	sql("UPDATE direct_sessions SET next_check=now() WHERE id=$1", id)
+	calls := repository.NewCallRepository(pool)
+	rejoined := func(ctx context.Context, _ string, caller, _ uuid.UUID) (bool, error) {
+		checks++
+		if checks == 2 {
+			token := uuid.New()
+			next := repository.Admission{ID: &token}
+			call, err := calls.PrepareAdmission(ctx, id, caller, &next)
+			must(err)
+			_, err = calls.AdmitParticipant(ctx, call.ID, member, next)
+			must(err)
+		}
+		return false, nil
+	}
+	for range 2 { // First admission, then renewal without leaving the call.
+		checks = 0
+		must(rooms.SweepDirect(ctx, rejoined, remove))
+		if checks != 2 || stopped || removed {
+			t.Fatal("fresh admission ignored")
+		}
+	}
+	connected, checks = false, 0
 	must(rooms.SweepDirect(ctx, present, remove))
-	if !stopped || !removed {
+	if checks != 2 || !stopped || !removed {
 		t.Fatal("orphaned media")
 	}
 	if _, err := rooms.GetByID(ctx, id); !errors.Is(err, repository.ErrChatroomNotFound) {
