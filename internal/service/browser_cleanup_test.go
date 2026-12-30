@@ -49,7 +49,7 @@ func TestBrowserOwnerGrace(t *testing.T) {
 		}
 	}
 
-	var bobPresent, unavailable atomic.Bool
+	var bobPresent, unavailable, rejoinAfterSnapshot, failAfterSnapshot atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var response proto.Message = &lk.ParticipantInfo{Permission: &lk.ParticipantPermission{CanPublishData: true}}
 		if strings.HasSuffix(r.URL.Path, "/ListParticipants") {
@@ -62,6 +62,12 @@ func TestBrowserOwnerGrace(t *testing.T) {
 				viewers = append(viewers, &lk.ParticipantInfo{Identity: bob.ID.String(), State: lk.ParticipantInfo_ACTIVE})
 			}
 			response = &lk.ListParticipantsResponse{Participants: viewers}
+			if rejoinAfterSnapshot.Swap(false) {
+				bobPresent.Store(true)
+			}
+			if failAfterSnapshot.Swap(false) {
+				unavailable.Store(true)
+			}
 		}
 		data, _ := proto.Marshal(response)
 		w.Header().Set("Content-Type", "application/protobuf")
@@ -111,7 +117,27 @@ func TestBrowserOwnerGrace(t *testing.T) {
 	if _, err := svc.StartBrowser(ctx, call.ID, alice.ID, ""); !errors.Is(err, ErrBrowserAlreadyActive) {
 		t.Fatalf("browser released too early: %v", err)
 	}
+	rejoinAfterSnapshot.Store(true)
 	check(130)
+	if len(absent) != 0 {
+		t.Fatal("return during an expired check did not reset absence")
+	}
+	bobPresent.Store(false)
+	check(131)
+	failAfterSnapshot.Store(true)
+	check(161)
+	if len(absent) != 0 {
+		t.Fatal("failed confirmation did not reset absence")
+	}
+	unavailable.Store(false)
+	check(162)
+	check(191)
+	for _, action := range k.Actions() {
+		if action.Matches("delete", "pods") {
+			t.Fatal("requested deletion before a full confirmed absence")
+		}
+	}
+	check(192)
 	if _, err := svc.StartBrowser(ctx, call.ID, alice.ID, ""); err != nil {
 		t.Fatalf("next viewer could not launch a browser: %v", err)
 	}

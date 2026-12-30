@@ -71,6 +71,12 @@ func (s *ContainerService) sweepBrowsers(ctx context.Context, absent map[types.U
 
 		checkCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		viewers, err := s.livekit.ConnectedViewers(checkCtx, room)
+		since, ok := previous[pod.UID]
+		due := ok && now().Sub(since) >= browserOwnerGrace
+		// A delayed negative reply can predate a rejoin. Confirm within the same deadline.
+		if due && err == nil && !viewers[owner] {
+			viewers, err = s.livekit.ConnectedViewers(checkCtx, room)
+		}
 		cancel()
 		if err != nil {
 			failed = errors.Join(failed, err)
@@ -79,12 +85,11 @@ func (s *ContainerService) sweepBrowsers(ctx context.Context, absent map[types.U
 		if viewers[owner] {
 			continue
 		}
-		since, ok := previous[pod.UID]
 		if !ok {
 			since = now()
 		}
 		absent[pod.UID] = since
-		if now().Sub(since) >= browserOwnerGrace {
+		if due {
 			deleteCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			failed = errors.Join(failed, s.requestPodDeletion(deleteCtx, pod))
 			cancel()
