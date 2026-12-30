@@ -101,8 +101,63 @@ test('long Lounge history preserves a reader across smooth scrolling, sends, res
   await input.fill('')
   await latest.click()
   await bottom()
+  const grip = button('Resize Lounge from bottom right')
+  const frame = page.locator('.aqua-window')
+  const start = await frame.boundingBox()
+  for (const direction of [-1, 1]) {
+    const box = await grip.boundingBox()
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    try {
+      await page.mouse.move(x + direction * 62, y + direction * 44, { steps: 4 })
+      await settle()
+    } finally {
+      await page.mouse.up()
+    }
+    await settle()
+    const end = await frame.boundingBox()
+    assert.ok(Math.abs(end.width - start.width + (direction < 0 ? 62 : 0)) <= 1)
+    assert.ok(Math.abs(end.height - start.height + (direction < 0 ? 44 : 0)) <= 1)
+    const gap = await log.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)
+    assert.ok(Math.abs(gap) <= 1, 'Lost the latest message on resize release by ' + gap + 'px')
+  }
+  async function loseCapture() {
+    const box = await grip.boundingBox()
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    const height = (await frame.boundingBox()).height
+    const pointer = await grip.evaluateHandle(el => {
+      const press = {}
+      el.addEventListener('pointerdown', event => { press.id = event.pointerId }, { capture: true, once: true })
+      return press
+    })
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    try {
+      await page.mouse.move(x, y - 40)
+      await settle()
+      await grip.evaluate((el, press) => {
+        if (!el.hasPointerCapture(press.id)) throw Error('Expected a captured resize')
+        el.releasePointerCapture(press.id)
+      }, pointer)
+      await page.mouse.move(x, y - 39)
+      await settle()
+    } finally {
+      await page.mouse.up()
+      await pointer.dispose()
+    }
+    await settle()
+    assert.ok(Math.abs((await frame.boundingBox()).height - height + 39) <= 1)
+  }
+  await loseCapture()
+  const gap = await log.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)
+  assert.ok(Math.abs(gap) <= 1, 'Lost the latest message on capture loss by ' + gap + 'px')
   await scrollBack()
   const anchor = await read()
+  await loseCapture()
+  await checkReader(anchor)
   for (const size of [{ width: 730, height: 520 }, viewport]) {
     await page.setViewportSize(size)
     await page.waitForFunction(({ width, original }) => {

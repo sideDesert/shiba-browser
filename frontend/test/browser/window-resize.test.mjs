@@ -24,9 +24,8 @@ test('Lounge resizes by touch from the bottom right without stealing Send', asyn
   const x = Math.round(before.x + before.width) - 36
   const y = Math.round(before.y + before.height) - 12
   const client = await page.context().newCDPSession(page)
-  const touch = (type, x, y) => client.send('Input.dispatchTouchEvent', {
-    type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
-  })
+  const dispatch = (type, ...touchPoints) => client.send('Input.dispatchTouchEvent', { type, touchPoints })
+  const touch = (type, x, y) => x === undefined ? dispatch(type) : dispatch(type, { x, y })
   await touch('touchStart', x, y)
   await touch('touchMove', x - 50, y - 64)
   await page.waitForFunction(width => Math.abs(document.querySelector('.aqua-window').offsetWidth - width) <= 1, before.width - 50)
@@ -36,6 +35,83 @@ test('Lounge resizes by touch from the bottom right without stealing Send', asyn
   assert.ok(Math.abs(after.width - before.width + 50) <= 1)
   await grip.press('Shift+ArrowRight')
   assert.equal((await frame.boundingBox()).width, after.width + 16)
+  const setHidden = hidden => frame.evaluate((el, value) => {
+    el.closest('.sv-stage').hidden = value
+    return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  }, hidden)
+  for (const phase of ['cancel', 'before move', 'after move']) {
+    const original = await frame.boundingBox()
+    const right = Math.round(original.x + original.width) - 36
+    const bottom = Math.round(original.y + original.height) - 12
+    await touch('touchStart', right, bottom)
+    try {
+      if (phase === 'before move') await setHidden(true)
+      await touch('touchMove', right + 16, bottom + 24)
+      if (phase !== 'before move') {
+        await page.waitForFunction(width => Math.abs(document.querySelector('.aqua-window').offsetWidth - width) <= 1, original.width + 16)
+      }
+      if (phase === 'cancel') await touch('touchCancel')
+      else {
+        await setHidden(true)
+        assert.equal(await frame.evaluate(el => el.parentElement.clientWidth), 0)
+        await touch('touchEnd')
+      }
+    } finally {
+      await setHidden(false)
+    }
+    const committed = await frame.boundingBox()
+    assert.equal(committed.x, original.x)
+    assert.equal(committed.y, original.y)
+    assert.equal(committed.width, original.width + (phase === 'cancel' ? 0 : 16))
+    assert.equal(committed.height, original.height + (phase === 'cancel' ? 0 : 24))
+  }
+  const settled = await frame.boundingBox()
+  const left = Math.round(settled.x + settled.width) - 36
+  const top = Math.round(settled.y + settled.height) - 12
+  await touch('touchStart', left, top)
+  await touch('touchMove', left, top + 60)
+  await page.waitForFunction(height => document.querySelector('.aqua-window').offsetHeight === height, settled.height + 60)
+  await frame.locator('.window-move').press('Shift+ArrowRight')
+  await touch('touchMove', left, top + 70)
+  await touch('touchEnd')
+  const startHeight = (await frame.boundingBox()).height
+  assert.equal(startHeight, settled.height + 70)
+
+  const order = await frame.evaluateHandle(el => {
+    const events = []
+    el.addEventListener('pointerdown', event => {
+      if (event.isTrusted && event.isPrimary && event.pointerType === 'mouse') events.push('mouse down')
+    }, true)
+    el.addEventListener('lostpointercapture', event => {
+      if (event.isTrusted && !event.isPrimary) events.push('secondary lost')
+    }, true)
+    el.addEventListener('pointerup', event => {
+      if (event.isTrusted && event.isPrimary && event.pointerType === 'touch') events.push('primary up')
+    }, true)
+    return events
+  })
+  const first = { id: 7, x: left, y: top + 70 }
+  const held = { ...first, y: first.y + 16 }
+  const second = { id: 2, x: held.x + 14, y: held.y }
+  await dispatch('touchStart', first)
+  await dispatch('touchMove', { ...first, y: first.y + 8 })
+  await page.waitForFunction(height => document.querySelector('.aqua-window').offsetHeight === height, startHeight + 8)
+  await frame.locator('.window-move').click()
+  await dispatch('touchMove', held)
+  await page.waitForFunction(height => document.querySelector('.aqua-window').offsetHeight === height, startHeight + 16)
+  const draft = await frame.boundingBox()
+  await dispatch('touchStart', held, second)
+  await dispatch('touchMove', held, { ...second, x: second.x - 2 })
+  await dispatch('touchEnd')
+  assert.deepEqual(await order.jsonValue(), ['mouse down', 'secondary lost', 'primary up'])
+  assert.deepEqual(await frame.boundingBox(), draft)
+
+  await page.mouse.move(held.x, held.y)
+  await page.mouse.down()
+  await frame.locator('.window-move').tap()
+  await page.mouse.move(held.x, held.y + 8)
+  await page.mouse.up()
+  assert.equal((await frame.boundingBox()).height, draft.height + 8)
 })
 
 async function checkDock(page) {
