@@ -29,7 +29,10 @@ export const fixture = `
       attach(el) {
         window.attachedVideos.add(el)
         el.attachments = (el.attachments || 0) + 1
-        Object.defineProperties(el, { videoWidth: { configurable: true, value: 1920 }, videoHeight: { configurable: true, value: 1080 } })
+        Object.defineProperties(el, {
+          paused: { configurable: true, value: false }, readyState: { configurable: true, value: 4 },
+          videoWidth: { configurable: true, value: 1920 }, videoHeight: { configurable: true, value: 1080 }
+        })
       },
       detach(el) { window.attachedVideos.delete(el) },
     }

@@ -11,10 +11,7 @@ export class BrowserHealth {
   private trailing = false
   private clock?: { helper: number; local: number }
   private nextCheck?: ReturnType<typeof setTimeout>
-  private sample?: ReturnType<typeof setInterval>
-  private frames = 0
-  private unchanged = 0
-  private recovering = false
+  private stop?: () => void
   private problem: BrowserProblem = ''
 
   constructor(
@@ -24,54 +21,96 @@ export class BrowserHealth {
   ) {}
 
   watch() {
+    const video = this.video
+    const pad = video.parentElement
+    const events = new AbortController()
+    const { signal } = events
     let visible = false
-    let disposed = false
-    const sync = () => this.active(!disposed && visible && !document.hidden)
+    const sync = () => this.active(visible && !document.hidden && !signal.aborted)
+    const resume = (event: KeyboardEvent | PointerEvent) => {
+      if (!video.paused || !this.checking || document.hidden || !event.isTrusted || !video.muted || video.ended) return
+      if ((event.target !== pad && event.target !== video) || !(video.srcObject instanceof MediaStream) || !video.srcObject.active) return
+      if (event instanceof KeyboardEvent) {
+        if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+          (event.key !== 'Enter' && event.key.length !== 1)) return
+      } else if (!event.isPrimary || event.button !== 0) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      void video.play().catch(() => {})
+    }
+    if (pad) {
+      pad.addEventListener('pointerdown', resume, { signal, capture: true })
+      pad.addEventListener('keydown', resume, { signal, capture: true })
+      const ready = () => {
+        if (this.checking && !document.hidden && !this.unavailable) this.refresh(false)
+      }
+      video.addEventListener('loadeddata', ready, { signal })
+      video.addEventListener('playing', ready, { signal })
+    }
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting
       sync()
     })
-    observer.observe(this.video)
-    document.addEventListener('visibilitychange', sync)
+    observer.observe(video)
+    document.addEventListener('visibilitychange', sync, { signal })
     return () => {
-      disposed = true
+      events.abort()
       observer.disconnect()
-      document.removeEventListener('visibilitychange', sync)
-      this.active(false)
+      sync()
     }
   }
 
-  active(value: boolean) {
+  private get unavailable() {
+    const video = this.video
+    return video.paused || video.ended || video.videoWidth === 0 || video.readyState < 2
+  }
+
+  get blocked() { return this.unavailable || this.problem === 'video' }
+
+  private active(value: boolean) {
     if (value === this.checking) return
     this.checking = value
+    if (this.stop) this.stop()
     this.resetProbes()
-    this.recovering = false
-    this.unchanged = this.frames = 0
-    clearInterval(this.sample)
-    this.refresh()
+    this.refresh(false)
     if (!value) return
     if (!this.rebind()) this.probe()
-    this.sample = setInterval(() => {
+    const video = this.video
+    let frames = 0, frozen = 0, time = 0, lastPicture = performance.now()
+    let advancing = false, presented = false
+    let pending: number | undefined
+    const timer = setInterval(() => {
       this.rebind()
-      const quality = this.video.getVideoPlaybackQuality && this.video.getVideoPlaybackQuality()
-      if (!quality) return
-      const count = quality.totalVideoFrames - quality.droppedVideoFrames
-      const advanced = count > this.frames
-      if (this.unchanged >= 7) {
-        if (advanced && this.recovering) this.unchanged = 0
-        this.recovering = advanced && this.unchanged >= 7
-      } else {
-        this.unchanged = count > 0 && count === this.frames ? this.unchanged + 1 : 0
+      const quality = video.getVideoPlaybackQuality && video.getVideoPlaybackQuality()
+      const count = quality ? quality.totalVideoFrames - quality.droppedVideoFrames : 0
+      const moved = presented || count !== frames || (!video.requestVideoFrameCallback && video.currentTime > time)
+      const unavailable = this.unavailable
+      if (!unavailable) lastPicture = performance.now()
+      if (unavailable || !count || (moved && (frozen < 7 || advancing))) frozen = 0
+      else if (!moved) frozen++
+      advancing = moved
+      frames = count
+      time = video.currentTime
+      presented = false
+      if (frozen && video.requestVideoFrameCallback && pending === undefined) {
+        pending = video.requestVideoFrameCallback(() => {
+          pending = undefined
+          presented = true
+        })
       }
-      this.frames = count
-      this.refresh()
+      this.refresh((unavailable && performance.now() - lastPicture >= 7000) || frozen >= 7)
     }, 1000)
+    this.stop = () => {
+      clearInterval(timer)
+      if (pending !== undefined) video.cancelVideoFrameCallback(pending)
+      this.stop = undefined
+    }
   }
 
   get warning() { return this.problem }
 
-  private refresh() {
-    const problem = this.unchanged >= 7 ? 'video' : this.misses >= 3 && this.clock ? 'input' : ''
+  private refresh(stalled = this.problem === 'video') {
+    const problem = stalled ? 'video' : this.misses >= 3 && this.clock ? 'input' : ''
     if (problem === this.problem) return
     this.problem = problem
     this.notify(problem)

@@ -92,6 +92,8 @@ export function bindZoom(pad: HTMLDivElement, send: Send | undefined, onTouchTap
   video.style.transformOrigin = '0 0'
   const resize = observeSize(() => draw(view), pad, stage)
   window.addEventListener('blur', reset, { signal })
+  document.addEventListener('visibilitychange', reset, { signal })
+  video.addEventListener('pause', reset, { signal })
   pad.addEventListener('wheel', event => {
     if (!event.ctrlKey) return
     event.preventDefault()

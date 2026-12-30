@@ -381,3 +381,76 @@ test('participant video changes never resize the shared browser', async t => {
     })
   }
 })
+
+test('a paused browser resumes locally without activating the old page', async t => {
+  const load = await serveFixture(t, 'recover-browser', `
+    import { BrowserCall } from '/src/features/rooms/media/browser-call.ts'
+    import { bindControls } from '/src/features/browser/use-control-pad.ts'
+    import { bindZoom } from '/src/features/browser/view-zoom.ts'
+    const video = document.querySelector('video')
+    const pad = video.parentElement
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('2d')
+    let n = 0
+    const timer = setInterval(() => context.fillRect(n++ % 200, 0, 1, 20), 100)
+    video.srcObject = canvas.captureStream(10)
+    video.play().catch(() => {})
+    window.sent = []
+    const call = new BrowserCall(null, 'room', () => {})
+    call.room = { localParticipant: {
+      async publishData(payload) { sent.push(JSON.parse(new TextDecoder().decode(payload)).type) }
+    } }
+    call.update({ phase: 'connected', browserInputIdentity: 'input-browser-test' })
+    const stop = call.watchBrowserHealth(video, () => {})
+    const controls = bindControls(pad, call.sendBrowserInput)
+    const zoom = bindZoom(pad, call.sendBrowserInput)
+    window.queue = () => {
+      pad.dispatchEvent(new WheelEvent('wheel', { clientX: 20, clientY: 20, deltaY: 40 }))
+      pad.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', clientX: 5, clientY: 5 }))
+    }
+    window.hide = hidden => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: hidden })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    window.addEventListener('pagehide', () => {
+      stop()
+      controls()
+      zoom()
+      clearInterval(timer)
+      video.srcObject.getTracks().forEach(track => track.stop())
+    })
+  `, '<div tabindex="0" style="touch-action:none"><video muted playsinline></video></div>')
+  for (const engine of [chromium, webkit]) await t.test(engine.name(), async t => {
+    const page = await load(t, engine, { hasTouch: true }, 10000)
+    const video = page.locator('video')
+    const running = () => page.waitForFunction(() => {
+      const el = document.querySelector('video')
+      return el.videoWidth && !el.paused && el.readyState >= 2
+    })
+    const inputs = () => page.evaluate(() => window.sent.splice(0))
+    await running()
+    await video.tap()
+    assert.deepEqual(await inputs(), ['click_normalized'])
+    await page.evaluate(() => {
+      queue()
+      hide(true)
+      hide(false)
+      return new Promise(requestAnimationFrame)
+    })
+    assert.deepEqual(await inputs(), [])
+    await video.evaluate(el => {
+      el.pause()
+      queue()
+    })
+    await video.tap()
+    await running()
+    assert.deepEqual(await inputs(), [])
+    await video.evaluate(el => el.pause())
+    await page.locator('div').focus()
+    await page.keyboard.press('Enter')
+    await running()
+    assert.deepEqual(await inputs(), [])
+    await video.tap()
+    assert.deepEqual(await inputs(), ['click_normalized'])
+  })
+})

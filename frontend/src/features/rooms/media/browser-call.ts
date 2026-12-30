@@ -472,6 +472,8 @@ export class BrowserCall extends Session<Snapshot> {
     const session = this.inputSession
     const topic = this.inputBinding()
     if (!room || phase !== 'connected' || !sender || browserControls(this.state).stopping) return
+    if (input.type !== 'mouse_up_normalized' && ((typeof document !== 'undefined' && document.hidden) ||
+      (input.type !== 'resize' && this.health && this.health.blocked))) return
     if (input.type === 'scroll_normalized' || input.type === 'resize') this.editableFields = undefined
     const copy = input.type === 'clipboard_copy' ? this.beginCopy(room, sender) : undefined
     if (!copy && input.type === 'clipboard_copy') return

@@ -52,12 +52,20 @@ export function bindControls(element: HTMLDivElement, send: Send) {
   const listeners = new AbortController()
   const { signal } = listeners
   let drag: { id: number; btn: number; position: Point } | undefined
-  const surface = element.querySelector('video') ?? element
+  const video = element.querySelector('video')
+  const surface = video ?? element
   let frame: number | undefined
   let move: Point | undefined
   let scroll: Scroll | undefined
 
+  function reset() {
+    if (frame !== undefined) cancelAnimationFrame(frame)
+    frame = move = scroll = undefined
+    release()
+  }
+
   function schedule() {
+    if (document.hidden || (video && video.srcObject && video.paused)) return reset()
     frame ??= requestAnimationFrame(() => {
       frame = undefined
       if (scroll && (scroll.dx || scroll.dy)) send({ type: 'scroll_normalized', data: scroll })
@@ -128,8 +136,10 @@ export function bindControls(element: HTMLDivElement, send: Send) {
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) element.addEventListener(type, release, { signal })
   element.addEventListener('pointerleave', () => { move = undefined }, { signal })
   element.addEventListener('contextmenu', event => event.preventDefault(), { signal })
-  window.addEventListener('blur', () => release(), { signal })
-  element.addEventListener('blur', () => release(), { signal })
+  window.addEventListener('blur', reset, { signal })
+  element.addEventListener('blur', reset, { signal })
+  document.addEventListener('visibilitychange', reset, { signal })
+  if (video) video.addEventListener('pause', reset, { signal })
   element.addEventListener('keydown', event => keyDown(event, element, send), { signal })
   element.addEventListener('paste', event => paste(event, send), { signal })
 
@@ -144,9 +154,8 @@ export function bindControls(element: HTMLDivElement, send: Send) {
   for (const type of ['focus', 'blur']) element.addEventListener(type, syncKeyboard, { signal })
   return () => {
     listeners.abort()
-    if (frame !== undefined) cancelAnimationFrame(frame)
     lock(false)
-    release()
+    reset()
   }
 }
 

@@ -19,6 +19,7 @@ export function watchBrowserSize(stage: HTMLElement, send: Send, keyboard: HTMLT
     const h = Math.max(240, 2 * Math.floor(height * scale / 2))
     if (w === lastWidth && h === lastHeight) return
     timer = window.setTimeout(() => {
+      if (document.hidden) return
       lastWidth = w
       lastHeight = h
       send({ type: 'resize', data: { width: w, height: h } })
@@ -40,6 +41,7 @@ export function watchBrowserSize(stage: HTMLElement, send: Send, keyboard: HTMLT
   }
   const listeners = new AbortController()
   const { signal } = listeners
+  document.addEventListener('visibilitychange', fit, { signal })
   if (keyboard) {
     keyboard.addEventListener('focus', focus, { signal })
     keyboard.addEventListener('blur', () => {

@@ -38,7 +38,8 @@ test('the active stage checks the current helper and presented frames independen
       disconnect() {}
     }
     const quality = { totalVideoFrames: 0, droppedVideoFrames: 0 }
-    const watch = () => call.watchBrowserHealth({ getVideoPlaybackQuality: () => quality }, issue => issues.push(issue))
+    const element = { videoWidth: 640, readyState: 4, paused: false, ended: false, getVideoPlaybackQuality: () => quality }
+    const watch = () => call.watchBrowserHealth(element, issue => issues.push(issue))
     const stop = watch()
     t.after(async () => {
       stop()
@@ -52,8 +53,79 @@ test('the active stage checks the current helper and presented frames independen
     }
     const echo = (msg, from = helper, payload = msg.text + ':41000') =>
       room.emit(RoomEvent.DataReceived, encode(payload), from, 0, msg.topic)
-    return { call, tick, messages, echo, issues, visibility, helper, browser, stop, watch, add, quality, observe }
+    return { call, element, tick, messages, echo, issues, visibility, helper, browser, stop, watch, add, quality, observe }
   }
+
+  await t.test('only time in view counts while the subscribed browser has no usable picture', async t => {
+    let now = 0
+    t.mock.method(performance, 'now', () => now)
+    const { element, tick, visibility, issues, messages, observe } = await setup(t, false)
+    const advance = ms => {
+      now += ms
+      tick(ms)
+    }
+    delete element.getVideoPlaybackQuality
+    for (const state of [{ videoWidth: 0, readyState: 0 }, { readyState: 1 }, { paused: true }, { ended: true }]) {
+      Object.assign(element, state)
+      advance(6000)
+      visibility(true)
+      advance(60000)
+      visibility(false)
+      advance(6000)
+      observe(false)
+      advance(60000)
+      observe(true)
+      advance(6000)
+      assert.deepEqual(issues, [])
+      advance(1000)
+      assert.deepEqual(issues, ['video'])
+      Object.assign(element, { videoWidth: 640, readyState: 4, paused: false, ended: false })
+      advance(1000)
+      assert.deepEqual(issues.splice(0), ['video', ''])
+    }
+    assert.deepEqual(messages, [])
+  })
+
+  await t.test('fresh frames outweigh a sticky counter and old observations expire on hide', async t => {
+    const { element, quality, tick, visibility, issues } = await setup(t, false)
+    let frame, cancelled = 0
+    element.requestVideoFrameCallback = callback => {
+      frame = callback
+      return 1
+    }
+    element.cancelVideoFrameCallback = () => cancelled++
+    quality.totalVideoFrames = 8
+    for (let i = 0; i < 20; i++) {
+      tick(1000)
+      if (frame) frame()
+    }
+    tick(1000)
+    tick(1000)
+    visibility(true)
+    assert.equal(cancelled, 1)
+    visibility(false)
+    frame()
+    assert.deepEqual(issues, [])
+  })
+
+  await t.test('blank and hidden screens keep resize negotiation and button release safe', async t => {
+    const { call, element, messages, visibility, echo } = await setup(t)
+    echo(messages[0])
+    const size = { type: 'resize', data: { width: 854, height: 480 } }
+    element.readyState = 1
+    await call.sendBrowserInput(size)
+    await call.sendBrowserInput(key)
+    element.readyState = 4
+    await call.sendBrowserInput(key)
+    const data = { x: 0.5, y: 0.5, btn: 1 }
+    await call.sendBrowserInput({ type: 'mouse_down_normalized', data })
+    visibility(true)
+    await call.sendBrowserInput(key)
+    await call.sendBrowserInput(size)
+    await call.sendBrowserInput({ type: 'mouse_up_normalized', data })
+    assert.deepEqual(messages.slice(1).map(m => JSON.parse(m.text).type),
+      ['resize', 'key_press', 'mouse_down_normalized', 'mouse_up_normalized'])
+  })
 
   await t.test('one bounded check per burst, no idle network loop, stale echoes cannot clear a warning', async t => {
     const { call, tick, messages, echo, issues, browser } = await setup(t)
