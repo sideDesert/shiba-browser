@@ -238,6 +238,11 @@ test('Lounge stays put during a call and clears the camera while offline', async
       const show = button('Show call controls')
       const leave = button('Leave call')
       if (options.isMobile) {
+        if (engine === chromium) await page.locator('.camera-dock').evaluate(panel => {
+          const entry = panel.getAnimations().find(a => a.animationName === 'aq-camera-in')
+          entry.pause()
+          entry.currentTime = entry.effect.getComputedTiming().duration / 2
+        })
         const collapsed = await dock.boundingBox()
         await show.tap()
         assert.ok((await dock.boundingBox()).height > collapsed.height)

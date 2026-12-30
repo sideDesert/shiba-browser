@@ -142,6 +142,13 @@ export function CameraDock({ open = true, leave, participants, controls, status,
 
   const [presence, setPresence] = useState<'visible' | 'exiting' | 'hidden'>(open ? 'visible' : 'hidden')
   const [expanded, setExpanded] = useState(false)
+  function toggleControls() {
+    if (!expanded && dock.current) {
+      const entry = dock.current.getAnimations().find(a => a instanceof CSSAnimation && a.animationName === 'aq-camera-in')
+      if (entry) entry.finish()
+    }
+    setExpanded(!expanded)
+  }
   const [compact, setCompact] = useState(false)
   const [revealed, setRevealed] = useState(false)
   const rosterId = useId()
@@ -241,7 +248,7 @@ export function CameraDock({ open = true, leave, participants, controls, status,
           </div>
           <div className={camera.cameraToggle}>
             <CallButton aria-expanded={expanded} aria-controls={controlsId}
-              label={expanded ? 'Hide call controls' : 'Show call controls'} onClick={() => setExpanded(!expanded)}>
+              label={expanded ? 'Hide call controls' : 'Show call controls'} onClick={toggleControls}>
               {expanded ? <AltArrowUpIcon size={16} /> : <AltArrowDownIcon size={16} />}
             </CallButton>
           </div>
