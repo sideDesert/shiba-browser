@@ -210,10 +210,6 @@ func (s *ChatroomService) BanMember(ctx context.Context, chatroomID, targetUserI
 	return s.chatroomRepo.BanMember(ctx, chatroomID, targetUserID, s.disconnectViewer, actorID)
 }
 
-func (s *ChatroomService) IsMember(ctx context.Context, chatroomID, userID uuid.UUID) (bool, error) {
-	return s.chatroomRepo.IsMember(ctx, chatroomID, userID)
-}
-
 func (s *ChatroomService) LeaveWithReconciliation(ctx context.Context, chatroomID, userID uuid.UUID) (*models.ReconciliationResult, error) {
 	result, err := s.chatroomRepo.LeaveWithReconciliation(ctx, chatroomID, userID, s.disconnectViewer)
 	if err != nil {
@@ -225,10 +221,6 @@ func (s *ChatroomService) LeaveWithReconciliation(ctx context.Context, chatroomI
 	}
 
 	return result, nil
-}
-
-func (s *ChatroomService) GetMember(ctx context.Context, chatroomID, userID uuid.UUID) (*models.ChatroomMember, error) {
-	return s.chatroomRepo.GetMember(ctx, chatroomID, userID)
 }
 
 func (s *ChatroomService) Invitations(ctx context.Context, user uuid.UUID, origin string) ([]repository.RoomInvitation, error) {

@@ -1,10 +1,12 @@
 package ws
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"log"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -76,7 +78,7 @@ func TestQueueOverflowAndShutdown(t *testing.T) {
 	go h.Run()
 	defer h.Stop()
 	// A reply from inside the hub loop must not wait on that same loop.
-	h.unsubscribe <- &UnsubscribeRequest{client: c, chatroomID: uuid.New()}
+	h.unsubscribe <- roomRequest{client: c, chatroomID: uuid.New()}
 	// The next request can only be received after the overflow handler returns.
 	select {
 	case h.unregister <- mockClient(uuid.New()):
@@ -104,4 +106,86 @@ func TestQueueOverflowAndShutdown(t *testing.T) {
 	}
 	late.handleMessage(&ClientMessage{Type: ClientEventTyping, ChatroomID: uuid.New()})
 	late.unregister()
+}
+
+func TestRoomDispatch(t *testing.T) {
+	for _, event := range []string{ClientEventSubscribe, ClientEventUnsubscribe, ClientEventTyping} {
+		t.Run(event, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				logger := log.New(io.Discard, "", 0)
+				h := NewHub(nil, nil, nil, logger)
+				defer h.Stop()
+				c := NewClient(h, nil, uuid.New(), logger)
+				h.Register(c)
+				if h.subscribe == h.unsubscribe || h.subscribe == h.typing || h.unsubscribe == h.typing {
+					t.Fatal("room events must use distinct channels")
+				}
+				queue := map[string]chan roomRequest{
+					ClientEventSubscribe:   h.subscribe,
+					ClientEventUnsubscribe: h.unsubscribe,
+					ClientEventTyping:      h.typing,
+				}[event]
+				msg := ClientMessage{Type: event, ChatroomID: uuid.New()}
+				dispatch := func() <-chan struct{} {
+					done := make(chan struct{})
+					go func() {
+						c.handleMessage(&msg)
+						close(done)
+					}()
+					synctest.Wait()
+					select {
+					case <-done:
+						t.Fatal("dispatch returned before the hub received the request")
+					default:
+					}
+					return done
+				}
+
+				done := dispatch()
+				select {
+				case req := <-queue:
+					if req.client != c || req.chatroomID != msg.ChatroomID {
+						t.Fatal("dispatch lost the sender or room")
+					}
+				default:
+					t.Fatal("missing request on expected channel")
+				}
+				<-done
+				blocked := dispatch()
+				h.Stop()
+				<-blocked
+				c.handleMessage(&msg)
+			})
+		})
+	}
+}
+
+func TestRoomDispatchLocalReplies(t *testing.T) {
+	c := mockClient(uuid.New())
+	c.activate()
+	missing := ErrorData{Code: "invalid_chatroom", Message: "chatroom_id is required"}
+	for _, check := range []struct {
+		event, reply string
+		data         ErrorData
+	}{
+		{ClientEventSubscribe, ServerEventError, missing},
+		{ClientEventUnsubscribe, ServerEventError, missing},
+		{ClientEventTyping, ServerEventError, missing},
+		{"unknown", ServerEventError, ErrorData{Code: "unknown_type", Message: "unknown message type"}},
+		{ClientEventPing, ServerEventPong, ErrorData{}},
+	} {
+		c.handleMessage(&ClientMessage{Type: check.event})
+		var reply struct {
+			Type string
+			Data ErrorData
+		}
+		select {
+		case raw := <-c.send:
+			if err := json.Unmarshal(raw, &reply); err != nil || reply.Type != check.reply || reply.Data != check.data {
+				t.Errorf("unexpected response for %s: %s", check.event, raw)
+			}
+		default:
+			t.Errorf("missing local reply for %s", check.event)
+		}
+	}
 }

@@ -186,39 +186,24 @@ func (c *Client) ReadPump() {
 
 func (c *Client) handleMessage(msg *ClientMessage) {
 	switch msg.Type {
-	case ClientEventSubscribe:
-		if msg.ChatroomID == uuid.Nil {
-			c.Send(NewErrorMessage("invalid_chatroom", "chatroom_id is required"))
-			return
-		}
-		select {
-		case c.hub.subscribe <- &SubscribeRequest{client: c, chatroomID: msg.ChatroomID}:
-		case <-c.hub.done:
-		}
-
-	case ClientEventUnsubscribe:
-		if msg.ChatroomID == uuid.Nil {
-			c.Send(NewErrorMessage("invalid_chatroom", "chatroom_id is required"))
-			return
-		}
-		select {
-		case c.hub.unsubscribe <- &UnsubscribeRequest{client: c, chatroomID: msg.ChatroomID}:
-		case <-c.hub.done:
-		}
-
-	case ClientEventTyping:
-		if msg.ChatroomID == uuid.Nil {
-			c.Send(NewErrorMessage("invalid_chatroom", "chatroom_id is required"))
-			return
-		}
-		select {
-		case c.hub.typing <- &TypingRequest{client: c, chatroomID: msg.ChatroomID}:
-		case <-c.hub.done:
-		}
-
 	case ClientEventPing:
 		c.Send(NewPongMessage())
-
+	case ClientEventSubscribe, ClientEventUnsubscribe, ClientEventTyping:
+		if msg.ChatroomID == uuid.Nil {
+			c.Send(NewErrorMessage("invalid_chatroom", "chatroom_id is required"))
+			return
+		}
+		destination := c.hub.subscribe
+		switch msg.Type {
+		case ClientEventUnsubscribe:
+			destination = c.hub.unsubscribe
+		case ClientEventTyping:
+			destination = c.hub.typing
+		}
+		select {
+		case destination <- roomRequest{client: c, chatroomID: msg.ChatroomID}:
+		case <-c.hub.done:
+		}
 	default:
 		c.Send(NewErrorMessage("unknown_type", "unknown message type"))
 	}

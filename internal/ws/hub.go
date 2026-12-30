@@ -12,17 +12,7 @@ import (
 	"shiba/internal/repository"
 )
 
-type SubscribeRequest struct {
-	client     *Client
-	chatroomID uuid.UUID
-}
-
-type UnsubscribeRequest struct {
-	client     *Client
-	chatroomID uuid.UUID
-}
-
-type TypingRequest struct {
+type roomRequest struct {
 	client     *Client
 	chatroomID uuid.UUID
 }
@@ -41,9 +31,9 @@ type Hub struct {
 	chatroomMu sync.RWMutex
 
 	unregister  chan *Client
-	subscribe   chan *SubscribeRequest
-	unsubscribe chan *UnsubscribeRequest
-	typing      chan *TypingRequest
+	subscribe   chan roomRequest
+	unsubscribe chan roomRequest
+	typing      chan roomRequest
 
 	natsSubscriber roomSubscriber
 	publisher      *nats.Publisher
@@ -59,9 +49,9 @@ func NewHub(natsClient *nats.Client, publisher *nats.Publisher, chatroomRepo *re
 		clients:        make(map[uuid.UUID]map[*Client]bool),
 		chatrooms:      make(map[uuid.UUID]map[*Client]bool),
 		unregister:     make(chan *Client),
-		subscribe:      make(chan *SubscribeRequest),
-		unsubscribe:    make(chan *UnsubscribeRequest),
-		typing:         make(chan *TypingRequest),
+		subscribe:      make(chan roomRequest),
+		unsubscribe:    make(chan roomRequest),
+		typing:         make(chan roomRequest),
 		natsSubscriber: nats.NewSubscriber(natsClient, logger),
 		publisher:      publisher,
 		chatroomRepo:   chatroomRepo,
@@ -77,13 +67,13 @@ func (h *Hub) Run() {
 			h.unregisterClient(client)
 
 		case req := <-h.subscribe:
-			h.handleSubscribe(req)
+			h.handleSubscribe(req.client, req.chatroomID)
 
 		case req := <-h.unsubscribe:
-			h.handleUnsubscribe(req)
+			h.handleUnsubscribe(req.client, req.chatroomID)
 
 		case req := <-h.typing:
-			h.handleTyping(req)
+			h.handleTyping(req.client, req.chatroomID)
 
 		case <-h.done:
 			h.shutdown()
@@ -136,10 +126,7 @@ func (h *Hub) unregisterClient(client *Client) {
 	h.logger.Printf("client unregistered: user=%s", client.userID)
 }
 
-func (h *Hub) handleSubscribe(req *SubscribeRequest) {
-	client := req.client
-	chatroomID := req.chatroomID
-
+func (h *Hub) handleSubscribe(client *Client, chatroomID uuid.UUID) {
 	if !client.isOnline() {
 		return
 	}
@@ -192,20 +179,14 @@ func (h *Hub) detach(client *Client, id uuid.UUID) {
 	}
 }
 
-func (h *Hub) handleUnsubscribe(req *UnsubscribeRequest) {
-	client := req.client
-	chatroomID := req.chatroomID
-
+func (h *Hub) handleUnsubscribe(client *Client, chatroomID uuid.UUID) {
 	h.detach(client, chatroomID)
 	client.Send(NewUnsubscribedMessage(chatroomID))
 
 	h.logger.Printf("client unsubscribed: user=%s, chatroom=%s", client.userID, chatroomID)
 }
 
-func (h *Hub) handleTyping(req *TypingRequest) {
-	client := req.client
-	chatroomID := req.chatroomID
-
+func (h *Hub) handleTyping(client *Client, chatroomID uuid.UUID) {
 	if !client.isOnline() {
 		return
 	}

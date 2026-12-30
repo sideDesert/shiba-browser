@@ -21,13 +21,10 @@ import (
 )
 
 var (
-	ErrContainerConfigCreationFailed = errors.New("could not create in cluster config")
-	ErrContainerCreationFailed       = errors.New("could not create a new container")
-	ErrBrowserAlreadyActive          = errors.New("browser already active in call")
-	ErrBrowserChanged                = errors.New("browser changed or closed")
-	ErrCannotControlBrowser          = errors.New("you can only control your own browser")
-	ErrContainerStartFailed          = errors.New("failed to start browser container")
-	ErrBrowserPodCreationFailed      = errors.New("failed to create browser pod")
+	ErrBrowserAlreadyActive = errors.New("browser already active in call")
+	ErrBrowserChanged       = errors.New("browser changed or closed")
+	ErrCannotControlBrowser = errors.New("you can only control your own browser")
+	ErrContainerStartFailed = errors.New("failed to start browser container")
 )
 
 const browserNamespace = "shiba-browser"

@@ -20,7 +20,6 @@ import (
 
 var (
 	ErrInvalidToken          = errors.New("invalid token")
-	ErrTokenExpired          = errors.New("token expired")
 	ErrInvalidGoogleResponse = errors.New("invalid google response")
 )
 

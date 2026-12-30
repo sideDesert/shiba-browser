@@ -14,22 +14,10 @@ const (
 )
 
 const (
-	ServerEventNewMessage    = "message_new"
-	ServerEventEditMessage   = "message_edit"
-	ServerEventDeleteMessage = "message_delete"
-	ServerEventUserTyping    = "user_typing"
-	ServerEventReadReceipt   = "message_read"
-	ServerEventCallStarted   = "call_started"
-	ServerEventCallEnded     = "call_ended"
-	ServerEventMemberJoined  = "member_joined"
-	ServerEventMemberLeft    = "member_left"
-	ServerEventBrowserStart  = "browser_started"
-	ServerEventBrowserStop   = "browser_stopped"
-	ServerEventFriendRequest = "friend_request"
-	ServerEventPong          = "pong"
-	ServerEventError         = "error"
-	ServerEventSubscribed    = "subscribed"
-	ServerEventUnsubscribed  = "unsubscribed"
+	ServerEventPong         = "pong"
+	ServerEventError        = "error"
+	ServerEventSubscribed   = "subscribed"
+	ServerEventUnsubscribed = "unsubscribed"
 )
 
 type ClientMessage struct {

@@ -56,7 +56,3 @@ func (s *FriendshipService) GetFriends(ctx context.Context, userID uuid.UUID) ([
 func (s *FriendshipService) RemoveFriend(ctx context.Context, userID, friendID uuid.UUID) error {
 	return s.friendshipRepo.RemoveFriend(ctx, userID, friendID)
 }
-
-func (s *FriendshipService) AreFriends(ctx context.Context, userID, friendID uuid.UUID) (bool, error) {
-	return s.friendshipRepo.AreFriends(ctx, userID, friendID)
-}
