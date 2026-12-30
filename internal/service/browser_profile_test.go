@@ -204,7 +204,16 @@ func TestAdmissionMarksOnlyRunningBrowserOwner(t *testing.T) {
 		}
 		workers := NewContainerService(calls, rooms, media, fake.NewSimpleClientset(pod), "browser")
 		svc := NewCallService(calls, rooms, repository.NewUserRepository(db), media, workers)
-		result, err := svc.admit(ctx, call, tc.id)
+		member, err := rooms.GetMember(ctx, room.ID, tc.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var next repository.Admission
+		active, err := calls.PrepareAdmission(ctx, room.ID, tc.id, &next)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := svc.admit(ctx, active, member, next)
 		if err != nil {
 			t.Fatal(err)
 		}
