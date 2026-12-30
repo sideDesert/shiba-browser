@@ -43,6 +43,7 @@ export const callFixture = (shell = isolatedShell, setup = '') => `
   const attach = BrowserCall.prototype.attach
   BrowserCall.prototype.attach = function (room, ...args) {
     room.connect = async () => {
+      room.state = 'connected'
       events.push('connect')
       const context = new AudioContext()
       const destination = context.createMediaStreamDestination()
@@ -78,6 +79,11 @@ export const callFixture = (shell = isolatedShell, setup = '') => `
     }
     room.disconnect = async () => events.push('disconnect')
     ${setup}
+    room.localParticipant.createTracks = async () => [{ source: 'camera', stop() {} }]
+    room.localParticipant.publishTrack = async track => {
+      room.localParticipant.trackPublications.set(track.source, { source: track.source, track })
+      await room.localParticipant.setCameraEnabled(true)
+    }
     room.localParticipant.setCameraEnabled = async enabled => {
       Object.defineProperty(room.localParticipant, 'isCameraEnabled', { configurable: true, value: enabled })
     }

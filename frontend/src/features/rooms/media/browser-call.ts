@@ -3,7 +3,7 @@ import { BrowserHealth, type BrowserProblem } from './browser-health'
 import { Session } from '../../../lib/session'
 import type { QueryClient } from '@tanstack/react-query'
 import { activeCall, roomList } from '../room-queries'
-import type { Participant, Room } from 'livekit-client'
+import type { LocalTrack, Participant, Room } from 'livekit-client'
 import type { ControlPadInput } from '../../browser/use-control-pad'
 import { liveApi, LiveApiError } from '../live-api'
 
@@ -82,6 +82,7 @@ export class BrowserCall extends Session<Snapshot> {
   private clipboardCopy?: Copy
   private editableFields?: { binding?: string; sender: string; expires: number; snapshot: EditableFields }
   private changing = new Set<Device>()
+  private publishing = new Set<LocalTrack>()
 
   constructor(
     client: QueryClient,
@@ -229,12 +230,14 @@ export class BrowserCall extends Session<Snapshot> {
     this.room = this.callId = this.admission = this.pendingAttempt = undefined
     if (this.cancelRetry) this.cancelRetry()
     this.changing.clear()
+    for (const track of this.publishing) track.stop()
+    this.publishing.clear()
     clearTimeout(this.commandTimer)
     if (this.clipboardCopy) this.clipboardCopy.finish()
     if (room) {
       room.removeAllListeners()
       stopCapture(room)
-      void room.disconnect().catch(() => {})
+      void room.dispose().catch(() => {})
     }
     const target = callId ?? admission
     if (roomId && target) this.depart(roomId, target, !silent && !error)
@@ -573,6 +576,29 @@ export class BrowserCall extends Session<Snapshot> {
   enableAudio = () => this.media('audio')
   toggleDevice = (device: Device) => this.media(device)
 
+  private async captureAndPublish(room: Room, device: 'camera' | 'screen') {
+    const me = room.localParticipant
+    const tracks = device === 'screen' ? await me.createScreenTracks({ audio: true })
+      : await me.createTracks({ video: true })
+    if (room !== this.room) {
+      for (const track of tracks) track.stop()
+      return
+    }
+    for (const track of tracks) this.publishing.add(track)
+    const attempts = tracks.map(track => me.publishTrack(track))
+    try {
+      await Promise.all(attempts)
+    } catch (error) {
+      for (const [index, track] of tracks.entries()) {
+        track.stop()
+        void attempts[index].then(() => me.unpublishTrack(track)).catch(() => {})
+      }
+      throw error
+    } finally {
+      for (const track of tracks) this.publishing.delete(track)
+    }
+  }
+
   private async media(device: Device | 'audio', enabled?: boolean) {
     const { room, state, changing } = this
     if (!room) return
@@ -585,11 +611,16 @@ export class BrowserCall extends Session<Snapshot> {
     try {
       if (device === 'audio') return await room.startAudio()
       if (device === 'screen') {
-        await me.setScreenShareEnabled(!state.sharing, { audio: true })
+        if (state.sharing) await me.setScreenShareEnabled(false, { audio: true })
+        else await this.captureAndPublish(room, device)
         return
       }
-      if (device === 'camera') await me.setCameraEnabled(enabled ?? !me.isCameraEnabled)
-      else await me.setMicrophoneEnabled(enabled ?? !me.isMicrophoneEnabled)
+      if (device === 'microphone') await me.setMicrophoneEnabled(enabled ?? !me.isMicrophoneEnabled)
+      else {
+        const on = enabled ?? !me.isCameraEnabled
+        if (on && ![...me.trackPublications.values()].some(pub => pub.source === 'camera')) await this.captureAndPublish(room, device)
+        else await me.setCameraEnabled(on)
+      }
       if (this.room === room) this.update({ camera: me.isCameraEnabled, microphone: me.isMicrophoneEnabled })
     } catch (cause) {
       if (this.room !== room) return

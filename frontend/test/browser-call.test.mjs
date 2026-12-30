@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DisconnectReason, RoomEvent } from 'livekit-client'
 import { offlineCall } from './offline-call.mjs'
+const settle = () => new Promise(resolve => setImmediate(resolve))
 
 test('screening starts with one admission through cold and warm media connections', async t => {
   const { BrowserCall, liveApi, LiveApiError, createQueryClient, Room, ConnectionError } = await offlineCall(t)
@@ -86,7 +87,7 @@ test('screening starts with one admission through cold and warm media connection
     t.mock.timers.enable({ apis: ['setTimeout'] })
     const { call, connect, disconnect, start, leave } = setup(t, () => ConnectionError.serverUnreachable('network'))
     const pending = call.connect('start')
-    await new Promise(resolve => setImmediate(resolve))
+    await settle()
     assert.equal(connect.mock.callCount(), 1)
     assert.equal(call.getSnapshot().phase, 'connecting')
     await call.leave()
@@ -149,7 +150,6 @@ test('shared browser failures leave the media call usable', async t => {
     return { call, room, add, drop, start, stop, status }
   }
 
-  const settle = () => new Promise(resolve => setImmediate(resolve))
   await t.test('a terminal launch unlocks retry early and a late publisher clears the failure', async t => {
     const { call, status, add, stop } = await setup(t)
     status.mock.mockImplementationOnce(async () => ({ callId: 'call', terminal: true }))
@@ -429,7 +429,7 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
   await t.test('a replacement tab retains the admission when the old tab disconnects', async t => {
     const leave = t.mock.method(liveApi, 'leaveCall', async () => {})
     room.emit(RoomEvent.Disconnected, DisconnectReason.DUPLICATE_IDENTITY)
-    await new Promise(resolve => setImmediate(resolve))
+    await settle()
     assert.equal(leave.mock.callCount(), 0)
     assert.equal(guest.getSnapshot().phase, 'idle')
   })
@@ -450,7 +450,7 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
     admission.resolve({ callId: 'late' })
     const joins = join.mock.callCount()
     const rejoining = cancelled.connect('join')
-    await new Promise(resolve => setImmediate(resolve))
+    await settle()
     assert.equal(join.mock.callCount(), joins)
     assert.equal(leave.mock.callCount(), 1)
     departure.resolve()
@@ -458,7 +458,7 @@ test('stopping stays pending until the shared browser leaves LiveKit', async t =
     cancelled.leave()
   })
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  await call.connect()
+  await call.connect().then(settle)
   await t.test('device transitions serialize per device and recover after failure', async () => {
     const me = room.localParticipant
     const camera = Promise.withResolvers()

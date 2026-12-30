@@ -13,18 +13,50 @@ export async function offlineCall(t) {
         export { ConnectionError, ConnectionErrorReason } from '${import.meta.resolve('livekit-client')}'
         export const RoomEvent = ${JSON.stringify(RoomEvent)}
         export const DisconnectReason = ${JSON.stringify(DisconnectReason)}
-        export const Track = { Source: { Microphone: 'microphone', Camera: 'camera', ScreenShare: 'screen_share' } }
+        export const Track = { Source: { Microphone: 'microphone', Camera: 'camera', ScreenShare: 'screen_share', ScreenShareAudio: 'screen_share_audio' } }
+        let serial = 0
+        function capture(source) {
+          const kind = source === 'camera' || source === 'screen_share' ? 'video' : 'audio'
+          return { source, kind, stop() { this.stopped = true } }
+        }
         export class Room extends EventEmitter {
           constructor(options) { super(); this.options = options }
           canPlaybackAudio = true
           remoteParticipants = new Map()
           localParticipant = {
-            identity: 'alice', trackPublications: new Map(), getTrackPublication() {},
+            identity: 'alice', trackPublications: new Map(),
+            getTrackPublication(source) { return [...this.trackPublications.values()].find(pub => pub.source === source) },
+            async createTracks({ video }) { return video ? [capture('camera')] : [] },
+            async createScreenTracks({ audio }) { return [capture('screen_share'), audio && capture('screen_share_audio')].filter(Boolean) },
+            publishTrack: async track => {
+              const me = this.localParticipant
+              const pub = { trackSid: 'TR_' + ++serial, source: track.source, track, [track.kind + 'Track']: track }
+              me.trackPublications.set(pub.trackSid, pub)
+              if (track.source === 'camera') me.isCameraEnabled = true
+              this.emit(RoomEvent.LocalTrackPublished, pub)
+              return pub
+            },
+            unpublishTrack: async track => {
+              const me = this.localParticipant
+              const pub = [...me.trackPublications.values()].find(pub => pub.track === track)
+              if (!pub) return
+              me.trackPublications.delete(pub.trackSid)
+              track.stop()
+              this.emit(RoomEvent.LocalTrackUnpublished, pub)
+              return pub
+            },
             async setCameraEnabled(enabled) { this.isCameraEnabled = enabled },
-            async setMicrophoneEnabled(enabled) { this.isMicrophoneEnabled = enabled },
+            async setMicrophoneEnabled(enabled) {
+              if (enabled && !this.getTrackPublication('microphone')) {
+                const track = capture('microphone')
+                this.trackPublications.set('TR_mic', { track, source: track.source })
+              }
+              this.isMicrophoneEnabled = enabled
+            },
           }
           async connect() {}
           async disconnect() {}
+          async dispose() { await this.disconnect() }
         }
       ` : null,
     }],

@@ -22,13 +22,16 @@ test('leaving offline stops capture and removes the call before transport or ser
       identity: 'browser-alice-test', audioTrackPublications: new Map(),
       videoTrackPublications: new Map([['screen', { videoTrack: {} }]]),
     })
-    const publish = name => this.localParticipant.trackPublications.set(name, { track: { stop: () => stopped.add(name) } })
-    publish('microphone')
-    publish('screen')
-    this.localParticipant.setCameraEnabled = async () => {
+    const me = this.localParticipant
+    const track = source => ({ source, stop: () => stopped.add(source) })
+    for (const source of ['microphone', 'screen_share'])
+      me.trackPublications.set('TR_' + source, { source, track: track(source) })
+    me.createTracks = async options => {
+      assert.deepEqual(options, { video: true })
       await camera.promise
-      publish('camera')
+      return [track('camera')]
     }
+    t.mock.method(me, 'publishTrack')
   })
   await call.connect('join')
   const room = connect.mock.calls[0].this
@@ -39,7 +42,7 @@ test('leaving offline stops capture and removes the call before transport or ser
   assert.deepEqual(call.getSnapshot().cameras, [])
   assert.equal(call.getSnapshot().video, undefined)
   assert.equal(call.getSnapshot().browserOnline, false)
-  assert.deepEqual(stopped, new Set(['microphone', 'screen']))
+  assert.deepEqual(stopped, new Set(['microphone', 'screen_share']))
   assert.equal(disconnect.mock.callCount(), 1)
   assert.equal(leave.mock.callCount(), 1)
   const [id, callId, signal] = leave.mock.calls[0].arguments
@@ -48,6 +51,7 @@ test('leaving offline stops capture and removes the call before transport or ser
   camera.resolve()
   await new Promise(resolve => setImmediate(resolve))
   assert.ok(stopped.has('camera'))
+  assert.equal(room.localParticipant.publishTrack.mock.callCount(), 0)
   assert.equal(call.getSnapshot().phase, 'idle')
 
   const replacement = new BrowserCall(client, id, () => {})
@@ -64,6 +68,61 @@ test('leaving offline stops capture and removes the call before transport or ser
   assert.equal(replacement.getSnapshot().error, '')
   assert.equal(leave.mock.callCount(), 1)
   replacement.leave()
+})
+
+test('leaving during capture or publication never leaks tracks into a replacement call', async t => {
+  const { BrowserCall, liveApi, createQueryClient, Room } = await offlineCall(t)
+  t.mock.method(liveApi, 'activeCall', async () => 'call')
+  t.mock.method(liveApi, 'joinCall', async () => ({ callId: 'call' }))
+  t.mock.method(liveApi, 'leaveCall', async () => {})
+  for (const stage of ['permission', 'publication']) await t.test(stage, async t => {
+    const call = new BrowserCall(createQueryClient(), 'room', () => {})
+    const pending = Promise.withResolvers()
+    const tracks = []
+    const publish = t.mock.fn(() => pending.promise)
+    t.mock.method(Room.prototype, 'connect').mock.mockImplementationOnce(async function () {
+      const me = this.localParticipant
+      for (const method of ['createTracks', 'createScreenTracks']) {
+        const create = me[method]
+        me[method] = async options => {
+          const created = await create(options)
+          if (stage === 'permission') await pending.promise
+          tracks.push(...created)
+          return created
+        }
+      }
+      const enableMic = me.setMicrophoneEnabled.bind(me)
+      me.setMicrophoneEnabled = async enabled => {
+        if (stage === 'permission') await pending.promise
+        await enableMic(enabled)
+        tracks.push(me.getTrackPublication('microphone').track)
+      }
+      me.publishTrack = publish
+    })
+    await call.connect('join')
+    const sharing = call.toggleDevice('screen')
+    await new Promise(resolve => setImmediate(resolve))
+    call.leave()
+    assert.equal(call.getSnapshot().phase, 'idle')
+    if (stage === 'publication') {
+      assert.equal(tracks.length, 4)
+      assert.equal(publish.mock.callCount(), 3)
+      assert.ok(tracks.every(track => track.stopped))
+    }
+    await call.connect('join')
+    pending.resolve()
+    await sharing
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(tracks.map(track => track.source).sort(), ['camera', 'microphone', 'screen_share', 'screen_share_audio'])
+    assert.ok(tracks.every(track => track.stopped))
+    if (stage === 'permission') assert.equal(publish.mock.callCount(), 0)
+    assert.equal(call.connectedCallId, 'call')
+    assert.equal(call.getSnapshot().camera, true)
+    assert.equal(call.getSnapshot().microphone, true)
+    assert.equal(call.getSnapshot().sharing, false)
+    assert.equal(call.getSnapshot().error, '')
+    call.leave()
+  })
 })
 
 test('an abandoned admission cannot send leave after another join to the same call', async t => {
