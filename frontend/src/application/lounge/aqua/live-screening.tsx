@@ -33,13 +33,30 @@ type Options = {
   onStart: () => void
 }
 
+function screeningSession(call: BrowserCall) {
+  type State = ReturnType<BrowserCall['getSnapshot']>
+  let source: State
+  let view: Omit<State, 'audio'>
+  function read() {
+    const current = call.getSnapshot()
+    if (current === source) return view
+    source = current
+    const { audio, ...next } = current
+    next.audioBlocked &&= audio.length > 0
+    if (!view || (Object.keys(next) as (keyof typeof next)[]).some(key => view[key] !== next[key])) view = next
+    return view
+  }
+  return { call, read }
+}
+
 export function useLiveScreening({ room, inviteDirect, background, browse, restore, onLeave, onStart }: Options) {
   const client = useQueryClient()
   const play = useSound()
   const id = room ? room.id : null
-  const [call, setCall] = useState(() => new BrowserCall(client, id, play))
-  if (call.roomId !== id) setCall(new BrowserCall(client, id, play))
-  const state = useSyncExternalStore(call.subscribe, call.getSnapshot, call.getSnapshot)
+  const create = () => screeningSession(new BrowserCall(client, id, play))
+  const [{ call, read }, setCall] = useState(create)
+  if (call.roomId !== id) setCall(create())
+  const state = useSyncExternalStore(call.subscribe, read, read)
   const { phase, error, video, sharing, microphone, browserInputIdentity } = state
   const inCall = phase !== 'idle'
   const connected = phase === 'connected'
@@ -108,7 +125,7 @@ export function useLiveScreening({ room, inviteDirect, background, browse, resto
     : null
   if (menu && (!inCall || floating || invitation)) open(undefined)
   const overlay = inCall && <>
-    <CallPlayback key={id} audio={state.audio} cameras={state.cameras} view={view} menu={menu} open={open} fullscreen={fullscreen} />
+    <CallPlayback key={id} call={call} view={view} menu={menu} open={open} fullscreen={fullscreen} />
     {invitation}
   </>
   function more() {
@@ -123,7 +140,7 @@ export function useLiveScreening({ room, inviteDirect, background, browse, resto
     }))}
     controls={<>
       <CallControls connected={connected} microphone={microphone} camera={state.camera}
-        sharing={sharing} browserActive={browser.active} audioBlocked={state.audioBlocked && !!state.audio.length}
+        sharing={sharing} browserActive={browser.active} audioBlocked={state.audioBlocked}
         toggleDevice={call.toggleDevice} enableAudio={call.enableAudio}
         invite={callId && room ? () => setInviteId(callId) : undefined} />
       {!watching && <CallButton label="More controls" disabled={!connected} aria-expanded={!!menu} onClick={more}>

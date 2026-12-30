@@ -20,14 +20,16 @@ const initial: Snapshot = {
   browserAttempt: undefined, browserOnline: false, hasBrowserVideo: false, controlsBrowser: false, browserInputIdentity: undefined, browserInput: undefined,
 }
 
-export function browserControls({ browserCommand, browserOnline, controlsBrowser }: Snapshot) {
+type BrowserStatus = Pick<Snapshot, 'browserCommand' | 'browserOnline' | 'controlsBrowser'>
+
+export function browserControls({ browserCommand, browserOnline, controlsBrowser }: BrowserStatus) {
   const starting = browserCommand === 'starting' || browserCommand === 'awaiting-stream'
   const stopping = browserCommand === 'stopping' || browserCommand === 'awaiting-departure'
   const active = browserOnline || browserCommand !== 'idle'
   return { active, starting, stopping, canStop: browserOnline ? controlsBrowser : active, busy: browserCommand === 'starting' || stopping }
 }
 
-export function connectedStageStatus(state: Snapshot) {
+export function connectedStageStatus(state: BrowserStatus & Pick<Snapshot, 'sharing'>) {
   const { starting, stopping } = browserControls(state)
   if (stopping) return 'Stopping the shared browser…'
   if (state.browserOnline) return 'Waiting for a browser stream.'

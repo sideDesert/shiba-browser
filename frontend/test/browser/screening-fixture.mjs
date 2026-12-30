@@ -1,6 +1,6 @@
 export const fixture = `
   import '/src/styles.css'
-  import { createElement as h } from 'react'
+  import { createElement as h, useLayoutEffect } from 'react'
   import { createRoot } from 'react-dom/client'
   import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
   import { Frame } from '/src/application/lounge/aqua/frame.tsx'
@@ -57,7 +57,9 @@ export const fixture = `
       cameras, camera: true, microphone: true,
       audio: [{ id: 'test-audio', track: { attach() {}, detach() {}, setVolume: level => { window.mediaVolume = level } } }] })
   }
+  window.screeningCommits = 0
   function Session() {
+    useLayoutEffect(() => { window.screeningCommits++ })
     const { screen, watching, dock, overlay } = useLiveScreening({
       room: { id: 'test', name: full ? 'Friday movie night with a very long room name' : 'Test', role: 'member' },
       onStart() {}, onLeave() { window.leaves++ }

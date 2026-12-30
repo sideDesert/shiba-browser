@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import type { BrowserCall } from '../../../features/rooms/media/browser-call'
 import { Audio } from '../../../features/rooms/media/tracks'
 import type { useCameraView } from '../camera-dock'
@@ -5,15 +6,16 @@ import { Mixer, MoreControls, useMix, type CallMenu } from './audio-mixer'
 import { Key } from './parts'
 import { Sheet, SheetSection } from './sheets'
 
-type Media = ReturnType<BrowserCall['getSnapshot']>
 type CameraView = ReturnType<typeof useCameraView>
 
-export function CallPlayback({ audio, cameras, view, menu, open, fullscreen }: Pick<Media, 'audio' | 'cameras'> & {
+export function CallPlayback({ call, view, menu, open, fullscreen }: {
+  call: BrowserCall
   view: CameraView
   menu?: CallMenu
   open: (menu?: CallMenu) => void
   fullscreen: boolean
 }) {
+  const { audio, cameras } = useSyncExternalStore(call.subscribe, call.getSnapshot, call.getSnapshot)
   const mix = useMix(audio.filter(input => input.voice && input.speaking).map(input => input.participantId))
   return <>
     {audio.map(({ id, track, voice, participantId }) =>
