@@ -38,9 +38,18 @@ const deskWindowHeaderClasses = `desk-window-header flex-none min-w-0 py-(--spac
 
 const windowGripClasses = `window-grip absolute z-2 block size-[12px] min-h-0 min-w-0 m-0 p-0 border-0 [background:transparent]
   rounded-none touch-none [box-shadow:none] focus-visible:outline-none
+  pointer-fine:data-[resize-handle=se]:[clip-path:polygon(0_45%,45%_45%,45%_0,100%_0,100%_100%,0_100%)]
   pointer-coarse:[.aqua-window_&::after]:top-0 pointer-coarse:data-[resize-handle=se]:size-(--window-titlebar-touch)
   pointer-coarse:[.aqua-window_&]:[clip-path:polygon(0_50%,84%_50%,84%_0,100%_0,100%_100%,0_100%)]
   pointer-coarse:[clip-path:polygon(0_50%,66%_50%,66%_0,100%_0,100%_100%,0_100%)] pointer-coarse:[&:not([data-resize-handle=se])]:hidden`
+
+const gripInk = {
+  hibari: 'text-(--hardware-ivory)',
+  sidedesert: 'text-(--sidedesert-ink)',
+  lounge: `text-(--lounge-brand-light)
+    [.desk-window-body:has(.aq-case[data-screening=false])~.window-grip>&]:text-(--lounge-text)
+    [.desk-window-body:has(.aq-case[data-screening=true])~.window-grip>&]:text-(--lounge-video-ink)`,
+}
 
 const sidedesertDisplayClasses = `sidedesert-display [--screen-phosphor:var(--sidedesert-ink)] [--screen-dormant:var(--sidedesert-dormant)]
   [--screen-glass:var(--sidedesert-glass)]`
@@ -126,7 +135,7 @@ export function Window(props: WindowProps) {
         tabIndex={side === 'se' ? 0 : -1} aria-label={'Resize ' + title + ' from ' + label}
         aria-description="Arrow keys, Shift for larger steps">
         {side === 'se' && (
-          <svg aria-hidden viewBox="0 0 16 16" className="pointer-events-none absolute bottom-(--space-4) right-(--space-4) hidden size-(--space-16) pointer-coarse:block [.aqua-window_&]:text-(--lounge-brand-light)"
+          <svg aria-hidden viewBox="0 0 16 16" className={'pointer-events-none absolute bottom-(--space-4) right-(--space-4) hidden size-(--space-16) pointer-coarse:block ' + gripInk[variant]}
             fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
             <path d="M3 13 13 3M9 13l4-4" />
           </svg>

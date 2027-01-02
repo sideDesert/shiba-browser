@@ -31,6 +31,10 @@ try {
     const lobby = page.locator('.aq-lobby')
     await page.evaluate(() => document.fonts.ready)
     await lobby.screenshot({ path: dir + '/' + profile + '-lobby.png', animations: 'disabled' })
+    if (hasTouch) {
+      const mark = page.getByRole('button', { name: 'Resize Lounge from bottom right' }).locator('svg')
+      check('resize grip', ratio(await foreground(mark), background(await pixels(mark))), 3)
+    }
     const textContrast = async (name, locator) => {
       const target = locator.first()
       await target.waitFor()

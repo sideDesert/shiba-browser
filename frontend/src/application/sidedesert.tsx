@@ -170,7 +170,7 @@ export const Sidedesert = memo(function Sidedesert({ startAtNight = false, activ
     {night && <DesertNight />}
     <div className={`
       sd-terminal inert:invisible isolate h-full overflow-auto overscroll-contain p-(--space-16) grid
-      items-center-safe wrap-anywhere whitespace-pre-wrap
+      touch-grip:pb-(--space-24) items-center-safe wrap-anywhere whitespace-pre-wrap
     `} inert={night}>
       <section className="min-w-0 not-has-[.sd-profile]:self-start">
         {showProfile && <Profile />}

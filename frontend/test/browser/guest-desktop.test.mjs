@@ -4,6 +4,30 @@ import { devices, webkit } from 'playwright-core'
 import { testPage } from './fixture.mjs'
 import { reset, startSocialPreview, stopSocialPreview } from './social-preview.mjs'
 import { signIn } from '../../scripts/preview.mjs'
+import { ratio, pixels, background, foreground } from '../../scripts/contrast.mjs'
+
+test('guest Lounge keeps the Privacy link readable and opens the policy in a new tab', async t => {
+  const origin = await startSocialPreview(reset)
+  t.after(stopSocialPreview)
+  const page = await testPage(t, devices['Pixel 5'])
+  page.context().setDefaultTimeout(12000)
+  await page.goto(origin + '/?app=lounge')
+  const privacy = page.getByRole('link', { name: 'Privacy', exact: true })
+  await privacy.waitFor()
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme })
+    const mark = page.getByRole('button', { name: 'Resize Lounge from bottom right' }).locator('svg')
+    assert.ok(ratio(await foreground(mark), background(await pixels(mark))) >= 3, colorScheme + ' resize grip')
+    const surface = background(await pixels(privacy))
+    assert.ok(ratio(await foreground(privacy), surface) >= 4.5, colorScheme + ' Privacy text')
+    assert.equal(await privacy.evaluate(link => getComputedStyle(link).textDecorationLine), 'underline')
+    assert.ok(ratio(await foreground(privacy, 'textDecorationColor'), surface) >= 3, colorScheme + ' Privacy underline')
+  }
+  const [policy] = await Promise.all([page.context().waitForEvent('page'), privacy.tap()])
+  await policy.getByRole('heading', { name: 'Before you share the link' }).waitFor()
+  assert.equal(policy.url(), origin + '/privacy')
+  assert.equal(page.url(), origin + '/?app=lounge')
+})
 
 test('Handbook reopens on a phone after Lounge preloads', async t => {
   const origin = await startSocialPreview(reset)

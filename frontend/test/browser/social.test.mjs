@@ -54,6 +54,20 @@ for (const mobile of [false, true]) test('Lounge sends group messages and joins 
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
 })
 
+test('the edge of Send stays clickable beside the desktop resize grip', async t => {
+  const { page, open, button, input } = await session(t, false, '/?app=lounge', {
+    viewport: { width: 800, height: 390 }, deviceScaleFactor: 2, reducedMotion: 'reduce',
+  })
+  page.setDefaultNavigationTimeout(15000)
+  await open()
+  await input.fill('Corner message')
+  const send = button('Send')
+  const { width, height } = await send.boundingBox()
+  await send.click({ position: { x: width - 3, y: height - 3 } })
+  await page.locator('.aq-bubble').getByText('Corner message').waitFor()
+  assert.equal(fixture.groupSend.content, 'Corner message')
+})
+
 test('phone Appearance steppers stay inside separate rows and Reset is reachable', async t => {
   const { page, button } = await session(t, false, '/', { hasTouch: true, isMobile: true, viewport: { width: 393, height: 696 } })
   await page.goto(origin)

@@ -76,7 +76,7 @@ export function Handbook({ active, hidden, launch }: Props) {
         </nav>
       </GlyphScreen>
     </div>
-    <article key={name} aria-live="polite" className="mx-2 mt-1 min-h-0 flex-1 overflow-auto rounded-md bg-(--hardware-steel-recess) grid grid-cols-1 grid-rows-[minmax(96px,1fr)_auto] @lg:grid-rows-[minmax(145px,1fr)_auto]">
+    <article key={name} aria-live="polite" className="mx-2 mt-1 min-h-0 flex-1 overflow-auto rounded-md bg-(--hardware-steel-recess) grid grid-cols-1 grid-rows-[minmax(96px,1fr)_auto] touch-grip:@max-[344px]:grid-rows-[minmax(80px,1fr)_auto] @lg:grid-rows-[minmax(145px,1fr)_auto]">
       <div className="relative overflow-hidden grid place-items-center [container-type:size]">
         {film ? <>
           <img aria-hidden="true" alt="" src={highway} className="absolute inset-0 size-full object-cover scale-125 blur-xl brightness-50" />
@@ -100,7 +100,7 @@ export function Handbook({ active, hidden, launch }: Props) {
         </div>
       </header>
     </article>
-    <footer className="flex flex-wrap items-center gap-1 p-2">
+    <footer className="window-footer flex flex-wrap items-center gap-1 p-2">
       <AnalogButton label="Previous page" light="amber" disabled={!index} onClick={() => go(index - 1)}><AltArrowLeftIcon size={20} /></AnalogButton>
       <GlyphScreen size="counter" density="fine"><GlyphText>{number(index + 1) + '/' + number(pages.length)}</GlyphText></GlyphScreen>
       <AnalogButton label={index === pages.length - 1 ? 'First page' : 'Next page'} light="amber" onClick={() => go((index + 1) % pages.length)}><AltArrowRightIcon size={20} /></AnalogButton>

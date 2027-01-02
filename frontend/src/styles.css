@@ -547,6 +547,21 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   from { opacity: 0; visibility: hidden; transform: scale(1.02); }
 }
 
+@custom-variant touch-grip {
+  @media (pointer: coarse) {
+    .desk-window[data-zoom=false] & { @slot; }
+  }
+}
+
+@utility window-footer {
+  @variant touch-grip {
+    @apply pr-(--window-titlebar-touch);
+    @container (width < 344px) {
+      @apply pr-(--space-16) pb-(--space-24);
+    }
+  }
+}
+
 @custom-variant side-dock {
   &:not([data-position=Bottom]) { @slot; }
   @media (height < 360px) and (orientation: landscape) {

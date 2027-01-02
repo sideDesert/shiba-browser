@@ -119,7 +119,8 @@ export const aqua = {
   rail: `aq-rail justify-self-end handheld:justify-self-stretch gap-(--space-8) flex items-center justify-end px-(--space-12) pt-(--space-8) pb-(--space-4)
     min-h-[calc(var(--toolbar-control-height)_+_var(--space-8))] [&>div]:flex
     [&>.browser-rail-keys]:hidden flex-wrap pointer-coarse:pr-(--space-24) handheld:[&>.browser-rail-keys]:flex
-    handheld:[&>.browser-rail-keys]:me-auto`,
+    touch-grip:pr-(--window-titlebar-touch) touch-grip:@max-[396px]/aqua:pl-(--space-8)
+    touch-grip:@max-[396px]/aqua:gap-x-(--space-4) handheld:[&>.browser-rail-keys]:me-auto`,
   fullscreenRail: `absolute z-4 top-(--space-8) inset-x-(--space-8) flex flex-wrap items-center gap-(--space-8)
     pointer-events-none [&>div]:pointer-events-auto [&>div]:flex
     [&>.browser-rail-keys]:hidden handheld:[&>.browser-rail-keys]:flex [&>.browser-rail-keys]:order-last

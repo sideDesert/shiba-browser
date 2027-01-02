@@ -400,7 +400,8 @@ test('screening keeps controls and floating chat usable over bright video', asyn
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
       const showControls = button('Show call controls')
       if (await showControls.isVisible()) await showControls.click()
-      await chat.click()
+      const corner = await chat.evaluate(el => ({ x: el.clientWidth - 6, y: el.clientHeight - 6 }))
+      await chat.click({ position: corner })
       await page.locator('.aq-float .aq-bubble').waitFor()
       await page.waitForFunction(() => {
         const rail = document.querySelector('.aq-rail')
@@ -430,6 +431,10 @@ test('screening keeps controls and floating chat usable over bright video', asyn
       if (width === sizes[0][0]) {
         for (const theme of ['dark', 'light']) {
           await page.locator('[data-lounge-theme]').evaluate((node, value) => { node.dataset.loungeTheme = value }, theme)
+          if (options.hasTouch) {
+            const mark = button('Resize Lounge from bottom right').locator('svg')
+            assert.ok(ratio(await foreground(mark), background(await pixels(mark))) >= 3, theme + ' resize grip')
+          }
           for (const [name, target] of [
             ['name', tile.locator(':scope > span')], ['leave', button('Leave call')],
             ['stop', button('Stop Browser').locator('.analog-keycap')], ['title', page.locator('.aq-float .aq-heading')],
