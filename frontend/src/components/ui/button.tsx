@@ -67,6 +67,9 @@ const sizes = {
   instrument: 'h-auto p-0 [font:inherit] ' + touchArea,
   settings: 'h-auto p-0 [font:inherit] ' + settingsTarget,
   video: videoButton + ' relative size-[28px] handheld:size-11 ' + touchArea +
+    ' camera-action:pointer-fine:z-4 camera-action:disabled:z-4 camera-action:disabled:after:pointer-events-none' +
+    ' camera-action:pointer-coarse:before:absolute camera-action:pointer-coarse:before:-inset-px' +
+    ' camera-action:pointer-coarse:before:rounded-[inherit] camera-action:pointer-coarse:before:z-4' +
     ' handheld:pointer-coarse:after:-inset-px handheld:pointer-coarse:after:size-auto handheld:pointer-coarse:after:translate-none',
   'video-tile': videoButton + ' relative size-(--space-24) ' + touchArea,
 }

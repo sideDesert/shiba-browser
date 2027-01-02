@@ -589,6 +589,8 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   @container aqua (width < 710px) or (height < 340px) { @slot; }
 }
 
+@custom-variant camera-action (.camera-dock:not([data-handheld]) .camera-controls &);
+
 @custom-variant handheld {
   @media (max-width: 660px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px) { @slot; }
 }
@@ -2499,6 +2501,11 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     & .dock-base { @apply touch-none; }
   }
   & .camera-controls { @apply touch-none; }
+  @variant pointer-fine {
+    &:not([data-handheld]) [data-edge=ne] {
+      clip-path: polygon(0 0,100% 0,100% 100%,var(--space-8) 100%,var(--space-8) var(--space-5),0 var(--space-5));
+    }
+  }
   &[data-small] {
     @apply p-0;
     & .camera-toggle { @apply relative z-4 flex; }

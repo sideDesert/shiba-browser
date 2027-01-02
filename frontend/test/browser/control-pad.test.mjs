@@ -380,6 +380,26 @@ test('participant video changes never resize the shared browser', async t => {
       await maximized('Toggle small panel controls')
     })
   }
+  for (const hasTouch of [false, true]) {
+    await t.test('compact camera corners accept ' + (hasTouch ? 'taps' : 'clicks'), async t => {
+      const page = await load(t, chromium, { viewport: { width: 800, height: 568 }, hasTouch, reducedMotion: 'reduce' }, 15000)
+      const panel = page.locator('.camera-dock > .dock-base')
+      await page.getByRole('button', { name: 'Stop Browser' }).click()
+      await panel.getByRole('button', { name: 'Share tab' }).waitFor()
+      assert.equal(await panel.locator('.camera-controls button:visible').count(), 5)
+      async function press(name, left) {
+        const box = await panel.getByRole('button', { name, exact: true }).boundingBox()
+        const x = box.x + (left ? 5 : box.width - 5)
+        const y = box.y + box.height - 5
+        if (hasTouch) await page.touchscreen.tap(x, y)
+        else await page.mouse.click(x, y)
+      }
+      await press('Mute mic', true)
+      await panel.getByRole('button', { name: 'Unmute mic' }).waitFor()
+      await press('Leave call', false)
+      await page.waitForFunction(() => window.leaves === 1)
+    })
+  }
 })
 
 test('a paused browser resumes locally without activating the old page', async t => {
