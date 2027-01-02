@@ -227,7 +227,7 @@ export function CameraDock({ open = true, leave, participants, controls, status,
       </Speaker>, fullscreenStage)}
     <aside ref={dock} inert={!open} className={camera.cameraDock + (expanded ? '' : ' ' + camera.cameraCompact)}
       aria-label="Participants" onClickCapture={sound} style={size.style} {...drag}
-      data-small={size.small || undefined} data-sized={size.box && !compact ? true : undefined}
+      data-small={size.small || undefined} data-controls-expanded={expanded} data-sized={size.box && !compact ? true : undefined}
       data-handheld={size.handheld || undefined} data-revealed={revealed || undefined}
       onPointerMove={event => { if (!size.pinching.current) drag.onPointerMove(event) }}>
       <DockBase>
