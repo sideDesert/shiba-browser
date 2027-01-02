@@ -16,6 +16,7 @@ const steps: [IconName, string, string][] = [
 
 export function LoginPage({ error, next }: LoginSearch) {
   const [pending, setPending] = useState(false)
+  const radio = next === '/?app=radio'
   useEffect(() => {
     const restore = () => setPending(false)
     window.addEventListener('pageshow', restore)
@@ -23,13 +24,13 @@ export function LoginPage({ error, next }: LoginSearch) {
   }, [])
   return (
     <GuestFrame>
-      <GuestWindow title={next ? 'ROOM SIGN-IN' : 'GETTING STARTED'}>
+      <GuestWindow title={radio ? 'RADIO SIGN-IN' : next ? 'ROOM SIGN-IN' : 'GETTING STARTED'}>
         <section aria-labelledby="login-title" className="login-panel grid grid-rows-[1fr_auto] select-none">
           <div className="grid gap-4 p-2 sm:grid-cols-[42%_1fr] sm:gap-7">
             <img src={postcard} alt="" draggable={false} className="h-20 w-full rounded-md object-cover object-[40%_62%] sm:h-full sm:[contain:size] sm:min-h-0 sm:max-h-[30rem] [@media(max-height:750px)_and_(width<640px)]:hidden" />
             <div className="self-center px-2 pb-2 sm:py-6 sm:pl-0 sm:pr-6">
               <h1 id="login-title" className={heading}>
-                {next ? 'Sign in to join your room' : 'Welcome to Shiba'}
+                {radio ? 'Sign in to listen to Radio' : next ? 'Sign in to join your room' : 'Welcome to Shiba'}
               </h1>
               <ul className="mt-3 grid gap-2 sm:mt-4 sm:gap-4 [@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:gap-2">
                 {steps.map(([icon, title, copy]) => <li key={icon} className="flex items-center gap-3">

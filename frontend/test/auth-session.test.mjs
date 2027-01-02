@@ -195,17 +195,17 @@ test('guests see the public tour, room links keep their destination, and signed-
   assert.equal(new URL(authorized.headers.get('location'), appOrigin).pathname, '/')
 })
 
-test('Google sign-in restores only a validated room destination bound to its OAuth state', async t => {
+test('Google sign-in restores only a validated destination bound to its OAuth state', async t => {
   const room = '/rooms/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee?chat=true'
   const destination = 'https://accounts.google.com/o/oauth2/auth?state=' + encodeURIComponent(oauthState)
   mockBackend(t, request => new URL(request.url).pathname === '/auth/google'
     ? Response.redirect(destination, 307) : Response.json(tokens))
   const id = room.slice(7, 43)
   const valid = [id, id.toUpperCase()].flatMap(value => ['', '?chat=true'].map(query => '/rooms/' + value + query))
-  valid.push('/?app=lounge')
+  valid.push('/?app=lounge', '/?app=radio')
   const caseVariants = [['/ROOMS/' + id + '?chat=TRUE', room], ['/rooms/' + id + '?CHAT=TRUE', room]]
   const invalid = [
-    'https://external.example', '//external.example', '/settings', '/?app=lounge&next=//external.example',
+    'https://external.example', '//external.example', '/settings', '/?app=lounge&next=//external.example', '/?app=radio&next=//external.example',
     ...['?chat=false', '?chat=true&other=1', '/extra', '#chat'].map(suffix => '/rooms/' + id + suffix),
     ...Array.from(id, (_, index) => '/rooms/' + id.slice(0, index) + 'g' + id.slice(index + 1)),
   ]

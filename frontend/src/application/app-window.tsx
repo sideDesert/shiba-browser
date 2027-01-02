@@ -40,8 +40,8 @@ function toggleLoungeZoom(handle: HTMLElement, toggle: () => void) {
   zoom.onfinish = zoom.oncancel = done
 }
 
-export function AppWindow({ entry, stack, layer, lounge, account, onCloseLounge, powered, region, preparing }: {
-  account?: AccountSource; onCloseLounge?: () => void; powered: boolean; region: number; lounge: ReactNode
+export function AppWindow({ entry, stack, layer, lounge, account, guest, onCloseLounge, powered, region, preparing }: {
+  account?: AccountSource; guest: boolean; onCloseLounge?: () => void; powered: boolean; region: number; lounge: ReactNode
   entry: WindowEntry<DockApp>; stack: Stack; layer: number; preparing: boolean
 }) {
   const { id, minimized, maximized } = entry
@@ -63,7 +63,7 @@ export function AppWindow({ entry, stack, layer, lounge, account, onCloseLounge,
       className="absolute inset-(--space-16) grid place-items-center pointer-events-none [container-type:size] [&[hidden]]:hidden"
       onFocusCapture={shared.onFocus} onPointerDownCapture={shared.onFocus}>
       <Suspense fallback={null}>
-        <Receiver key={region} region={region} active={shared.active && !minimized} onClose={() => stack.close(id)} />
+        <Receiver key={region} region={region} guest={guest} active={shared.active && !minimized} onClose={() => stack.close(id)} />
       </Suspense>
     </div>
   )

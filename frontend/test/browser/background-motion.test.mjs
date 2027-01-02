@@ -47,7 +47,21 @@ test('decorative motion pauses behind Settings and in hidden pages, then resumes
   await visibility(false)
   await page.waitForFunction(previous => document.querySelector('.receiver-scope .receiver-lit').getAttribute('d') !== previous, paused)
   await button('Wi-Fi').click()
-  await page.locator('.extended-glyph-screen[data-open=false][inert]').waitFor({ state: 'attached' })
+  const closed = page.locator('.extended-glyph-screen[data-open=false][inert]')
+  await closed.waitFor({ state: 'attached' })
+  await closed.evaluate(screen => {
+    const observer = new MutationObserver(() => {
+      observer.disconnect()
+      window.firstTrayHeight = screen.style.getPropertyValue('--tray-height')
+      window.firstContentHeight = screen.querySelector('.extended-screen-tray').offsetHeight + 'px'
+    })
+    observer.observe(screen, { attributes: true, attributeFilter: ['data-open'] })
+  })
+  await button('Power').click()
+  await button('Cancel').waitFor()
+  assert.ok(await page.evaluate(() => window.firstTrayHeight && window.firstTrayHeight === window.firstContentHeight))
+  await button('Cancel').click()
+  await closed.waitFor({ state: 'attached' })
   await button('Lounge').click()
   const suspended = async () => {
     const before = await page.evaluate(() => window.orbitDraws)

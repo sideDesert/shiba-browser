@@ -8,7 +8,7 @@ import { carriers } from './schedule'
 import { distance, wrap as modulo } from './stations'
 import { useRadioPlayback } from './use-radio-playback'
 
-export function useReceiver(station = 0, region = station === 2 ? 4 : 0) {
+export function useReceiver(station = 0, region = station === 2 ? 4 : 0, guest = false) {
   const band = carriers(region)
   const initial = Math.max(0, band.indexOf(station))
   const wrap = (value: number) => modulo(value, band.length)
@@ -36,7 +36,7 @@ export function useReceiver(station = 0, region = station === 2 ? 4 : 0) {
     setNotice(message)
     messageTimer.current = window.setTimeout(() => setNotice(''), 1500)
   }
-  const { tuned, song, status, duration, elapsed, progressRef, volume, setVolume, play, muted, toggleSound } = useRadioPlayback(band[initial], region, flash)
+  const { tuned, song, status, duration, elapsed, progressRef, volume, setVolume, play, muted, toggleSound } = useRadioPlayback(band[initial], region, flash, guest)
   const current = band.indexOf(tuned)
 
   const playing = status === 'playing'
@@ -156,10 +156,10 @@ export function useReceiver(station = 0, region = station === 2 ? 4 : 0) {
   }
 }
 
-export function Radio({ initial = 0, region = initial === 2 ? 4 : 0, active = true, onClose }: {
-  initial?: number; region?: number; active?: boolean; onClose?: () => void
+export function Radio({ initial = 0, region = initial === 2 ? 4 : 0, active = true, guest = false, onClose }: {
+  initial?: number; region?: number; active?: boolean; guest?: boolean; onClose?: () => void
 }) {
-  const receiver = useReceiver(initial, region)
+  const receiver = useReceiver(initial, region, guest)
   const shell = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const device = shell.current

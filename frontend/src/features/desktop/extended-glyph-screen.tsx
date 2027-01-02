@@ -26,7 +26,7 @@ export function ExtendedGlyphScreen({ id, label, light = 'amber', compact, open,
     const measure = () => frame.style.setProperty('--tray-height', content.offsetHeight + 'px')
     measure()
     return observeSize(measure, content)
-  }, [])
+  }, [label, open])
 
   const play = useHardwareSound()
   const gesture = useRef<'idle' | 'suppress-click' | {

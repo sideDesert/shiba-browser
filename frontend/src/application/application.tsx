@@ -27,7 +27,7 @@ export async function clearAlertsBeforeExit() {
 export function ApplicationShell(props: Omit<LoungeProps, 'noticeActions'>) {
   const client = useQueryClient()
   const { userId, canUploadPictures: canUpload } = useRouteContext({ from: '/_desktop', select: context => context.session! })
-  const handbook = useRouteContext({ from: '/_desktop', select: context => context.handbook })
+  const initialApp = useRouteContext({ from: '/_desktop', select: context => context.initialApp })
   const [requested, request] = useState(false)
   const profile = useQuery({
     queryKey: profileKey,
@@ -35,7 +35,7 @@ export function ApplicationShell(props: Omit<LoungeProps, 'noticeActions'>) {
     enabled: requested, refetchOnReconnect: true,
   })
   return <div data-lounge-theme="dark" style={{ display: 'contents' }}>
-    <Console {...props} initialApp={handbook ? 'Handbook' : undefined} initiallyPowered account={{
+    <Console {...props} initialApp={initialApp} initiallyPowered account={{
       setActive: request,
       canUpload,
       profile: profile.data ? { phase: 'ready', ...profile.data }

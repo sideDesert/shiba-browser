@@ -1,3 +1,4 @@
+import { toast } from '../../components/ui/toast'
 import { HardwareVolume, useSoundPreference } from '../../shared/audio/use-sound'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { stations } from './stations'
@@ -5,6 +6,14 @@ import { carriers, stationAt } from './schedule'
 
 const audioBase = import.meta.env.VITE_RADIO_BASE_URL || (import.meta.env.MODE === 'civo' ? '/api/radio' : '')
 const preloadCount = 2
+const loginPrompt = 'radio-login'
+
+function requestLogin() {
+  toast.info('Sign in to listen to Radio', {
+    id: loginPrompt,
+    action: { label: 'Sign in', onAction: () => window.location.assign('/auth/google?' + new URLSearchParams({ next: '/?app=radio' })) },
+  })
+}
 
 function source(file: string) {
   if (file.startsWith('studio/')) return '/' + file
@@ -15,17 +24,18 @@ function source(file: string) {
 export type Status = 'paused' | 'loading' | 'playing' | 'error'
 
 function dispose(audio: HTMLAudioElement) {
-  audio.onloadedmetadata = audio.onplaying = audio.onwaiting = audio.onended = audio.onerror = audio.ontimeupdate = null
+  audio.onloadedmetadata = audio.onplaying = audio.onpause = audio.onwaiting = audio.onended = audio.onerror = audio.ontimeupdate = null
   audio.pause()
   audio.removeAttribute('src')
   audio.load()
 }
 
-export function useRadioPlayback(initial: number, region: number, notify?: (message: string) => void) {
+export function useRadioPlayback(initial: number, region: number, notify?: (message: string) => void, guest = false) {
   const [now, setNow] = useState(() => stationAt(initial, Date.now(), region))
   const [status, setStatus] = useState<Status>(audioBase ? 'paused' : 'playing')
   const player = useRef<HTMLAudioElement | null>(null)
   const boundary = useRef(0)
+  const check = useRef<AbortController | null>(null)
   const progressRef = useRef<HTMLSpanElement>(null)
   const gain = useRef({ muted: false, level: 0 })
   const [muted, setMuted] = useState(false)
@@ -68,6 +78,9 @@ export function useRadioPlayback(initial: number, region: number, notify?: (mess
   useEffect(() => stop, [])
 
   function stop() {
+    if (check.current) check.current.abort()
+    check.current = null
+    toast.dismiss(loginPrompt)
     clearTimeout(boundary.current)
     boundary.current = 0
     const audio = player.current
@@ -81,6 +94,7 @@ export function useRadioPlayback(initial: number, region: number, notify?: (mess
     const started = Date.now()
     const start = stationAt(station, started, region)
     setNow(start)
+    if (guest && audioBase === '/api/radio') return requestLogin()
     if (!audioBase) {
       setStatus('playing')
       return
@@ -92,26 +106,52 @@ export function useRadioPlayback(initial: number, region: number, notify?: (mess
     player.current = audio
     audio.muted = silent
     audio.volume = level
-    audio.src = source(start.song.file)
+    const src = source(start.song.file)
+    audio.src = src
     function paintProgress() {
       const bar = progressRef.current
       if (bar) bar.style.width = audio.currentTime * 100000 / start.song.durationMs + '%'
     }
+    let waitingForSeek = false
+    let stalled: { position?: number } | undefined
     function sync() {
       const live = read()
       if (live.song.file !== start.song.file) return play(station)
-      if (Math.abs(audio.currentTime - live.timestamp) > 0.35) audio.currentTime = live.timestamp
+      if (!audio.seeking) {
+        if (waitingForSeek) waitingForSeek = false
+        else if (Math.abs(audio.currentTime - live.timestamp) > 0.35) {
+          waitingForSeek = true
+          audio.currentTime = live.timestamp
+        }
+      }
       paintProgress()
       setNow(live)
     }
     audio.onloadedmetadata = sync
     audio.onplaying = () => {
+      stalled = undefined
       setStatus('playing')
       sync()
     }
-    audio.onwaiting = () => setStatus('loading')
+    audio.onwaiting = () => {
+      stalled = {}
+      setStatus('loading')
+    }
+    audio.onpause = () => {
+      if (!audio.paused || audio.ended || audio.error) return
+      stop()
+      setStatus('paused')
+    }
     audio.ontimeupdate = () => {
-      if (!audio.paused && !audio.seeking) paintProgress()
+      if (audio.paused || audio.seeking) return
+      if (stalled) {
+        if (stalled.position !== undefined && audio.currentTime > stalled.position) {
+          stalled = undefined
+          waitingForSeek = false
+          setStatus('playing')
+        } else stalled.position = audio.currentTime
+      }
+      paintProgress()
     }
     audio.onended = () => {
       if (read().song.file !== start.song.file) play(station)
@@ -122,13 +162,24 @@ export function useRadioPlayback(initial: number, region: number, notify?: (mess
       stop()
       setStatus('error')
       if (notify) notify(message)
+      if (message === 'Track unavailable' && src.startsWith('/api/radio?')) {
+        const probe = new AbortController()
+        check.current = probe
+        void fetch(src, { method: 'HEAD', signal: probe.signal }).then(response => {
+          if (!probe.signal.aborted && response.status === 401) requestLogin()
+        }).catch(() => {})
+      }
     }
     audio.onerror = () => fail('Track unavailable')
     void audio.play().catch((error) => fail(error.name === 'NotAllowedError' ? 'Press play' : 'Track unavailable'))
   }
 
   function toggleSound() {
-    if (status === 'paused' || status === 'error') return play()
+    if (status === 'paused' || status === 'error') {
+      gain.current.muted = false
+      setMuted(false)
+      return play()
+    }
     if (player.current) player.current.muted = !muted
     gain.current.muted = !muted
     setMuted(!muted)

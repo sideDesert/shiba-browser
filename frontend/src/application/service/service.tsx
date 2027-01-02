@@ -250,7 +250,7 @@ export function Console({ initialApp, lounge, loungeDock, floatingScreening, app
                         <HandbookIcon open={() => stack.open('Handbook')} />
                         <ChatActivity.Provider value={preparing ? 'preparing' : visible ? 'live' : 'background'}>
                           {windows.map((entry, index) => entry.id !== 'Settings' &&
-                            <AppWindow account={account} onCloseLounge={onCloseLounge} region={region} powered={power} lounge={lounge}
+                            <AppWindow account={account} guest={guest} onCloseLounge={onCloseLounge} region={region} powered={power} lounge={lounge}
                               key={entry.id} entry={entry} layer={index + 1} stack={stack} preparing={preparing} />)}
                         </ChatActivity.Provider>
                       </div>

@@ -16,7 +16,9 @@ export const Route = createFileRoute('/_desktop')({
     const chat = location.pathname.startsWith('/rooms/') && search.get('chat') === 'true'
     const destination = location.pathname + (chat ? '?chat=true' : '')
     const session = await requireDesktopSession(context.queryClient, destination)
-    return { session, handbook: location.pathname === '/welcome', lounge: location.pathname === '/' && search.get('app') === 'lounge' }
+    const app = location.pathname === '/' && search.get('app')
+    const initialApp = location.pathname === '/welcome' ? 'Handbook' as const : app === 'radio' ? 'Radio' as const : undefined
+    return { session, initialApp, lounge: app === 'lounge' }
   },
   pendingMs: 180,
   pendingMinMs: 0,
@@ -25,23 +27,23 @@ export const Route = createFileRoute('/_desktop')({
 })
 
 function DesktopRoute() {
-  const { session, lounge } = Route.useRouteContext()
-  if (!session) return <GuestDesktop lounge={lounge} />
+  const { session, lounge, initialApp } = Route.useRouteContext()
+  if (!session) return <GuestDesktop initialApp={lounge ? 'Lounge' : initialApp ?? 'Handbook'} />
   return <DesktopSession key={session.userId} userId={session.userId} />
 }
 
-function GuestDesktop({ lounge }: { lounge: boolean }) {
+function GuestDesktop({ initialApp }: { initialApp: 'Handbook' | 'Lounge' | 'Radio' }) {
   const [greet, setGreet] = useState(false)
   useEffect(() => {
-    if (lounge || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (initialApp !== 'Handbook' || matchMedia('(prefers-reduced-motion: reduce)').matches) return
     try {
       if (localStorage.getItem('shiba.guest.greeted')) return
       localStorage.setItem('shiba.guest.greeted', '1')
       setGreet(true)
     } catch { return }
-  }, [lounge])
+  }, [initialApp])
   return <div data-lounge-theme="dark" className="contents">
-    <Console initiallyPowered guest greet={greet} initialApp={lounge ? 'Lounge' : 'Handbook'} lounge={<Gate />} />
+    <Console initiallyPowered guest greet={greet} initialApp={initialApp} lounge={<Gate />} />
   </div>
 }
 
