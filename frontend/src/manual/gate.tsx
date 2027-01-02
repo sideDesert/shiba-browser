@@ -48,7 +48,7 @@ export function Gate() {
           </div>
         </div>
         <footer className="window-footer flex items-center justify-between gap-2 px-4 py-3 pointer-coarse:pe-(--space-24) @lg:px-6">
-          <a className="text-sm text-inherit underline decoration-current" href="/privacy" target="_blank" rel="noreferrer">Privacy</a>
+          <a className="text-sm text-inherit underline decoration-current focus-visible:outline-current" href="/privacy" target="_blank" rel="noreferrer">Privacy</a>
           <form className="grid" action="/auth/google" method="get">
             <Input kind="hidden" name="next" value="/?app=lounge" />
             <TicketButton compact>Continue with Google</TicketButton>

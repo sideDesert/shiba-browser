@@ -553,6 +553,10 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   }
 }
 
+@custom-variant short-handbook {
+  @container (height < 168px) or ((width < 344px) and (height < 224px)) { @slot; }
+}
+
 @utility window-footer {
   @variant touch-grip {
     @apply pr-(--window-titlebar-touch);

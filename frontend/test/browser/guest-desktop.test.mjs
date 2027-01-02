@@ -22,6 +22,9 @@ test('guest Lounge keeps the Privacy link readable and opens the policy in a new
     assert.ok(ratio(await foreground(privacy), surface) >= 4.5, colorScheme + ' Privacy text')
     assert.equal(await privacy.evaluate(link => getComputedStyle(link).textDecorationLine), 'underline')
     assert.ok(ratio(await foreground(privacy, 'textDecorationColor'), surface) >= 3, colorScheme + ' Privacy underline')
+    await page.getByRole('button', { name: 'Continue with Google' }).press('Shift+Tab')
+    assert.ok(await privacy.evaluate(link => link.matches(':focus-visible') && parseFloat(getComputedStyle(link).outlineWidth) > 0))
+    assert.ok(ratio(await foreground(privacy, 'outlineColor'), surface) >= 3, colorScheme + ' Privacy focus')
   }
   const [policy] = await Promise.all([page.context().waitForEvent('page'), privacy.tap()])
   await policy.getByRole('heading', { name: 'Before you share the link' }).waitFor()
