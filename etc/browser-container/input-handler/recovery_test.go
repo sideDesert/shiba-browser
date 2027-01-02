@@ -80,6 +80,7 @@ if [ "$1" = mousemove ]; then exec /bin/sleep 30; fi
 	}
 	q := newInputQueue()
 	x := NewXdotoolExecutor(":99")
+	stubKeys(t, x, filepath.Join(dir, "keys"))
 	x.onTimeout = q.invalidate
 	started, released := make(chan struct{}), make(chan struct{})
 	results := make(chan error, 3)

@@ -176,6 +176,13 @@ func (h *InputHandler) handleNormalizedPointer(eventType InputEventType, data js
 	}
 }
 
+func (h *InputHandler) close() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.releaseHeldButtonLocked()
+	h.xdotool.closeKeys()
+}
+
 func (h *InputHandler) releaseHeldButton() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -185,6 +192,9 @@ func (h *InputHandler) releaseHeldButton() {
 func (h *InputHandler) releaseHeldButtonLocked() {
 	h.scrollRemainderX = 0
 	h.scrollRemainderY = 0
+	if h.xdotool != nil {
+		h.xdotool.resetKeys()
+	}
 	if h.heldButton != 0 {
 		if err := h.xdotool.MouseUp(h.heldButton); err != nil {
 			log.Printf("Failed to release mouse: %v", err)

@@ -53,6 +53,7 @@ type XdotoolExecutor struct {
 	suppressUp            int
 	ctrl, shift, alt      bool
 	onTimeout             func()
+	keys                  *keyProcess
 }
 
 func NewXdotoolExecutor(display string) *XdotoolExecutor {
@@ -144,30 +145,30 @@ func appendWheelClicks(args []string, notches int, negativeButton, positiveButto
 }
 
 func (x *XdotoolExecutor) KeyDown(key string, modifiers []string) error {
-	return x.key("keydown", key, modifiers)
+	return x.key('d', key, modifiers)
 }
 
 func (x *XdotoolExecutor) KeyUp(key string, modifiers []string) error {
-	return x.key("keyup", key, modifiers)
+	return x.key('u', key, modifiers)
 }
 
 func (x *XdotoolExecutor) Key(key string, modifiers []string) error {
-	return x.key("key", key, modifiers)
+	return x.key('k', key, modifiers)
 }
 
-func (x *XdotoolExecutor) key(command, key string, modifiers []string) error {
+func (x *XdotoolExecutor) key(command byte, key string, modifiers []string) error {
 	keyStr := x.buildKeyString(key, modifiers)
-	if command != "key" {
+	if command != 'k' {
 		switch x.buildKeyString(key, nil) {
 		case "ctrl":
-			x.ctrl = command == "keydown"
+			x.ctrl = command == 'd'
 		case "shift":
-			x.shift = command == "keydown"
+			x.shift = command == 'd'
 		case "alt":
-			x.alt = command == "keydown"
+			x.alt = command == 'd'
 		}
 	}
-	if command != "keyup" {
+	if command != 'u' {
 		check := keyStr
 		if x.ctrl {
 			check = "ctrl+" + check
@@ -189,17 +190,17 @@ func (x *XdotoolExecutor) key(command, key string, modifiers []string) error {
 			return nil
 		}
 		if action == "tab" || action == "window" {
-			command = "key"
+			command = 'k'
 		}
 	}
-	return x.run(command, keyStr)
+	return x.sendKey(command, keyStr)
 }
 
 func (x *XdotoolExecutor) Type(text string) error {
 	if !x.allowAction(keyAction(text), -1, -1) {
 		return nil
 	}
-	return x.run("type", "--clearmodifiers", "--", text)
+	return x.sendKey('t', text)
 }
 
 func (x *XdotoolExecutor) buildKeyString(key string, modifiers []string) string {

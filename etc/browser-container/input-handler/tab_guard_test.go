@@ -36,6 +36,7 @@ func TestGuardBeforeInput(t *testing.T) {
 		}
 	}()
 	x := NewXdotoolExecutor(":99")
+	stubKeys(t, x, filepath.Join(dir, "log"))
 	x.Key("w", []string{"Control"})
 	x.Key("F4", []string{"Control"})
 	x.Key("w", []string{"Shift", "Control"})
@@ -64,7 +65,7 @@ func TestGuardBeforeInput(t *testing.T) {
 	x.Type("x")
 	x.Key("Enter", nil)
 	output, err := os.ReadFile(filepath.Join(dir, "log"))
-	if err != nil || string(output) != "type --clearmodifiers -- private\nmousemove 278 20 click 1\nmousemove 224 478 click 1\ntype --clearmodifiers -- x\nkey Return\n" {
+	if err != nil || string(output) != "tprivate\nmousemove 278 20 click 1\nmousemove 224 478 click 1\ntx\nkReturn\n" {
 		t.Fatalf("dispatched %q: %v", output, err)
 	}
 }

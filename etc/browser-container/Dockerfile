@@ -29,8 +29,9 @@ RUN go mod download
 COPY input-handler/*.go ./
 RUN go build -o /out/input-handler .
 
-COPY resize-display.c ./
+COPY resize-display.c xkeys.c ./
 RUN cc -O2 -Wall -Wextra -Werror -o /out/resize-display resize-display.c -lxdo -lXrandr -lX11
+RUN cc -O2 -Wall -Wextra -Werror -o /out/xkeys xkeys.c -lxdo -lX11
 
 FROM debian:trixie-slim AS system
 

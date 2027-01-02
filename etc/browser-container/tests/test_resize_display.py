@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import select
 import shutil
+import socket
 import subprocess as sp
 import tempfile
 import unittest
@@ -55,6 +56,75 @@ class DisplayTest(unittest.TestCase):
         self.assertEqual(self.run_x("xdotool", "getdisplaygeometry"), f"{w} {h}")
         frame = self.run_x("xdotool", "getwindowgeometry", "--shell", self.window.value)
         self.assertIn(f"X=0\nY=0\nWIDTH={w}\nHEIGHT={h}\n", frame)
+
+    def test_persistent_keys(self):
+        x, d = self.x, self.display
+        other = c.c_ulong(x.XCreateSimpleWindow(d, c.c_ulong(x.XDefaultRootWindow(d)),
+                                                700, 20, 240, 120, 0, 0, 0))
+        x.XMapWindow(d, other)
+        press = c.c_long(1)  # KeyPressMask
+
+        def focus(window):
+            x.XSelectInput(d, window, press)
+            x.XSetInputFocus(d, window, 0, 0)
+            x.XSync(d, 0)
+
+        def typed(window):
+            event = (c.c_long * 24)()  # XEvent
+            text = c.create_string_buffer(16)
+            result = bytearray()
+            while x.XCheckWindowEvent(d, window, press, c.byref(event)):
+                n = x.XLookupString(c.byref(event), text, len(text), None, None)
+                result.extend(text.raw[:n])
+            return result
+
+        def held():
+            keys = c.create_string_buffer(32)
+            x.XQueryKeymap(d, keys)
+            return keys.raw
+
+        parent, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        env = {k: v for k, v in self.env.items() if k != "LANG" and not k.startswith("LC_")}
+        with parent, child, sp.Popen(["xkeys"], env=env, stdin=child, stdout=child) as job:
+            child.close()
+            parent.settimeout(3)
+
+            def send(packet, ack=b"1"):
+                self.assertEqual(parent.send(packet), len(packet))
+                self.assertEqual(parent.recv(2), ack)
+
+            try:
+                focus(self.window)
+                initial = held()
+                send(b"ta")
+                send(b"kshift+b")
+                send(b"dshift")
+                shifted = held()
+                self.assertNotEqual(shifted, initial)
+                send(b"tc")
+                self.assertEqual(held(), shifted)
+                send(b"ushift")
+                self.assertEqual(held(), initial)
+                focus(other)
+                send(b"kReturn")
+                send(b"dctrl")
+                self.assertNotEqual(held(), initial)
+                send(b"r")
+                self.assertEqual(held(), initial)
+                send(b"td")
+                self.assertEqual(typed(self.window), b"aBc")
+                self.assertEqual(typed(other), b"\rd")
+                send(b"tbad\0tail", b"0")
+                self.assertEqual(typed(other), b"")
+                send("té".encode())
+                send(b"dalt")
+                self.assertNotEqual(held(), initial)
+                parent.close()
+                self.assertEqual(job.wait(3), 0)
+                self.assertEqual(held(), initial)
+            finally:
+                if job.poll() is None:
+                    job.kill()
 
     def test_ownership_and_fit(self):
         self.run_x("resize-display", 750, 402, "--fit-only", succeeds=False)

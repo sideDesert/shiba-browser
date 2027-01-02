@@ -38,7 +38,7 @@ func (exec *XdotoolExecutor) allowAction(action string, x, y int) bool {
 	title, err := exec.command(ctx, "search", "--onlyvisible", "--all", "--pid", os.Getenv("BROWSER_PID"), "--limit", "1", "--name", "^$", "getwindowname", "%@").Output()
 	if exec.possiblePopup || (err == nil && string(title) == "\n") {
 		exec.possiblePopup = false
-		exec.run("key", "Escape")
+		exec.sendKey('k', "Escape")
 		return false
 	}
 	return true
@@ -108,6 +108,7 @@ func (x *XdotoolExecutor) button(button int, action string, args ...string) erro
 		if action == "mouseup" {
 			// A context menu also accepts press-drag-release. Cancel its selection
 			// before releasing the physical button, including on disconnect.
+			// Keep both actions in one pointer command even if xkeys is down.
 			return x.run("key", "Escape", "mouseup", fmt.Sprint(button))
 		}
 		return nil

@@ -15,6 +15,7 @@ func TestConsecutiveHover(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := &InputHandler{masterIdentity: "master", xdotool: NewXdotoolExecutor(":99"), displayWidth: 101, displayHeight: 101}
+	stubKeys(t, h.xdotool, dir+"/log")
 	q := newInputQueue()
 	var marks []string
 	offer := func(tag, name, event string) {

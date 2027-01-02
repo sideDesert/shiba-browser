@@ -51,7 +51,7 @@ func run() int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	queue := newInputQueue()
-	handler.xdotool.onTimeout = queue.invalidate
+	handler.xdotool.onTimeout = queue.reset
 	var room *lksdk.Room
 	// Drop packets during owner grace, on an old session or without the paired
 	// publisher. Only the backend controls who may currently publish data.
@@ -191,6 +191,7 @@ func run() int {
 	}
 
 	log.Print("Input connected")
+	defer handler.close()
 	go queue.run(ctx, handler.releaseHeldButton)
 	go handler.publishEditableFields(ctx, room, fieldRequests)
 	select {
@@ -199,7 +200,6 @@ func run() int {
 		return 0
 	case reason := <-disconnected:
 		stop()
-		handler.releaseHeldButton()
 		return disconnectStatus(reason)
 	}
 }

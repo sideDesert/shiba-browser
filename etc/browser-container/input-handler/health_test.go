@@ -122,6 +122,7 @@ func TestExpiredControlsNeverReachX(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := &InputHandler{masterIdentity: "owner", xdotool: NewXdotoolExecutor(":99"), heldButton: 1}
+	stubKeys(t, h.xdotool, out)
 	expired := []byte(fmt.Sprintf(`{"type":"click","expiresMs":%d,"seq":5,"data":{"btn":1}}`, helperMillis()))
 	h.HandleInput("guest", expired)
 	if h.heldButton != 1 {
