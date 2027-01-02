@@ -98,7 +98,7 @@ export function Handbook({ active, hidden, launch }: Props) {
             <div className="absolute top-[14%] left-[5%] origin-top-left @lg:scale-150"><BrandMark /></div>
           </>}
       </div>
-      <header className="bg-(--hardware-steel-recess) text-(--text-on-artwork) p-3 @lg:px-7 @lg:py-5 [font-family:system-ui,sans-serif]">
+      <header className="bg-(--hardware-steel-recess) text-(--text-on-artwork) px-3 py-3 @lg:px-7 @lg:py-5 [font-family:system-ui,sans-serif]">
         <div className="grid">
           {pages.map(page => (
             <div key={page.name} className="col-start-1 row-start-1 aria-hidden:invisible" aria-hidden={page.name !== name}>

@@ -829,7 +829,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   & [data-app=Radio] { --offset: 3%; }
   & [data-app=Settings] { --offset: 6%; }
   & [data-app=Sidedesert] { --offset: 9%; }
-  & .desk-window-header p { @apply text-(--muted); font-size: var(--type-body); }
 }
 
 @utility sd-night {
@@ -1937,8 +1936,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     --acrylic-base: var(--acrylic-tint);
     --acrylic-tint: color-mix(in srgb, var(--workbench), transparent var(--glass-amount));
   }
-  & .desk-window-header { color-scheme: inherit; }
-  & .desk-window-header p { @apply text-(--text); }
   & .desk-window[data-window-variant=sidedesert] {
     --acrylic-tint: color-mix(in srgb, var(--hardware-ink), transparent var(--glass-amount));
   }
@@ -2588,10 +2585,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   color-scheme: light;
 }
 
-@utility welcome-hero {
-  background: linear-gradient(112deg, var(--tomoshibi-key-light), var(--tomoshibi-linen) 60%, var(--hardware-ivory));
-}
-
 @utility guest-window {
   color-scheme: light;
   color: var(--hardware-steel-recess);
@@ -2606,23 +2599,4 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 
 @utility demo-deck {
   background: var(--faceplate-texture);
-}
-
-@utility demo-stage {
-  &[data-tablet=true] video {
-    transform: scale(.89);
-    clip-path: inset(0 4.65% round 2%);
-  }
-  &[data-tablet=true]::after {
-    @apply decoration;
-    inset: 5.5% 9.65%;
-    border-radius: 2% / 3%;
-    box-shadow: 0 0 0 1.2cqw var(--screen-bezel), 0 0 0 1.35cqw var(--hardware-steel-glint), 0 8px 25px var(--window-shade);
-  }
-  container-type: inline-size;
-}
-
-@utility welcome-closing {
-  background-color: var(--hardware-shade-153);
-  background-blend-mode: multiply;
 }

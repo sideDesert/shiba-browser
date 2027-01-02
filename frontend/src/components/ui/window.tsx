@@ -30,12 +30,6 @@ const deskWindowTitleClasses = `desk-window-title relative flex items-center [bo
 
 const windowActionControlsClasses = "window-action-controls gap-(--space-4) flex items-center relative z-1"
 
-const deskWindowHeaderClasses = `desk-window-header flex-none min-w-0 py-(--space-8) px-(--window-content-padding)
-  [border-bottom:1px_solid_var(--rim)] [background:var(--workbench)] [&:has(.desk-window-heading)]:grid
-  [&:has(.desk-window-heading)]:gap-(--space-6) [&:has(.desk-window-heading)]:scheme-dark
-  [&:has(.desk-window-heading)]:[background:var(--faceplate-texture)]
-  [&:has(.desk-window-heading)]:[border-bottom:0]`
-
 const windowGripClasses = `window-grip absolute z-2 block size-[12px] min-h-0 min-w-0 m-0 p-0 border-0 [background:transparent]
   rounded-none touch-none [box-shadow:none] focus-visible:outline-none
   pointer-fine:data-[resize-handle=se]:[clip-path:polygon(0_45%,45%_45%,45%_0,100%_0,100%_100%,0_100%)]
@@ -142,26 +136,4 @@ export function Window(props: WindowProps) {
         )}
       </parts.Grip>)}
   </parts.Root>
-}
-
-export function WindowAction({ label, pressed, onClick, children }: {
-  label: string; pressed: boolean; onClick: () => void; children: ReactNode
-}) {
-  return <OsTooltip label={label}>
-    <AnalogButton size="window" light="amber" label={label} pressed={pressed} onClick={onClick}>{children}</AnalogButton>
-  </OsTooltip>
-}
-
-export function WindowDetails({ heading, caption }: { heading: string; caption: string }) {
-  return <>
-    <header className={deskWindowHeaderClasses}>
-      <GlyphScreen size="compact" density="fine">
-        <h2 className="desk-window-heading m-0 min-w-0">
-          <GlyphMarquee onlyOverflow><GlyphText>{heading}</GlyphText></GlyphMarquee>
-        </h2>
-      </GlyphScreen>
-      <p>{caption}</p>
-    </header>
-    <div className="desk-window-content flex-1 min-w-0 min-h-0 overflow-auto overscroll-contain" />
-  </>
 }
