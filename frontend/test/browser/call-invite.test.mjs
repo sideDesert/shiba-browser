@@ -64,7 +64,7 @@ const fixture = `
     BrowserCall.prototype.watch = function () {
       this.connect = (action, expected) => events.push([action, expected, this.roomId])
       if (!recipient && this.roomId) {
-        this.callId = '${callId}'
+        this.admitted = { callId: '${callId}' }
         this.update({ phase:'connected', cameras:[caller, present], camera:true, microphone:true })
         return () => events.push('left')
       }
